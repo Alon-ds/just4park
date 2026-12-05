@@ -320,3 +320,21 @@ progress { width: 100%; }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
 
+
+/* Force global white background */
+:root {
+  color-scheme: light !important;
+  --bg: #ffffff !important;
+  --card: #ffffff !important;
+  --text: #111827 !important;
+}
+
+html, body, #root, main, .topbar {
+  background: #ffffff !important;
+  color: #111827;
+}
+
+html, body, #root {
+  min-height: 100vh;
+}
+
