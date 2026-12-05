@@ -47,3 +47,13 @@ export async function getCurrentPosition(): Promise<GeoResult> {
 export function isGeoError(e: unknown): e is GeoError {
   return typeof e === "object" && e !== null && "kind" in e;
 }
+
+export async function queryPermission(): Promise<"granted" | "denied" | "prompt" | "unknown"> {
+  try {
+    if (!navigator.permissions) return "unknown";
+    const status = await navigator.permissions.query({ name: "geolocation" });
+    return status.state as "granted" | "denied" | "prompt";
+  } catch {
+    return "unknown";
+  }
+}

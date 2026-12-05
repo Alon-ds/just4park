@@ -14,6 +14,7 @@ import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
+import { getCurrentPosition, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { todaySuggestion } from "../lib/suggestion";
@@ -227,26 +228,26 @@ export function SearchPage() {
     if (loc && confirmedDest) {
       return fetchEta(loc, confirmedDest, form.departureAt);
     }
-    // Fall back to GPS
-    if (!navigator.geolocation) {
-      setRouteError(he.search.locationUnavailable);
-      return;
-    }
+    // Fall back to GPS via shared geolocation module
     setRouteBusy(true);
     setRouteError(null);
     try {
-      const position = await new Promise<GeolocationPosition>((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 0 }),
-      );
-      const gps = { lat: position.coords.latitude, lon: position.coords.longitude };
-      setOrigin({ ...gps, label: he.origin.currentLocation });
+      const pos = await getCurrentPosition();
+      const gps = { lat: pos.lat, lon: pos.lon };
+      setOrigin({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
         await fetchEta(gps, confirmedDest, form.departureAt);
       } else {
         setRouteBusy(false);
       }
-    } catch {
-      setRouteError(he.search.locationUnavailable);
+    } catch (err) {
+      const kind = isGeoError(err) ? err.kind : "position_unavailable";
+      const msg =
+        kind === "permission_denied" ? he.origin.permissionDenied
+        : kind === "timeout" ? he.origin.timeout
+        : kind === "insecure_context" ? he.origin.insecure
+        : he.search.locationUnavailable;
+      setRouteError(msg);
       setRouteBusy(false);
     }
   }
