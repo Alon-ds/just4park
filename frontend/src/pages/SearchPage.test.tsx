@@ -392,7 +392,7 @@ describe("SearchPage redesigned form", () => {
       await pickDestination(user);
       await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
       await waitFor(() => expect(drivingEta).toHaveBeenCalled());
-      expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 0 }));
+      expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 60000 }));
       expect(drivingEta.mock.calls[0][2]).toBe("2026-12-02T14:30:00.000Z");
       const arrival = screen.getByLabelText(he.arrivalTime.arrival);
       await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:15"));
@@ -421,7 +421,7 @@ describe("SearchPage redesigned form", () => {
     try {
       renderSearchPage();
       await userEvent.setup().click(screen.getByRole("button", { name: he.search.calculateArrival }));
-      expect(await screen.findByRole("status")).toHaveTextContent(he.search.locationUnavailable);
+      expect(await screen.findByRole("status")).toHaveTextContent(he.origin.permissionDenied);
       expect(getCurrentPosition).toHaveBeenCalledTimes(1);
       expect(drivingEta).not.toHaveBeenCalled();
     } finally {
