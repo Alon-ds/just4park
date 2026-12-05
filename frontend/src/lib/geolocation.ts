@@ -35,11 +35,12 @@ export async function getCurrentPosition(): Promise<GeoResult> {
           timestamp: pos.timestamp,
         }),
       (err) => {
+        console.warn("[Geolocation]", err.code, err.message);
         const kind: GeoErrorKind =
           err.code === 1 ? "permission_denied" : err.code === 2 ? "position_unavailable" : "timeout";
         reject({ kind, message: err.message } as GeoError);
       },
-      { enableHighAccuracy: false, timeout: 15000, maximumAge: 60000 },
+      { enableHighAccuracy: false, timeout: 30000, maximumAge: 60000 },
     );
   });
 }

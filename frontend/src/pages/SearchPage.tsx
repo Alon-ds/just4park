@@ -236,7 +236,7 @@ export function SearchPage() {
     setRouteError(null);
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) =>
-        navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 0 }),
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 30000, maximumAge: 0 }),
       );
       const gps = { lat: position.coords.latitude, lon: position.coords.longitude };
       setOrigin({ ...gps, label: he.origin.currentLocation });
@@ -245,7 +245,8 @@ export function SearchPage() {
       } else {
         setRouteBusy(false);
       }
-    } catch {
+    } catch (err) {
+      console.warn("[Search GPS]", err);
       setRouteError(he.search.locationUnavailable);
       setRouteBusy(false);
     }
