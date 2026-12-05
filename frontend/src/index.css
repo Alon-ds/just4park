@@ -94,7 +94,8 @@ input:focus, select:focus, textarea:focus {
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
 input[aria-invalid="true"], select[aria-invalid="true"] { border-color: var(--red); }
-fieldset { border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: .6rem; padding: .75rem 1rem; }
+fieldset { border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: row; flex-wrap: wrap; gap: .4rem .8rem; padding: .75rem 1rem; }
+fieldset legend { width: 100%; }
 .window-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; align-items: end; padding-bottom: .75rem; border-bottom: 1px dashed var(--border); }
 
 /* Buttons — 44px min touch target */

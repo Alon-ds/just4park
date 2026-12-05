@@ -619,7 +619,7 @@ export function SearchPage() {
           <fieldset>
             <legend>{he.search.parkingKind}</legend>
             {(["public", "private", "both"] as ParkingKind[]).map((kind) => (
-              <label key={kind}>
+              <label key={kind} className="inline">
                 <input
                   type="radio"
                   name="parkingKind"
