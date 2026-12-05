@@ -262,7 +262,7 @@ progress { width: 100%; }
 .radius-field input[type="number"] { max-width: 100px; }
 
 /* Recommended lot card */
-.recommended-lot { border-left: 3px solid var(--primary); }
+.recommended-lot { border-inline-start: 3px solid var(--primary); }
 
 /* Lot compare */
 .compare-panel { margin-top: 1rem; }
