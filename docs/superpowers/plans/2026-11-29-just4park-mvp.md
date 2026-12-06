@@ -287,6 +287,7 @@ def test_create_and_verify_jwt():
     payload = verify_jwt(token)
     assert payload["roles"] == ["driver"]
 
+
 def test_expired_jwt_raises():
     token = create_jwt(user_id=uuid4(), roles=["driver"], expires_delta=timedelta(seconds=-1))
     with pytest.raises(AppError) as exc:
@@ -307,8 +308,10 @@ def test_expired_jwt_raises():
 ```python
 # tests/user_service/test_auth.py
 async def test_google_callback_creates_user(async_client, db_session, monkeypatch):
-    monkeypatch.setattr("services.user_service.services.oauth.exchange_code", 
-                        AsyncMock(return_value={"sub": "g123", "email": "test@gmail.com"}))
+    monkeypatch.setattr(
+        "services.user_service.services.oauth.exchange_code",
+        AsyncMock(return_value={"sub": "g123", "email": "test@gmail.com"}),
+    )
     resp = await async_client.get("/auth/google/callback?code=fake")
     assert resp.status_code == 200
     assert "access_token" in resp.json()
@@ -328,12 +331,18 @@ async def test_google_callback_creates_user(async_client, db_session, monkeypatc
 ```python
 # tests/user_service/test_routines.py
 async def test_create_routine(authed_client, db_session):
-    resp = await authed_client.post("/v1/routines", json={
-        "destination_lat": 32.0853, "destination_lon": 34.7818,
-        "day_of_week": 0, "departure_time": "08:30"
-    })
+    resp = await authed_client.post(
+        "/v1/routines",
+        json={
+            "destination_lat": 32.0853,
+            "destination_lon": 34.7818,
+            "day_of_week": 0,
+            "departure_time": "08:30",
+        },
+    )
     assert resp.status_code == 201
     assert resp.json()["day_of_week"] == 0
+
 
 async def test_delete_other_users_routine_forbidden(authed_client_b, routine_of_a):
     resp = await authed_client_b.delete(f"/v1/routines/{routine_of_a.id}")
@@ -384,6 +393,7 @@ async def test_fetch_layer_970_parses_features(mock_gis_response):
     assert lots[0].name == "Dizengoff Center"
     assert lots[0].status == "AVAILABLE"
 
+
 async def test_fetch_layer_970_handles_timeout(mock_gis_timeout):
     lots = await fetch_layer_970()
     assert lots == []  # graceful degradation
@@ -405,10 +415,12 @@ async def test_live_reading_used_when_fresh(db_session):
     assert reading.source == "live"
     assert reading.is_stale == False
 
+
 async def test_stale_reading_flagged(db_session):
     # Insert snapshot 11 min ago
     reading = await get_occupancy("lot1", datetime.utcnow())
     assert reading.is_stale == True
+
 
 async def test_forecast_used_when_no_live(db_session):
     # Insert LotStat but no recent snapshot
@@ -429,11 +441,28 @@ async def test_forecast_used_when_no_live(db_session):
 # tests/public_lots_service/test_ranking.py
 def test_ranking_formula():
     opt = RankedOption(availability=0.9, price_norm=0.3, distance_norm=0.2, preference_fit=0.5)
-    assert score(opt) == pytest.approx(0.35*0.9 + 0.25*0.7 + 0.25*0.8 + 0.15*0.5, abs=0.001)
+    assert score(opt) == pytest.approx(0.35 * 0.9 + 0.25 * 0.7 + 0.25 * 0.8 + 0.15 * 0.5, abs=0.001)
+
 
 def test_ranking_tiebreak_by_freshness():
-    a = RankedOption(availability=0.5, price_norm=0.5, distance_norm=0.5, preference_fit=0.5, freshness_minutes=2, distance_m=500, lot_id="aaa")
-    b = RankedOption(availability=0.5, price_norm=0.5, distance_norm=0.5, preference_fit=0.5, freshness_minutes=5, distance_m=500, lot_id="bbb")
+    a = RankedOption(
+        availability=0.5,
+        price_norm=0.5,
+        distance_norm=0.5,
+        preference_fit=0.5,
+        freshness_minutes=2,
+        distance_m=500,
+        lot_id="aaa",
+    )
+    b = RankedOption(
+        availability=0.5,
+        price_norm=0.5,
+        distance_norm=0.5,
+        preference_fit=0.5,
+        freshness_minutes=5,
+        distance_m=500,
+        lot_id="bbb",
+    )
     ranked = rank([a, b])
     assert ranked[0].lot_id == "aaa"  # fresher wins
 ```
@@ -449,9 +478,9 @@ def test_ranking_tiebreak_by_freshness():
 ```python
 # tests/public_lots_service/test_lots_search.py
 async def test_search_returns_lots_within_radius(authed_client, seeded_lots):
-    resp = await authed_client.get("/v1/lots/search", params={
-        "lat": 32.0853, "lon": 34.7818, "radius_m": 1000
-    })
+    resp = await authed_client.get(
+        "/v1/lots/search", params={"lat": 32.0853, "lon": 34.7818, "radius_m": 1000}
+    )
     assert resp.status_code == 200
     lots = resp.json()["lots"]
     assert all(lot["distance_m"] <= 1000 for lot in lots)
@@ -496,24 +525,42 @@ git commit -m "feat: public-lots-service with GIS ingestion, occupancy provider,
 ```python
 # tests/marketplace_service/test_listings.py
 async def test_create_listing_as_host(authed_host_client):
-    resp = await authed_host_client.post("/v1/listings", json={
-        "lat": 32.08, "lon": 34.78, "city": "tel_aviv",
-        "access_type": "gate_code", "parking_right_type": "owned",
-        "rental_eligibility": "permitted",
-        "availability_windows": [{"start_at": "...", "end_at": "...", "package_type": "hourly", "price": 15.0}]
-    })
+    resp = await authed_host_client.post(
+        "/v1/listings",
+        json={
+            "lat": 32.08,
+            "lon": 34.78,
+            "city": "tel_aviv",
+            "access_type": "gate_code",
+            "parking_right_type": "owned",
+            "rental_eligibility": "permitted",
+            "availability_windows": [
+                {"start_at": "...", "end_at": "...", "package_type": "hourly", "price": 15.0}
+            ],
+        },
+    )
     assert resp.status_code == 201
 
+
 async def test_edit_listing_by_other_host_forbidden(authed_host_b_client, listing_of_a):
-    resp = await authed_host_b_client.put(f"/v1/listings/{listing_of_a}", json={"access_type": "open"})
+    resp = await authed_host_b_client.put(
+        f"/v1/listings/{listing_of_a}", json={"access_type": "open"}
+    )
     assert resp.status_code == 403
 
+
 async def test_shared_parking_blocked(authed_host_client):
-    resp = await authed_host_client.post("/v1/listings", json={
-        "lat": 32.08, "lon": 34.78, "city": "tel_aviv",
-        "parking_right_type": "shared", "rental_eligibility": "unknown",
-        "availability_windows": [...]
-    })
+    resp = await authed_host_client.post(
+        "/v1/listings",
+        json={
+            "lat": 32.08,
+            "lon": 34.78,
+            "city": "tel_aviv",
+            "parking_right_type": "shared",
+            "rental_eligibility": "unknown",
+            "availability_windows": [...],
+        },
+    )
     assert resp.status_code == 422  # blocked in MVP
 ```
 
@@ -528,17 +575,23 @@ CRUD with `require_role("host")`. Ownership check on update/delete. Block `renta
 ```python
 # tests/marketplace_service/test_quotes.py
 async def test_create_quote_calculates_total(authed_client, listing_with_hourly_15):
-    resp = await authed_client.post("/v1/quotes", json={
-        "listing_id": str(listing_id), "start_at": "...", "end_at": "..."  # 2 hours
-    })
+    resp = await authed_client.post(
+        "/v1/quotes",
+        json={
+            "listing_id": str(listing_id),
+            "start_at": "...",
+            "end_at": "...",  # 2 hours
+        },
+    )
     assert resp.status_code == 201
     assert resp.json()["total"] == "30.00"
     assert "expires_at" in resp.json()
 
+
 async def test_expired_quote_rejected(authed_client, expired_quote):
-    resp = await authed_client.post("/v1/bookings", json={
-        "quote_id": str(expired_quote.id), "idempotency_key": "k1"
-    })
+    resp = await authed_client.post(
+        "/v1/bookings", json={"quote_id": str(expired_quote.id), "idempotency_key": "k1"}
+    )
     assert resp.status_code == 410
     assert resp.json()["error"]["code"] == "EXPIRED"
 ```
@@ -554,23 +607,30 @@ async def test_expired_quote_rejected(authed_client, expired_quote):
 ```python
 # tests/marketplace_service/test_bookings.py
 async def test_booking_confirms_with_valid_quote(authed_client, valid_quote):
-    resp = await authed_client.post("/v1/bookings", json={
-        "quote_id": str(valid_quote.id), "idempotency_key": "key1"
-    })
+    resp = await authed_client.post(
+        "/v1/bookings", json={"quote_id": str(valid_quote.id), "idempotency_key": "key1"}
+    )
     assert resp.status_code == 201
     assert resp.json()["status"] == "confirmed"
 
+
 async def test_idempotent_retry_returns_same_booking(authed_client, valid_quote):
-    resp1 = await authed_client.post("/v1/bookings", json={"quote_id": str(valid_quote.id), "idempotency_key": "key1"})
-    resp2 = await authed_client.post("/v1/bookings", json={"quote_id": str(valid_quote.id), "idempotency_key": "key1"})
+    resp1 = await authed_client.post(
+        "/v1/bookings", json={"quote_id": str(valid_quote.id), "idempotency_key": "key1"}
+    )
+    resp2 = await authed_client.post(
+        "/v1/bookings", json={"quote_id": str(valid_quote.id), "idempotency_key": "key1"}
+    )
     assert resp1.json()["id"] == resp2.json()["id"]
 
+
 async def test_overlapping_booking_rejected(authed_client, confirmed_booking, overlapping_quote):
-    resp = await authed_client.post("/v1/bookings", json={
-        "quote_id": str(overlapping_quote.id), "idempotency_key": "key2"
-    })
+    resp = await authed_client.post(
+        "/v1/bookings", json={"quote_id": str(overlapping_quote.id), "idempotency_key": "key2"}
+    )
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "CONFLICT"
+
 
 async def test_cancel_releases_inventory(authed_client, confirmed_booking):
     resp = await authed_client.post(f"/v1/bookings/{confirmed_booking.id}/cancel")
@@ -622,11 +682,15 @@ git commit -m "feat: marketplace-service with listings, quotes, atomic bookings,
 ```python
 # tests/ai_service/test_tool_routing.py
 GOLDEN_CASES = [
-    {"input": "Find parking near Dizengoff tomorrow at 10 AM", "expected_tools": ["search_parking"]},
+    {
+        "input": "Find parking near Dizengoff tomorrow at 10 AM",
+        "expected_tools": ["search_parking"],
+    },
     {"input": "How much does Gordon parking cost?", "expected_tools": ["get_tariff_rules"]},
     {"input": "What is my routine?", "expected_tools": ["get_routine"]},
     {"input": "Book this parking space", "expected_tools": ["get_quote", "create_hold"]},
 ]
+
 
 @pytest.mark.parametrize("case", GOLDEN_CASES)
 async def test_tool_routing(case, mock_services):
@@ -665,6 +729,7 @@ async def test_rag_returns_source_for_tariff_question(indexed_tariff_docs):
     result = await retrieve("What are the opening hours of Dizengoff parking?")
     assert len(result.chunks) > 0
     assert any("Dizengoff" in chunk.text for chunk in result.chunks)
+
 
 async def test_rag_no_result_returns_unknown():
     result = await retrieve("What is the price of a parking lot that does not exist?")
