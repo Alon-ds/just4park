@@ -115,7 +115,9 @@ async def test_price_endpoint_matches_verified_quote_policy(
 ):
     params = {"arrival_at": "2026-12-05T10:00:00Z", "exit_at": "2026-12-05T11:01:00Z"}
     response = await authed_client.get(PRICE.format(lot_id="near"), params=params)
-    post = await authed_client.post("/v1/pricing/quote", json={"lot_or_listing_id": "near", **params})
+    post = await authed_client.post(
+        "/v1/pricing/quote", json={"lot_or_listing_id": "near", **params}
+    )
     assert response.status_code == post.status_code == 200
     assert response.json()["calculation_status"] == "unavailable"
     assert response.json()["total_agorot"] is None

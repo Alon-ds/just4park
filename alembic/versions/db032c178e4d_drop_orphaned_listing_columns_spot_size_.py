@@ -19,8 +19,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.drop_column("listings", "spot_size")
-    op.drop_column("listings", "address")
+    op.drop_column("listings", "spot_size", if_exists=True)
+    op.drop_column("listings", "address", if_exists=True)
 
 
 def downgrade() -> None:

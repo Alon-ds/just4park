@@ -50,7 +50,7 @@ async def test_direct_booking_is_blocked_in_production(
 ) -> None:
     qid = await make_quote(authed_client, listing, 10, 12)
     monkeypatch.setattr(settings, "ENV", "prod")
-    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret-32-bytes")
     authed_client.headers["Authorization"] = f"Bearer {create_jwt(driver_a.id, ['driver'])}"
 
     response = await book(authed_client, qid, "production-direct")
@@ -72,7 +72,7 @@ async def test_host_approval_cannot_simulate_payment_in_production(
     assert pending.status_code == 201, pending.text
     booking_id = pending.json()["id"]
     monkeypatch.setattr(settings, "ENV", "prod")
-    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret-32-bytes")
     authed_host_client.headers["Authorization"] = f"Bearer {create_jwt(host_a.id, ['host'])}"
 
     response = await authed_host_client.post(f"/v1/bookings/{booking_id}/approve")
