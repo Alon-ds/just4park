@@ -236,12 +236,15 @@ async def test_manual_correction_marks_user_source(
     assert fields["vehicle_plate"] == {
         "value": "1234567",
         "confidence": 1.0,
+        "confidence_kind": "user_confirmed",
         "uncertain": False,
         "problem": None,
         "source": "user",
+        "verified_by_user": True,
     }
     assert fields["ticket_number"]["source"] == "extracted"  # unchanged, but now confirmed
     assert fields["ticket_number"]["uncertain"] is False
+    assert fields["ticket_number"]["verified_by_user"] is True
 
 
 async def test_future_date_rejected(
