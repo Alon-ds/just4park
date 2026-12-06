@@ -16,6 +16,14 @@ import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
+import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
+import {
+  classifyNavigationError,
+  etaRequestKey,
+  getInflight,
+  removeInflight,
+  setInflight,
+} from "../lib/navigation-state";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { todaySuggestion } from "../lib/suggestion";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
@@ -63,13 +71,13 @@ function initialFormState(): SearchFormState {
   };
 }
 
-/** Identifies the inputs a driving ETA was calculated for. */
-function etaKey(
-  origin: { lat: number; lon: number },
-  dest: { lat: number; lon: number },
-  departureLocal: string,
-): string {
-  return `${origin.lat},${origin.lon}|${dest.lat},${dest.lon}|${departureLocal}`;
+function navigationStatusMessage(status: NavigationStatus): string {
+  switch (status) {
+    case "budget_exhausted": return he.search.routeBudgetExhausted;
+    case "rate_limited": return he.search.routeRateLimited;
+    case "authentication_failure": return he.search.routeAuthFailure;
+    default: return he.search.routeUnavailable;
+  }
 }
 
 /** Return an automatic (not manually entered) arrival to its unresolved placeholder. */
@@ -134,8 +142,8 @@ export function SearchPage() {
   const etaSerialRef = useRef(0);
   // Stale-request guard for GPS acquisition.
   const gpsSerialRef = useRef(0);
-  // The last successful ETA: the inputs it answers and the arrival it produced.
-  const [eta, setEta] = useState<{ key: string; arrivalAt: string } | null>(null);
+  const [eta, setEta] = useState<NavigationResult | null>(null);
+  const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
 
   useEffect(() => {
     let cancelled = false;
@@ -172,11 +180,9 @@ export function SearchPage() {
     return null;
   }, [form.destinationLat, form.destinationLon]);
 
-  const currentEtaKey = origin && confirmedDest ? etaKey(origin, confirmedDest, form.departureAt) : "";
-  // A response for inputs that have since changed must not touch the form.
+  const currentEtaKey = origin && confirmedDest ? etaRequestKey(origin, confirmedDest, form.departureAt) : "";
   const latestEtaKeyRef = useRef(currentEtaKey);
   latestEtaKeyRef.current = currentEtaKey;
-  // Arrival is confirmed when the user typed it, or a route for the current inputs produced it.
   const arrivalConfirmed =
     form.arrivalIsManual || (eta?.key === currentEtaKey && eta.arrivalAt === form.arrivalAt);
   const arrivalConfirmedRef = useRef(arrivalConfirmed);
@@ -219,36 +225,90 @@ export function SearchPage() {
     departureLocal: string,
   ) {
     const serial = ++etaSerialRef.current;
-    const key = etaKey(loc, dest, departureLocal);
-    latestEtaKeyRef.current = key; // until a render reports newer inputs
+    const key = etaRequestKey(loc, dest, departureLocal);
+    latestEtaKeyRef.current = key;
     const isStale = () => etaSerialRef.current !== serial || latestEtaKeyRef.current !== key;
+
+    // In-flight deduplication: if we already have a pending request for the same key, join it
+    const existing = getInflight(key);
+    if (existing && !existing.aborted) {
+      setRouteBusy(true);
+      setNavStatus("calculating");
+      try {
+        const result = existing.promise;
+        const nav = await result;
+        if (isStale()) return;
+        applyEtaResult(nav);
+      } catch (err) {
+        if (isStale()) return;
+        handleEtaError(err, key);
+      } finally {
+        if (etaSerialRef.current === serial) setRouteBusy(false);
+      }
+      return;
+    }
+
     setRouteBusy(true);
     setRouteError(null);
+    setNavStatus("calculating");
+
+    const promise = lotsApi.drivingEta(loc, dest, localInputToUtcIso(departureLocal)).then(
+      (route): NavigationResult => ({
+        status: "success",
+        key,
+        arrivalAt: toLocalInput(new Date(route.arrival_at)),
+        durationSeconds: route.duration_seconds,
+        source: (route as Record<string, unknown>).source as string ?? "unknown",
+        computedAt: (route as Record<string, unknown>).computed_at as string ?? new Date().toISOString(),
+        trafficAvailable: (route as Record<string, unknown>).traffic_data_available as boolean ?? false,
+      }),
+    );
+    const entry = { promise, aborted: false };
+    setInflight(key, entry);
+
     try {
-      const route = await lotsApi.drivingEta(loc, dest, localInputToUtcIso(departureLocal));
+      const nav = await promise;
       if (isStale()) return;
-      const newArrival = toLocalInput(new Date(route.arrival_at));
-      setEta({ key, arrivalAt: newArrival });
-      setForm((current) => {
-        if (current.arrivalIsManual) return current;
-        return {
-          ...current,
-          arrivalAt: newArrival,
-          exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(newArrival, current.durationMinutes),
-        };
-      });
-    } catch {
+      applyEtaResult(nav);
+    } catch (err) {
       if (isStale()) return;
-      setEta(null);
-      setForm(resetAutoArrival);
-      setRouteError(he.search.routeUnavailable);
+      handleEtaError(err, key);
     } finally {
+      removeInflight(key, entry);
       if (etaSerialRef.current === serial) setRouteBusy(false);
     }
   }
 
+  function applyEtaResult(nav: NavigationResult) {
+    setEta(nav);
+    setNavStatus("success");
+    setRouteError(null);
+    setForm((current) => {
+      if (current.arrivalIsManual) return current;
+      return {
+        ...current,
+        arrivalAt: nav.arrivalAt,
+        exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(nav.arrivalAt, current.durationMinutes),
+      };
+    });
+  }
+
+  function handleEtaError(err: unknown, requestKey: string) {
+    const errorStatus = classifyNavigationError(err);
+    setNavStatus(errorStatus);
+    // Don't clear a valid ETA for the current inputs if a duplicate/stale request failed
+    if (eta && eta.key === requestKey && eta.status === "success") {
+      return;
+    }
+    setEta(null);
+    setForm(resetAutoArrival);
+    setRouteError(navigationStatusMessage(errorStatus));
+  }
+
   async function calculateArrival() {
     if (routeBusy) return;
+    // Skip if we already have a valid ETA for the current inputs
+    if (eta?.key === currentEtaKey && eta.status === "success" && !form.arrivalIsManual) return;
     if (form.destinationLabel.trim() && confirmedDest === null) {
       setRouteError(he.search.chooseSuggestedDestination);
       return;
@@ -303,9 +363,11 @@ export function SearchPage() {
     }
   }, [eta, currentEtaKey]);
 
-  // Auto-refresh ETA when origin, destination, departure or the arrival mode changes
+  // Auto-refresh ETA when origin, destination or departure changes
   useEffect(() => {
     if (!origin || !confirmedDest || form.arrivalIsManual) return;
+    // Skip if we already have a valid result for these exact inputs
+    if (arrivalConfirmedRef.current) return;
     const timer = setTimeout(() => {
       if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, form.departureAt);
     }, 500);
@@ -626,6 +688,9 @@ export function SearchPage() {
             exitTimeFixed={form.exitTimeFixed}
             exitAt={form.exitAt}
             durationMinutes={form.durationMinutes}
+            etaSeconds={eta?.key === currentEtaKey ? eta.durationSeconds : null}
+            etaSource={eta?.key === currentEtaKey ? eta.source : undefined}
+            navStatus={navStatus}
             onDepartureChange={(v) =>
               setForm((f) => ({
                 ...f,

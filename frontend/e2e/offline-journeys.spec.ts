@@ -447,23 +447,51 @@ test("lot card displays ETA when routing is available", async ({ page }) => {
   await expect(card).toContainText("8");
 });
 
-test("driving-eta API updates arrival time automatically", async ({ page }) => {
-  const departure = "2030-01-02T08:00";
+test("driving-eta API updates arrival time and shows duration", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 32.0853, longitude: 34.7818 });
   const arrivalIso = "2030-01-02T08:12:00Z";
-  let etaRequested = false;
   await page.route("**/api/lots/v1/navigation/driving-eta", (route) => {
-    etaRequested = true;
     route.fulfill({
-      json: { arrival_at: arrivalIso, duration_seconds: 720 },
+      json: {
+        arrival_at: arrivalIso,
+        duration_seconds: 720,
+        source: "amazon_location_routes",
+        computed_at: "2030-01-02T07:59:00Z",
+        traffic_data_available: true,
+      },
     });
   });
   await page.route("**/api/lots/v1/lots/search/v2", (route) =>
     route.fulfill({ json: results([publicLot]) }),
   );
   await page.goto("/");
+  // Set origin via GPS button
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
   await chooseDestination(page);
   const hint = page.getByTestId("arrival-hint");
-  await expect(hint).toContainText(he.arrivalTime.autoHint);
+  await expect(hint).toContainText(he.arrivalTime.autoHint, { timeout: 8000 });
+  await expect(page.getByTestId("driving-duration")).toContainText("12", { timeout: 5000 });
+  await expect(page.getByTestId("eta-source")).toBeVisible();
+});
+
+test("driving-eta budget exhaustion shows specific message", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 32.0853, longitude: 34.7818 });
+  await page.route("**/api/lots/v1/navigation/driving-eta", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "ROUTES_BUDGET_EXHAUSTED", message: "exhausted" } },
+    }),
+  );
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([publicLot]) }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
+  await chooseDestination(page);
+  const error = page.locator('[role="status"]');
+  await expect(error).toContainText(he.search.routeBudgetExhausted, { timeout: 8000 });
 });
 
 test("driving-eta failure shows route unavailable message", async ({ page }) => {
@@ -481,4 +509,36 @@ test("driving-eta failure shows route unavailable message", async ({ page }) => 
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toBeVisible({ timeout: 5000 });
+});
+
+test("duplicate requests are deduplicated", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 32.0853, longitude: 34.7818 });
+  let callCount = 0;
+  await page.route("**/api/lots/v1/navigation/driving-eta", async (route) => {
+    callCount++;
+    await new Promise((r) => setTimeout(r, 300));
+    route.fulfill({
+      json: {
+        arrival_at: "2030-01-02T08:12:00Z",
+        duration_seconds: 720,
+        source: "amazon_location_routes",
+        computed_at: "2030-01-02T07:59:00Z",
+        traffic_data_available: true,
+      },
+    });
+  });
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([publicLot]) }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
+  await chooseDestination(page);
+  // Wait for auto-ETA
+  await expect(page.getByTestId("driving-duration")).toBeVisible({ timeout: 8000 });
+  // The auto-effect fires once; manually clicking should not fire another for same inputs
+  await page.getByRole("button", { name: he.search.calculateArrival }).click();
+  // Should still show the cached result without additional API call
+  await expect(page.getByTestId("driving-duration")).toContainText("12");
+  expect(callCount).toBe(1);
 });

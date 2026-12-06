@@ -1,11 +1,12 @@
+import type { NavigationStatus } from "../lib/navigation-state";
 import { he } from "../i18n/he";
 
 export interface ArrivalTimeFieldProps {
-  departureAt: string; // datetime-local value
-  arrivalAt: string; // datetime-local value
+  departureAt: string;
+  arrivalAt: string;
   arrivalIsManual: boolean;
   exitTimeFixed: boolean;
-  exitAt: string; // datetime-local value
+  exitAt: string;
   durationMinutes: number;
   onDepartureChange: (v: string) => void;
   onArrivalChange: (v: string, isManual: boolean) => void;
@@ -13,12 +14,10 @@ export interface ArrivalTimeFieldProps {
   onDurationChange: (minutes: number) => void;
   onExitTimeModeChange: (fixed: boolean) => void;
   etaSeconds?: number | null;
+  etaSource?: string;
+  navStatus?: NavigationStatus;
 }
 
-// Departure, arrival and exit times for the search form.
-// The arrival field is controlled by `arrivalAt`. Typing in it marks the value as
-// manual; "restore auto" clears the manual flag. This component never computes an
-// ETA itself, so an auto-ETA update cannot overwrite a manual arrival.
 export function ArrivalTimeField({
   departureAt,
   arrivalAt,
@@ -31,7 +30,14 @@ export function ArrivalTimeField({
   onExitChange,
   onDurationChange,
   onExitTimeModeChange,
+  etaSeconds,
+  etaSource,
+  navStatus,
 }: ArrivalTimeFieldProps) {
+  const drivingMins = etaSeconds != null ? Math.ceil(etaSeconds / 60) : null;
+  const sourceLabel = etaSource === "amazon_location_routes_v2" || etaSource === "amazon_location_routes"
+    ? he.arrivalTime.sourceAmazon
+    : etaSource === "mock" ? he.arrivalTime.sourceMock : null;
   return (
     <div className="arrival-time-field">
       <label>
@@ -58,8 +64,22 @@ export function ArrivalTimeField({
             {he.arrivalTime.restoreAuto}
           </button>
         </div>
+      ) : navStatus === "calculating" ? (
+        <span data-testid="arrival-hint">{he.arrivalTime.calculating}</span>
       ) : (
-        <span data-testid="arrival-hint">{he.arrivalTime.autoHint}</span>
+        <div data-testid="arrival-hint">
+          <span>{he.arrivalTime.autoHint}</span>
+          {drivingMins != null && (
+            <span data-testid="driving-duration" style={{ marginInlineStart: "0.5rem" }}>
+              {he.arrivalTime.drivingDuration(drivingMins)}
+            </span>
+          )}
+          {sourceLabel && (
+            <span data-testid="eta-source" style={{ marginInlineStart: "0.5rem", opacity: 0.7, fontSize: "0.85em" }}>
+              {sourceLabel}
+            </span>
+          )}
+        </div>
       )}
 
       <div className="row" style={{ alignItems: "center", gap: "0.75rem" }}>
