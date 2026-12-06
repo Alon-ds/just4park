@@ -51,6 +51,29 @@ export interface LotSearchResult {
   partial_error: string | null;
 }
 
+export interface WalkingEstimate {
+  duration_seconds: number;
+  arrival_at: string;
+}
+
+export interface PriceEstimate {
+  total_agorot: number | null;
+  status: string;
+  tariff_source: string | null;
+  reason: string | null;
+}
+
+export interface EnrichedLot {
+  lot: Lot;
+  walking: WalkingEstimate | null;
+  price: PriceEstimate | null;
+}
+
+export interface EnrichedSearchResult {
+  results: EnrichedLot[];
+  partial_errors: string[] | null;
+}
+
 export interface ListingSearchItem {
   id: string;
   lat: number;

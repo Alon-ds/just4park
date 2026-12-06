@@ -4,6 +4,7 @@ import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, routinesApi } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
+import { ComparePanel } from "../components/ComparePanel";
 import { ListingCard } from "../components/ListingCard";
 import { LotCard } from "../components/LotCard";
 import { RoutinesPanel } from "../components/RoutinesPanel";
@@ -13,7 +14,7 @@ import { he } from "../i18n/he";
 import { PLACES, TEL_AVIV_CENTER } from "../lib/places";
 import { todaySuggestion } from "../lib/suggestion";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
-import type { ListingSearchItem, Lot, ParkingKind, Routine, SearchFormState } from "../types";
+import type { EnrichedLot, ListingSearchItem, Lot, ParkingKind, Routine, SearchFormState } from "../types";
 
 interface Results {
   lots: Lot[] | null; // null = that request failed
@@ -56,6 +57,8 @@ export function SearchPage() {
   const [quote, setQuote] = useState<{ lotId: string; totalAgorot: number; status: string } | null>(null);
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [enriched, setEnriched] = useState<EnrichedLot[] | null>(null);
+  const [compareIds, setCompareIds] = useState<Set<string>>(new Set());
 
   // Proactive suggestion: needs the saved routines as soon as the page opens.
   useEffect(() => {
@@ -205,6 +208,8 @@ export function SearchPage() {
       return;
     }
     const lots = lotsRes.status === "fulfilled" ? lotsRes.value.lots : null;
+    setEnriched(null);
+    setCompareIds(new Set());
     setResults({
       lots,
       listings: listingsRes.status === "fulfilled" ? listingsRes.value : null,
@@ -214,9 +219,40 @@ export function SearchPage() {
       lotsFailed,
       listingsFailed,
     });
+    if (shouldSearchLots && lots && lots.length > 0) {
+      const durationMin = Math.max(1, Math.round((exitMs - arrivalMs) / 60_000));
+      lotsApi
+        .searchEnriched({ ...base, at: startAt, duration_minutes: durationMin })
+        .then((r) => setEnriched(r.results))
+        .catch(() => {});
+    }
   }
 
   const topLots = useMemo(() => results?.lots?.slice(0, 3) ?? null, [results?.lots]);
+
+  const enrichedMap = useMemo(() => {
+    if (!enriched) return new Map<string, EnrichedLot>();
+    const m = new Map<string, EnrichedLot>();
+    for (const e of enriched) m.set(e.lot.id, e);
+    return m;
+  }, [enriched]);
+
+  function toggleCompare(lotId: string) {
+    setCompareIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(lotId)) {
+        next.delete(lotId);
+      } else if (next.size < 4) {
+        next.add(lotId);
+      }
+      return next;
+    });
+  }
+
+  const compareItems = useMemo(
+    () => Array.from(compareIds).map((id) => enrichedMap.get(id)).filter((e): e is EnrichedLot => !!e),
+    [compareIds, enrichedMap],
+  );
 
   async function calculatePrice(lotId: string) {
     if (!results || quoteBusy) return;
@@ -402,21 +438,35 @@ export function SearchPage() {
               <h2>{he.search.topLotsHeading}</h2>
               {topLots !== null && topLots.length === 0 && <p className="muted">{he.search.noLots}</p>}
               <div className="cards">
-                {(topLots ?? []).map((l) => (
-                  <div key={l.id}>
-                    <LotCard lot={l} selected={selected === `lot:${l.id}`} />
-                    <button type="button" className="secondary" onClick={() => void calculatePrice(l.id)} disabled={quoteBusy !== null}>
-                      {quoteBusy === l.id ? he.common.loading : he.search.calculatePrice}
-                    </button>
-                    {quote?.lotId === l.id && (
-                      <p role="status" data-testid={`price-quote-${l.id}`}>
-                        {quote.status === "exact"
-                          ? `${he.search.priceResult}: ${(quote.totalAgorot / 100).toFixed(2)} ${he.common.shekel}`
-                          : he.search.priceUnavailable}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                {(topLots ?? []).map((l) => {
+                  const e = enrichedMap.get(l.id);
+                  return (
+                    <div key={l.id}>
+                      <LotCard
+                        lot={l}
+                        selected={selected === `lot:${l.id}`}
+                        walking={e?.walking}
+                        price={e?.price}
+                        onCompare={() => toggleCompare(l.id)}
+                        isCompared={compareIds.has(l.id)}
+                      />
+                      {!e && (
+                        <>
+                          <button type="button" className="secondary" onClick={() => void calculatePrice(l.id)} disabled={quoteBusy !== null}>
+                            {quoteBusy === l.id ? he.common.loading : he.search.calculatePrice}
+                          </button>
+                          {quote?.lotId === l.id && (
+                            <p role="status" data-testid={`price-quote-${l.id}`}>
+                              {quote.status === "exact"
+                                ? `${he.search.priceResult}: ${(quote.totalAgorot / 100).toFixed(2)} ${he.common.shekel}`
+                                : he.search.priceUnavailable}
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               {quoteError && <p className="error" role="alert">{quoteError}</p>}
             </section>
@@ -438,6 +488,11 @@ export function SearchPage() {
               </div>
             </section>
           )}
+          <ComparePanel
+            items={compareItems}
+            onRemove={(id) => toggleCompare(id)}
+            onClear={() => setCompareIds(new Set())}
+          />
         </div>
       )}
     </div>
