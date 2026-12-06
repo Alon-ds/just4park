@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { he } from "../i18n/he";
 import { filterPlaces } from "../lib/places";
 
@@ -21,8 +21,8 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
     setText(value);
   }, [value]);
 
-  const suggestions = open ? filterPlaces(text) : [];
-  const matchingSuggestions = filterPlaces(text);
+  const matchingSuggestions = useMemo(() => filterPlaces(text), [text]);
+  const suggestions = open ? matchingSuggestions : [];
   const expanded = suggestions.length > 0;
 
   function handleChange(next: string) {
