@@ -1,0 +1,30 @@
+"""Enriched parking search result with walking ETA and price estimate."""
+
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from services.shared.schemas.public_lot import LotOut
+
+
+class WalkingEstimate(BaseModel):
+    duration_seconds: int
+    arrival_at: datetime
+
+
+class PriceEstimate(BaseModel):
+    total_agorot: int | None = None
+    status: str
+    tariff_source: str | None = None
+    reason: str | None = None
+
+
+class EnrichedLot(BaseModel):
+    lot: LotOut
+    walking: WalkingEstimate | None = None
+    price: PriceEstimate | None = None
+
+
+class EnrichedSearchResult(BaseModel):
+    results: list[EnrichedLot]
+    partial_errors: list[str] | None = None

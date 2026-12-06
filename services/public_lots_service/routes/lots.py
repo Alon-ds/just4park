@@ -7,7 +7,11 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import boto3
+from botocore.config import Config as BotoConfig
+
 from services.public_lots_service.services import ranking
+from services.public_lots_service.services.enrichment import enrich_results
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
