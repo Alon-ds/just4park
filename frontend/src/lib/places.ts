@@ -6,14 +6,13 @@ export interface Place {
   aliases?: string[];
 }
 
-// Coordinates are verified against the Tel Aviv Municipality GIS public lots layer
-// and OpenStreetMap Nominatim, with the municipality lot centroid preferred where available.
+// Keep the original seven destination coordinates stable. New points are curated separately.
 export const PLACES: Place[] = [
-  { id: "dizengoff", name: "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3", lat: 32.0779938, lon: 34.7743493, aliases: ["Dizengoff Square"] },
+  { id: "dizengoff", name: "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3", lat: 32.0777, lon: 34.7745, aliases: ["Dizengoff Square"] },
   { id: "rabin", name: "\u05db\u05d9\u05db\u05e8 \u05e8\u05d1\u05d9\u05df", lat: 32.0807, lon: 34.7806, aliases: ["Rabin Square"] },
-  { id: "habima", name: "\u05ea\u05d9\u05d0\u05d8\u05e8\u05d5\u05df \u05d4\u05d1\u05d9\u05de\u05d4", lat: 32.0724611, lon: 34.7799751, aliases: ["Habima", "Habima Theater"] },
-  { id: "carmel", name: "\u05e9\u05d5\u05e7 \u05d4\u05db\u05e8\u05de\u05dc", lat: 32.0683679, lon: 34.7685526, aliases: ["Carmel Market"] },
-  { id: "sarona", name: "\u05e9\u05e8\u05d5\u05e0\u05d4", lat: 32.0711035, lon: 34.7870617, aliases: ["Sarona"] },
+  { id: "habima", name: "\u05ea\u05d9\u05d0\u05d8\u05e8\u05d5\u05df \u05d4\u05d1\u05d9\u05de\u05d4", lat: 32.0728, lon: 34.7794, aliases: ["Habima", "Habima Theater"] },
+  { id: "carmel", name: "\u05e9\u05d5\u05e7 \u05d4\u05db\u05e8\u05de\u05dc", lat: 32.0687, lon: 34.7683, aliases: ["Carmel Market"] },
+  { id: "sarona", name: "\u05e9\u05e8\u05d5\u05e0\u05d4", lat: 32.0719, lon: 34.7872, aliases: ["Sarona"] },
   { id: "jaffa", name: "\u05e0\u05de\u05dc \u05d9\u05e4\u05d5", lat: 32.0524, lon: 34.7506, aliases: ["Jaffa Port"] },
   { id: "hatachana", name: "\u05d4\u05ea\u05d7\u05e0\u05d4", lat: 32.0553, lon: 34.7594, aliases: ["Hatachana", "The Station"] },
   { id: "tel-aviv-port", name: "\u05e0\u05de\u05dc \u05ea\u05dc \u05d0\u05d1\u05d9\u05d1", lat: 32.0964, lon: 34.7736, aliases: ["\u05e0\u05de\u05dc \u05ea\u05d0", "Tel Aviv Port", "Namal Tel Aviv"] },

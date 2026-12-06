@@ -22,7 +22,7 @@ describe("AddressInput", () => {
     render(<AddressInput value="" onChange={onChange} />);
     await user.type(screen.getByRole("combobox"), DIZN);
     await user.click(screen.getByText(DIZENGOFF_RE));
-    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, { lat: 32.0779938, lon: 34.7743493 });
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, { lat: 32.0777, lon: 34.7745 });
   });
 
   it("calls onChange with null coords when the user clears the field", async () => {
@@ -54,5 +54,20 @@ describe("AddressInput", () => {
     await user.type(screen.getByRole("combobox"), "unknown place");
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
     expect(onChange).toHaveBeenLastCalledWith("unknown place", null);
+  });
+
+  it("selects a Hebrew suggestion with the keyboard in RTL", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    expect(input).toHaveAttribute("dir", "rtl");
+    await user.type(input, "ichilov");
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(
+      "\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1",
+      { lat: 32.080381, lon: 34.790155 },
+    );
   });
 });

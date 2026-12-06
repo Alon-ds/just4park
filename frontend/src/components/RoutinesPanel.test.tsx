@@ -36,7 +36,7 @@ describe("RoutinesPanel", () => {
     await user.selectOptions(screen.getByLabelText(he.routines.day), "3");
     await user.click(screen.getByRole("button", { name: he.routines.add }));
     expect(create).toHaveBeenCalledWith(
-      expect.objectContaining({ day_of_week: 3, departure_time: "08:30", destination_lat: 32.0779938 }),
+      expect.objectContaining({ day_of_week: 3, departure_time: "08:30", destination_lat: 32.0777 }),
     );
     expect(onChange).toHaveBeenCalledWith([existing, expect.objectContaining({ id: "r2" })]);
   });
