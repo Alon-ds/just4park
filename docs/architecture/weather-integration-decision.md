@@ -54,9 +54,9 @@ Fields: `precipitation_probability`, `precipitation`, `temperature_2m`, `apparen
 ## Configurable Thresholds (initial product values)
 
 ```python
-RAIN_PROBABILITY_THRESHOLD = 0.50   # 50 %
-HIGH_APPARENT_TEMP_C        = 32.0  # °C
-EXTREME_APPARENT_TEMP_C     = 38.0  # °C
+RAIN_PROBABILITY_THRESHOLD = 0.50  # 50 %
+HIGH_APPARENT_TEMP_C = 32.0  # °C
+EXTREME_APPARENT_TEMP_C = 38.0  # °C
 ```
 
 These are starting points for product tuning, not safety thresholds.
