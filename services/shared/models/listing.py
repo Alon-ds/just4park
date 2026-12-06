@@ -14,6 +14,7 @@ from services.shared.models.user import DEFAULT_CITY
 
 
 class ListingState(enum.StrEnum):
+    DRAFT = "draft"
     ACTIVE = "active"
     PAUSED = "paused"
 
