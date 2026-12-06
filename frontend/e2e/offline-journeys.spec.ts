@@ -260,7 +260,7 @@ test("position unavailable produces a distinct error after retry", async ({ page
 });
 
 test("saved home location sets origin coordinates", async ({ page }) => {
-  const savedHome = { id: "home-1", label: "בית", lat: 32.08, lon: 34.78, type: "home" };
+  const savedHome = { id: "home-1", label: he.origin.home, lat: 32.08, lon: 34.78, type: "home" };
   await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [savedHome] }));
   await page.goto("/");
   const homeBtn = page.getByRole("button", { name: he.origin.home });
