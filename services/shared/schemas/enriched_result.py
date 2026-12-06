@@ -19,10 +19,18 @@ class PriceEstimate(BaseModel):
     reason: str | None = None
 
 
+class AvailabilityForecast(BaseModel):
+    predicted_status: str
+    availability_probability: float | None = None
+    reliability: str
+    source: str
+
+
 class EnrichedLot(BaseModel):
     lot: LotOut
     walking: WalkingEstimate | None = None
     price: PriceEstimate | None = None
+    forecast: AvailabilityForecast | None = None
 
 
 class EnrichedSearchResult(BaseModel):

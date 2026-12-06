@@ -10,6 +10,7 @@ from services.public_lots_service.services.navigation_provider import RoutesClie
 from services.public_lots_service.services.pricing import Tariff, calculate_price
 from services.public_lots_service.services.tariff_registry import lookup as registry_lookup
 from services.shared.schemas.enriched_result import (
+    AvailabilityForecast,
     EnrichedLot,
     PriceEstimate,
     WalkingEstimate,
@@ -91,5 +92,24 @@ async def enrich_results(
     enriched = []
     for lot, walking in zip(lots, walking_results, strict=False):
         price = estimate_price(lot, duration_minutes)
-        enriched.append(EnrichedLot(lot=lot, walking=walking, price=price))
+        forecast = _build_forecast(lot)
+        enriched.append(EnrichedLot(lot=lot, walking=walking, price=price, forecast=forecast))
     return enriched
+
+
+def _build_forecast(lot: LotOut) -> AvailabilityForecast | None:
+    if lot.source == "forecast":
+        return AvailabilityForecast(
+            predicted_status=lot.status.value,
+            availability_probability=lot.confidence if lot.confidence < 1.0 else None,
+            reliability="medium" if lot.confidence >= 0.5 else "low",
+            source="historical_pattern",
+        )
+    if lot.source == "live" and not lot.is_stale:
+        return AvailabilityForecast(
+            predicted_status=lot.status.value,
+            availability_probability=lot.confidence,
+            reliability="high",
+            source="live_reading",
+        )
+    return None

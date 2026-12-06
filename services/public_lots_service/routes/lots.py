@@ -2,8 +2,6 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-import boto3
-from botocore.config import Config as BotoConfig
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
 from sqlalchemy import select
@@ -11,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services import ranking
 from services.public_lots_service.services.enrichment import enrich_results
+from services.public_lots_service.services.routes_client import budget_remaining, get_routes_client
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
@@ -163,14 +162,7 @@ async def search_enriched(
 ) -> EnrichedSearchResult:
     """Search with walking ETA and price estimates per lot."""
     base = await search(lat, lon, radius_m, city, at, _user, session)
-    try:
-        routes_client = boto3.client(
-            "geo-routes",
-            region_name=settings.AWS_REGION,
-            config=BotoConfig(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
-        )
-    except Exception:
-        routes_client = None
+    routes_client = get_routes_client() if budget_remaining() > 0 else None
     departure = at or datetime.now(UTC)
     enriched = await enrich_results(
         base.lots, (lat, lon), departure, routes_client, duration_minutes
