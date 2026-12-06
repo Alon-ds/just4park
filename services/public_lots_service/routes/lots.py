@@ -2,13 +2,12 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+import boto3
+from botocore.config import Config as BotoConfig
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
-import boto3
-from botocore.config import Config as BotoConfig
 
 from services.public_lots_service.services import ranking
 from services.public_lots_service.services.enrichment import enrich_results
@@ -29,6 +28,7 @@ from services.shared.errors import NOT_FOUND, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.enriched_result import EnrichedSearchResult
 from services.shared.schemas.pricing_contract import (
     CalculationStatus,
     PriceLineItemSchema,
@@ -146,6 +146,36 @@ async def search(
         out.score = ranking.score(option)
         outs[lot.id] = out
     return LotSearchResult(lots=[outs[o.lot_id] for o in ranking.rank(options)])
+
+
+@router.get("/search/enriched", response_model=EnrichedSearchResult)
+async def search_enriched(
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+    radius_m: int = Query(default=1000, ge=1, le=5000),
+    duration_minutes: int = Query(default=120, ge=1, le=1440),
+    city: str = DEFAULT_CITY,
+    at: AwareDatetime | None = Query(
+        default=None, description="Arrival time; > 30 min ahead switches to the forecast"
+    ),
+    _user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> EnrichedSearchResult:
+    """Search with walking ETA and price estimates per lot."""
+    base = await search(lat, lon, radius_m, city, at, _user, session)
+    try:
+        routes_client = boto3.client(
+            "geo-routes",
+            region_name=settings.AWS_REGION,
+            config=BotoConfig(connect_timeout=3, read_timeout=5, retries={"max_attempts": 1}),
+        )
+    except Exception:
+        routes_client = None
+    departure = at or datetime.now(UTC)
+    enriched = await enrich_results(
+        base.lots, (lat, lon), departure, routes_client, duration_minutes
+    )
+    return EnrichedSearchResult(results=enriched)
 
 
 @router.get("/{lot_id}/price", response_model=PriceQuoteSchema)

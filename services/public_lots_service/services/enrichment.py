@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from services.public_lots_service.services.navigation_provider import RoutesClient, walking_eta
 from services.public_lots_service.services.pricing import Tariff, calculate_price
@@ -62,9 +62,7 @@ async def _safe_walking_eta(
     departure: datetime,
 ) -> WalkingEstimate | None:
     try:
-        seconds, arrival = await walking_eta(
-            client, origin, (lot.lat, lot.lon), departure
-        )
+        seconds, arrival = await walking_eta(client, origin, (lot.lat, lot.lon), departure)
         return WalkingEstimate(duration_seconds=seconds, arrival_at=arrival)
     except Exception:
         logger.debug("Walking ETA failed for lot %s", lot.id, exc_info=True)
@@ -80,7 +78,6 @@ async def enrich_results(
 ) -> list[EnrichedLot]:
     now = datetime.now(UTC)
     walking_departure = departure or now
-    errors: list[str] = []
 
     walking_tasks = []
     if routes_client:
@@ -92,7 +89,7 @@ async def enrich_results(
         walking_results = [None] * len(lots)
 
     enriched = []
-    for lot, walking in zip(lots, walking_results):
+    for lot, walking in zip(lots, walking_results, strict=False):
         price = estimate_price(lot, duration_minutes)
         enriched.append(EnrichedLot(lot=lot, walking=walking, price=price))
     return enriched
