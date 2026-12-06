@@ -3,7 +3,7 @@
 
 export type LotStatus = "AVAILABLE" | "LIMITED" | "FULL" | "CLOSED" | "UNKNOWN";
 export type PackageType = "hourly" | "daily" | "nightly";
-export type ListingState = "active" | "paused";
+export type ListingState = "draft" | "active" | "paused";
 
 export interface User {
   id: string;

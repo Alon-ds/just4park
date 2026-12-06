@@ -167,4 +167,14 @@ describe("HostPage", () => {
     renderPage();
     await waitFor(() => expect(screen.getAllByRole("button", { name: he.host.removeWindow })).toHaveLength(2));
   });
+
+  it("shows an unpublished draft without a publication shortcut", async () => {
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([{ ...listing, state: "draft" }]);
+    listingBookings.mockResolvedValue([]);
+    renderPage();
+    const item = await screen.findByTestId("my-listing");
+    expect(item).toHaveTextContent(he.host.state.draft);
+    expect(screen.queryByRole("button", { name: he.host.resume })).not.toBeInTheDocument();
+  });
 });

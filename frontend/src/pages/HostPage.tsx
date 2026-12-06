@@ -398,7 +398,7 @@ export function HostPage() {
                   ))}
                 </ul>
               )}
-              {confirmPauseId === l.id ? (
+              {l.state !== "draft" && (confirmPauseId === l.id ? (
                 <div className="warning row" role="alertdialog" aria-label={he.host.pauseConfirm}>
                   <span>{he.host.pauseConfirm}</span>
                   <button type="button" className="danger" onClick={() => void doToggle(l)}>
@@ -412,7 +412,7 @@ export function HostPage() {
                 <button type="button" className="secondary" onClick={() => requestToggle(l)}>
                   {l.state === "active" ? he.host.pause : he.host.resume}
                 </button>
-              )}
+              ))}
             </article>
           ))}
         </div>

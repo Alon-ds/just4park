@@ -1,8 +1,10 @@
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from scripts import seed_demo, seed_lots
 from services.public_lots_service.services.gis_client import GISLotRaw
+from services.shared.config import settings
 from services.shared.models import (
     AvailabilityWindow,
     Booking,
@@ -68,3 +70,9 @@ async def test_seed_demo_tolerates_existing_user(db_session: AsyncSession, monke
     host = (await db_session.execute(select(User).where(User.email == seed_demo.HOST))).scalar_one()
     assert host.roles == ["host"]
     assert await db_session.scalar(select(func.count()).select_from(User)) == 3
+
+
+async def test_seed_demo_refuses_production_before_database_access(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    with pytest.raises(RuntimeError, match="development environment"):
+        await seed_demo.seed(None)

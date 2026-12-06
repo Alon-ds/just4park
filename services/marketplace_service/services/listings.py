@@ -11,6 +11,7 @@ from services.marketplace_service.services.quotes import (
     overlapping_bookings_stmt,
     price_for,
 )
+from services.shared.config import settings
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.geo import EARTH_RADIUS_M, haversine_m
 from services.shared.models import (
@@ -86,9 +87,14 @@ async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
 
 
 async def create_listing(
-    session: AsyncSession, host_id: uuid.UUID, data: ListingCreate
+    session: AsyncSession, host_id: uuid.UUID, data: ListingCreate, *, draft: bool = True
 ) -> ListingOut:
-    if not is_rentable(data.parking_right_type, data.rental_eligibility):
+    if not draft and settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Public listing creation requires verification and review", 403)
+    if not draft and (
+        data.parking_right_type in BLOCKED_PARKING_RIGHTS
+        or data.rental_eligibility != ELIGIBLE_RENTAL
+    ):
         raise AppError(
             LISTING_NOT_ELIGIBLE,
             "Only parking you own with permitted rental eligibility can be listed",
@@ -103,6 +109,7 @@ async def create_listing(
         vehicle_limits=data.vehicle_limits,
         parking_right_type=data.parking_right_type,
         rental_eligibility=data.rental_eligibility,
+        state=ListingState.DRAFT if draft else ListingState.ACTIVE,
     )
     session.add(listing)
     await session.flush()
@@ -111,11 +118,13 @@ async def create_listing(
     return await _out(session, listing)
 
 
-async def get_listing(session: AsyncSession, listing_id: uuid.UUID) -> ListingOut:
-    listing = (
-        await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
-    ).scalar_one_or_none()
+async def get_listing(
+    session: AsyncSession, listing_id: uuid.UUID, user_id: uuid.UUID
+) -> ListingOut:
+    listing = await session.get(Listing, listing_id)
     if listing is None:
+        raise AppError(NOT_FOUND, "Listing not found", 404)
+    if listing.state is ListingState.DRAFT and listing.host_id != user_id:
         raise AppError(NOT_FOUND, "Listing not found", 404)
     return await _out(session, listing)
 
@@ -137,6 +146,11 @@ async def update_listing(
         raise AppError(NOT_FOUND, "Listing not found", 404)
     if listing.host_id != host_id:
         raise AppError(FORBIDDEN, "Not your listing", 403)
+    if data.state is not None and (
+        (listing.state is ListingState.DRAFT and data.state is not ListingState.DRAFT)
+        or (listing.state is not ListingState.DRAFT and data.state is ListingState.DRAFT)
+    ):
+        raise AppError(FORBIDDEN, "Draft publication requires verification and review", 403)
     if data.access_type is not None:
         listing.access_type = data.access_type
     if data.state is not None:

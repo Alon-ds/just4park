@@ -18,12 +18,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from scripts import seed_lots
+from services.shared.config import settings
 from services.shared.database import SessionLocal
 from services.shared.models import (
     AvailabilityWindow,
     Booking,
     BookingStatus,
     Listing,
+    ListingState,
     PackageType,
     Payment,
     PaymentStatus,
@@ -138,6 +140,7 @@ async def _get_or_create_listing(
         access_type=spec.access_type,
         parking_right_type="owned",
         rental_eligibility="permitted",
+        state=ListingState.ACTIVE,
     )
     session.add(listing)
     await session.flush()
@@ -229,6 +232,8 @@ async def _seed_routines(session: AsyncSession, driver: User) -> int:
 
 async def seed(session: AsyncSession, now: datetime | None = None) -> dict[str, int]:
     """Seed everything; returns how many rows each step created on this run."""
+    if settings.ENV != "dev":
+        raise RuntimeError("Demo data seeding is allowed only in the development environment")
     now = now or datetime.now(UTC)
     summary: dict[str, int] = {}
     if not await session.scalar(select(func.count()).select_from(PublicLot)):

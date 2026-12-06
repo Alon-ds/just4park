@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.marketplace_service.services import bookings as booking_svc
 from services.marketplace_service.services import listings as svc
 from services.shared.auth import get_current_user, require_role
+from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import VALIDATION, AppError
 from services.shared.models import BookingStatus, User
@@ -30,7 +31,18 @@ async def create_listing(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
-    return await svc.create_listing(session, host.id, body)
+    if settings.ENV != "dev":
+        raise AppError("PUBLICATION_REVIEW_REQUIRED", "Use the draft listing workflow", 403)
+    return await svc.create_listing(session, host.id, body, draft=False)
+
+
+@router.post("/drafts", response_model=ListingOut, status_code=201)
+async def create_draft(
+    body: ListingCreate,
+    host: User = Depends(require_host),
+    session: AsyncSession = Depends(get_session),
+) -> ListingOut:
+    return await svc.create_listing(session, host.id, body, draft=True)
 
 
 # Static paths are declared before "/{listing_id}" so they are not parsed as ids.
@@ -71,10 +83,10 @@ async def search(
 @router.get("/{listing_id}", response_model=ListingOut)
 async def get_listing(
     listing_id: uuid.UUID,
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
-    return await svc.get_listing(session, listing_id)
+    return await svc.get_listing(session, listing_id, user.id)
 
 
 @router.get("/{listing_id}/bookings", response_model=list[BookingOut])

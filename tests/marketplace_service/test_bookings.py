@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from datetime import datetime
 from decimal import Decimal
@@ -15,6 +16,7 @@ from services.marketplace_service.services import bookings as booking_svc
 from services.shared.auth import create_jwt
 from services.shared.config import settings
 from services.shared.database import get_session
+from services.shared.errors import AppError
 from services.shared.models import (
     AvailabilityWindow,
     Booking,
@@ -39,6 +41,13 @@ async def request_booking(client: httpx.AsyncClient, quote_id: str, key: str) ->
     return await client.post(
         "/v1/bookings/requests", json={"quote_id": quote_id, "idempotency_key": key}
     )
+
+
+async def test_direct_booking_service_is_disabled_in_production(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    with pytest.raises(AppError) as error:
+        await booking_svc.create_booking(None, uuid.uuid4(), uuid.uuid4(), "new-booking")
+    assert error.value.status == 403
 
 
 async def test_direct_booking_is_blocked_in_production(
