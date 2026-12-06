@@ -119,7 +119,8 @@ export function SearchPage() {
   const [form, setForm] = useState<SearchFormState>(initialFormState);
   const [origin, setOriginRaw] = useState<OriginCoords | null>(null);
   const setOrigin = (o: OriginCoords | null) => {
-    gpsSerialRef.current++;
+    invalidatePendingRoute();
+    invalidatePendingSearch();
     setOriginRaw(o);
   };
   const [mapPinTarget, setMapPinTarget] = useState<MapPinTarget | null>(null);
@@ -144,6 +145,38 @@ export function SearchPage() {
   const gpsSerialRef = useRef(0);
   const [eta, setEta] = useState<NavigationResult | null>(null);
   const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
+  const mountedRef = useRef(true);
+  const latestFormRef = useRef(form);
+  latestFormRef.current = form;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      searchSerialRef.current++;
+      etaSerialRef.current++;
+      gpsSerialRef.current++;
+    };
+  }, []);
+
+  function invalidatePendingSearch() {
+    searchSerialRef.current++;
+    setBusy(false);
+    setResults(null);
+    setSelected(null);
+    setCompareIds([]);
+    setError(null);
+  }
+
+  function invalidatePendingRoute() {
+    etaSerialRef.current++;
+    gpsSerialRef.current++;
+    setRouteBusy(false);
+    setRouteError(null);
+    setEta(null);
+    setNavStatus("idle");
+    setForm(resetAutoArrival);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -203,6 +236,8 @@ export function SearchPage() {
     if (mapPinTarget === "origin") {
       setOrigin({ ...pendingPin, label: he.origin.mapPinSet });
     } else {
+      invalidatePendingRoute();
+      invalidatePendingSearch();
       setForm((f) => ({
         ...f,
         destinationLabel: he.search.pickOnMap,
@@ -227,7 +262,8 @@ export function SearchPage() {
     const serial = ++etaSerialRef.current;
     const key = etaRequestKey(loc, dest, departureLocal);
     latestEtaKeyRef.current = key;
-    const isStale = () => etaSerialRef.current !== serial || latestEtaKeyRef.current !== key;
+    const isStale = () =>
+      !mountedRef.current || etaSerialRef.current !== serial || latestEtaKeyRef.current !== key;
 
     // In-flight deduplication: if we already have a pending request for the same key, join it
     const existing = getInflight(key);
@@ -280,6 +316,11 @@ export function SearchPage() {
   }
 
   function applyEtaResult(nav: NavigationResult) {
+    const latestForm = latestFormRef.current;
+    if (!latestForm.arrivalIsManual &&
+        (latestForm.arrivalAt !== nav.arrivalAt || !arrivalConfirmedRef.current)) {
+      invalidatePendingSearch();
+    }
     setEta(nav);
     setNavStatus("success");
     setRouteError(null);
@@ -295,11 +336,12 @@ export function SearchPage() {
 
   function handleEtaError(err: unknown, requestKey: string) {
     const errorStatus = classifyNavigationError(err);
-    setNavStatus(errorStatus);
     // Don't clear a valid ETA for the current inputs if a duplicate/stale request failed
     if (eta && eta.key === requestKey && eta.status === "success") {
+      setNavStatus("success");
       return;
     }
+    setNavStatus(errorStatus);
     setEta(null);
     setForm(resetAutoArrival);
     setRouteError(navigationStatusMessage(errorStatus));
@@ -336,6 +378,7 @@ export function SearchPage() {
         return;
       }
       const gps = { lat: pos.lat, lon: pos.lon };
+      invalidatePendingSearch();
       setOriginRaw({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
         await fetchEta(gps, confirmedDest, form.departureAt);
@@ -421,6 +464,8 @@ export function SearchPage() {
       setError(he.search.chooseSuggestedDestination);
       return;
     }
+    invalidatePendingRoute();
+    invalidatePendingSearch();
     const arrivalAt = form.departureAt;
     const exitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(arrivalAt, form.durationMinutes);
     setForm((f) => ({ ...f, arrivalAt, arrivalIsManual: true, exitAt }));
@@ -440,6 +485,8 @@ export function SearchPage() {
   // Populate origin + destination from suggestion; preserve parking duration
   function applySuggestion() {
     if (!suggestion || busy) return;
+    invalidatePendingRoute();
+    invalidatePendingSearch();
     const suggDest = { lat: suggestion.routine.destination_lat, lon: suggestion.routine.destination_lon };
     cancelMapSelection();
 
@@ -513,6 +560,8 @@ export function SearchPage() {
     setBusy(true);
     setError(null);
     setSelected(null);
+    setResults(null);
+    setCompareIds([]);
 
     const startAt = localInputToUtcIso(arrivalLocal);
     const endAt = localInputToUtcIso(exitLocal);
@@ -557,7 +606,7 @@ export function SearchPage() {
     ]);
 
     // Discard stale responses.
-    if (searchSerialRef.current !== serial) return;
+    if (!mountedRef.current || searchSerialRef.current !== serial) return;
 
     setBusy(false);
     const lotsFailed = shouldSearchLots && lotsRes.status === "rejected";
@@ -647,6 +696,8 @@ export function SearchPage() {
             <AddressInput
               value={form.destinationLabel}
               onChange={(label, coords) => {
+                invalidatePendingRoute();
+                invalidatePendingSearch();
                 setForm((f) => ({
                   ...f,
                   destinationLabel: label,
@@ -691,37 +742,46 @@ export function SearchPage() {
             etaSeconds={eta?.key === currentEtaKey ? eta.durationSeconds : null}
             etaSource={eta?.key === currentEtaKey ? eta.source : undefined}
             navStatus={navStatus}
-            onDepartureChange={(v) =>
+            onDepartureChange={(v) => {
+              invalidatePendingRoute();
+              invalidatePendingSearch();
               setForm((f) => ({
                 ...f,
                 departureAt: v,
                 arrivalAt: f.arrivalIsManual ? f.arrivalAt : v,
                 exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : v, f.durationMinutes),
-              }))
-            }
-            onArrivalChange={(v, isManual) =>
+              }));
+            }}
+            onArrivalChange={(v, isManual) => {
+              invalidatePendingRoute();
+              invalidatePendingSearch();
               setForm((f) => ({
                 ...f,
                 arrivalAt: isManual ? v : f.departureAt,
                 arrivalIsManual: isManual,
                 exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(isManual ? v : f.departureAt, f.durationMinutes),
-              }))
-            }
-            onExitChange={(v) => setForm((f) => ({ ...f, exitAt: v }))}
-            onDurationChange={(mins) =>
+              }));
+            }}
+            onExitChange={(v) => {
+              invalidatePendingSearch();
+              setForm((f) => ({ ...f, exitAt: v }));
+            }}
+            onDurationChange={(mins) => {
+              invalidatePendingSearch();
               setForm((f) => ({
                 ...f,
                 durationMinutes: mins,
                 exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalAt, mins),
-              }))
-            }
-            onExitTimeModeChange={(fixed) =>
+              }));
+            }}
+            onExitTimeModeChange={(fixed) => {
+              invalidatePendingSearch();
               setForm((f) => ({
                 ...f,
                 exitTimeFixed: fixed,
                 exitAt: fixed ? f.exitAt : computeExitAt(f.arrivalAt, f.durationMinutes),
-              }))
-            }
+              }));
+            }}
           />
           {/* Parking type */}
           <fieldset>
@@ -733,7 +793,10 @@ export function SearchPage() {
                   name="parkingKind"
                   value={kind}
                   checked={form.parkingKind === kind}
-                  onChange={() => setForm((f) => ({ ...f, parkingKind: kind }))}
+                  onChange={() => {
+                    invalidatePendingSearch();
+                    setForm((f) => ({ ...f, parkingKind: kind }));
+                  }}
                 />
                 {he.parkingKind[kind]}
               </label>
@@ -752,7 +815,10 @@ export function SearchPage() {
               step="100"
               value={form.radiusM}
               aria-label={he.search.radius}
-              onChange={(e) => setForm((f) => ({ ...f, radiusM: Number(e.target.value) }))}
+              onChange={(e) => {
+                invalidatePendingSearch();
+                setForm((f) => ({ ...f, radiusM: Number(e.target.value) }));
+              }}
             />
           </div>
           {/* Budget */}
@@ -764,7 +830,10 @@ export function SearchPage() {
               step="0.01"
               value={form.maxPrice}
               placeholder={he.search.noLimit}
-              onChange={(e) => setForm((f) => ({ ...f, maxPrice: e.target.value }))}
+              onChange={(e) => {
+                invalidatePendingSearch();
+                setForm((f) => ({ ...f, maxPrice: e.target.value }));
+              }}
             />
           </label>
           {form.parkingKind !== "private" && shekelsToAgorot(form.maxPrice) !== null && (
@@ -772,7 +841,10 @@ export function SearchPage() {
               <input
                 type="checkbox"
                 checked={form.includeUnknownPriceAlternatives}
-                onChange={(e) => setForm((f) => ({ ...f, includeUnknownPriceAlternatives: e.target.checked }))}
+                onChange={(e) => {
+                  invalidatePendingSearch();
+                  setForm((f) => ({ ...f, includeUnknownPriceAlternatives: e.target.checked }));
+                }}
               />
               {he.search.showUnknownPrices}
             </label>

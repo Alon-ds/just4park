@@ -517,6 +517,34 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchListings).not.toHaveBeenCalled();
   });
 
+  it("discards a pending search after the budget changes", async () => {
+    let resolveSearch!: (value: unknown) => void;
+    searchV2Spy.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
+    const { user } = await ready();
+    await click(user, he.search.submit);
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    fireEvent.change(screen.getByLabelText(he.search.maxPrice), { target: { value: "20" } });
+    await act(async () => resolveSearch(makeV2Response([makeRecommendedLot("stale")])));
+    expect(screen.queryByText("Lot stale")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: he.search.submit })).not.toBeDisabled();
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("fresh")]));
+    await click(user, he.search.submit);
+    expect(await screen.findByText("Lot fresh")).toBeInTheDocument();
+    expect(searchV2Spy.mock.calls[1][0]).toMatchObject({ max_total_agorot: 2000 });
+  });
+
+  it("discards a pending ETA error after the user manually overrides arrival", async () => {
+    let rejectRoute!: (reason: Error) => void;
+    drivingEta.mockReturnValueOnce(new Promise((_resolve, reject) => { rejectRoute = reject; }));
+    const { user, arrival } = await ready();
+    await click(user, he.search.calculateArrival);
+    await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
+    await act(async () => rejectRoute(new Error("old route")));
+    expect(arrival).toHaveValue("2026-12-02T18:00");
+    expect(screen.queryByText(he.search.routeUnavailable)).not.toBeInTheDocument();
+  });
+
   it("sends an exact typed budget that the browser accepts", async () => {
     const { user } = await ready();
     const budget = screen.getByLabelText(he.search.maxPrice) as HTMLInputElement;
