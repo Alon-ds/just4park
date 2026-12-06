@@ -50,7 +50,7 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await page.keyboard.press("Enter");
   await expect(destination).toHaveValue(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
 
-  const submit = page.getByRole("button", { name: he.search.submit, exact: true });
+  const submit = page.locator("form button[type='submit']");
   await submit.click();
   await expect.poll(() => calls).toBe(1);
   await expect(submit).toBeDisabled();
