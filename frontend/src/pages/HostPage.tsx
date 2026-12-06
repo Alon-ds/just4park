@@ -283,9 +283,11 @@ export function HostPage() {
                   ))}
                 </ul>
               )}
-              <button type="button" className="secondary" onClick={() => void toggle(l)}>
-                {l.state === "active" ? he.host.pause : he.host.resume}
-              </button>
+              {l.state !== "draft" && (
+                <button type="button" className="secondary" onClick={() => void toggle(l)}>
+                  {l.state === "active" ? he.host.pause : he.host.resume}
+                </button>
+              )}
             </article>
           ))}
         </div>

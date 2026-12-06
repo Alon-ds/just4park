@@ -46,7 +46,7 @@ async def test_booking_idempotency_key_unique_and_tz_aware(db_session: AsyncSess
     db_session.add(listing)
     await db_session.flush()
     assert listing.city == "tel_aviv"
-    assert listing.state == ListingState.ACTIVE
+    assert listing.state == ListingState.DRAFT
 
     start = datetime.now(UTC)
     end = start + timedelta(hours=2)

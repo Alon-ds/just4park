@@ -93,4 +93,14 @@ describe("HostPage", () => {
     expect(item).toHaveTextContent(he.booking.statusValues.confirmed);
     expect(item).toHaveTextContent("20.00");
   });
+
+  it("shows an unpublished draft without a publication shortcut", async () => {
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([{ ...listing, state: "draft" }]);
+    listingBookings.mockResolvedValue([]);
+    renderPage();
+    const item = await screen.findByTestId("my-listing");
+    expect(item).toHaveTextContent(he.host.state.draft);
+    expect(screen.queryByRole("button", { name: he.host.resume })).not.toBeInTheDocument();
+  });
 });
