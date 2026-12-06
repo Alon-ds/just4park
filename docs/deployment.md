@@ -155,6 +155,33 @@ bash /opt/just4park/scripts/deploy.sh    # picks up the certificate and enables 
 Renewal runs from certbot's systemd timer; nginx keeps serving the webroot, and the
 deploy hook reloads nginx with the new certificate.
 
+## Rollback
+
+If a deployment causes issues, roll back to the previous commit:
+
+```bash
+# Find the previous commit from the deploy history
+tail -5 /var/lib/just4park/deploy-history
+
+# Roll back (skips database migrations to avoid accidental downgrades)
+bash /opt/just4park/scripts/rollback.sh <previous-commit-sha>
+```
+
+The rollback script restores the previous frontend build from the backup kept by deploy.sh.
+If the previous build is not available, it rebuilds from the rolled-back commit.
+
+Database migrations are intentionally skipped during rollback. If the rolled-back code
+requires an older schema, handle the migration manually after verifying compatibility.
+
+## Deployment history
+
+Each deploy and rollback appends a line to `/var/lib/just4park/deploy-history`:
+
+```
+2026-12-06T15:30:00Z  <deployed-sha>  <previous-sha>
+2026-12-06T16:00:00Z  <rolled-back-sha>  ROLLBACK
+```
+
 ## Operations
 
 ```bash
