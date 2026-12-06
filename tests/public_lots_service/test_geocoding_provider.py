@@ -26,7 +26,11 @@ class FakePlacesClient:
 
     def get_place(self, **kwargs: Any) -> dict[str, Any]:
         self.calls.append(("get_place", kwargs))
-        return {"PlaceId": kwargs["PlaceId"], "Title": "Holon, Israel", "Position": [34.7722, 32.0117]}
+        return {
+            "PlaceId": kwargs["PlaceId"],
+            "Title": "Holon, Israel",
+            "Position": [34.7722, 32.0117],
+        }
 
     def reverse_geocode(self, **kwargs: Any) -> dict[str, Any]:
         self.calls.append(("reverse_geocode", kwargs))
@@ -66,7 +70,9 @@ def test_places_v2_forward_and_reverse_geocoding_use_longitude_latitude_order() 
     assert reverse.label == "Holon, Israel"
 
 
-@pytest.mark.parametrize("query,expected", [("rishon", "fixture-rishon"), ("haifa", "fixture-haifa")])
+@pytest.mark.parametrize(
+    "query,expected", [("rishon", "fixture-rishon"), ("haifa", "fixture-haifa")]
+)
 def test_mock_provider_supports_repeatable_out_of_city_search(query: str, expected: str) -> None:
     results = MockGeocodingProvider().suggest(query, "en")
     assert [place.place_id for place in results] == [expected]

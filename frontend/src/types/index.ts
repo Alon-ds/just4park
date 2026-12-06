@@ -75,6 +75,8 @@ export interface JourneyLeg {
   duration_seconds: number | null;
   status: "exact" | "unavailable";
   provider: string | null;
+  computed_at?: string | null;
+  traffic_data_available?: boolean | null;
 }
 
 export interface PriceEstimate {
@@ -117,6 +119,15 @@ export interface RecommendedLot {
   walking: JourneyLeg;
   price: PriceEstimate;
   availability: AvailabilityEvidence;
+  arrival_prediction?: {
+    target_arrival_at: string | null;
+    horizon_minutes: number | null;
+    probability_available: number | null;
+    prediction_status: string;
+    model_version: string | null;
+    validated_for_production: boolean;
+    limitation: string | null;
+  };
   distance_m: number;
   ranking: RankingExplanation;
 }

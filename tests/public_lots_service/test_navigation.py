@@ -70,7 +70,8 @@ async def test_authenticated_route_endpoint_uses_aws(
         app.dependency_overrides.pop(get_current_user, None)
     assert response.status_code == 200
     assert response.json()["arrival_at"] == "2026-12-02T16:31:00Z"
-    assert response.json()["source"] == "amazon_location_routes"
+    assert response.json()["source"] == "amazon_location_routes_v2"
+    assert response.json()["traffic_data_available"] is True
 
 
 @pytest.mark.asyncio
@@ -122,7 +123,8 @@ async def test_places_suggestions_use_authenticated_mock_provider(monkeypatch) -
                 "/v1/navigation/places/suggest", params={"q": "rishon", "language": "en"}
             )
             resolved = await client.post(
-                "/v1/navigation/places/resolve", json={"place_id": "fixture-rishon", "language": "en"}
+                "/v1/navigation/places/resolve",
+                json={"place_id": "fixture-rishon", "language": "en"},
             )
     finally:
         app.dependency_overrides.pop(get_current_user, None)

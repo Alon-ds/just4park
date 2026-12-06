@@ -4,13 +4,14 @@ import { defineConfig } from "vitest/config";
 // Each public prefix is proxied to its backend service with the prefix stripped,
 // e.g. /api/lots/v1/lots/search -> http://localhost:8002/v1/lots/search.
 // The production nginx uses the same prefixes.
+const apiBasePort = Number(process.env.JUST4PARK_API_BASE_PORT ?? 8001);
 const services: Record<string, number> = {
-  "/api/users": 8001,
-  "/api/lots": 8002,
-  "/api/marketplace": 8003,
-  "/api/assistant": 8004,
-  "/api/appeals": 8005,
-  "/api/cv": 8006,
+  "/api/users": apiBasePort,
+  "/api/lots": apiBasePort + 1,
+  "/api/marketplace": apiBasePort + 2,
+  "/api/assistant": apiBasePort + 3,
+  "/api/appeals": apiBasePort + 4,
+  "/api/cv": apiBasePort + 5,
 };
 
 const proxy = Object.fromEntries(

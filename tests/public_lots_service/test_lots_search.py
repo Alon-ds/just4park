@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service.serving import predict_availability_batch
 from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.shared.config import settings
@@ -383,6 +384,8 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
 
     departure = datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=5)
     arrivals: dict[str, datetime] = {}
+    current_lookup_time: list[datetime] = []
+    prediction_targets: dict[str, datetime] = {}
 
     async def fake_drive(_user_id, _origin, destination, _departure):
         return 600 if destination[1] == CENTER[1] else 1200
@@ -391,8 +394,13 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
         return 180
 
     async def fake_occupancies(_session, lot_ids, at, now=None):
+        current_lookup_time.append(at)
+        assert now == at
+        assert at != departure + timedelta(seconds=600)
         for lot_id in lot_ids:
-            arrivals[lot_id] = at
+            arrivals[lot_id] = departure + timedelta(
+                seconds=600 if lot_id == "candidate-a" else 1200
+            )
         return {
             lot_id: lots_routes.OccupancyReading(
                 status=LotStatus.AVAILABLE,
@@ -404,11 +412,19 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
             for lot_id in lot_ids
         }
 
+    def fake_predictions(requests):
+        prediction_targets.update(
+            {request.lot_id: request.target_arrival_time for request in requests}
+        )
+        return predict_availability_batch(requests)
+
     monkeypatch.setattr(lots_routes.settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(lots_routes.settings, "PREDICTION_MODE", "synthetic_demo")
     monkeypatch.setattr(lots_routes.routing_policy, "drive", fake_drive)
     monkeypatch.setattr(lots_routes.routing_policy, "walk", fake_walk)
     occupancy = AsyncMock(side_effect=fake_occupancies)
     monkeypatch.setattr(lots_routes, "get_occupancies", occupancy)
+    monkeypatch.setattr(lots_routes, "predict_availability_batch", fake_predictions)
 
     response = await authed_client.post(
         SEARCH_V2,
@@ -426,11 +442,18 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
         "candidate-a": departure + timedelta(seconds=600),
         "candidate-b": departure + timedelta(seconds=1200),
     }
-    assert occupancy.await_count == 2
+    assert occupancy.await_count == 1
+    assert len(current_lookup_time) == 1
+    assert prediction_targets == arrivals
     for item in response.json()["recommendations"]:
         assert item["parking_arrival_at"] == arrivals[item["lot_id"]].isoformat().replace(
             "+00:00", "Z"
         )
+        assert item["arrival_prediction"]["target_arrival_at"] == arrivals[
+            item["lot_id"]
+        ].isoformat().replace("+00:00", "Z")
+        assert item["arrival_prediction"]["prediction_status"] == "synthetic_demo"
+        assert item["arrival_prediction"]["validated_for_production"] is False
 
 
 async def test_search_latest_unknown_supersedes_earlier_live(

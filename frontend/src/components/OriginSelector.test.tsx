@@ -6,13 +6,24 @@ import type { GeoResult } from "../lib/geolocation";
 import { OriginSelector } from "./OriginSelector";
 
 const locate = vi.hoisted(() => vi.fn());
+const navigationReadiness = vi.hoisted(() => vi.fn());
 vi.mock("../lib/geolocation", () => ({
   getCurrentPosition: () => locate(),
+  getGeoDiagnostics: () => Promise.resolve(null),
   isGeoError: () => false,
 }));
 vi.mock("../lib/savedLocations", () => ({ listSavedLocations: () => [] }));
+vi.mock("../api/services", () => ({
+  lotsApi: { navigationReadiness: () => navigationReadiness() },
+}));
 
 describe("OriginSelector", () => {
+  navigationReadiness.mockResolvedValue({
+    enabled: false,
+    region_configured: true,
+    sdk_client_initializable: false,
+    provider_call_made: false,
+  });
   it("ignores a GPS response arriving after the user chooses map selection", async () => {
     let resolve!: (result: GeoResult) => void;
     locate.mockReturnValueOnce(new Promise<GeoResult>((done) => { resolve = done; }));

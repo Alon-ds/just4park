@@ -128,6 +128,8 @@ class JourneyLegSchema(BaseModel):
     duration_seconds: int | None = None
     status: RouteStatus
     provider: str | None = None
+    computed_at: datetime | None = None
+    traffic_data_available: bool | None = None
 
 
 class PriceEstimateSchema(BaseModel):
@@ -136,6 +138,16 @@ class PriceEstimateSchema(BaseModel):
     billed_hours: int | None = None
     capped_by_daily_maximum: bool = False
     unavailable_reason: str | None = None
+
+
+class ArrivalPredictionSchema(BaseModel):
+    target_arrival_at: datetime | None = None
+    horizon_minutes: int | None = None
+    probability_available: float | None = Field(default=None, ge=0.0, le=1.0)
+    prediction_status: str
+    model_version: str | None = None
+    validated_for_production: bool = False
+    limitation: str | None = None
 
 
 class AvailabilityEvidenceSchema(BaseModel):
@@ -183,6 +195,7 @@ class RecommendedLotSchema(BaseModel):
 
     # Availability
     availability: AvailabilityEvidenceSchema
+    arrival_prediction: ArrivalPredictionSchema
 
     # Raw
     distance_m: float

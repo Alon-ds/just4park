@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     AWS_REGION: str = "us-east-1"
     # Provider calls are fail-closed until explicitly enabled by server policy.
     SEARCH_V2_ROUTING_ENABLED: bool = False
+    ROUTING_PROVIDER: str = "amazon_location_routes_v2"
+    MOCK_ROUTING_CONGESTION_MULTIPLIER: float = Field(default=1.0, ge=1.0, le=3.0)
     AMAZON_PLACES_ENABLED: bool = False
     GEOCODING_PROVIDER: str = "disabled"
     SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)
@@ -54,6 +56,8 @@ class Settings(BaseSettings):
     # script. Production: https://<domain>/api/appeals/v1/appeals/demo-form
     APPEALS_DEMO_FORM_URL: str = "http://localhost:5173/api/appeals/v1/appeals/demo-form"
     PUBLIC_LOT_FORECASTS_ENABLED: bool = False
+    PREDICTION_MODE: str = "disabled"
+    PREDICTION_RELEASE_GATE_PASSED: bool = False
     GIS_LAYER_970_URL: str = (
         "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query"
     )

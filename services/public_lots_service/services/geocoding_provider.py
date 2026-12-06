@@ -56,7 +56,8 @@ class AmazonPlacesV2Provider:
         )
 
     def suggest(self, query: str, language: str = "he") -> list[PlaceSuggestion]:
-        response = self._client.autocomplete(
+        response = self._call(
+            self._client.autocomplete,
             QueryText=query,
             Filter={"IncludeCountries": ["ISR"]},
             Language=language,
@@ -66,7 +67,8 @@ class AmazonPlacesV2Provider:
         return [self._result(item) for item in response.get("ResultItems", [])]
 
     def forward_geocode(self, query: str, language: str = "he") -> list[PlaceSuggestion]:
-        response = self._client.geocode(
+        response = self._call(
+            self._client.geocode,
             QueryText=query,
             Filter={"IncludeCountries": ["ISR"]},
             Language=language,
@@ -75,16 +77,25 @@ class AmazonPlacesV2Provider:
         return [self._result(item) for item in response.get("ResultItems", [])]
 
     def resolve_place(self, place_id: str, language: str = "he") -> PlaceSuggestion:
-        return self._result(self._client.get_place(PlaceId=place_id, Language=language))
+        return self._result(self._call(self._client.get_place, PlaceId=place_id, Language=language))
 
     def reverse_geocode(self, lat: float, lon: float, language: str = "he") -> PlaceSuggestion:
-        response = self._client.reverse_geocode(
-            QueryPosition=[lon, lat], Language=language, MaxResults=1
+        response = self._call(
+            self._client.reverse_geocode, QueryPosition=[lon, lat], Language=language, MaxResults=1
         )
         items = response.get("ResultItems", [])
         if not items:
             raise AppError("GEOCODING_NO_RESULT", "No address found for the selected point", 404)
         return self._result(items[0])
+
+    @staticmethod
+    def _call(operation: Any, **kwargs: Any) -> dict[str, Any]:
+        try:
+            return operation(**kwargs)
+        except (BotoCoreError, ClientError) as exc:
+            raise AppError(
+                "GEOCODING_UNAVAILABLE", "Address search is temporarily unavailable", 503
+            ) from exc
 
 
 class MockGeocodingProvider:
@@ -119,6 +130,8 @@ class MockGeocodingProvider:
 
 def make_places_provider() -> GeocodingProvider:
     if settings.GEOCODING_PROVIDER == "mock":
+        if settings.ENV != "dev":
+            raise AppError("GEOCODING_DISABLED", "Mock geocoding is restricted to development", 503)
         return MockGeocodingProvider()
     if settings.GEOCODING_PROVIDER != "amazon_places_v2" or not settings.AMAZON_PLACES_ENABLED:
         raise AppError("GEOCODING_DISABLED", "Address search is disabled by server policy", 503)

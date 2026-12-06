@@ -82,6 +82,18 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         )}
 
       <dl className="facts">
+        {lot.arrival_prediction && (
+          <>
+            <dt>{he.lot.futureAvailability}</dt>
+            <dd>
+              {lot.arrival_prediction.prediction_status === "synthetic_demo"
+                ? `${he.lot.syntheticPrediction}: ${lot.arrival_prediction.probability_available === null ? "—" : `${Math.round(lot.arrival_prediction.probability_available * 100)}%`}`
+                : lot.arrival_prediction.validated_for_production && lot.arrival_prediction.probability_available !== null
+                  ? `${Math.round(lot.arrival_prediction.probability_available * 100)}%`
+                  : he.lot.predictionUnavailable}
+            </dd>
+          </>
+        )}
         {lot.address && (
           <>
             <dt>{he.lot.address}</dt>
@@ -90,6 +102,12 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         )}
         <dt>{he.lot.drivingDuration}</dt>
         <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
+        {lot.driving.provider === "mock" && (
+          <>
+            <dt>{he.lot.syntheticRoute}</dt>
+            <dd>{he.lot.syntheticRouteDetail}</dd>
+          </>
+        )}
         <dt>{he.lot.walkingDuration}</dt>
         <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.parkingArrival}</dt>

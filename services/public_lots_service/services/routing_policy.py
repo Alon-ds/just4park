@@ -23,6 +23,7 @@ from functools import partial
 import boto3
 from botocore.config import Config
 
+from services.public_lots_service.services.mock_routing_provider import MockRoutingProvider
 from services.public_lots_service.services.navigation_provider import (
     RoutesClient,
     driving_seconds,
@@ -85,6 +86,16 @@ class RoutingPolicy:
         self, user_id: uuid.UUID, origin: Point, destination: Point, departure: datetime
     ) -> int:
         """Driving duration in seconds with traffic for ``departure``."""
+        if settings.ROUTING_PROVIDER == "mock":
+            if settings.ENV != "dev":
+                raise AppError(ROUTES_DISABLED, "Mock routing is restricted to development", 503)
+            if not settings.SEARCH_V2_ROUTING_ENABLED:
+                raise AppError(
+                    ROUTES_DISABLED, "Route estimation is disabled by server policy", 503
+                )
+            return MockRoutingProvider.driving_seconds(origin, destination)
+        if settings.ROUTING_PROVIDER != "amazon_location_routes_v2":
+            raise AppError(ROUTES_DISABLED, "Unknown routing provider", 503)
         exact_departure = departure.astimezone(UTC)
         return await self._run(
             user_id,
@@ -94,6 +105,16 @@ class RoutingPolicy:
 
     async def walk(self, user_id: uuid.UUID, origin: Point, destination: Point) -> int:
         """Pedestrian duration in seconds."""
+        if settings.ROUTING_PROVIDER == "mock":
+            if settings.ENV != "dev":
+                raise AppError(ROUTES_DISABLED, "Mock routing is restricted to development", 503)
+            if not settings.SEARCH_V2_ROUTING_ENABLED:
+                raise AppError(
+                    ROUTES_DISABLED, "Route estimation is disabled by server policy", 503
+                )
+            return MockRoutingProvider.walking_seconds(origin, destination)
+        if settings.ROUTING_PROVIDER != "amazon_location_routes_v2":
+            raise AppError(ROUTES_DISABLED, "Unknown routing provider", 503)
         return await self._run(
             user_id,
             ("pedestrian", origin, destination),
@@ -121,14 +142,16 @@ class RoutingPolicy:
         }
 
     def can_initialize_client(self) -> bool:
-        """Check local SDK/config initialization only; make no provider request."""
+        """Check local configuration and SDK availability without credential probing."""
         if not settings.SEARCH_V2_ROUTING_ENABLED:
             return False
+        if settings.ROUTING_PROVIDER == "mock":
+            return settings.ENV == "dev"
         try:
-            self._client_factory()
-        except Exception:
+            import boto3  # noqa: F401
+        except ImportError:
             return False
-        return True
+        return bool(settings.AWS_REGION and settings.ROUTING_PROVIDER == "amazon_location_routes_v2")
 
     def _expire(self, calls: deque[float], window: float) -> None:
         cutoff = self._clock() - window

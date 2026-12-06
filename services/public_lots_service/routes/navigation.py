@@ -8,13 +8,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime, BaseModel, Field
 
 from services.public_lots_service.routes.lots import require_internal_key
-from services.public_lots_service.services.routing_policy import routing_policy
 from services.public_lots_service.services.geocoding_provider import (
     PlaceSuggestion,
     make_places_provider,
 )
-from services.shared.config import settings
+from services.public_lots_service.services.routing_policy import routing_policy
 from services.shared.auth import get_current_user
+from services.shared.config import settings
 from services.shared.models import User
 
 router = APIRouter(prefix="/v1/navigation", tags=["navigation"])
@@ -48,6 +48,8 @@ class RouteEstimate(BaseModel):
     arrival_at: datetime
     duration_seconds: int
     source: str = "amazon_location_routes"
+    computed_at: datetime
+    traffic_data_available: bool
 
 
 class GeocodeRequest(BaseModel):
@@ -83,16 +85,20 @@ async def suggest_places(
 ) -> dict:
     provider = make_places_provider()
     places = await asyncio.to_thread(provider.suggest, q, language)
-    return {"results": [_place_payload(place) for place in places], "provider": settings.GEOCODING_PROVIDER}
+    return {
+        "results": [_place_payload(place) for place in places],
+        "provider": settings.GEOCODING_PROVIDER,
+    }
 
 
 @router.post("/places/geocode")
-async def forward_geocode(
-    request: GeocodeRequest, _user: User = Depends(get_current_user)
-) -> dict:
+async def forward_geocode(request: GeocodeRequest, _user: User = Depends(get_current_user)) -> dict:
     provider = make_places_provider()
     places = await asyncio.to_thread(provider.forward_geocode, request.query, request.language)
-    return {"results": [_place_payload(place) for place in places], "provider": settings.GEOCODING_PROVIDER}
+    return {
+        "results": [_place_payload(place) for place in places],
+        "provider": settings.GEOCODING_PROVIDER,
+    }
 
 
 @router.post("/places/resolve")
@@ -130,6 +136,9 @@ async def estimate_route(
         departure_at=departure,
         arrival_at=departure + timedelta(seconds=seconds),
         duration_seconds=seconds,
+        source=settings.ROUTING_PROVIDER,
+        computed_at=datetime.now(UTC),
+        traffic_data_available=settings.ROUTING_PROVIDER == "amazon_location_routes_v2",
     )
 
 

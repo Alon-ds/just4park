@@ -49,11 +49,18 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     setMode("locating");
     setGeoError(null);
     const startedAt = performance.now();
-    const initialDiagnostics = import.meta.env.DEV ? await getGeoDiagnostics() : null;
     if (import.meta.env.DEV) {
       void lotsApi.navigationReadiness().then((r) => {
         setRoutingReadiness(r.enabled ? (r.sdk_client_initializable ? "enabled; client ready" : "enabled; client unavailable") : "disabled by server policy");
       }).catch(() => setRoutingReadiness("service unavailable or authentication/network error"));
+    }
+    let initialDiagnostics: GeoDiagnostics | null = null;
+    if (import.meta.env.DEV) {
+      try {
+        initialDiagnostics = await getGeoDiagnostics();
+      } catch {
+        initialDiagnostics = null;
+      }
     }
     try {
       const pos: GeoResult = await getCurrentPosition();

@@ -10,6 +10,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service.serving import PredictionRequest, predict_availability_batch
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
@@ -37,6 +38,7 @@ from services.shared.models.user import DEFAULT_CITY
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
 from services.shared.schemas.search_v2 import (
+    ArrivalPredictionSchema,
     AvailabilityEvidenceSchema,
     AvailabilitySource,
     AvailabilityTier,
@@ -307,53 +309,47 @@ async def search_v2(
     elif body.routing_enabled and body.origin:
         degradation_messages.append("routing disabled by server policy")
 
-    # Resolve occupancy after routing, in batches grouped by the candidates'
-    # actual target arrival time. Manual arrival remains a common explicit time;
-    # without routing or a manual arrival, availability stays unknown.
+    # Keep current occupancy distinct from candidate-specific future predictions.
     candidate_arrivals: dict[str, datetime | None] = {
         c.lot_id: body.arrival_at
-        or (
-            departure + _td(seconds=c.drive_seconds)
-            if body.departure_at is not None and c.drive_seconds is not None
-            else None
-        )
+        or (departure + _td(seconds=c.drive_seconds) if c.drive_seconds is not None else None)
         for c in routed
     }
-    grouped_arrivals: dict[datetime, list[str]] = {}
-    for lot_id, target in candidate_arrivals.items():
-        if target is not None:
-            grouped_arrivals.setdefault(target, []).append(lot_id)
-
-    readings_by_lot: dict[str, OccupancyReading] = {}
-    for target, lot_ids in grouped_arrivals.items():
-        readings_by_lot.update(await get_occupancies(session, lot_ids, target, now=now))
+    readings_by_lot = await get_occupancies(session, [c.lot_id for c in routed], now, now=now)
+    predictions_by_lot = predict_availability_batch(
+        [
+            PredictionRequest(lot_id, now, target)
+            for lot_id, target in candidate_arrivals.items()
+            if target is not None
+        ]
+    )
 
     routed = [
         replace(
             c,
             status=(
                 readings_by_lot[c.lot_id].status
-                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                if readings_by_lot[c.lot_id].source == "live"
                 else LotStatus.UNKNOWN
             ),
             confidence=(
                 readings_by_lot[c.lot_id].confidence
-                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                if readings_by_lot[c.lot_id].source == "live"
                 else 0.0
             ),
             is_stale=(
                 readings_by_lot[c.lot_id].is_stale
-                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                if readings_by_lot[c.lot_id].source == "live"
                 else False
             ),
             source=(
                 readings_by_lot[c.lot_id].source
-                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                if readings_by_lot[c.lot_id].source == "live"
                 else "none"
             ),
             freshness_minutes=(
                 readings_by_lot[c.lot_id].freshness_minutes
-                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                if readings_by_lot[c.lot_id].source == "live"
                 else None
             ),
         )
@@ -445,12 +441,20 @@ async def search_v2(
                 status=RouteStatus.exact
                 if c.drive_seconds is not None
                 else RouteStatus.unavailable,
-                provider="amazon_location_routes_v2" if c.drive_seconds is not None else None,
+                provider=(settings.ROUTING_PROVIDER if c.drive_seconds is not None else None),
+                computed_at=now if c.drive_seconds is not None else None,
+                traffic_data_available=(
+                    settings.ROUTING_PROVIDER == "amazon_location_routes_v2"
+                    if c.drive_seconds is not None
+                    else None
+                ),
             ),
             walking=JourneyLegSchema(
                 duration_seconds=c.walk_seconds,
                 status=RouteStatus.exact if c.walk_seconds is not None else RouteStatus.unavailable,
-                provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
+                provider=(settings.ROUTING_PROVIDER if c.walk_seconds is not None else None),
+                computed_at=now if c.walk_seconds is not None else None,
+                traffic_data_available=False if c.walk_seconds is not None else None,
             ),
             price=prices[c.lot_id],
             availability=(
@@ -461,12 +465,43 @@ async def search_v2(
                     freshness_minutes=c.freshness_minutes,
                     confidence=c.confidence,
                 )
-                if c.lot_id in readings_by_lot
-                else AvailabilityEvidenceSchema(
-                    tier=AvailabilityTier.unknown,
-                    source=AvailabilitySource.none,
-                    confidence=0.0,
-                )
+            ),
+            arrival_prediction=ArrivalPredictionSchema(
+                target_arrival_at=(
+                    predictions_by_lot[c.lot_id].target_arrival_time
+                    if c.lot_id in predictions_by_lot
+                    else None
+                ),
+                horizon_minutes=(
+                    predictions_by_lot[c.lot_id].horizon_minutes
+                    if c.lot_id in predictions_by_lot
+                    else None
+                ),
+                probability_available=(
+                    predictions_by_lot[c.lot_id].probability_available
+                    if c.lot_id in predictions_by_lot
+                    else None
+                ),
+                prediction_status=(
+                    predictions_by_lot[c.lot_id].prediction_status
+                    if c.lot_id in predictions_by_lot
+                    else "unavailable"
+                ),
+                model_version=(
+                    predictions_by_lot[c.lot_id].model_version
+                    if c.lot_id in predictions_by_lot
+                    else None
+                ),
+                validated_for_production=(
+                    predictions_by_lot[c.lot_id].validated_for_production
+                    if c.lot_id in predictions_by_lot
+                    else False
+                ),
+                limitation=(
+                    predictions_by_lot[c.lot_id].limitation
+                    if c.lot_id in predictions_by_lot
+                    else "candidate parking arrival is unknown"
+                ),
             ),
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(
