@@ -19,6 +19,7 @@ const FIELD_ORDER = [
   "payment_deadline",
 ] as const;
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -115,7 +116,17 @@ export function AppealsPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  if (f && f.size > MAX_FILE_SIZE) {
+                    setError(t.fileTooLarge);
+                    setFile(null);
+                    e.target.value = "";
+                    return;
+                  }
+                  setError(null);
+                  setFile(f);
+                }}
               />
             </label>
             <span className="muted small">{t.uploadHint}</span>
