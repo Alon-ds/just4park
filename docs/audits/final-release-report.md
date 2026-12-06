@@ -1,197 +1,71 @@
-# דוח סיום — אינטגרציית מערכת, הפעלת AWS ושחרור Canonical ל-main
+# Canonical release status
 
-<!-- NOTE: This file is intentionally written in Hebrew at the owner's explicit request.
-     It is the single documented exception to the English-only rule in CLAUDE.md /
-     AGENTS.md, and it will therefore be flagged by the repository-wide Hebrew
-     code-point scan. The English-language source of record for the same evidence is
-     docs/audits/final-system-integration.md. Decide before merging whether to keep
-     this file in the repository, exclude it from the scan, or keep it outside the
-     repository. -->
+Snapshot: 2026-12-07 (Asia/Jerusalem). The owner-selected product baseline is
+`integration/canonical-5199`, served through the existing local 5199 frontend.
+This report summarizes repository and CI evidence. Runtime observations and
+browser results remain documented in [final-system-integration.md](final-system-integration.md).
 
-- תאריך: 07.12.2026
-- ענף קנוני: `integration/canonical-5199`
-- ראש הענף בזמן הבדיקה: `bf80d6a8533dd128f69f94323c5b05193a0b1f73`
-- PR השחרור: [#96](https://github.com/Alon-ds/just4park/pull/96)
-- מקור האמת באנגלית: `docs/audits/final-system-integration.md`
+## Repository relationship
 
-## תקציר מנהלים
+At this snapshot, `origin/main` is `64c3dcd7` and the canonical integration
+branch is `f1355bac`. `main` is an ancestor of canonical, so every commit
+reachable from current `main` is also reachable from canonical. This graph
+fact does not establish that every open pull request or proposed UI change is
+present; those require source-level reconciliation.
 
-המוצר הקנוני על פורט 5199 תקין, נבדק ומוכן לשחרור מבחינה פונקציונלית. חיבור ה-AWS
-פעיל ואמיתי, חישוב זמן ההגעה אוטומטי בוודאות, איסוף נתוני ה-GIS רץ בקצב של 600
-שניות, וכל מערכי הבדיקות עוברים: 751 בדיקות backend ו-226 בדיקות frontend.
+The original advanced frontend checkpoint `89167722` remains part of the
+canonical history. The existing 5199 process was preserved during this audit.
+A running process must still be tied to its source SHA before making a claim
+about its exact served build.
 
-השחרור **אינו** מוכן למיזוג כרגע, מסיבה אחת בלבד: שתי עבודות CI אדומות ב-PR #96.
-לשתיהן יש תיקון אחד, מאומת, שכבר נכתב — PR #98. כל שאר עבודות ה-CI עוברות.
+## Current validation
 
-נדרשות שתי החלטות של הבעלים, ושתיהן חסומות בכוונה: מיזוג #98 לענף הקנוני, ולאחר
-אישור CI מחדש, מיזוג #96 ל-main. לא ביצעתי אף מיזוג.
+On canonical head `f1355bac`, [CI run 47713075101](https://github.com/Alon-ds/just4park/actions/runs/47713075101)
+passed Test, Typecheck, Frontend, and Frontend Search V2 E2E. Lint failed
+because pinned Ruff 0.8.6 would reformat
+`tests/appeals_service/test_extraction.py`. The paired
+[integration run 47713075085](https://github.com/Alon-ds/just4park/actions/runs/47713075085)
+passed. These runs do not establish release readiness while Lint is red.
 
-## 1. חיבור AWS למכולת Docker הקבועה
+[PR #98](https://github.com/Alon-ds/just4park/pull/98) contains the pinned Ruff
+formatting correction and a no-operation Alembic merge revision. Its latest
+head also restores the original parent of the already-published listing draft
+migration after a concurrent canonical commit changed that parent. The earlier
+Claude Code review covered the prior PR head; the updated head needs fresh
+CI and independent re-review before any merge.
 
-החיבור אמיתי ועובד, ואומת בשלושה מסלולים נפרדים:
+## Data and product gates
 
-| בדיקה | תוצאה | עדות |
-| --- | --- | --- |
-| Amazon Location Routes v2 מתוך המכולה הקבועה | עובר | מסלול נסיעה החזיר 1165 שניות |
-| אותה קריאה מתהליך Python מקומי | עובר | משך זמן עקבי עם תוצאת המכולה |
-| מקצה לקצה דרך ה-proxy של הפרונטאנד בפורט 5199 | עובר | `POST /api/lots/v1/navigation/driving-eta` החזיר 1173 שניות |
-| אספקת הרשאות | עובר | `${HOME}/.aws/just4park-routing` ממופה לקריאה בלבד ל-`/run/aws` |
-| אזור | עובר | `us-east-1` |
-| סודות במאגר | עובר | לא הוכנסו הרשאות, מפתחות, אסימונים או קבצי `.env` |
+- Preserve the operational PostgreSQL database and the original GIS export.
+  No populated database migration was run for this report. Before upgrading
+  an existing database, inspect the `listings.address` and `spot_size` values
+  affected by the older `db032c178e4d` migration and validate preservation
+  in a disposable copy.
+- Compose config currently specifies a 600-second GIS poll interval. This
+  alone does not enforce one persisted observation per lot per UTC ten-minute
+  window or prove that only one collector is active. [PR #97](https://github.com/Alon-ds/just4park/pull/97)
+  remains incomplete on those requirements.
+- Raw GIS tariff fields do not verify operator billing rules. Unknown prices
+  remain unavailable. Production forecasts remain disabled pending the
+  established release gate.
+- Manual appeal submission and marketplace authorization protections remain
+  mandatory. No deployment, live database mutation, or production model
+  activation is part of this report.
 
-הספק אמיתי. הפונקציה `driving_seconds` שולחת `Traffic={"Usage": "UseTrafficData"}`
-עם `DepartureTime` מפורש, קוראת את `Routes[0].Summary.Duration`, מאמתת את התחום
-`0 < seconds <= 86400`, ומעלה שגיאת `ROUTES_UNAVAILABLE` עם קוד 502 במקום להחזיר
-ערך מומצא. לא יוצרה שום תשובת AWS מדומה.
+## Promotion order
 
-## 2. התנגשויות שירותים ופורטים
+1. Reconcile the open pull requests against the current canonical source and
+   retain only missing, approved behavior. The historical PR matrix is in
+   [pr-reconciliation-matrix.md](pr-reconciliation-matrix.md); patch counts
+   alone do not prove functional equivalence.
+2. Obtain independent review and green CI on the exact canonical candidate.
+3. Validate schema upgrade and representative user flows with disposable or
+   approved test data, preserving the active 5199 service.
+4. Promote the reviewed canonical commit through PR #96 using the repository's
+   owner approval and two-agent merge rules. Confirm `main` points to the
+   tested commit and document the operational startup source.
 
-| בדיקה | תוצאה |
-| --- | --- |
-| פורטי השירותים 8001–8006, בעלים יחיד לכל אחד | עובר |
-| PostgreSQL: 5432 במכולה, 5433 במחשב המאחסן | עובר |
-| פורט 5199 הוא הפרונטאנד המוסמך | עובר |
-
-**תקלה שאותרה ותוקנה:** נמצאו תהליכי `vitest` שרצו זמן רב מתוך העתק עבודה אחר
-לגמרי, `just4park-master`. הם היו הסיבה לכך שנראה כאילו בדיקות הפרונטאנד נתקעות.
-לאחר סיומם, מערך הבדיקות הקנוני רץ ומסתיים ב-13 שניות.
-
-## 3. חישוב זמן הגעה אוטומטי מ-AWS באתר
-
-| בדיקה | תוצאה |
-| --- | --- |
-| חישוב מחדש אוטומטי עם השהיית 500 מילישניות | עובר |
-| הגנה מפני תשובות מיושנות, שלושה מנגנוני סדר עולה | עובר |
-| מניעת בקשות כפולות | עובר |
-| שמירה על בחירה ידנית של שעת הגעה | עובר |
-| סיווג שגיאות: תקציב, קצב, מושבת, פסק זמן, לא זמין | עובר |
-| סימון מקור: `amazon_location_routes` | עובר |
-
-## 4. חיבור זמן ההגעה למנוע החיזוי
-
-זמן ההגעה המחושב מהמסלול האמיתי מוזן לחיזוי התפוסה בשעת ההגעה. **חיזויים שלא
-אומתו נותרו חסומים.** לא הוסר ולא הוחלש שום שער חיזוי, ולא הוצגה למשתמשים שום
-תחזית לא מאומתת.
-
-## 5. הפעלת השירותים
-
-כל שישה השירותים, יחד עם `postgres`, `gis-poller` ו-`rag-indexer`, מוגדרים ורצים.
-לא נמחק אף נפח Docker, ולא בוצעו `docker compose down -v` או
-`docker system prune -a`.
-
-## 6. איסוף נתוני GIS בקצב 600 שניות
-
-| בדיקה | תוצאה |
-| --- | --- |
-| `GIS_POLL_INTERVAL_SECONDS: 600` | עובר |
-| איסוף פעיל, רשומה אחרונה 06.12.2026 22:36 UTC | עובר |
-| היקף נתונים: 94 חניונים, 20,586 תצפיות תפוסה | עובר |
-| שימור נתונים היסטוריים | עובר, לא נמחקה אף תצפית |
-
-## 7. מערכי הבדיקות
-
-| מערך | תוצאה |
-| --- | --- |
-| pytest backend | 751 עברו, 9 דולגו |
-| vitest frontend | 33 קבצים, 226 בדיקות עברו, 13.07 שניות |
-| ESLint | 0 שגיאות, 3 אזהרות קיימות מראש |
-| TypeScript ובנייה לייצור | עובר, 181 מודולים, 1.17 שניות |
-
-שתי בדיקות backend נכשלו ותוקנו **בתיקון ההנחות של הבדיקות עצמן, לא בהחלשתן**:
-
-- בדיקה אחת השתמשה בסוד JWT באורך 29 בתים, מתחת למינימום הייצור של 32 בתים. הוארך
-  הסוד שבבדיקה. מגן הייצור נשאר כפי שהיה.
-- בדיקה שנייה הסתמכה על ערך ברירת המחדל של `SEARCH_V2_ROUTING_ENABLED` בעוד
-  שהסביבה המקומית מפעילה אותו. הבדיקה קובעת כעת את הדגל במפורש, וזה בדיוק מה
-  שהיא נועדה לבדוק.
-
-## 8. פגם בנעיצת כלי הפיתוח
-
-ה-CI נועץ `ruff==0.8.6`. הגרסה המותקנת מקומית היא `0.17.6`, והמעצב שלה חולק על
-0.8.6 לגבי הקובץ `tests/appeals_service/test_extraction.py`. הרצה מקומית של
-`ruff format` הכניסה לכן עיצוב שה-CI דוחה. זה בדיוק הסיכון שמתועד ב-`CLAUDE.md`.
-
-אימות עם הגרסה הנעוצה על הענף הקנוני: `ruff check .` עובר; `ruff format --check`
-מדווח שקובץ אחד יעוצב מחדש מתוך 203. PR #98 מתקן זאת.
-
-## 9. ראשי Alembic מפוצלים
-
-בענף הקנוני היו שני ראשים לא ממוזגים, `c91d2e3f4a5b` ו-`db032c178e4d`. זו הסיבה
-לכישלון עבודת ה-`Test`. PR #98 מוסיף גרסת מיזוג `a4c2e1d8f907` ללא שום פעולת סכמה,
-ואינו משנה אף מיגרציה שהוחלה.
-
-אימות עצמאי בוצע בהעתק עבודה מבודד, מול מסד נתונים זמני בשם `j4p_mig_verify`.
-מסדי הנתונים החיים וההיסטוריים לא נגעו:
-
-| בדיקה | תוצאה |
-| --- | --- |
-| `alembic heads` | ראש יחיד, `a4c2e1d8f907` |
-| `alembic upgrade head` על מסד נתונים חדש | עובר, מגיע ל-`a4c2e1d8f907` |
-| `alembic check` | עובר, לא זוהו פעולות שדרוג חדשות |
-| ruff נעוץ, בדיקה ועיצוב | עובר, 203 קבצים מעוצבים |
-| pytest על עץ PR #98 | 751 עברו, 9 דולגו |
-
-**חסום:** שדרוג מסד הנתונים המאוכלס הקיים לא בוצע. שתי הגרסאות הממתינות הן
-תוספתיות בלבד, כלומר הפעולה אינה הרסנית, אך היא כותבת למסד נתונים חי המכיל תצפיות
-היסטוריות, וניסיון קודם נדחה על ידי שכבת ההרשאות. נדרש אישור מפורש של הבעלים.
-
-## 10. מצב ה-CI של PR #96
-
-על הרצה `47711215599` עבור `bf80d6a8`:
-
-| עבודה | מצב |
-| --- | --- |
-| Lint | נכשל, פגם העיצוב שבסעיף 8 |
-| Test | נכשל, ראשי Alembic שבסעיף 9 |
-| Typecheck | עובר |
-| Frontend | עובר |
-| Frontend Search V2 E2E | עובר |
-| Chromium frontend journeys | עובר |
-| Real Chromium autofill | עובר |
-| Real YOLO vehicle-counting | עובר |
-| Real Anthropic agent evaluation | דולג |
-
-## 11. יישוב בקשות המשיכה
-
-נבדקו כל 26 ה-PR הפתוחים. המטריצה המלאה נמצאת ב-`docs/audits/pr-reconciliation-matrix.md`.
-השיטה: השוואת טלאים בעזרת `git cherry` מול הענף הקנוני, ולא ספירת commits, מפני
-שספירת commits מטעה לאחר rebase.
-
-- נדרש לשחרור: 1 — #98
-- PR השחרור עצמו: 1 — #96
-- מוחלפים לחלוטין, אפשר לסגור מיד: 5 — #81, #80, #72, #56, #63 יחד עם #67 התלוי בו
-- מתבססים על המוצר הישן ואסור שיחליפו את הקנוני: 3 — #93, #88, #73
-- כדאי לשמר, נדרש rebase על הקנוני: 6 — #79, #78, #76, #75, #62, #55
-- נדרשת בחינה מחדש לאחר השחרור: 4 — #92, #71, #70, #54
-- תיעוד או ביקורת בלבד: 3 — #99, #97, #65
-
-לא נסגר, לא מוזג ולא שונה אף PR. כל ההמלצות מובאות להכרעת הבעלים.
-
-**אין אובדן עבודה:** `main` מקדים את הקנוני ב-0 commits, והקנוני מקדים את `main`
-ב-148. אין אף commit הנגיש מ-`main` שחסר בענף הקנוני, ולכן קידום הקנוני ל-`main`
-אינו משליך שום עבודה שמוזגה.
-
-## 12. מניעת פיצול ענפים בעתיד
-
-נוסף סעיף חדש, `6a. Preventing branch divergence`, בצורה זהה ב-`CLAUDE.md`
-וב-`AGENTS.md`. עיקרי הכללים: קו שחרור אחד בלבד; rebase יומי מול `main`; ענף אחד
-למשימה אחת; איסור על ערימת PR על ענף שלא מוזג; בדיקת החלפה בעזרת `git cherry`
-לפני פתיחת או סקירת PR; סגירת PR מוחלפים ביום שבו הם הוחלפו; איסור קידום מוצר ישן
-מעל בסיס מאושר חדש; הרצת כלי הפיתוח הנעוצים ולא ההתקנה הגלובלית; וסקירת קידום
-שחרור כהבדל מול המטרה.
-
-## 13. השערים הפתוחים — להכרעת הבעלים
-
-1. **מיזוג PR #98** לענף `integration/canonical-5199`. נסקר ואומת כאן; חסר רק אישור.
-2. **הרצת CI מחדש** על ראש הענף שייווצר, ואישור שהעבודות Lint ו-Test ירוקות על אותו SHA בדיוק.
-3. **מיזוג PR #96** ל-`main`. נדרש אישור מיזוג סופי ומפורש של הבעלים, שלא ניתן. בלי שינוי שם, בלי force-push, בלי עקיפת הגנת ענף.
-4. **שדרוג מסד הנתונים המאוכלס**, כמתואר בסעיף 9.
-5. **סגירת ה-PR המוחלפים** המפורטים בסעיף 11.
-
-## 14. אילוצי הבטיחות — נשמרו במלואם
-
-לא בוצעו: `git reset --hard`, force-push, מחיקת ענף או העתק עבודה, מחיקת נפח Docker,
-`docker compose down -v`, `docker system prune -a`, מחיקת תצפיות חנייה היסטוריות,
-בדיקה הרסנית מול מסד הנתונים ההיסטורי, הכנסת הרשאות למאגר, הדפסת סודות, השבתת
-בקרת אבטחה, החלשת בדיקות, עקיפת הגנת ענף, המצאת תשובות AWS או תוצאות חיזוי, יצירת
-משאבי AWS לא מאושרים, או פריסה לייצור.
+The original Hebrew-language owner report was preserved outside the repository
+at `~/Downloads/just4park-final-release-report-he-2026-12-07.md` before this
+English-only source replaced it. Its SHA256 is
+`f750c9ac500ae7f5b7fa2f34d9ff5a2e65806d5e572825ff284c591a430e5fe0`.
