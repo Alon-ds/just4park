@@ -16,7 +16,11 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancies,
     get_occupancy,
 )
-from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.pricing import (
+    billed_duration_minutes,
+    calculate_price,
+    tariff_for_lot,
+)
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -155,12 +159,11 @@ async def quote_price(
     if lot is None:
         raise AppError(NOT_FOUND, "Lot not found", 404)
 
-    duration_minutes = int((exit_at - arrival_at).total_seconds() // 60)
+    duration_minutes = billed_duration_minutes((exit_at - arrival_at).total_seconds())
+    tariff = tariff_for_lot(lot)
     calculation = calculate_price(
         duration_minutes=duration_minutes,
-        tariff=Tariff(
-            hourly_agorot=round(lot.tariff_day * 100) if lot.tariff_day is not None else None
-        ),
+        tariff=tariff,
     )
     local_arrival = arrival_at.astimezone(JERUSALEM)
     local_exit = exit_at.astimezone(JERUSALEM)
@@ -178,9 +181,15 @@ async def quote_price(
         exit_at=exit_at,
         total_agorot=calculation.total_agorot,
         line_items=line_items,
-        tariff_source="municipality_gis" if lot.tariff_day is not None else "none",
+        tariff_source=(
+            tariff.source or "municipality_gis_unverified"
+            if calculation.status == "exact"
+            else "municipality_gis_unverified"
+        ),
         spans_midnight=local_arrival.date() != local_exit.date(),
-        spans_weekend=any(day.weekday() >= 5 for day in (local_arrival.date(), local_exit.date())),
+        spans_weekend=any(
+            day.weekday() in (4, 5) for day in (local_arrival.date(), local_exit.date())
+        ),
         calculation_status=CalculationStatus(calculation.status),
         valid_until=datetime.now(UTC) + timedelta(minutes=5),
         unavailable_reason=calculation.reason,

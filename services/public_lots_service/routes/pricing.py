@@ -1,10 +1,15 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.pricing import (
+    billed_duration_minutes,
+    calculate_price,
+    tariff_for_lot,
+)
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, AppError
@@ -19,8 +24,7 @@ from services.shared.schemas.pricing_contract import (
 router = APIRouter(prefix="/v1/pricing", tags=["pricing"])
 
 
-def _agorot(value: float | None) -> int | None:
-    return None if value is None else round(value * 100)
+JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 
 @router.post("/quote", response_model=PriceQuoteSchema)
@@ -33,27 +37,28 @@ async def quote(
     if lot is None:
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
+    tariff = tariff_for_lot(lot)
     calculation = calculate_price(
-        duration_minutes=round((request.exit_at - request.arrival_at).total_seconds() / 60),
-        tariff=Tariff(
-            hourly_agorot=_agorot(lot.tariff_day),
-            daily_max_agorot=_agorot(lot.tariff_daily),
-            verified=bool(lot.tariff_day_text or lot.tariff_day is not None),
+        duration_minutes=billed_duration_minutes(
+            (request.exit_at - request.arrival_at).total_seconds()
         ),
+        tariff=tariff,
     )
+    local_arrival = request.arrival_at.astimezone(JERUSALEM)
+    local_exit = request.exit_at.astimezone(JERUSALEM)
     spans_weekend = any(
-        (request.arrival_at + timedelta(days=offset)).weekday() >= 5
-        for offset in range((request.exit_at.date() - request.arrival_at.date()).days + 1)
+        (local_arrival + timedelta(days=offset)).weekday() in (4, 5)
+        for offset in range((local_exit.date() - local_arrival.date()).days + 1)
     )
-    source = lot.tariff_day_text or "municipality GIS tariff"
+    source = tariff.source if calculation.status == "exact" else "municipality_gis_unverified"
     line_items = (
         [
             PriceLineItemSchema(
                 label="Parking tariff",
-                amount_agorot=calculation.total_agorot or 0,
+                amount_agorot=calculation.total_agorot,
             )
         ]
-        if calculation.status == "exact"
+        if calculation.total_agorot is not None
         else []
     )
     return PriceQuoteSchema(
@@ -61,11 +66,12 @@ async def quote(
         lot_or_listing_id=lot.id,
         arrival_at=request.arrival_at,
         exit_at=request.exit_at,
-        total_agorot=calculation.total_agorot or 0,
+        total_agorot=calculation.total_agorot,
         line_items=line_items,
-        tariff_source=source,
-        spans_midnight=request.arrival_at.date() != request.exit_at.date(),
+        tariff_source=source or "municipality_gis_unverified",
+        spans_midnight=local_arrival.date() != local_exit.date(),
         spans_weekend=spans_weekend,
         calculation_status=CalculationStatus(calculation.status),
         valid_until=datetime.now(UTC) + timedelta(minutes=5),
+        unavailable_reason=calculation.reason,
     )

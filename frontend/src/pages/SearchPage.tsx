@@ -53,7 +53,7 @@ export function SearchPage() {
   const [routinesError, setRoutinesError] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
-  const [quote, setQuote] = useState<{ lotId: string; totalAgorot: number; status: string } | null>(null);
+  const [quote, setQuote] = useState<{ lotId: string; totalAgorot: number | null; status: string } | null>(null);
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
 
@@ -411,6 +411,7 @@ export function SearchPage() {
                     {quote?.lotId === l.id && (
                       <p role="status" data-testid={`price-quote-${l.id}`}>
                         {quote.status === "exact"
+                          && quote.totalAgorot !== null
                           ? `${he.search.priceResult}: ${(quote.totalAgorot / 100).toFixed(2)} ${he.common.shekel}`
                           : he.search.priceUnavailable}
                       </p>
