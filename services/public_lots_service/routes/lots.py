@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services import ranking
 from services.public_lots_service.services.enrichment import enrich_results
-from services.public_lots_service.services.routes_client import budget_remaining, get_routes_client
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
@@ -19,6 +18,7 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancy,
 )
 from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.routes_client import budget_remaining, get_routes_client
 from services.public_lots_service.services.tariff_registry import lookup as registry_lookup
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings

@@ -52,8 +52,12 @@ async def test_authenticated_route_endpoint_uses_aws(
 ) -> None:
     client = RoutesClient()
     monkeypatch.setattr(
-        "services.public_lots_service.routes.navigation.boto3.client",
-        lambda *args, **kwargs: client,
+        "services.public_lots_service.routes.navigation.get_routes_client",
+        lambda: client,
+    )
+    monkeypatch.setattr(
+        "services.public_lots_service.routes.navigation.check_budget",
+        lambda: None,
     )
     departure = "2026-12-02T16:00:00Z"
     app.dependency_overrides[get_current_user] = lambda: object()
@@ -91,8 +95,12 @@ async def test_walking_eta_uses_pedestrian_mode() -> None:
 async def test_walking_eta_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
     client = RoutesClient({"Routes": [{"Summary": {"Duration": 600}}]})
     monkeypatch.setattr(
-        "services.public_lots_service.routes.navigation.boto3.client",
-        lambda *args, **kwargs: client,
+        "services.public_lots_service.routes.navigation.get_routes_client",
+        lambda: client,
+    )
+    monkeypatch.setattr(
+        "services.public_lots_service.routes.navigation.check_budget",
+        lambda: None,
     )
     app.dependency_overrides[get_current_user] = lambda: object()
     try:
