@@ -33,12 +33,17 @@ async def quote(
     if lot is None:
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
+    has_tariff = lot.tariff_day_text or lot.tariff_day is not None
     calculation = calculate_price(
         duration_minutes=round((request.exit_at - request.arrival_at).total_seconds() / 60),
         tariff=Tariff(
             hourly_agorot=_agorot(lot.tariff_day),
             daily_max_agorot=_agorot(lot.tariff_daily),
-            verified=bool(lot.tariff_day_text or lot.tariff_day is not None),
+            verified=bool(has_tariff),
+            source="municipality GIS tariff" if has_tariff else None,
+            currency="ILS" if has_tariff else None,
+            billing_unit="hour" if has_tariff else None,
+            billing_increment_minutes=60 if has_tariff else None,
         ),
     )
     spans_weekend = any(
