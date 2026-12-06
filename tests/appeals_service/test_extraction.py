@@ -222,9 +222,9 @@ async def test_live_bedrock_png_extraction() -> None:
         assert fd["source"] == "extracted"
         if fd["value"] is not None:
             expected_unc = fd["confidence"] < extraction.UNCERTAIN_BELOW
-            assert fd["uncertain"] == expected_unc, (
-                f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
-            )
+            assert (
+                fd["uncertain"] == expected_unc
+            ), f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
 
 
 async def test_live_bedrock_pdf_extraction() -> None:

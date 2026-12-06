@@ -201,11 +201,8 @@ async def quote_price(
             daily_max_agorot=(
                 round(lot.tariff_daily * 100) if lot.tariff_daily is not None else None
             ),
-            verified=bool(lot.tariff_day_text or lot.tariff_day is not None),
-            source="municipality_gis" if lot.tariff_day is not None else None,
-            currency="ILS" if lot.tariff_day is not None else None,
-            billing_unit="hour" if lot.tariff_day is not None else None,
-            billing_increment_minutes=60 if lot.tariff_day is not None else None,
+            # A GIS rate alone does not establish the operator's billing rules.
+            verified=False,
         )
         tariff_source = "municipality_gis" if lot.tariff_day is not None else "none"
     calculation = calculate_price(duration_minutes=duration_minutes, tariff=tariff)
