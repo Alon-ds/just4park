@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     AWS_REGION: str = "us-east-1"
+    SEARCH_V2_ROUTE_CALLS_PER_DAY: int = 2000
     BEDROCK_MODEL: str = "us.anthropic.claude-sonnet-5-5"
     # Fernet key (urlsafe base64, 32 bytes) for ticket files at rest. Required when ENV != 'dev'.
     # Generate with:

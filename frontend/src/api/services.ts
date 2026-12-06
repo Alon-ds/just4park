@@ -8,6 +8,7 @@ import type {
   Booking,
   CvRun,
   CvVideo,
+  EnrichedSearchResult,
   GateCount,
   GateLineDraft,
   Lot,
@@ -65,6 +66,8 @@ export const lotsApi = {
     }).then((r) => r.data),
   search: (p: SearchParams) =>
     http.get<LotSearchResult>(`${API.lots}/v1/lots/search`, { params: p }).then((r) => r.data),
+  searchEnriched: (p: SearchParams & { duration_minutes?: number }) =>
+    http.get<EnrichedSearchResult>(`${API.lots}/v1/lots/search/enriched`, { params: p }).then((r) => r.data),
   get: (id: string) =>
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
   quote: (body: PriceQuoteRequest) =>

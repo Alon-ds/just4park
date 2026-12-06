@@ -1,6 +1,6 @@
 import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
-import type { Lot, LotStatus } from "../types";
+import type { Lot, LotStatus, PriceEstimate, WalkingEstimate } from "../types";
 
 export function statusLabel(status: LotStatus): string {
   return he.status[status] ?? he.status.UNKNOWN;
@@ -23,7 +23,33 @@ function LotFact({ label, value }: { label: string; value?: string | number | nu
   );
 }
 
-export function LotCard({ lot, selected }: { lot: Lot; selected?: boolean }) {
+function formatDuration(seconds: number): string {
+  const mins = Math.round(seconds / 60);
+  if (mins < 60) return `${mins} ${he.enriched.minutes}`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h} ${he.enriched.hours} ${m} ${he.enriched.minutes}` : `${h} ${he.enriched.hours}`;
+}
+
+function formatPrice(agorot: number): string {
+  return `${he.common.shekel}${(agorot / 100).toFixed(2)}`;
+}
+
+export function LotCard({
+  lot,
+  selected,
+  walking,
+  price,
+  onCompare,
+  isCompared,
+}: {
+  lot: Lot;
+  selected?: boolean;
+  walking?: WalkingEstimate | null;
+  price?: PriceEstimate | null;
+  onCompare?: () => void;
+  isCompared?: boolean;
+}) {
   const forecast = lot.source === "forecast";
   const noData = lot.source === "none";
   const sample = lot.source === "sample";
@@ -86,9 +112,32 @@ export function LotCard({ lot, selected }: { lot: Lot; selected?: boolean }) {
         )}
       </dl>
 
-      <a className="btn secondary" href={navigateUrl(lot.lat, lot.lon)} target="_blank" rel="noreferrer">
-        {he.common.navigate}
-      </a>
+      {walking && (
+        <p className="enriched-row" data-testid="walking-eta">
+          <strong>{he.enriched.walkingEta}:</strong> {formatDuration(walking.duration_seconds)}
+        </p>
+      )}
+      {price && price.status === "exact" && price.total_agorot != null && (
+        <p className="enriched-row" data-testid="price-estimate">
+          <strong>{he.enriched.priceEstimate}:</strong> {formatPrice(price.total_agorot)}
+        </p>
+      )}
+      {price && price.status !== "exact" && (
+        <p className="enriched-row muted" data-testid="price-unavailable">
+          {he.enriched.priceUnavailable}
+        </p>
+      )}
+
+      <div className="card-actions">
+        <a className="btn secondary" href={navigateUrl(lot.lat, lot.lon)} target="_blank" rel="noreferrer">
+          {he.common.navigate}
+        </a>
+        {onCompare && (
+          <button type="button" className={`btn ${isCompared ? "primary" : "secondary"}`} onClick={onCompare}>
+            {isCompared ? he.enriched.removeFromCompare : he.enriched.addToCompare}
+          </button>
+        )}
+      </div>
     </article>
   );
 }

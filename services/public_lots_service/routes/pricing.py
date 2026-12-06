@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.tariff_registry import lookup as registry_lookup
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, AppError
@@ -33,24 +34,37 @@ async def quote(
     if lot is None:
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
-    has_tariff = lot.tariff_day_text or lot.tariff_day is not None
-    calculation = calculate_price(
-        duration_minutes=round((request.exit_at - request.arrival_at).total_seconds() / 60),
-        tariff=Tariff(
+    registry_entry = registry_lookup(lot.id)
+    if registry_entry:
+        tariff = Tariff(
+            hourly_agorot=registry_entry.rules.hourly_rate_agorot,
+            daily_max_agorot=registry_entry.rules.daily_max_agorot,
+            verified=True,
+            source=registry_entry.source_description,
+            currency="ILS",
+            billing_unit="hour",
+            billing_increment_minutes=registry_entry.rules.billing_unit_minutes,
+        )
+        source = registry_entry.source_description
+    else:
+        tariff = Tariff(
             hourly_agorot=_agorot(lot.tariff_day),
             daily_max_agorot=_agorot(lot.tariff_daily),
-            verified=bool(has_tariff),
-            source="municipality GIS tariff" if has_tariff else None,
-            currency="ILS" if has_tariff else None,
-            billing_unit="hour" if has_tariff else None,
-            billing_increment_minutes=60 if has_tariff else None,
-        ),
+            verified=bool(lot.tariff_day_text or lot.tariff_day is not None),
+            source="municipality_gis" if lot.tariff_day is not None else None,
+            currency="ILS" if lot.tariff_day is not None else None,
+            billing_unit="hour" if lot.tariff_day is not None else None,
+            billing_increment_minutes=60 if lot.tariff_day is not None else None,
+        )
+        source = lot.tariff_day_text or "municipality GIS tariff"
+    calculation = calculate_price(
+        duration_minutes=round((request.exit_at - request.arrival_at).total_seconds() / 60),
+        tariff=tariff,
     )
     spans_weekend = any(
         (request.arrival_at + timedelta(days=offset)).weekday() >= 5
         for offset in range((request.exit_at.date() - request.arrival_at.date()).days + 1)
     )
-    source = lot.tariff_day_text or "municipality GIS tariff"
     line_items = (
         [
             PriceLineItemSchema(

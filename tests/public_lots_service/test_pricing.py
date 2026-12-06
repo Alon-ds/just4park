@@ -79,6 +79,27 @@ async def test_price_quote_uses_server_side_gis_tariff(authed_client, db_session
     assert body["tariff_source"] == "municipality GIS tariff"
 
 
+async def test_registry_lot_returns_exact_price(authed_client, db_session) -> None:
+    """LOT_1 is in the tariff registry — pricing should use registry rules."""
+    await add_lot(db_session, "LOT_1", CENTER[0], CENTER[1], tariff_day=6.0)
+    await db_session.commit()
+
+    response = await authed_client.post(
+        "/v1/pricing/quote",
+        json={
+            "lot_or_listing_id": "LOT_1",
+            "arrival_at": "2026-12-02T10:00:00+02:00",
+            "exit_at": "2026-12-02T12:00:00+02:00",
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["calculation_status"] == "exact"
+    assert body["total_agorot"] == 1200
+    assert "rate sheet" in body["tariff_source"].lower()
+
+
 async def test_price_quote_does_not_treat_missing_tariff_as_free(authed_client, db_session) -> None:
     await add_lot(db_session, "unknown-price", CENTER[0], CENTER[1], tariff_day=None)
     await db_session.commit()

@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from services.public_lots_service.main import app
-from services.public_lots_service.services.navigation_provider import driving_eta
+from services.public_lots_service.services.navigation_provider import driving_eta, walking_eta
 from services.shared.auth import get_current_user
 from services.shared.errors import AppError
 
@@ -52,8 +52,12 @@ async def test_authenticated_route_endpoint_uses_aws(
 ) -> None:
     client = RoutesClient()
     monkeypatch.setattr(
-        "services.public_lots_service.routes.navigation.boto3.client",
-        lambda *args, **kwargs: client,
+        "services.public_lots_service.routes.navigation.get_routes_client",
+        lambda: client,
+    )
+    monkeypatch.setattr(
+        "services.public_lots_service.routes.navigation.check_budget",
+        lambda: None,
     )
     departure = "2026-12-02T16:00:00Z"
     app.dependency_overrides[get_current_user] = lambda: object()
@@ -74,3 +78,44 @@ async def test_authenticated_route_endpoint_uses_aws(
     assert response.status_code == 200
     assert response.json()["arrival_at"] == "2026-12-02T16:31:00Z"
     assert response.json()["source"] == "amazon_location_routes"
+
+
+@pytest.mark.asyncio
+async def test_walking_eta_uses_pedestrian_mode() -> None:
+    client = RoutesClient({"Routes": [{"Summary": {"Duration": 720}}]})
+    departure = datetime(2026, 12, 2, 16, 0, tzinfo=UTC)
+    duration, arrival = await walking_eta(client, (32.08, 34.78), (32.09, 34.78), departure)
+    assert client.request["TravelMode"] == "Pedestrian"
+    assert "Traffic" not in client.request
+    assert duration == 720
+    assert arrival == departure + timedelta(seconds=720)
+
+
+@pytest.mark.asyncio
+async def test_walking_eta_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = RoutesClient({"Routes": [{"Summary": {"Duration": 600}}]})
+    monkeypatch.setattr(
+        "services.public_lots_service.routes.navigation.get_routes_client",
+        lambda: client,
+    )
+    monkeypatch.setattr(
+        "services.public_lots_service.routes.navigation.check_budget",
+        lambda: None,
+    )
+    app.dependency_overrides[get_current_user] = lambda: object()
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as authed_client:
+            response = await authed_client.post(
+                "/v1/navigation/walking-eta",
+                json={
+                    "origin": {"lat": 32.08, "lon": 34.78},
+                    "destination": {"lat": 32.09, "lon": 34.78},
+                },
+            )
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 200
+    assert response.json()["duration_seconds"] == 600
+    assert response.json()["source"] == "amazon_location_routes_pedestrian"

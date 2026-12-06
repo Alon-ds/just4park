@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services import ranking
+from services.public_lots_service.services.enrichment import enrich_results
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
@@ -17,6 +18,8 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancy,
 )
 from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.routes_client import budget_remaining, get_routes_client
+from services.public_lots_service.services.tariff_registry import lookup as registry_lookup
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -24,6 +27,7 @@ from services.shared.errors import NOT_FOUND, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.enriched_result import EnrichedSearchResult
 from services.shared.schemas.pricing_contract import (
     CalculationStatus,
     PriceLineItemSchema,
@@ -143,6 +147,29 @@ async def search(
     return LotSearchResult(lots=[outs[o.lot_id] for o in ranking.rank(options)])
 
 
+@router.get("/search/enriched", response_model=EnrichedSearchResult)
+async def search_enriched(
+    lat: float = Query(ge=-90, le=90),
+    lon: float = Query(ge=-180, le=180),
+    radius_m: int = Query(default=1000, ge=1, le=5000),
+    duration_minutes: int = Query(default=120, ge=1, le=1440),
+    city: str = DEFAULT_CITY,
+    at: AwareDatetime | None = Query(
+        default=None, description="Arrival time; > 30 min ahead switches to the forecast"
+    ),
+    _user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> EnrichedSearchResult:
+    """Search with walking ETA and price estimates per lot."""
+    base = await search(lat, lon, radius_m, city, at, _user, session)
+    routes_client = get_routes_client() if budget_remaining() > 0 else None
+    departure = at or datetime.now(UTC)
+    enriched = await enrich_results(
+        base.lots, (lat, lon), departure, routes_client, duration_minutes
+    )
+    return EnrichedSearchResult(results=enriched)
+
+
 @router.get("/{lot_id}/price", response_model=PriceQuoteSchema)
 async def quote_price(
     lot_id: str,
@@ -156,12 +183,29 @@ async def quote_price(
         raise AppError(NOT_FOUND, "Lot not found", 404)
 
     duration_minutes = int((exit_at - arrival_at).total_seconds() // 60)
-    calculation = calculate_price(
-        duration_minutes=duration_minutes,
-        tariff=Tariff(
-            hourly_agorot=round(lot.tariff_day * 100) if lot.tariff_day is not None else None
-        ),
-    )
+    registry_entry = registry_lookup(lot.id)
+    if registry_entry:
+        tariff = Tariff(
+            hourly_agorot=registry_entry.rules.hourly_rate_agorot,
+            daily_max_agorot=registry_entry.rules.daily_max_agorot,
+            verified=True,
+            source=registry_entry.source_description,
+            currency="ILS",
+            billing_unit="hour",
+            billing_increment_minutes=registry_entry.rules.billing_unit_minutes,
+        )
+        tariff_source = registry_entry.source_description
+    else:
+        tariff = Tariff(
+            hourly_agorot=round(lot.tariff_day * 100) if lot.tariff_day is not None else None,
+            daily_max_agorot=(
+                round(lot.tariff_daily * 100) if lot.tariff_daily is not None else None
+            ),
+            # A GIS rate alone does not establish the operator's billing rules.
+            verified=False,
+        )
+        tariff_source = "municipality_gis" if lot.tariff_day is not None else "none"
+    calculation = calculate_price(duration_minutes=duration_minutes, tariff=tariff)
     local_arrival = arrival_at.astimezone(JERUSALEM)
     local_exit = exit_at.astimezone(JERUSALEM)
     line_items = []
@@ -178,7 +222,7 @@ async def quote_price(
         exit_at=exit_at,
         total_agorot=calculation.total_agorot,
         line_items=line_items,
-        tariff_source="municipality_gis" if lot.tariff_day is not None else "none",
+        tariff_source=tariff_source,
         spans_midnight=local_arrival.date() != local_exit.date(),
         spans_weekend=any(day.weekday() >= 5 for day in (local_arrival.date(), local_exit.date())),
         calculation_status=CalculationStatus(calculation.status),

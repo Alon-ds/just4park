@@ -8,6 +8,7 @@ import { SearchPage } from "./SearchPage";
 
 const listRoutines = vi.fn();
 const lotsSearch = vi.fn();
+const searchEnriched = vi.fn();
 const searchListings = vi.fn();
 const drivingEta = vi.fn();
 const quote = vi.fn();
@@ -19,6 +20,7 @@ vi.mock("../api/services", () => ({
   },
   lotsApi: {
     search: (p: unknown) => lotsSearch(p),
+    searchEnriched: (p: unknown) => searchEnriched(p),
     drivingEta: (o: unknown, d: unknown, at: string) => drivingEta(o, d, at),
     quote: (body: unknown) => quote(body),
   },
@@ -48,6 +50,7 @@ describe("SearchPage proactive suggestion", () => {
     vi.setSystemTime(new Date("2026-11-29T06:00:00Z")); // Sunday 08:00 Jerusalem
     listRoutines.mockReset().mockResolvedValue([routine]);
     lotsSearch.mockReset().mockResolvedValue({ lots: [], partial_error: null });
+    searchEnriched.mockReset().mockResolvedValue({ results: [] });
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
   });
@@ -196,6 +199,7 @@ describe("SearchPage redesigned form", () => {
     vi.setSystemTime(new Date("2026-12-02T14:00:00Z"));
     listRoutines.mockReset().mockResolvedValue([]);
     lotsSearch.mockReset().mockResolvedValue({ lots: [], partial_error: null });
+    searchEnriched.mockReset().mockResolvedValue({ results: [] });
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset();
     quote.mockReset().mockResolvedValue({ totalAgorot: 2500, calculationStatus: "exact" });
@@ -434,5 +438,73 @@ describe("SearchPage redesigned form", () => {
     } finally {
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
     }
+  });
+});
+
+describe("Enrichment integration", () => {
+  const baseLot: Lot = {
+    id: "lot1", name: "Lot 1", lat: 32.07, lon: 34.77, city: "tel_aviv",
+    status: "AVAILABLE" as const, source: "live", freshness_minutes: 1,
+    is_stale: false, confidence: 1, distance_m: 10, score: 1,
+    tariff_day: 10, tariff_night: 5,
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T10:00:00Z"));
+    listRoutines.mockReset().mockResolvedValue([]);
+    lotsSearch.mockReset().mockResolvedValue({ lots: [baseLot], partial_error: null });
+    searchEnriched.mockReset();
+    searchListings.mockReset().mockResolvedValue([]);
+    drivingEta.mockReset();
+    quote.mockReset().mockResolvedValue({ totalAgorot: 2500, calculationStatus: "exact" });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("calls searchEnriched after a successful lot search", async () => {
+    searchEnriched.mockResolvedValue({
+      results: [{ lot: baseLot, walking: { duration_seconds: 300, arrival_at: "2026-12-06T10:05:00Z" }, price: { total_agorot: 2000, status: "exact", tariff_source: "municipality_gis", reason: null } }],
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(searchEnriched).toHaveBeenCalledTimes(1));
+  });
+
+  it("renders gracefully when enrichment provider fails", async () => {
+    searchEnriched.mockRejectedValue(new Error("Service unavailable"));
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getByTestId("lot-card")).toBeInTheDocument());
+    expect(searchEnriched).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call searchEnriched when no lots are returned", async () => {
+    lotsSearch.mockResolvedValue({ lots: [], partial_error: null });
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledTimes(1));
+    expect(searchEnriched).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale enrichment after a new search for the same lot", async () => {
+    let resolveOld!: (value: unknown) => void;
+    searchEnriched.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
+    searchEnriched.mockResolvedValue({ results: [] });
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(searchEnriched).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText(he.search.radius), { target: { value: "900" } });
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(searchEnriched).toHaveBeenCalledTimes(2));
+    await act(async () => resolveOld({ results: [{ lot: baseLot, walking: { duration_seconds: 300, arrival_at: "2026-12-06T10:05:00Z" }, price: null }] }));
+    expect(screen.getByTestId("lot-card")).toBeInTheDocument();
+    expect(screen.queryByTestId("walking-eta")).not.toBeInTheDocument();
   });
 });
