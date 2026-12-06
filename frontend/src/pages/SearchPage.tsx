@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, routinesApi } from "../api/services";
@@ -56,6 +56,7 @@ export function SearchPage() {
   const [quote, setQuote] = useState<{ lotId: string; totalAgorot: number; status: string } | null>(null);
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const searchSerial = useRef(0);
 
   // Proactive suggestion: needs the saved routines as soon as the page opens.
   useEffect(() => {
@@ -165,6 +166,7 @@ export function SearchPage() {
       return;
     }
 
+    const serial = ++searchSerial.current;
     setBusy(true);
     setError(null);
     setSelected(null);
@@ -195,6 +197,7 @@ export function SearchPage() {
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
+    if (serial !== searchSerial.current) return;
     setBusy(false);
     const lotsFailed = shouldSearchLots && lotsRes.status === "rejected";
     const listingsFailed = shouldSearchListings && listingsRes.status === "rejected";
@@ -277,6 +280,11 @@ export function SearchPage() {
           <AddressInput
             value={form.destinationLabel}
             onChange={(label, coords) => {
+              searchSerial.current += 1;
+              setBusy(false);
+              setError(null);
+              setResults(null);
+              setSelected(null);
               setForm((f) => ({
                 ...f,
                 destinationLabel: label,

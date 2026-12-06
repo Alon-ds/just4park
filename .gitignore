@@ -35,3 +35,6 @@ docker-compose.override.yml
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# Claude local worktrees
+/.claude/worktrees/

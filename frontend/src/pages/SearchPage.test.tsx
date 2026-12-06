@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -92,6 +92,43 @@ describe("SearchPage proactive suggestion", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(lotsSearch).toHaveBeenCalled());
     expect(lotsSearch.mock.calls[0][0].at).toBe("2026-11-29T06:30:00.000Z"); // now + 30 min
+  });
+
+  it("does not call parking APIs while typing and searches with selected destination coordinates", async () => {
+    listRoutines.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    const input = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.type(input, "ichilov");
+    expect(lotsSearch).not.toHaveBeenCalled();
+    expect(searchListings).not.toHaveBeenCalled();
+    await user.click(screen.getAllByRole("option", { name: /\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/ })[0]);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledOnce());
+    expect(lotsSearch.mock.calls[0][0]).toMatchObject({ lat: 32.080381, lon: 34.790155 });
+  });
+
+  it("ignores a previous search response after the destination changes", async () => {
+    listRoutines.mockResolvedValue([]);
+    let resolveOld!: (value: { lots: Lot[]; partial_error: null }) => void;
+    lotsSearch.mockReturnValueOnce(new Promise((resolve) => { resolveOld = resolve; }));
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledTimes(1));
+    const input = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.type(input, "ichilov");
+    await user.click(screen.getAllByRole("option", { name: /\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/ })[0]);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledTimes(2));
+    const oldLot: Lot = {
+      id: "old-lot", name: "Old result", lat: 32.07, lon: 34.77, city: "tel_aviv",
+      status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+      confidence: 1, distance_m: 100, score: 10, tariff_day: null, tariff_night: null,
+    };
+    await act(async () => { resolveOld({ lots: [oldLot], partial_error: null }); });
+    expect(screen.queryByText("Old result")).not.toBeInTheDocument();
+    expect(lotsSearch.mock.calls[1][0]).toMatchObject({ lat: 32.080381, lon: 34.790155 });
   });
 
   it("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
