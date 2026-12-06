@@ -185,14 +185,15 @@ async def quote_price(
     if lot is None:
         raise AppError(NOT_FOUND, "Lot not found", 404)
 
+    local_arrival = arrival_at.astimezone(JERUSALEM)
+    local_exit = exit_at.astimezone(JERUSALEM)
     duration_minutes = billed_duration_minutes((exit_at - arrival_at).total_seconds())
     tariff = tariff_for_lot(lot)
     calculation = calculate_price(
         duration_minutes=duration_minutes,
         tariff=tariff,
+        spans_midnight=local_arrival.date() != local_exit.date(),
     )
-    local_arrival = arrival_at.astimezone(JERUSALEM)
-    local_exit = exit_at.astimezone(JERUSALEM)
     line_items = []
     if calculation.total_agorot is not None:
         line_items.append(
