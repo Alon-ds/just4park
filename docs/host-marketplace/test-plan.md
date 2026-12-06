@@ -1,0 +1,7 @@
+# Test plan and baseline
+
+Baseline against origin/main `3a901ddb`: existing marketplace pytest tests use normal FastAPI entry points and a PostgreSQL fixture. The first local attempt failed during setup due to a local password mismatch. The isolated container retry failed before connection while the container was still initializing. No passing baseline is claimed; exact details are in `progress.md`. Current test files cover listing roles/ownership, quote bounds/expiry, booking idempotency, same-listing overlap and cancellation. They do not prove manual host approval, identity review, payment provider behavior, driver-wide exclusion, or recurring 30-day access.
+
+Increment gates: unit tests for interval normalization, DST, price rounding, FIFO and state transitions; API tests for every role/owner/state check; isolated PostgreSQL tests for simultaneous conflicting approval across listings and drivers, hold expiry, exclusion constraints and late payment; frontend tests for RTL, keyboard/mobile navigation and request actions; E2E journeys for onboarding, listing publication, request/chat, offer, approval, payment failure/success, cancellation and recovery. Provider tests use fakes locally; no real charges.
+
+Every PR runs applicable Ruff check and format, mypy, pytest, Alembic upgrade/check on disposable PostgreSQL, frontend lint/typecheck/Vitest/build, and browser E2E. Report skips separately. Fresh CI must check the exact pushed head. The other agent provides independent review; implementer self-review is not a substitute.

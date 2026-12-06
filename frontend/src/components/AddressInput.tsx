@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { he } from "../i18n/he";
 import { filterPlaces } from "../lib/places";
 
@@ -13,6 +13,7 @@ export interface AddressInputProps {
 export function AddressInput({ value, onChange, placeholder }: AddressInputProps) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const listId = useId();
 
   // Follow external changes to the value prop (e.g. the parent resets the field).
@@ -20,12 +21,14 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
     setText(value);
   }, [value]);
 
-  const suggestions = open ? filterPlaces(text) : [];
+  const matchingSuggestions = useMemo(() => filterPlaces(text), [text]);
+  const suggestions = open ? matchingSuggestions : [];
   const expanded = suggestions.length > 0;
 
   function handleChange(next: string) {
     setText(next);
     setOpen(true);
+    setActiveIndex(0);
     onChange(next, null);
   }
 
@@ -39,10 +42,12 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
     <div className="address-input">
       <input
         type="text"
+        dir="rtl"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={listId}
+        aria-activedescendant={expanded ? `${listId}-${Math.min(activeIndex, suggestions.length - 1)}` : undefined}
         placeholder={placeholder ?? he.search.addressPlaceholder}
         value={text}
         onChange={(e) => handleChange(e.target.value)}
@@ -50,15 +55,31 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
+          if (e.key === "ArrowDown" && matchingSuggestions.length) {
+            e.preventDefault();
+            setOpen(true);
+            setActiveIndex((index) => (index + 1) % matchingSuggestions.length);
+          }
+          if (e.key === "ArrowUp" && matchingSuggestions.length) {
+            e.preventDefault();
+            setOpen(true);
+            setActiveIndex((index) => (index - 1 + matchingSuggestions.length) % matchingSuggestions.length);
+          }
+          if (e.key === "Enter" && expanded && text.trim()) {
+            e.preventDefault();
+            const place = suggestions[Math.min(activeIndex, suggestions.length - 1)];
+            handleSelect(place.name, place.lat, place.lon);
+          }
         }}
       />
       {expanded && (
         <ul id={listId} role="listbox" className="address-input__options">
-          {suggestions.map((place) => (
+          {suggestions.map((place, index) => (
             <li
+              id={`${listId}-${index}`}
               key={place.id}
               role="option"
-              aria-selected={false}
+              aria-selected={index === activeIndex}
               // Keep focus in the input so the blur handler does not close the list first.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => handleSelect(place.name, place.lat, place.lon)}

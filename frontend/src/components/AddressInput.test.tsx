@@ -32,4 +32,54 @@ describe("AddressInput", () => {
     await user.clear(screen.getByRole("combobox"));
     expect(onChange).toHaveBeenLastCalledWith("", null);
   });
+
+  it("shows Hebrew labels when the user searches in English and returns coordinates only on selection", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    await user.type(screen.getByRole("combobox"), "ichilov");
+    expect(screen.getByText(/\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/)).toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith("ichilov", null);
+    await user.click(screen.getByRole("option"));
+    expect(onChange).toHaveBeenLastCalledWith(
+      "\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1",
+      { lat: 32.080381, lon: 34.790155 },
+    );
+  });
+
+  it("keeps coordinates null for an unknown destination", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    await user.type(screen.getByRole("combobox"), "unknown place");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith("unknown place", null);
+  });
+
+  it("selects a Hebrew suggestion with the keyboard in RTL", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    expect(input).toHaveAttribute("dir", "rtl");
+    await user.type(input, "ichilov");
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(
+      "\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1",
+      { lat: 32.080381, lon: 34.790155 },
+    );
+  });
+
+  it("reopens suggestions with ArrowDown after Escape", async () => {
+    const user = userEvent.setup();
+    render(<AddressInput value="" onChange={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, "ichilov");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
+  });
 });

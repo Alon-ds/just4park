@@ -11,6 +11,7 @@ from services.marketplace_service.services.quotes import (
     covering_window,
     overlapping_bookings_stmt,
 )
+from services.shared.config import settings
 from services.shared.errors import CONFLICT, EXPIRED, FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import (
     AvailabilityWindow,
@@ -118,6 +119,8 @@ async def create_booking(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
     """Returns ``(booking, created)``; ``created`` is False for an idempotent replay."""
+    if settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)

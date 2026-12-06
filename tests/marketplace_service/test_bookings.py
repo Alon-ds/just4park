@@ -1,4 +1,5 @@
 import asyncio
+import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from decimal import Decimal
 
@@ -10,7 +11,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from services.marketplace_service.main import app
 from services.marketplace_service.services import bookings as booking_svc
+from services.shared.auth import create_jwt
+from services.shared.config import settings
 from services.shared.database import get_session
+from services.shared.errors import AppError
 from services.shared.models import (
     AvailabilityWindow,
     Booking,
@@ -29,6 +33,31 @@ async def make_quote(client: httpx.AsyncClient, listing: Listing, s: int, e: int
     resp = await quote(client, listing.id, at(s), at(e))
     assert resp.status_code == 201, resp.text
     return str(resp.json()["id"])
+
+
+async def test_direct_booking_service_is_disabled_in_production(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    with pytest.raises(AppError) as error:
+        await booking_svc.create_booking(None, uuid.uuid4(), uuid.uuid4(), "new-booking")
+    assert error.value.status == 403
+
+
+async def test_direct_booking_route_is_disabled_in_production(
+    authed_client: httpx.AsyncClient,
+    driver_a: User,
+    listing: Listing,
+    db_session: AsyncSession,
+    monkeypatch,
+) -> None:
+    quote_id = await make_quote(authed_client, listing, 10, 12)
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    authed_client.headers["Authorization"] = f"Bearer {create_jwt(driver_a.id, ['driver'])}"
+
+    response = await book(authed_client, quote_id, "blocked-in-production")
+
+    assert response.status_code == 403
+    assert await db_session.scalar(select(Booking)) is None
 
 
 async def test_booking_confirms_with_valid_quote(
