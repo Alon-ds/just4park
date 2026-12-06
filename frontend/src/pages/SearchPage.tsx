@@ -28,7 +28,7 @@ interface Results {
 
 interface QuoteState {
   lotId: string;
-  totalAgorot: number;
+  totalAgorot: number | null;
   status: string;
   arrivalAt: string;
   exitAt: string;
@@ -525,6 +525,7 @@ export function SearchPage() {
                     {visibleQuote?.lotId === l.id && (
                       <p role="status" data-testid={`price-quote-${l.id}`}>
                         {visibleQuote.status === "exact"
+                          && visibleQuote.totalAgorot !== null
                           ? `${he.search.priceResult}: ${(visibleQuote.totalAgorot / 100).toFixed(2)} ${he.common.shekel}`
                           : he.search.priceUnavailable}
                       </p>

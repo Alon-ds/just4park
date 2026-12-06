@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from math import ceil
+
+from services.shared.models import PublicLot
 
 
 @dataclass(frozen=True)
@@ -55,3 +58,15 @@ def _has_exact_evidence(tariff: Tariff) -> bool:
         and tariff.billing_unit == "hour"
         and tariff.billing_increment_minutes == 60
     )
+
+
+def tariff_for_lot(lot: PublicLot) -> Tariff:
+    """GIS rate fields have no verified unit, validity window, or billing rules."""
+    return Tariff(
+        hourly_agorot=round(lot.tariff_day * 100) if lot.tariff_day is not None else None,
+    )
+
+
+def billed_duration_minutes(seconds: float) -> int:
+    """Preserve partial minutes so a billable second cannot be dropped."""
+    return ceil(seconds / 60)
