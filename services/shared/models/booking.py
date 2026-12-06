@@ -13,11 +13,13 @@ from services.shared.models._enums import enum_values
 
 class BookingStatus(enum.StrEnum):
     QUOTED = "quoted"
+    PENDING = "pending"
     HELD = "held"
     CONFIRMED = "confirmed"
     IN_USE = "in_use"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
+    DECLINED = "declined"
     DISPUTED = "disputed"
 
 

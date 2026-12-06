@@ -100,7 +100,9 @@ async def create_listing(
 
 
 async def get_listing(session: AsyncSession, listing_id: uuid.UUID) -> ListingOut:
-    listing = await session.get(Listing, listing_id)
+    listing = (
+        await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
+    ).scalar_one_or_none()
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
     return await _out(session, listing)
@@ -116,7 +118,9 @@ async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOu
 async def update_listing(
     session: AsyncSession, host_id: uuid.UUID, listing_id: uuid.UUID, data: ListingUpdate
 ) -> ListingOut:
-    listing = await session.get(Listing, listing_id)
+    listing = (
+        await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
+    ).scalar_one_or_none()
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
     if listing.host_id != host_id:

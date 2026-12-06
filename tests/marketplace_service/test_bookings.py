@@ -31,6 +31,60 @@ async def make_quote(client: httpx.AsyncClient, listing: Listing, s: int, e: int
     return str(resp.json()["id"])
 
 
+async def request_booking(client: httpx.AsyncClient, quote_id: str, key: str) -> httpx.Response:
+    return await client.post(
+        "/v1/bookings/requests", json={"quote_id": quote_id, "idempotency_key": key}
+    )
+
+
+async def test_booking_request_is_pending_and_host_approval_charges_once(
+    authed_client: httpx.AsyncClient,
+    authed_host_client: httpx.AsyncClient,
+    listing: Listing,
+    db_session: AsyncSession,
+) -> None:
+    qid = await make_quote(authed_client, listing, 10, 12)
+    pending = await request_booking(authed_client, qid, "request-1")
+    assert pending.status_code == 201
+    assert pending.json()["status"] == "pending"
+    assert pending.json()["payment_status"] == "pending"
+    booking_id = pending.json()["id"]
+    assert (await authed_host_client.post(f"/v1/bookings/{booking_id}/approve")).status_code == 200
+    rows = (await db_session.execute(select(Payment))).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].status.value == "paid"
+    assert (await authed_host_client.post(f"/v1/bookings/{booking_id}/approve")).status_code == 409
+
+
+async def test_booking_request_owner_isolation_and_decline(
+    authed_client: httpx.AsyncClient,
+    authed_host_client: httpx.AsyncClient,
+    authed_host_b_client: httpx.AsyncClient,
+    listing: Listing,
+) -> None:
+    qid = await make_quote(authed_client, listing, 13, 14)
+    pending = await request_booking(authed_client, qid, "request-2")
+    booking_id = pending.json()["id"]
+    assert (
+        await authed_host_b_client.post(f"/v1/bookings/{booking_id}/decline")
+    ).status_code == 404
+    declined = await authed_host_client.post(f"/v1/bookings/{booking_id}/decline")
+    assert declined.status_code == 200
+    assert declined.json()["status"] == "declined"
+    assert declined.json()["payment_status"] == "pending"
+
+
+async def test_pending_request_can_be_cancelled_without_charge(
+    authed_client: httpx.AsyncClient, listing: Listing
+) -> None:
+    qid = await make_quote(authed_client, listing, 15, 16)
+    pending = await request_booking(authed_client, qid, "request-3")
+    cancelled = await authed_client.post(f"/v1/bookings/{pending.json()['id']}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "cancelled"
+    assert cancelled.json()["payment_status"] == "failed"
+
+
 async def test_booking_confirms_with_valid_quote(
     authed_client: httpx.AsyncClient, listing: Listing, db_session: AsyncSession
 ) -> None:

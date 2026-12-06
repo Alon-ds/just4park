@@ -5,19 +5,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import bookings as booking_svc
 from services.marketplace_service.services import quotes as quote_svc
-from services.shared.auth import get_current_user
+from services.shared.auth import get_current_user, require_role
 from services.shared.database import get_session
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import Quote, User
 from services.shared.schemas.booking import (
     BookingCreate,
     BookingOut,
+    BookingRequestCreate,
     QuoteCreate,
     QuoteOut,
 )
 
 quotes_router = APIRouter(prefix="/v1/quotes", tags=["quotes"])
 router = APIRouter(prefix="/v1/bookings", tags=["bookings"])
+require_host = require_role("host")
 
 
 def _quote_out(quote: Quote) -> QuoteOut:
@@ -71,6 +73,39 @@ async def create_booking(
     if not created:
         response.status_code = 200
     return booking
+
+
+@router.post("/requests", response_model=BookingOut, status_code=201)
+async def create_booking_request(
+    body: BookingRequestCreate,
+    response: Response,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    booking, created = await booking_svc.create_booking_request(
+        session, user.id, body.quote_id, body.idempotency_key
+    )
+    if not created:
+        response.status_code = 200
+    return booking
+
+
+@router.post("/{booking_id}/approve", response_model=BookingOut)
+async def approve_booking_request(
+    booking_id: uuid.UUID,
+    host: User = Depends(require_host),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    return await booking_svc.approve_booking_request(session, host.id, booking_id)
+
+
+@router.post("/{booking_id}/decline", response_model=BookingOut)
+async def decline_booking_request(
+    booking_id: uuid.UUID,
+    host: User = Depends(require_host),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    return await booking_svc.decline_booking_request(session, host.id, booking_id)
 
 
 @router.get("/mine", response_model=list[BookingOut])

@@ -10,7 +10,7 @@ from services.marketplace_service.services import listings as svc
 from services.shared.auth import get_current_user, require_role
 from services.shared.database import get_session
 from services.shared.errors import VALIDATION, AppError
-from services.shared.models import User
+from services.shared.models import BookingStatus, User
 from services.shared.models.user import DEFAULT_CITY
 from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.listing import (
@@ -80,10 +80,11 @@ async def get_listing(
 @router.get("/{listing_id}/bookings", response_model=list[BookingOut])
 async def listing_bookings(
     listing_id: uuid.UUID,
+    status: BookingStatus | None = Query(default=None),
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> list[BookingOut]:
-    return await booking_svc.list_listing_bookings(session, host.id, listing_id)
+    return await booking_svc.list_listing_bookings(session, host.id, listing_id, status)
 
 
 @router.put("/{listing_id}", response_model=ListingOut)
