@@ -21,17 +21,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (vars.EC2_DEPLOY_ENABLED == 'true' &&
-       github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
+      vars.EC2_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push'))
     env:
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      - name: Reject stale workflow runs
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$DEPLOY_SHA" != "$main_sha" ]; then
+            echo "::error::DEPLOY_SHA ($DEPLOY_SHA) is not the current main tip ($main_sha). Skipping stale deploy."
+            exit 1
+          fi
+
       - name: Checkout tested commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ env.DEPLOY_SHA }}
           persist-credentials: false
 
       - name: Validate deployment prerequisites
@@ -50,7 +61,17 @@ jobs:
             -f branch=main -f head_sha="$DEPLOY_SHA" -f event=push -f status=success \
             --jq '.workflow_runs | any(.conclusion == "success" and .event == "push")')"
           if [ "$verified" != true ]; then
-            echo "::error::No successful main CI run for the requested commit."
+            echo "::error::No successful main CI run for commit $DEPLOY_SHA."
+            exit 1
+          fi
+
+      - name: Verify DEPLOY_SHA is current main tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [ "$DEPLOY_SHA" != "$main_sha" ]; then
+            echo "::error::main has advanced ($main_sha) since this deploy started ($DEPLOY_SHA). Aborting."
             exit 1
           fi
 
@@ -73,4 +94,4 @@ jobs:
         run: |
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 \
             -i ~/.ssh/deploy_key -- "$EC2_USER@$EC2_HOST" \
-            "cd /opt/just4park && git fetch --prune origin && git reset --hard $DEPLOY_SHA && bash scripts/deploy.sh $DEPLOY_SHA"
+            "bash /opt/just4park/scripts/deploy.sh $DEPLOY_SHA"
