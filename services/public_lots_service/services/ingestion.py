@@ -4,9 +4,11 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service.shadow_ledger import attach_realized_outcome
 from services.public_lots_service.services.forecast_training import refresh_real_stats
 from services.public_lots_service.services.gate_counter import cv_enabled_ids
 from services.public_lots_service.services.gis_client import GISLotRaw
+from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
 from services.shared.models.user import DEFAULT_CITY
 
@@ -78,7 +80,7 @@ async def ingest_lots(
         snapshots += 1
         session.add(
             OccupancySnapshot(
-                lot_id=values["id"],
+                lot_id=lot_id_for(raw.lot_id),
                 # An UNKNOWN marker records when the poll found no usable observation.
                 observed_at=observed_at or now,
                 fetched_at=now,
@@ -87,6 +89,19 @@ async def ingest_lots(
                 source=source,
             )
         )
+        if (
+            settings.PREDICTION_SHADOW_LEDGER_ENABLED
+            and source == "live"
+            and observed_at is not None
+            and now - observed_at <= timedelta(minutes=15)
+            and raw.status in {LotStatus.AVAILABLE, LotStatus.FULL}
+        ):
+            await attach_realized_outcome(
+                session,
+                lot_id=lot_id_for(raw.lot_id),
+                observed_at=observed_at,
+                available=raw.status == LotStatus.AVAILABLE,
+            )
     await session.flush()
     stats = await refresh_real_stats(session, [lot_id_for(raw.lot_id) for raw in raws], now)
     await session.commit()

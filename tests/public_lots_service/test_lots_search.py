@@ -453,11 +453,81 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
         assert item["arrival_prediction"]["target_arrival_at"] == arrivals[
             item["lot_id"]
         ].isoformat().replace("+00:00", "Z")
-        assert item["arrival_prediction"]["prediction_status"] == "synthetic_demo"
-        assert item["arrival_prediction"]["validated_for_production"] is False
+        assert item["arrival_prediction"]["status"] == "synthetic_demo"
+        assert item["arrival_prediction"]["issued_at"] == current_lookup_time[
+            0
+        ].isoformat().replace("+00:00", "Z")
+        assert item["arrival_prediction"]["horizon_minutes"] == round(
+            (arrivals[item["lot_id"]] - current_lookup_time[0]).total_seconds() / 60
+        )
+        expected_model_horizon = 15 if item["lot_id"] == "candidate-a" else None
+        assert item["arrival_prediction"]["model_horizon_minutes"] == expected_model_horizon
+        assert item["arrival_prediction"]["source"] == "synthetic_fixture"
+        assert item["arrival_prediction"]["limitations"]
         assert item["availability"]["observed_at"] == (
             current_lookup_time[0] - timedelta(minutes=1)
         ).isoformat().replace("+00:00", "Z")
+        assert item["current_occupancy"]["status"] == "AVAILABLE"
+        assert item["current_occupancy"]["source"] == "live"
+        assert item["current_occupancy"]["observed_at"] == item["availability"]["observed_at"]
+        assert item["arrival_forecast"] == item["arrival_prediction"]
+
+
+async def test_shadow_forecast_is_hidden_from_search_response(
+    authed_client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    await add_lot(db_session, "shadow-candidate", CENTER[0], CENTER[1])
+    await db_session.commit()
+
+    async def fake_drive(_user_id, _origin, _destination, _departure):
+        return 900
+
+    async def fake_walk(_user_id, _origin, _destination):
+        return 60
+
+    async def fake_occupancies(_session, lot_ids, at, now=None):
+        return {
+            lot_id: lots_routes.OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=1.0,
+                observed_at=at - timedelta(minutes=1),
+            )
+            for lot_id in lot_ids
+        }
+
+    monkeypatch.setattr(lots_routes.settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(lots_routes.settings, "PREDICTION_MODE", "shadow")
+    monkeypatch.setattr(lots_routes.settings, "PREDICTION_SHADOW_LEDGER_ENABLED", False)
+    monkeypatch.setattr(lots_routes.routing_policy, "drive", fake_drive)
+    monkeypatch.setattr(lots_routes.routing_policy, "walk", fake_walk)
+    monkeypatch.setattr(lots_routes, "get_occupancies", fake_occupancies)
+
+    response = await authed_client.post(
+        SEARCH_V2,
+        json={
+            "origin": {"lat": CENTER[0] - 0.01, "lon": CENTER[1]},
+            "destination": {"lat": CENTER[0], "lon": CENTER[1]},
+            "duration_minutes": 60,
+            "radius_m": 1000,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    (candidate,) = response.json()["recommendations"]
+    assert candidate["current_occupancy"]["status"] == "AVAILABLE"
+    assert candidate["arrival_forecast"]["status"] == "shadow"
+    assert candidate["arrival_forecast"]["probability_available"] is None
+    assert candidate["arrival_forecast"]["model_version"] == "persistence-baseline-v1"
+    assert candidate["arrival_forecast"]["unavailable_reason"] == (
+        "shadow estimates are not user-facing"
+    )
+    assert candidate["arrival_prediction"]["prediction_status"] == "shadow"
+    assert candidate["arrival_prediction"]["validated_for_production"] is False
 
 
 async def test_search_latest_unknown_supersedes_earlier_live(

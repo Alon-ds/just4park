@@ -10,7 +10,13 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service.diagnostics import readiness_by_horizon
+from services.prediction_service.evaluation import evaluate_horizon_rows
 from services.prediction_service.serving import PredictionRequest, predict_availability_batch
+from services.prediction_service.shadow_ledger import (
+    load_shadow_evaluation_rows,
+    record_shadow_forecasts,
+)
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
@@ -42,6 +48,7 @@ from services.shared.schemas.search_v2 import (
     AvailabilityEvidenceSchema,
     AvailabilitySource,
     AvailabilityTier,
+    CurrentOccupancySchema,
     JourneyLegSchema,
     ParkingKind,
     PriceEstimateSchema,
@@ -57,6 +64,39 @@ router = APIRouter(prefix="/v1/lots", tags=["lots"])
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
+
+
+@router.get("/forecast-readiness")
+async def forecast_readiness(
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    """Return sanitized per-horizon validation readiness without activating forecasts."""
+    evaluation_rows = (
+        await load_shadow_evaluation_rows(session)
+        if settings.PREDICTION_SHADOW_LEDGER_ENABLED
+        else []
+    )
+    evaluations: dict[int, dict[str, object]] = {}
+    for item in evaluate_horizon_rows(evaluation_rows):
+        horizon = item.get("model_horizon_minutes")
+        if isinstance(horizon, int):
+            evaluations[horizon] = item
+    return {
+        "mode": settings.PREDICTION_MODE,
+        "shadow_ledger_enabled": settings.PREDICTION_SHADOW_LEDGER_ENABLED,
+        "horizons": readiness_by_horizon({}, evaluations),
+    }
+
+
+@router.get("/forecast-evaluation")
+async def forecast_evaluation(
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    """Return per-horizon scores for matured model-generated shadow outcomes."""
+    if not settings.PREDICTION_SHADOW_LEDGER_ENABLED:
+        return {"status": "disabled", "horizons": []}
+    rows = await load_shadow_evaluation_rows(session)
+    return {"status": "research_only", "horizons": evaluate_horizon_rows(rows)}
 
 
 def _lot_out(lot: PublicLot, reading: OccupancyReading) -> LotOut:
@@ -320,11 +360,22 @@ async def search_v2(
     readings_by_lot = await get_occupancies(session, [c.lot_id for c in routed], now, now=now)
     predictions_by_lot = predict_availability_batch(
         [
-            PredictionRequest(lot_id, now, target)
+            PredictionRequest(
+                lot_id,
+                now,
+                target,
+                current_status=readings_by_lot[lot_id].status.value,
+                current_source=readings_by_lot[lot_id].source,
+                current_observed_at=readings_by_lot[lot_id].observed_at,
+                current_is_stale=readings_by_lot[lot_id].is_stale,
+            )
             for lot_id, target in candidate_arrivals.items()
             if target is not None
         ]
     )
+    if settings.PREDICTION_MODE == "shadow" and settings.PREDICTION_SHADOW_LEDGER_ENABLED:
+        await record_shadow_forecasts(session, predictions_by_lot)
+        await session.commit()
 
     routed = [
         replace(
@@ -430,6 +481,94 @@ async def search_v2(
         if drive_arrival is not None and c.walk_seconds is not None:
             dest_arrival = drive_arrival + _td(seconds=c.walk_seconds)
 
+        current_occupancy = CurrentOccupancySchema(
+            status=_lot_status_to_tier(c.status),
+            source=_availability_source(c.source),
+            observed_at=readings_by_lot[c.lot_id].observed_at if c.source == "live" else None,
+            freshness_minutes=c.freshness_minutes,
+            is_stale=c.is_stale,
+            confidence=c.confidence,
+        )
+        arrival_forecast = ArrivalPredictionSchema(
+            status=(
+                "shadow"
+                if settings.PREDICTION_MODE == "shadow"
+                and predictions_by_lot.get(c.lot_id) is not None
+                else predictions_by_lot[c.lot_id].status
+                if c.lot_id in predictions_by_lot
+                else "unavailable"
+            ),
+            target_arrival_at=(
+                predictions_by_lot[c.lot_id].target_arrival_time
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            horizon_minutes=(
+                predictions_by_lot[c.lot_id].horizon_minutes
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            issued_at=(
+                predictions_by_lot[c.lot_id].issued_at if c.lot_id in predictions_by_lot else now
+            ),
+            model_horizon_minutes=(
+                predictions_by_lot[c.lot_id].model_horizon_minutes
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            probability_available=(
+                None
+                if settings.PREDICTION_MODE == "shadow"
+                else predictions_by_lot[c.lot_id].probability_available
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            model_version=(
+                predictions_by_lot[c.lot_id].model_version
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            source=(
+                "shadow"
+                if settings.PREDICTION_MODE == "shadow"
+                else predictions_by_lot[c.lot_id].source
+                if c.lot_id in predictions_by_lot
+                else None
+            ),
+            limitations=(
+                list(predictions_by_lot[c.lot_id].limitations)
+                if c.lot_id in predictions_by_lot
+                else []
+            ),
+            unavailable_reason=(
+                "shadow estimates are not user-facing"
+                if settings.PREDICTION_MODE == "shadow"
+                else predictions_by_lot[c.lot_id].unavailable_reason
+                if c.lot_id in predictions_by_lot
+                else "candidate parking arrival is unknown"
+            ),
+            prediction_status=(
+                "shadow"
+                if settings.PREDICTION_MODE == "shadow"
+                else predictions_by_lot[c.lot_id].status
+                if c.lot_id in predictions_by_lot
+                else "unavailable"
+            ),
+            validated_for_production=(
+                settings.PREDICTION_MODE == "validated_real"
+                and predictions_by_lot.get(c.lot_id) is not None
+                and predictions_by_lot[c.lot_id].status == "validated_real"
+            ),
+            limitation=(
+                "shadow estimates are not user-facing"
+                if settings.PREDICTION_MODE == "shadow"
+                else predictions_by_lot[c.lot_id].limitations[0]
+                if c.lot_id in predictions_by_lot and predictions_by_lot[c.lot_id].limitations
+                else predictions_by_lot[c.lot_id].unavailable_reason
+                if c.lot_id in predictions_by_lot
+                else "candidate parking arrival is unknown"
+            ),
+        )
         return RecommendedLotSchema(
             lot_id=lot.id,
             name=lot.name,
@@ -471,43 +610,9 @@ async def search_v2(
                     confidence=c.confidence,
                 )
             ),
-            arrival_prediction=ArrivalPredictionSchema(
-                target_arrival_at=(
-                    predictions_by_lot[c.lot_id].target_arrival_time
-                    if c.lot_id in predictions_by_lot
-                    else None
-                ),
-                horizon_minutes=(
-                    predictions_by_lot[c.lot_id].horizon_minutes
-                    if c.lot_id in predictions_by_lot
-                    else None
-                ),
-                probability_available=(
-                    predictions_by_lot[c.lot_id].probability_available
-                    if c.lot_id in predictions_by_lot
-                    else None
-                ),
-                prediction_status=(
-                    predictions_by_lot[c.lot_id].prediction_status
-                    if c.lot_id in predictions_by_lot
-                    else "unavailable"
-                ),
-                model_version=(
-                    predictions_by_lot[c.lot_id].model_version
-                    if c.lot_id in predictions_by_lot
-                    else None
-                ),
-                validated_for_production=(
-                    predictions_by_lot[c.lot_id].validated_for_production
-                    if c.lot_id in predictions_by_lot
-                    else False
-                ),
-                limitation=(
-                    predictions_by_lot[c.lot_id].limitation
-                    if c.lot_id in predictions_by_lot
-                    else "candidate parking arrival is unknown"
-                ),
-            ),
+            current_occupancy=current_occupancy,
+            arrival_prediction=arrival_forecast,
+            arrival_forecast=arrival_forecast,
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(
                 score=sc.score,
