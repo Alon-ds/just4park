@@ -254,6 +254,46 @@ describe("SearchPage redesigned form", () => {
     await waitFor(() => expect(quote).toHaveBeenCalledWith(expect.objectContaining({ lotOrListingId: "lot1" })));
     expect(await screen.findByTestId("price-quote-lot1")).toHaveTextContent("25.00");
   });
+
+  it("discards a pending quote when the search time range changes", async () => {
+    let resolveQuote!: (value: unknown) => void;
+    lotsSearch.mockResolvedValue({
+      lots: [{
+        id: "lot1", name: "Lot 1", lat: 32.07, lon: 34.77, city: "tel_aviv",
+        status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+        confidence: 1, distance_m: 10, score: 1, tariff_day: 10, tariff_night: 5,
+      }],
+      partial_error: null,
+    });
+    quote.mockReturnValue(new Promise((resolve) => { resolveQuote = resolve; }));
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await user.click(await screen.findByRole("button", { name: he.search.calculatePrice }));
+    const exitInput = screen.getByLabelText(new RegExp(he.arrivalTime.exit));
+    await user.clear(exitInput);
+    await user.type(exitInput, "2026-12-02T19:00");
+    await act(async () => resolveQuote({ totalAgorot: 2500, calculationStatus: "exact" }));
+    expect(screen.queryByTestId("price-quote-lot1")).not.toBeInTheDocument();
+  });
+
+  it("invalidates a pending search when the time range changes", async () => {
+    let resolveLots!: (value: unknown) => void;
+    lotsSearch.mockReturnValue(new Promise((resolve) => { resolveLots = resolve; }));
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledOnce());
+    const exitInput = screen.getByLabelText(new RegExp(he.arrivalTime.exit));
+    await user.clear(exitInput);
+    await user.type(exitInput, "2026-12-02T19:00");
+    await act(async () => resolveLots({ lots: [{
+      id: "stale-time-lot", name: "Stale time result", lat: 32.07, lon: 34.77, city: "tel_aviv",
+      status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+      confidence: 1, distance_m: 10, score: 1, tariff_day: null, tariff_night: null,
+    }], partial_error: null }));
+    expect(screen.queryByText("Stale time result")).not.toBeInTheDocument();
+  });
   it("does not render or warn about private listings when searching public parking", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SearchPage /></MemoryRouter>);
