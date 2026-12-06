@@ -58,6 +58,9 @@ The current remote has 19 open PRs. These are the observed head/base and mergeab
 - The test's dates cross midnight and Friday/Saturday, so `spans_weekend=True` is consistent with the date interval; however, the assertion does not validate a night/day rate transition or Shabbat policy. No free-parking classification exists in this fixture. The API must not infer free parking from absent/zero tariff data.
 - The 10 skips in that CI run are classified from the full test log: six live AI-tool cases skipped because `ANTHROPIC_API_KEY` was absent; Playwright autofill skipped because `playwright.sync_api` was not installed; two live Bedrock tests skipped because AWS credentials/session were unavailable; YOLO sample skipped because `ultralytics` was not installed. The repository CI allow-list currently permits these skips. A dedicated Playwright CI job is still needed for mandatory browser coverage.
 - Current branch regression coverage checks a raw GIS value with and without a usable amount, asserts nullable/unavailable API behavior and no fabricated line items, and retains pure calculator tests with explicit verified units. The complete pricing test module passes against the same disposable PostgreSQL database.
+- Full current-branch baseline: `pytest --tb=short -q -rs --junitxml=...` completed with 588 passed, 10 skipped, 0 failed in 120.41s. Local skip reasons were six absent Anthropic-key live cases, missing Playwright package, missing optional `tmp/ocr-test/parking_ticket.png` and `.pdf` fixtures (the documents were not opened or copied), and missing `ultralytics`.
+- The repository's `ci_verify_junit` command returned exit 0 and explicitly listed all 10 cases as `DEFERRED (not passed; require separate integration evidence)`. They are not counted among the 588 passes. Live Bedrock verification remains unproven locally.
+- On the dedicated disposable DB, `alembic upgrade head` completed and `alembic check` reported `No new upgrade operations detected.`
 
 ## Current branch reconciliation
 
@@ -109,6 +112,9 @@ The branch changes 31 files across appeals, pricing, prediction validation, fron
 | Focused pricing test on clean `origin/main` worktree against disposable DB | Reproduced: 1 failed, `0` vs `3750`, in 0.49s. |
 | Same disposable DB, branch `codex/appeals-cloud-readiness`: `pytest -q tests/public_lots_service/test_pricing.py` | 8 passed in 0.51s. |
 | `TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:55437/just4park_test pytest -q tests/public_lots_service` on `codex/appeals-cloud-readiness` | 127 passed in 23.25s. |
+| Full pytest suite on `codex/appeals-cloud-readiness` with JUnit output | 588 passed, 10 skipped, 0 failed in 120.41s. |
+| `scripts.ci_verify_junit` against that JUnit report | Exit 0; enumerated 10 cases as deferred, not passed. |
+| `alembic upgrade head` and `alembic check` on disposable PostgreSQL | Upgrade passed; no new operations detected. |
 | `mypy services/ --ignore-missing-imports` | Success: no issues found in 107 source files. |
 | `ruff check .` and `ruff format --check services tests alembic scripts lambda` | Passed; 193 files already formatted. |
 | `rg -n -P '[\\x{0590}-\\x{05FF}]' --glob '!frontend/node_modules/**' --glob '!**/.venv/**' --glob '!**/.git/**' .` | No Hebrew code points found in the scanned repository tree. |
