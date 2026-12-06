@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { he } from "../i18n/he";
 import { filterPlaces } from "../lib/places";
 
@@ -8,15 +8,13 @@ export interface AddressInputProps {
   placeholder?: string;
 }
 
-// Free-text destination field with a suggestion dropdown built from the curated PLACES list.
-// Coordinates are only reported when the user picks a suggestion; typing or clearing reports null.
 export function AddressInput({ value, onChange, placeholder }: AddressInputProps) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
   const listId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
 
-  // Follow external changes to the value prop (e.g. the parent resets the field).
   useEffect(() => {
     setText(value);
   }, [value]);
@@ -34,39 +32,57 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
   function handleSelect(name: string, lat: number, lon: number) {
     setText(name);
     setOpen(false);
+    setActiveIndex(0);
     onChange(name, { lat, lon });
+  }
+
+  function clampIndex(index: number, len: number): number {
+    if (len === 0) return 0;
+    return ((index % len) + len) % len;
   }
 
   return (
     <div className="address-input">
       <input
+        ref={inputRef}
         type="text"
         dir="rtl"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={expanded}
         aria-controls={listId}
-        aria-activedescendant={expanded ? `${listId}-${Math.min(activeIndex, suggestions.length - 1)}` : undefined}
+        aria-activedescendant={expanded ? `${listId}-${clampIndex(activeIndex, suggestions.length)}` : undefined}
         placeholder={placeholder ?? he.search.addressPlaceholder}
         value={text}
         onChange={(e) => handleChange(e.target.value)}
         onFocus={() => setOpen(true)}
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") setOpen(false);
-          if (e.key === "ArrowDown" && suggestions.length) {
+          if (e.key === "Escape") {
+            setOpen(false);
+            return;
+          }
+          if (e.key === "ArrowDown") {
             e.preventDefault();
             setOpen(true);
-            setActiveIndex((index) => (index + 1) % suggestions.length);
+            const list = filterPlaces(text);
+            if (list.length) {
+              setActiveIndex((index) => (index + 1) % list.length);
+            }
+            return;
           }
-          if (e.key === "ArrowUp" && suggestions.length) {
+          if (e.key === "ArrowUp") {
             e.preventDefault();
             setOpen(true);
-            setActiveIndex((index) => (index - 1 + suggestions.length) % suggestions.length);
+            const list = filterPlaces(text);
+            if (list.length) {
+              setActiveIndex((index) => (index - 1 + list.length) % list.length);
+            }
+            return;
           }
-          if (e.key === "Enter" && expanded && text.trim()) {
-            e.preventDefault();
-            const place = suggestions[Math.min(activeIndex, suggestions.length - 1)];
+          if ((e.key === "Enter" || e.key === "Tab") && expanded && text.trim()) {
+            if (e.key === "Enter") e.preventDefault();
+            const place = suggestions[clampIndex(activeIndex, suggestions.length)];
             handleSelect(place.name, place.lat, place.lon);
           }
         }}
@@ -78,10 +94,13 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
               id={`${listId}-${index}`}
               key={place.id}
               role="option"
-              aria-selected={index === activeIndex}
-              // Keep focus in the input so the blur handler does not close the list first.
+              aria-selected={index === clampIndex(activeIndex, suggestions.length)}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => handleSelect(place.name, place.lat, place.lon)}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                handleSelect(place.name, place.lat, place.lon);
+              }}
             >
               {place.name}
             </li>
