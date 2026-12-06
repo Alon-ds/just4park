@@ -225,7 +225,7 @@ async def test_missing_tariff_is_neutral_not_best(
 async def test_ingest_rejects_non_ascii_key_with_401(anon_client: httpx.AsyncClient, monkeypatch):
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", "secret")
     resp = await anon_client.post(
-        "/v1/lots/ingest", headers={"X-Internal-Key": "sécret".encode("latin-1")}
+        "/v1/lots/ingest", headers={b"X-Internal-Key": "sécret".encode("latin-1")}
     )
     assert resp.status_code == 401
     assert resp.json()["error"]["code"] == "UNAUTHENTICATED"
@@ -408,6 +408,7 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
                 source="live",
                 is_stale=False,
                 freshness_minutes=1.0,
+                observed_at=at - timedelta(minutes=1),
             )
             for lot_id in lot_ids
         }
@@ -454,6 +455,9 @@ async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
         ].isoformat().replace("+00:00", "Z")
         assert item["arrival_prediction"]["prediction_status"] == "synthetic_demo"
         assert item["arrival_prediction"]["validated_for_production"] is False
+        assert item["availability"]["observed_at"] == (
+            current_lookup_time[0] - timedelta(minutes=1)
+        ).isoformat().replace("+00:00", "Z")
 
 
 async def test_search_latest_unknown_supersedes_earlier_live(

@@ -153,6 +153,7 @@ class ArrivalPredictionSchema(BaseModel):
 class AvailabilityEvidenceSchema(BaseModel):
     tier: AvailabilityTier
     source: AvailabilitySource
+    observed_at: datetime | None = None
     is_stale: bool = False
     freshness_minutes: float | None = None
     confidence: float

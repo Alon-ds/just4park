@@ -180,8 +180,8 @@ class MockServices:
     def _search_v2(self, request: httpx.Request) -> httpx.Response:
         payload = json.loads(request.content)
         budget = payload.get("max_total_agorot")
-        recommendations = []
-        alternatives = []
+        recommendations: list[dict[str, Any]] = []
+        alternatives: list[dict[str, Any]] = []
         for lot in self.lots["lots"]:
             total = lot.get("verified_total_agorot")
             bucket = recommendations
@@ -212,6 +212,7 @@ class MockServices:
                         "freshness_minutes": lot["freshness_minutes"],
                         "confidence": lot["confidence"],
                     },
+                    "arrival_prediction": {"prediction_status": "unavailable"},
                     "ranking": {
                         "score": lot["score"],
                         "availability_score": 0,
@@ -242,6 +243,6 @@ class MockServices:
         listings = (
             LISTINGS
             if budget is None
-            else [item for item in LISTINGS if Decimal(item["total"]) <= Decimal(budget)]
+            else [item for item in LISTINGS if Decimal(str(item["total"])) <= Decimal(budget)]
         )
         return httpx.Response(200, json=listings)

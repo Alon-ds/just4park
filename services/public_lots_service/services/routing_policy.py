@@ -151,7 +151,9 @@ class RoutingPolicy:
             import boto3  # noqa: F401
         except ImportError:
             return False
-        return bool(settings.AWS_REGION and settings.ROUTING_PROVIDER == "amazon_location_routes_v2")
+        return bool(
+            settings.AWS_REGION and settings.ROUTING_PROVIDER == "amazon_location_routes_v2"
+        )
 
     def _expire(self, calls: deque[float], window: float) -> None:
         cutoff = self._clock() - window

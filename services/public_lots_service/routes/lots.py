@@ -204,6 +204,8 @@ async def search_v2(
 ) -> SearchResponseV2:
     now = datetime.now(UTC)
     departure = body.departure_at or now
+    if body.exit_at is not None and body.exit_at <= now:
+        raise AppError(VALIDATION, "exit_at must be in the future", 422)
     if body.exit_at is not None and body.arrival_at and body.exit_at <= body.arrival_at:
         raise AppError(VALIDATION, "exit_at must be after departure and arrival", 422)
 
@@ -461,6 +463,9 @@ async def search_v2(
                 AvailabilityEvidenceSchema(
                     tier=_lot_status_to_tier(c.status),
                     source=_availability_source(c.source),
+                    observed_at=(
+                        readings_by_lot[c.lot_id].observed_at if c.source == "live" else None
+                    ),
                     is_stale=c.is_stale,
                     freshness_minutes=c.freshness_minutes,
                     confidence=c.confidence,
