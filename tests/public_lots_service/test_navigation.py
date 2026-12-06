@@ -74,7 +74,10 @@ async def test_authenticated_route_endpoint_uses_aws(
 
 
 @pytest.mark.asyncio
-async def test_authenticated_route_endpoint_is_disabled_by_server_policy() -> None:
+async def test_authenticated_route_endpoint_is_disabled_by_server_policy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", False)
     app.dependency_overrides[get_current_user] = lambda: User(id=uuid.uuid4())
     try:
         async with httpx.AsyncClient(

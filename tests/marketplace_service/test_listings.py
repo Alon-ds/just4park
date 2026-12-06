@@ -101,7 +101,7 @@ async def test_legacy_active_creation_is_development_only(
     authed_host_client: httpx.AsyncClient, host_a: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "ENV", "prod")
-    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret-padding!")
     authed_host_client.headers["Authorization"] = f"Bearer {create_jwt(host_a.id, ['host'])}"
     resp = await authed_host_client.post("/v1/listings", json=payload())
     assert resp.status_code == 403
