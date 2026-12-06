@@ -83,6 +83,28 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
+type LotSortKey = "recommended" | "price" | "walking" | "driving";
+
+function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
+  if (key === "recommended") return lots;
+  const sorted = [...lots];
+  sorted.sort((a, b) => {
+    if (key === "price") {
+      const ap = a.price.total_agorot ?? Infinity;
+      const bp = b.price.total_agorot ?? Infinity;
+      return ap - bp;
+    }
+    if (key === "walking") {
+      const aw = a.walking.duration_seconds ?? Infinity;
+      const bw = b.walking.duration_seconds ?? Infinity;
+      return aw - bw;
+    }
+    const ad = a.driving.duration_seconds ?? Infinity;
+    const bd = b.driving.duration_seconds ?? Infinity;
+    return ad - bd;
+  });
+  return sorted;
+}
 
 export function SearchPage() {
   const { user } = useAuth();
@@ -95,6 +117,8 @@ export function SearchPage() {
   const [results, setResults] = useState<Results | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [showAllLots, setShowAllLots] = useState(false);
+  const [sortBy, setSortBy] = useState<"recommended" | "price" | "walking" | "driving">("recommended");
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
@@ -739,12 +763,34 @@ export function SearchPage() {
           )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
-              <h2>{he.search.topLotsHeading}</h2>
+              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+                <h2>{he.search.topLotsHeading}</h2>
+                {results.recommendations.length > 3 && (
+                  <div className="row" style={{ gap: ".4rem" }}>
+                    <label className="inline small">
+                      {he.search.sortBy}
+                      <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as LotSortKey)}
+                        style={{ minHeight: "36px", fontSize: "var(--text-label)" }}
+                      >
+                        <option value="recommended">{he.search.sortRecommended}</option>
+                        <option value="price">{he.search.sortPrice}</option>
+                        <option value="walking">{he.search.sortWalking}</option>
+                        <option value="driving">{he.search.sortDriving}</option>
+                      </select>
+                    </label>
+                    <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
+                      {showAllLots ? he.search.showTopLots : he.search.showAllLots}
+                    </button>
+                  </div>
+                )}
+              </div>
               {results.recommendations.length === 0 && (
                 <p className="muted">{he.search.noRecommendations}</p>
               )}
               <div className="cards">
-                {results.recommendations.slice(0, 3).map((r, i) => (
+                {sortLots(results.recommendations, sortBy).slice(0, showAllLots ? undefined : 3).map((r, i) => (
                   <RecommendedLotCard
                     key={r.lot_id}
                     lot={r}
