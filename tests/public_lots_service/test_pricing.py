@@ -45,6 +45,27 @@ def test_daily_maximum_caps_the_verified_hourly_total() -> None:
     assert quote.capped_by_daily_maximum is True
 
 
+def test_daily_maximum_does_not_apply_across_multiple_days() -> None:
+    quote = calculate_price(
+        duration_minutes=25 * 60,
+        tariff=Tariff(hourly_agorot=700, daily_max_agorot=3000, **VERIFIED),
+    )
+
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
+def test_daily_maximum_crossing_midnight_requires_explicit_rule() -> None:
+    quote = calculate_price(
+        duration_minutes=3 * 60,
+        tariff=Tariff(hourly_agorot=700, daily_max_agorot=3000, **VERIFIED),
+        spans_midnight=True,
+    )
+
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
 def test_unverified_tariff_cannot_produce_exact_price() -> None:
     quote = calculate_price(
         duration_minutes=60,
@@ -61,6 +82,20 @@ def test_non_positive_duration_is_rejected() -> None:
 
     assert quote.status == "unavailable"
     assert quote.reason == "duration must be positive"
+
+
+def test_verified_zero_rate_is_genuinely_free() -> None:
+    quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=0, **VERIFIED))
+
+    assert quote.status == "exact"
+    assert quote.total_agorot == 0
+
+
+def test_non_finite_rates_are_unavailable() -> None:
+    for rate in (float("nan"), float("inf"), float("-inf")):
+        quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=rate, **VERIFIED))
+        assert quote.status == "unavailable"
+        assert quote.total_agorot is None
 
 
 async def test_price_quote_requires_verified_tariff(authed_client, db_session) -> None:
