@@ -47,11 +47,11 @@
 - Modify only the canonical pricing route/registry and focused pricing tests after selecting the owner branch.
 - Test: `tests/public_lots_service/test_pricing.py` and relevant API integration tests.
 
-- [ ] Reproduce the reported `expected 3750 / actual 0` result against a disposable PostgreSQL database on current `main`.
-- [ ] Trace the fixture, server tariff resolution, provenance, billing units, date boundaries, and free-parking classification to the source of the value.
-- [ ] Compare #53/#55/#57 and document the non-destructive dependency/rebase plan for #56/#58; do not merge or rewrite history.
-- [ ] Add regression cases for the confirmed defect and fail-closed unknown tariff behavior.
-- [ ] Run focused pricing tests, Ruff, type checks, and the repository baseline where feasible.
+- [x] Reproduce the reported `expected 3750 / actual 0` result against a disposable PostgreSQL database on current `main`.
+- [x] Trace the fixture, server tariff resolution, provenance, billing units, date boundaries, and free-parking classification to the source of the value.
+- [x] Compare #53/#55/#57 and document the non-destructive dependency/rebase plan for #56/#58; do not merge or rewrite history.
+- [x] Verify regression cases for the confirmed defect and fail-closed unknown tariff behavior.
+- [x] Run focused pricing tests, Ruff, type checks, and public-lots regression suite.
 
 ### Task 3: Appeals current-state audit and storage/auth review (NEXT-037/NEXT-047)
 
