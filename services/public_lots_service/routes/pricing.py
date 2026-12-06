@@ -37,15 +37,16 @@ async def quote(
     if lot is None:
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
+    local_arrival = request.arrival_at.astimezone(JERUSALEM)
+    local_exit = request.exit_at.astimezone(JERUSALEM)
     tariff = tariff_for_lot(lot)
     calculation = calculate_price(
         duration_minutes=billed_duration_minutes(
             (request.exit_at - request.arrival_at).total_seconds()
         ),
         tariff=tariff,
+        spans_midnight=local_arrival.date() != local_exit.date(),
     )
-    local_arrival = request.arrival_at.astimezone(JERUSALEM)
-    local_exit = request.exit_at.astimezone(JERUSALEM)
     spans_weekend = any(
         (local_arrival + timedelta(days=offset)).weekday() in (4, 5)
         for offset in range((local_exit.date() - local_arrival.date()).days + 1)
