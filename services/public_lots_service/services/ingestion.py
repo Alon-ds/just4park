@@ -56,8 +56,9 @@ async def ingest_lots(
     snapshots = 0
     changed_lot_ids: list[str] = []
     for raw in raws:
+        lot_id = lot_id_for(raw.lot_id)
         values = {
-            "id": lot_id_for(raw.lot_id),
+            "id": lot_id,
             "source_id": raw.lot_id,
             "name": raw.name,
             "lat": raw.lat,
@@ -109,7 +110,7 @@ async def ingest_lots(
         ).scalar_one_or_none()
         if inserted_id is not None:
             snapshots += 1
-            changed_lot_ids.append(values["id"])
+            changed_lot_ids.append(lot_id)
             continue
 
         # Later evidence in the same window replaces the selected reading. A retry
@@ -134,7 +135,7 @@ async def ingest_lots(
             )
         ).scalar_one_or_none()
         if updated_id is not None:
-            changed_lot_ids.append(values["id"])
+            changed_lot_ids.append(lot_id)
     await session.flush()
     stats = await refresh_real_stats(session, changed_lot_ids, now) if changed_lot_ids else 0
     await session.commit()
