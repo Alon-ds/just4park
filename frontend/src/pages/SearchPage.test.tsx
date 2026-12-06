@@ -351,7 +351,7 @@ describe("SearchPage race condition regression", () => {
 
   // SEARCH-001: saved routine race condition
   it("saved routine invalidates pending route so old ETA cannot overwrite new destination", async () => {
-    listRoutines.mockResolvedValue([routine]);
+    listRoutines.mockResolvedValue([{ ...routine, day_of_week: 3, departure_time: "17:00" }]);
     const routeDeferred = deferred<{ arrival_at: string; duration_seconds: number }>();
     drivingEta.mockReturnValueOnce(routeDeferred.promise);
     const original = navigator.geolocation;
@@ -530,12 +530,10 @@ describe("SearchPage race condition regression", () => {
     const original = navigator.geolocation;
     const deferredGeo = deferred<GeolocationPosition>();
     let geoCallCount = 0;
-    const getCurrentPosition = vi.fn((success: PositionCallback, error: PositionErrorCallback) => {
+    const getCurrentPosition = vi.fn((success: PositionCallback) => {
       geoCallCount++;
       if (geoCallCount === 1) {
-        deferredGeo.promise.then(success, () =>
-          error({ code: 2, message: "timeout" } as GeolocationPositionError),
-        );
+        deferredGeo.promise.then(success);
       } else {
         success({ coords: { latitude: 31.9, longitude: 34.8 } } as GeolocationPosition);
       }
@@ -552,10 +550,13 @@ describe("SearchPage race condition regression", () => {
       await user.click(screen.getAllByRole("option", { name: /איכילוב/ })[0]);
       await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
       await waitFor(() => expect(getCurrentPosition).toHaveBeenCalledTimes(2));
+      // Route B proceeds; resolve old geo after route B completes
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledTimes(1));
       await act(async () => {
         deferredGeo.resolve({ coords: { latitude: 31.9, longitude: 34.8 } } as GeolocationPosition);
       });
-      await waitFor(() => expect(drivingEta).toHaveBeenCalledTimes(2));
+      // Old route's drivingEta is NOT called because routeSerial was invalidated
+      expect(drivingEta).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
     }

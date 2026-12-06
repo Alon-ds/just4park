@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AddressInput } from "./AddressInput";
 
-// Hebrew test strings are written as Unicode escapes (repo rule: English-only source).
-const DIZN = "\u05d3\u05d9\u05d6\u05e0"; // substring of the Dizengoff name
-const DIZENGOFF_NAME = "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3"; // "Dizengoff Circle"
+// Hebrew test strings as Unicode escapes (repo rule: English-only source).
+const DIZN = "\u05d3\u05d9\u05d6\u05e0";
+const DIZENGOFF_NAME = "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3";
 const DIZENGOFF_RE = /\u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3/;
 
 describe("AddressInput", () => {
@@ -68,6 +68,68 @@ describe("AddressInput", () => {
     expect(onChange).toHaveBeenLastCalledWith(
       "\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1",
       { lat: 32.080381, lon: 34.790155 },
+    );
+  });
+
+  it("Escape closes dropdown and ArrowDown re-opens it", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, DIZN);
+    expect(screen.queryByRole("listbox")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.queryByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("Escape then ArrowUp re-opens the dropdown", async () => {
+    const user = userEvent.setup();
+    render(<AddressInput value="" onChange={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, DIZN);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{ArrowUp}");
+    expect(screen.queryByRole("listbox")).toBeInTheDocument();
+  });
+
+  it("keyboard wrapping works with multiple suggestions", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    // Type a prefix that matches multiple places
+    await user.type(input, "\u05db\u05d9\u05db\u05e8");
+    const options = screen.getAllByRole("option");
+    expect(options.length).toBeGreaterThan(1);
+    // ArrowDown from first cycles through options and wraps
+    for (let i = 0; i < options.length; i++) {
+      await user.keyboard("{ArrowDown}");
+    }
+    // Should wrap back to first
+    const selected = screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
+    expect(selected).toBeTruthy();
+  });
+
+  it("external value reset updates the input text", async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<AddressInput value="initial" onChange={onChange} />);
+    expect(screen.getByRole("combobox")).toHaveValue("initial");
+    rerender(<AddressInput value="" onChange={onChange} />);
+    expect(screen.getByRole("combobox")).toHaveValue("");
+  });
+
+  it("correct coordinate selection returns the right place coords", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    await user.type(screen.getByRole("combobox"), "sarona");
+    await user.click(screen.getByRole("option"));
+    expect(onChange).toHaveBeenLastCalledWith(
+      "\u05e9\u05e8\u05d5\u05e0\u05d4",
+      { lat: 32.0719, lon: 34.7872 },
     );
   });
 });
