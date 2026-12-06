@@ -45,6 +45,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     <div className="address-input">
       <input
         type="text"
+        dir="rtl"
         role="combobox"
         aria-autocomplete="list"
         aria-expanded={expanded}

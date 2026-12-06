@@ -17,6 +17,7 @@ import { defineConfig, devices } from "@playwright/test";
  *   npx playwright test --headed
  */
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173";
+const serverURL = new URL(baseURL);
 
 export default defineConfig({
   globalSetup: "./e2e/global-setup.ts",
@@ -43,9 +44,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run dev",
+    command: `npm run dev -- --host ${serverURL.hostname} --port ${serverURL.port || "80"} --strictPort`,
     url: baseURL,
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },
 });

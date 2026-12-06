@@ -29,6 +29,7 @@ import type {
   VehicleType,
 } from "../types";
 import { API, http } from "./client";
+import type { PriceQuote, PriceQuoteRequest } from "../lib/pricing-contract";
 
 export interface SearchParams {
   lat: number;
@@ -96,6 +97,8 @@ export const lotsApi = {
     http.post<SearchResponseV2>(`${API.lots}/v1/lots/search/v2`, body).then((r) => r.data),
   get: (id: string) =>
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
+  quote: (body: PriceQuoteRequest) =>
+    http.post<PriceQuote>(`${API.lots}/v1/pricing/quote`, body).then((r) => r.data),
   configureGate: (id: string, body: { capacity: number; occupied: number; cv_enabled?: boolean }) =>
     http
       .put<GateCount>(`${API.lots}/v1/lots/${encodeURIComponent(id)}/gate`, body)
