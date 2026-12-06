@@ -47,6 +47,8 @@ async def test_upload_extracts_fields_with_uncertainty(
     assert body["status"] == "extracted"
     assert body["extraction_ok"] is True
     assert body["fields"]["ticket_number"]["value"] == "12345678"
+    assert body["fields"]["ticket_number"]["confidence_kind"] == "model_reported"
+    assert body["fields"]["ticket_number"]["verified_by_user"] is False
     assert body["fields"]["vehicle_plate"]["uncertain"] is True
     assert body["document"]["deleted"] is False
     assert fake_extractor.calls == [("image/png", PNG)]
@@ -89,25 +91,36 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     stored = await db_session.get(Appeal, aid)
     assert stored is not None
     assert set(stored.fields) == expected_names
-    assert stored.fields["violation_code"]["value"] == "סעיף 122 א. (ב)"
+    assert (
+        stored.fields["violation_code"]["value"] == "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)"
+    )
     assert stored.fields["payment_deadline"]["value"] == "2027-01-31"
 
     fetched = await client.get(f"/v1/appeals/{aid}")
     assert fetched.status_code == 200
     assert fetched.json()["fields"] == body["fields"]
 
-    corrected = {**FIELDS_BODY, "inspector_note": "הערת פקח שאושרה על ידי המשתמש"}
+    corrected = {
+        **FIELDS_BODY,
+        "inspector_note": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9",
+    }
     confirmed = await client.put(f"/v1/appeals/{aid}/fields", json=corrected)
     assert confirmed.status_code == 200, confirmed.text
     confirmed_fields = confirmed.json()["fields"]
     assert set(confirmed_fields) == expected_names
     assert confirmed_fields["inspector_note"]["source"] == "user"
     assert confirmed_fields["inspector_note"]["confidence"] == 1.0
+    assert confirmed_fields["inspector_note"]["confidence_kind"] == "user_confirmed"
+    assert confirmed_fields["inspector_note"]["verified_by_user"] is True
     assert confirmed_fields["violation_time"]["source"] == "extracted"
+    assert confirmed_fields["violation_time"]["verified_by_user"] is True
     assert confirmed_fields["payment_deadline"]["source"] == "extracted"
 
     await db_session.refresh(stored)
-    assert stored.fields["inspector_note"]["value"] == "הערת פקח שאושרה על ידי המשתמש"
+    assert (
+        stored.fields["inspector_note"]["value"]
+        == "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+    )
     assert stored.fields["inspector_note"]["source"] == "user"
 
     answers = await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)
@@ -116,8 +129,11 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     assert drafted.status_code == 201, drafted.text
     draft_body = drafted.json()["draft"]["body"]
     assert "17:28" in draft_body
-    assert "סעיף 122 א. (ב)" in draft_body
-    assert "הערת פקח שאושרה על ידי המשתמש" in draft_body
+    assert "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)" in draft_body
+    assert (
+        "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+        in draft_body
+    )
 
 
 async def test_pdf_upload_supported(

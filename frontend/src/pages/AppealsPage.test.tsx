@@ -34,7 +34,15 @@ const meta: AppealsMeta = {
 };
 
 function field(value: string | null, confidence = 0.95, uncertain = false) {
-  return { value, confidence, uncertain, problem: null, source: "extracted" as const };
+  return {
+    value,
+    confidence,
+    confidence_kind: "model_reported" as const,
+    uncertain,
+    problem: null,
+    source: "extracted" as const,
+    verified_by_user: false,
+  };
 }
 
 const extracted: Appeal = {
@@ -147,6 +155,9 @@ describe("AppealsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: t.upload }));
     expect(api.upload).toHaveBeenCalledWith(file);
     expect(await screen.findByText(t.stepFields)).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("field-ticket_number")).getByTitle(t.confidenceNote),
+    ).toHaveTextContent(`95% (${t.confidenceKinds.model_reported})`);
     // Verify every displayed value immediately after upload, without manual entry.
     for (const [key, field] of Object.entries(extracted.fields)) {
       const wrapper = screen.getByTestId(`field-${key}`);

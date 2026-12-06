@@ -87,7 +87,7 @@ def validate_all(
 
 
 _EXCLUDABLE_STATUSES = {
-    "פעיל",  # פעיל = active/unknown
+    "\u05e4\u05e2\u05d9\u05dc",  # \u05e4\u05e2\u05d9\u05dc = active/unknown
     "",
 }
 

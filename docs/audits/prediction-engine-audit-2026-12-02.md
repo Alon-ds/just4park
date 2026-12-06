@@ -19,7 +19,7 @@ The prediction service foundation is well-structured and safe. The release gate 
 - 60,348 snapshots across Mon/Tue/Wed 2026-11-30 to 2026-12-02
 - 42.0% of all snapshot rows are `UNKNOWN`
 - 39 lots have **never** reported a non-UNKNOWN status across any polling interval
-- These 39 lots have `status_chenyon = "פעיל"` (active) in GIS layer 970 — the lot is physically operating but the GIS vendor returns no occupancy figure
+- These 39 lots have the GIS status meaning "active" in layer 970 — the lot is physically operating but the GIS vendor returns no occupancy figure
 
 **Impact:** Any model trained on these lots learns nothing except "unknown = unknown." The 39 lots must be excluded from training and their cold-start behavior documented.
 
@@ -110,16 +110,16 @@ The Jerusalem UTC offset is +2 in winter and +3 in DST (March–October). Freshn
 
 **Key finding:** Layer 970 is the **only** live availability source. All other GIS layers are static geographic reference data. The 4 secondary layers are useful for lot classification (zone, capacity, operator) but cannot substitute for live occupancy.
 
-### Layer 970 Hebrew Status Mapping (verified 2026-12-02 18:03 UTC)
+### Layer 970 Status Mapping (verified 2026-12-02 18:03 UTC)
 
-| Hebrew | Transliteration | Meaning | Occupancy | Count |
-|--------|----------------|---------|-----------|-------|
-| פנוי | panu | Vacant/available | 0.3 | 50 |
-| מעט | me'at | Limited (few spots) | 0.6 | 1 |
-| מלא | male | Full | 1.0 | 3 |
-| פעיל | pa'il | Active (no reading) | NaN | 38 |
-| סגור | sagur | Closed | 1.0 | 1 |
-| (empty) | — | No data | NaN | 1 |
+| Source label (transliteration) | Meaning | Occupancy | Count |
+|--------|---------|-----------|-------|
+| panu | Vacant/available | 0.3 | 50 |
+| me'at | Limited (few spots) | 0.6 | 1 |
+| male | Full | 1.0 | 3 |
+| pa'il | Active (no reading) | NaN | 38 |
+| sagur | Closed | 1.0 | 1 |
+| (empty) | No data | NaN | 1 |
 
 ---
 

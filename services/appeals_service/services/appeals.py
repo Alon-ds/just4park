@@ -156,9 +156,13 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         new_fields[name] = {
             "value": value,
             "confidence": 1.0 if changed else prev.get("confidence", 1.0),
+            "confidence_kind": (
+                "user_confirmed" if changed else prev.get("confidence_kind", "model_reported")
+            ),
             "uncertain": False,
             "problem": None,
             "source": "user" if changed or prev.get("source") == "user" else "extracted",
+            "verified_by_user": True,
         }
     appeal.fields = new_fields
     appeal.ticket_number = body.ticket_number

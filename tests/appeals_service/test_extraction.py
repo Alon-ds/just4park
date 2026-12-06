@@ -12,9 +12,11 @@ def test_confident_fields_are_normalized_and_certain() -> None:
     assert fields["ticket_number"] == {
         "value": "12345678",
         "confidence": 0.97,
+        "confidence_kind": "model_reported",
         "uncertain": False,
         "problem": None,
         "source": "extracted",
+        "verified_by_user": False,
     }
     assert fields["authority"]["value"] == "tel_aviv"
     assert fields["violation_date"]["value"] == "2026-11-20"
@@ -46,12 +48,15 @@ def test_invalid_values_lower_confidence(name: str, value: str, problem: str) ->
     assert field["problem"] == problem
     assert field["uncertain"] is True
     assert field["confidence"] < extraction.UNCERTAIN_BELOW
+    assert field["confidence_kind"] == "validation_adjusted"
 
 
 def test_missing_and_garbage_fields_are_uncertain() -> None:
     fields = extraction.build_fields({"ticket_number": {"value": None, "confidence": 0.9}})
     assert all(f["uncertain"] for f in fields.values())
     assert fields["ticket_number"]["problem"] == "missing"
+    assert fields["ticket_number"]["confidence_kind"] == "unavailable"
+    assert fields["ticket_number"]["verified_by_user"] is False
     garbage = extraction.build_fields({"authority": "not-a-dict"})  # type: ignore[dict-item]
     assert garbage["authority"]["value"] is None
 

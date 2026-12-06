@@ -36,9 +36,9 @@ from services.prediction_service.validation import (
 # ---------------------------------------------------------------------------
 
 HEBREW_AVAILABLE = [
-    ("פנוי", True),  # פנוי = vacant
-    ("מעט", True),  # מעט = limited but available
-    ("מלא", False),  # מלא = full
+    ("\u05e4\u05e0\u05d5\u05d9", True),  # \u05e4\u05e0\u05d5\u05d9 = vacant
+    ("\u05de\u05e2\u05d8", True),  # \u05de\u05e2\u05d8 = limited but available
+    ("\u05de\u05dc\u05d0", False),  # \u05de\u05dc\u05d0 = full
 ]
 
 
@@ -47,7 +47,9 @@ def test_known_status_values_map_to_availability(status: str, expected: bool) ->
     assert availability_from_attributes({"status_chenyon": status}) == expected
 
 
-@pytest.mark.parametrize("status", ["פעיל", "סגור", "", "UNKNOWN_VALUE"])
+@pytest.mark.parametrize(
+    "status", ["\u05e4\u05e2\u05d9\u05dc", "\u05e1\u05d2\u05d5\u05e8", "", "UNKNOWN_VALUE"]
+)
 def test_excluded_statuses_return_none(status: str) -> None:
     result = availability_from_attributes({"status_chenyon": status})
     assert result is None, f"expected None for excluded status {status!r}"
@@ -204,7 +206,18 @@ def test_validate_observation_rejects_empty_lot_id() -> None:
 
 @pytest.mark.parametrize(
     "status",
-    ["AVAILABLE", "LIMITED", "FULL", "CLOSED", "UNKNOWN", "פנוי", "מעט", "מלא", "סגור", "פעיל"],
+    [
+        "AVAILABLE",
+        "LIMITED",
+        "FULL",
+        "CLOSED",
+        "UNKNOWN",
+        "\u05e4\u05e0\u05d5\u05d9",
+        "\u05de\u05e2\u05d8",
+        "\u05de\u05dc\u05d0",
+        "\u05e1\u05d2\u05d5\u05e8",
+        "\u05e4\u05e2\u05d9\u05dc",
+    ],
 )
 def test_validate_observation_accepts_all_known_statuses(status: str) -> None:
     past = datetime.now(UTC) - timedelta(minutes=1)
@@ -249,9 +262,9 @@ def test_cyclic_hour_6_and_18_are_opposite_signs() -> None:
 # build_feature_vector — binary label, no occupancy float
 # ---------------------------------------------------------------------------
 
-FRESH_ATTRS = {"status_chenyon": "פנוי", "UniqueId": FRESH_UID}
-STALE_ATTRS = {"status_chenyon": "פנוי", "UniqueId": STALE_UID}
-UNKNOWN_ATTRS = {"status_chenyon": "פעיל", "UniqueId": FRESH_UID}
+FRESH_ATTRS = {"status_chenyon": "\u05e4\u05e0\u05d5\u05d9", "UniqueId": FRESH_UID}
+STALE_ATTRS = {"status_chenyon": "\u05e4\u05e0\u05d5\u05d9", "UniqueId": STALE_UID}
+UNKNOWN_ATTRS = {"status_chenyon": "\u05e4\u05e2\u05d9\u05dc", "UniqueId": FRESH_UID}
 
 
 def test_build_returns_none_for_stale_data() -> None:
@@ -296,14 +309,14 @@ def test_build_available_lot_has_label_1() -> None:
 
 
 def test_build_full_lot_has_label_0() -> None:
-    full_attrs = {"status_chenyon": "מלא", "UniqueId": FRESH_UID}
+    full_attrs = {"status_chenyon": "\u05de\u05dc\u05d0", "UniqueId": FRESH_UID}
     result = build_feature_vector(full_attrs, 0, 0.0, 0.0, 0.0, "office", NOW)
     assert result is not None
     assert result["available"] == 0.0
 
 
 def test_build_closed_lot_returns_none() -> None:
-    closed_attrs = {"status_chenyon": "סגור", "UniqueId": FRESH_UID}
+    closed_attrs = {"status_chenyon": "\u05e1\u05d2\u05d5\u05e8", "UniqueId": FRESH_UID}
     assert build_feature_vector(closed_attrs, 0, 0.0, 0.0, 0.0, "office", NOW) is None
 
 

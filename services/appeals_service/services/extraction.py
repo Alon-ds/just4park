@@ -306,13 +306,22 @@ def build_fields(raw: dict[str, Any]) -> FieldMap:
     out: FieldMap = {}
     for name in FIELDS:
         value, conf = _clean(raw.get(name))
+        reported_confidence = conf
         value, conf, problem = _validate(name, value, conf, today)
         out[name] = {
             "value": value,
             "confidence": round(conf, 2),
+            "confidence_kind": (
+                "unavailable"
+                if value is None
+                else "validation_adjusted"
+                if conf < reported_confidence
+                else "model_reported"
+            ),
             "uncertain": value is None or conf < UNCERTAIN_BELOW,
             "problem": problem,
             "source": "extracted",
+            "verified_by_user": False,
         }
     return out
 
@@ -322,9 +331,11 @@ def empty_fields(problem: str = "extraction_failed") -> FieldMap:
         name: {
             "value": None,
             "confidence": 0.0,
+            "confidence_kind": "unavailable",
             "uncertain": True,
             "problem": problem,
             "source": "extracted",
+            "verified_by_user": False,
         }
         for name in FIELDS
     }

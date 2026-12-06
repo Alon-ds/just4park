@@ -63,14 +63,14 @@ These are starting points for product tuning, not safety thresholds.
 
 ---
 
-## Hebrew UX Notifications
+## Localized UX Notifications
 
 | Condition | Message trigger |
 |-----------|----------------|
-| Rain during walk | גשם צפוי בזמן ההליכה |
-| Heavy rain | גשם כבד צפוי |
-| High apparent temperature | חום גבוה צפוי |
-| Extreme heat | חום קיצוני — מומלץ חניה קרובה |
+| Rain during walk | Warn about rain during the walk |
+| Heavy rain | Warn about heavy rain |
+| High apparent temperature | Warn about high apparent temperature |
+| Extreme heat | Recommend parking closer during extreme heat |
 
 ---
 

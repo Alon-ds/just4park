@@ -244,11 +244,20 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {t.fieldLabels[k]}{" "}
               {f?.uncertain && <span className="badge status-LIMITED">{t.uncertain}</span>}
               {f?.source === "user" && <span className="muted small">{t.byUser}</span>}
-              {f && f.source === "extracted" && f.value !== null && (
+              {f &&
+                f.source === "extracted" &&
+                f.value !== null &&
+                f.confidence_kind !== "unavailable" && (
                 <span className="muted small">
                   {" "}
-                  {t.confidence} {Math.round(f.confidence * 100)}%
+                  <span title={t.confidenceNote}>
+                    {t.confidence} {Math.round(f.confidence * 100)}% (
+                    {t.confidenceKinds[f.confidence_kind]})
+                  </span>
                 </span>
+              )}
+              {f?.verified_by_user && f.source !== "user" && (
+                <span className="muted small"> {t.verifiedByUser}</span>
               )}
             </span>
             {k === "authority" ? (

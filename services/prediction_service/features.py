@@ -10,11 +10,11 @@ JERUSALEM = ZoneInfo("Asia/Jerusalem")
 # These are categorical labels from the GIS vendor, NOT measured occupancy percentages.
 # A lot with status=None must be excluded from both training and inference.
 STATUS_TO_AVAILABLE: dict[str, bool | None] = {
-    "פנוי": True,  # פנוי = vacant
-    "מעט": True,  # מעט = limited but available
-    "מלא": False,  # מלא = full
-    "סגור": None,  # סגור = closed — exclude
-    "פעיל": None,  # פעיל = active/unknown — exclude
+    "\u05e4\u05e0\u05d5\u05d9": True,  # \u05e4\u05e0\u05d5\u05d9 = vacant
+    "\u05de\u05e2\u05d8": True,  # \u05de\u05e2\u05d8 = limited but available
+    "\u05de\u05dc\u05d0": False,  # \u05de\u05dc\u05d0 = full
+    "\u05e1\u05d2\u05d5\u05e8": None,  # \u05e1\u05d2\u05d5\u05e8 = closed — exclude
+    "\u05e4\u05e2\u05d9\u05dc": None,  # \u05e4\u05e2\u05d9\u05dc = active/unknown — exclude
     "": None,
 }
 

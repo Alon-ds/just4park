@@ -15,9 +15,13 @@ DISCLAIMER = (
 class FieldOut(BaseModel):
     value: Any = None
     confidence: float
+    confidence_kind: Literal[
+        "model_reported", "validation_adjusted", "unavailable", "user_confirmed"
+    ] = "model_reported"
     uncertain: bool
     problem: str | None = None
     source: Literal["extracted", "user"]
+    verified_by_user: bool = False
 
 
 class FieldsUpdate(BaseModel):

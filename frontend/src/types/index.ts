@@ -176,9 +176,11 @@ export type AppealStatus =
 export interface AppealField {
   value: string | null;
   confidence: number;
+  confidence_kind: "model_reported" | "validation_adjusted" | "unavailable" | "user_confirmed";
   uncertain: boolean;
   problem: string | null;
   source: "extracted" | "user";
+  verified_by_user: boolean;
 }
 
 export interface AppealRule {
