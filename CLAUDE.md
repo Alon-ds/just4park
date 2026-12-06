@@ -35,7 +35,7 @@ proactive AI agent.
 - Frontend: React + Vite (`frontend/`, vitest)
 - AI: LangGraph agent + RAG, Langfuse, Anthropic
 - Infra: Docker Compose, GitHub Actions CI/CD, deploy to EC2
-- Tests: 306 pytest functions. Deploy ships exactly the commit CI
+- Tests: 583 pytest functions + 97 vitest. Deploy ships exactly the commit CI
   tested — never the moving branch tip.
 
 Default runtime environment is **production**: the system refuses to
