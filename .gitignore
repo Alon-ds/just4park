@@ -32,3 +32,6 @@ frontend/dist/
 data/
 *.pt
 docker-compose.override.yml
+
+# Claude local worktrees
+/.claude/worktrees/
