@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from services.marketplace_service.main import app
 from services.marketplace_service.services import bookings as booking_svc
+from services.shared.auth import create_jwt
 from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.models import (
@@ -38,6 +39,48 @@ async def request_booking(client: httpx.AsyncClient, quote_id: str, key: str) ->
     return await client.post(
         "/v1/bookings/requests", json={"quote_id": quote_id, "idempotency_key": key}
     )
+
+
+async def test_direct_booking_is_blocked_in_production(
+    authed_client: httpx.AsyncClient,
+    driver_a: User,
+    listing: Listing,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    qid = await make_quote(authed_client, listing, 10, 12)
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    authed_client.headers["Authorization"] = f"Bearer {create_jwt(driver_a.id, ['driver'])}"
+
+    response = await book(authed_client, qid, "production-direct")
+    assert response.status_code == 403, response.text
+    assert (await db_session.execute(select(Booking))).first() is None
+    assert (await db_session.execute(select(Payment))).first() is None
+
+
+async def test_host_approval_cannot_simulate_payment_in_production(
+    authed_client: httpx.AsyncClient,
+    authed_host_client: httpx.AsyncClient,
+    host_a: User,
+    listing: Listing,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    qid = await make_quote(authed_client, listing, 10, 12)
+    pending = await request_booking(authed_client, qid, "production-approval")
+    assert pending.status_code == 201, pending.text
+    booking_id = pending.json()["id"]
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "JWT_SECRET", "a-long-nondefault-test-secret")
+    authed_host_client.headers["Authorization"] = f"Bearer {create_jwt(host_a.id, ['host'])}"
+
+    response = await authed_host_client.post(f"/v1/bookings/{booking_id}/approve")
+    assert response.status_code == 403, response.text
+    booking = (await db_session.execute(select(Booking))).scalar_one()
+    payment = (await db_session.execute(select(Payment))).scalar_one()
+    assert booking.status.value == "pending"
+    assert payment.status.value == "pending"
 
 
 async def test_disabled_request_booking_creates_no_booking_or_payment(

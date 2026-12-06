@@ -149,6 +149,8 @@ async def create_booking(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
     """Returns ``(booking, created)``; ``created`` is False for an idempotent replay."""
+    if settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)
@@ -325,6 +327,9 @@ async def _get_host_booking(
 async def approve_booking_request(
     session: AsyncSession, host_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    # This implementation records a simulated payment, not a verified provider charge.
+    if settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Booking confirmation requires verified payment", 403)
     booking, listing = await _get_host_booking(session, host_id, booking_id)
     if booking.status is BookingStatus.EXPIRED:
         await session.rollback()
