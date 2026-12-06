@@ -141,13 +141,29 @@ class PriceEstimateSchema(BaseModel):
 
 
 class ArrivalPredictionSchema(BaseModel):
+    status: str | None = None
     target_arrival_at: datetime | None = None
+    issued_at: datetime | None = None
     horizon_minutes: int | None = None
+    model_horizon_minutes: int | None = None
     probability_available: float | None = Field(default=None, ge=0.0, le=1.0)
-    prediction_status: str
     model_version: str | None = None
+    source: str | None = None
+    limitations: list[str] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+    # Compatibility fields for existing clients; new clients use status/limitations.
+    prediction_status: str | None = None
     validated_for_production: bool = False
     limitation: str | None = None
+
+
+class CurrentOccupancySchema(BaseModel):
+    status: AvailabilityTier
+    source: AvailabilitySource
+    observed_at: datetime | None = None
+    freshness_minutes: float | None = None
+    is_stale: bool = False
+    confidence: float
 
 
 class AvailabilityEvidenceSchema(BaseModel):
@@ -196,7 +212,9 @@ class RecommendedLotSchema(BaseModel):
 
     # Availability
     availability: AvailabilityEvidenceSchema
+    current_occupancy: CurrentOccupancySchema | None = None
     arrival_prediction: ArrivalPredictionSchema
+    arrival_forecast: ArrivalPredictionSchema | None = None
 
     # Raw
     distance_m: float
