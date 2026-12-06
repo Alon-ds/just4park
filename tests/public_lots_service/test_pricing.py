@@ -1,4 +1,5 @@
 from datetime import timedelta
+from typing import cast
 
 import pytest
 
@@ -180,6 +181,31 @@ def test_negative_daily_max_is_rejected() -> None:
 # ---------------------------------------------------------------------------
 # PRICE-011 — negative/zero tariff values
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("invalid_rate", [True, 1.5, float("nan"), float("inf")])
+def test_non_integer_hourly_tariff_is_unavailable(invalid_rate: float | bool) -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=cast(int, invalid_rate), **VERIFIED),
+    )
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
+@pytest.mark.parametrize("invalid_cap", [True, 1.5, float("nan"), float("inf")])
+def test_non_integer_daily_cap_is_unavailable(invalid_cap: float | bool) -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(
+            hourly_agorot=600,
+            daily_max_agorot=cast(int, invalid_cap),
+            cap_policy="entry",
+            **VERIFIED,
+        ),
+    )
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
 
 
 def test_negative_hourly_tariff_is_unavailable() -> None:

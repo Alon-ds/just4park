@@ -48,10 +48,14 @@ def calculate_price(*, duration_minutes: int, tariff: Tariff) -> PriceCalculatio
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
     if not tariff.verified or not _has_exact_evidence(tariff):
         return PriceCalculation("unavailable", None, 0, False, "tariff provenance is not verified")
-    if tariff.hourly_agorot is None or tariff.hourly_agorot < 0:
+    if (
+        not isinstance(tariff.hourly_agorot, int)
+        or isinstance(tariff.hourly_agorot, bool)
+        or tariff.hourly_agorot < 0
+    ):
         return PriceCalculation("unavailable", None, 0, False, "hourly tariff is unavailable")
     cap = tariff.daily_max_agorot
-    if cap is not None and cap < 0:
+    if cap is not None and (not isinstance(cap, int) or isinstance(cap, bool) or cap < 0):
         return PriceCalculation("unavailable", None, 0, False, "daily maximum is invalid")
 
     billed_hours = (duration_minutes + 59) // 60
