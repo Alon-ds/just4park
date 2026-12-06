@@ -7,8 +7,7 @@ from fastapi.responses import HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import appeals as svc
-from services.appeals_service.services import drafting, storage
-from services.appeals_service.services.autofill import PROFILES
+from services.appeals_service.services import autofill, drafting, storage
 from services.appeals_service.services.rules import AUTHORITIES, GROUNDS
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
@@ -88,7 +87,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         else None,
         extraction_ok=appeal.extraction_ok,
         autofill_target=appeal.autofill_target,
-        autofill_sites=["demo"] + (["authority"] if appeal.authority in PROFILES else []),
+        autofill_sites=["demo"]
+        + (["authority"] if autofill.authority_target_available(appeal.authority) else []),
         submission_reference=appeal.submission_reference,
         submitted_at=appeal.submitted_at,
         created_at=appeal.created_at,

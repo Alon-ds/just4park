@@ -30,6 +30,12 @@ when relevant content changes. A local visible browser fills uniquely labelled e
 never ticks declarations or submits. Final status is `submitted_by_user`, recorded only after a
 user supplies a confirmation reference. The demo form and browser script are not a cloud worker.
 
+The branch adds a fail-closed municipality gate: the real Tel Aviv profile remains unverified and
+unauthorized; `MUNICIPALITY_AUTOMATION_ENABLED` and `FINAL_SUBMISSION_ENABLED` default to false;
+production startup rejects either enabled flag; API and local package checks require both the flag
+and a verified, explicitly authorized mapping. The demo path remains available. This gate does not
+establish municipal authorization or make the live integration operational.
+
 ### Existing capabilities and gaps
 
 | Area | Existing implementation | Main gap / limit |
@@ -67,6 +73,8 @@ user supplies a confirmation reference. The demo form and browser script are not
   database fixture setup for 57 seconds without executing. The test was interrupted before any
   test ran. Database-backed test evidence remains blocked by local container I/O performance.
 - Focused extraction unit tests passed after the provenance changes: 24 passed, 2 skipped.
+- Fail-closed authorization checks passed with production-setting and browser-package tests; the
+  selected database-independent appeals/security run passed 47 tests with 3 skipped.
 - Frontend lint passed; full Vitest passed (18 files, 97 tests), focused AppealsPage tests passed
   (5 tests) after the final label change, and Vite production build passed.
 - `ruff check .` and `ruff format --check services tests alembic scripts lambda` passed after
@@ -148,7 +156,7 @@ P3 release operations. Dependencies reference task IDs.
 | 059 | Tel Aviv municipal fines adapter from authorized spec/fixtures | 055-057 | P0 | NOT_STARTED | Keep separate from parking-fine flow. |
 | 060 | Version mappings and compatibility checks | 055-059 | P1 | NOT_STARTED | Fail closed on unknown form version. |
 | 061 | Manual fallback with draft and official link | 055-060 | P1 | IMPLEMENTED | Draft/manual user browser flow exists; procedure-specific link completeness needs review. |
-| 062 | Document legal/authorization requirements | 058-061 | P0 | IN_PROGRESS | This audit states no authorization verified; produce release gate evidence. |
+| 062 | Document legal/authorization requirements | 058-061 | P0 | IN_PROGRESS | Fail-closed feature/authorization gates are implemented; no written authorization is verified. |
 | 063 | Audit frontend appeal workflow | 004 | P1 | VERIFIED | Existing page covers upload/review/draft/manual submission; inspect accessibility. |
 | 064 | Connect upload to canonical extraction API | 063 | P1 | IMPLEMENTED | Existing API flow appears connected; verify tests/build. |
 | 065 | Show field provenance/confidence | 012, 063 | P1 | TESTED | UI labels model score as uncalibrated and distinguishes its provenance; frontend tests pass, production build pending. |

@@ -19,6 +19,7 @@ class SiteProfile:
     authority: str
     start_url: str
     verified_fields: bool  # True only when the field labels were checked against the live form
+    authorization_status: str
     note: str
 
 
@@ -29,12 +30,24 @@ PROFILES: dict[str, SiteProfile] = {
         authority="tel_aviv",
         start_url="https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx",
         verified_fields=False,
+        authorization_status="not_authorized",
         note=(
             "\u05d6\u05d4 \u05d0\u05ea\u05e8 \u05d4\u05e2\u05d9\u05e8\u05d9\u05d9\u05d4 \u05d4\u05d0\u05de\u05d9\u05ea\u05d9. \u05d1\u05d7\u05e8 \u05d1\u05d5 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05de\u05ea\u05d0\u05d9\u05dd. \u05d4\u05de\u05e2\u05e8\u05db\u05ea \u05ea\u05e0\u05e1\u05d4 \u05dc\u05de\u05dc\u05d0 \u05e9\u05d3\u05d5\u05ea \u05dc\u05e4\u05d9 \u05d4\u05db\u05d5\u05ea\u05e8\u05d5\u05ea "
             "\u05e9\u05dc\u05d4\u05dd, \u05d5\u05de\u05d4 \u05e9\u05dc\u05d0 \u05d9\u05de\u05d5\u05dc\u05d0 \u05de\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d7\u05dc\u05d5\u05e0\u05d9\u05ea \u05d4\u05e6\u05d3 \u05dc\u05d4\u05e2\u05ea\u05e7\u05d4. \u05d0\u05ea\u05d4 \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05e2\u05e6\u05de\u05da."
         ),
     ),
 }
+
+
+def authority_target_available(authority: str | None) -> bool:
+    profile = PROFILES.get(authority or "")
+    return bool(
+        settings.MUNICIPALITY_AUTOMATION_ENABLED
+        and profile
+        and profile.verified_fields
+        and profile.authorization_status == "authorized"
+    )
+
 
 # Label text the script looks for, per value. First match wins.
 LABELS: dict[str, list[str]] = {
@@ -102,6 +115,8 @@ def build_package(
     profile = PROFILES.get(authority or "") if target == AUTHORITY else None
     if target == AUTHORITY and profile is None:
         raise ValueError("no site profile for this authority")
+    if target == AUTHORITY and not authority_target_available(authority):
+        raise ValueError("municipality automation is not authorized and enabled")
     start_url = profile.start_url if profile else demo_form_url()
 
     def value(name: str) -> str | None:
@@ -120,6 +135,9 @@ def build_package(
         "version": 1,
         "appeal_id": appeal_id,
         "target": target,
+        "automation_authorized": authority_target_available(authority)
+        if target == AUTHORITY
+        else False,
         "is_demo": profile is None,
         "start_url": start_url,
         "verified_fields": bool(profile and profile.verified_fields),

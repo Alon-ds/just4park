@@ -19,6 +19,20 @@ def test_prod_with_real_secrets_ok() -> None:
     check_production_settings(_s())
 
 
+def test_prod_rejects_municipality_automation_flag() -> None:
+    settings = _s()
+    settings.MUNICIPALITY_AUTOMATION_ENABLED = True
+    with pytest.raises(RuntimeError, match="MUNICIPALITY_AUTOMATION_ENABLED"):
+        check_production_settings(settings)
+
+
+def test_prod_rejects_final_submission_flag() -> None:
+    settings = _s()
+    settings.FINAL_SUBMISSION_ENABLED = True
+    with pytest.raises(RuntimeError, match="FINAL_SUBMISSION_ENABLED"):
+        check_production_settings(settings)
+
+
 @pytest.mark.parametrize("secret", ["", DEV_JWT_SECRET])
 def test_prod_rejects_unsafe_jwt_secret(secret: str) -> None:
     with pytest.raises(RuntimeError, match="JWT_SECRET"):

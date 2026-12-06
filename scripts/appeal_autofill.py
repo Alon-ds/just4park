@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from services.shared.config import settings
+
 PANEL_JS = r"""
 (pkg) => {
   if (window.top !== window || document.getElementById("j4p-autofill-panel")) return;
@@ -109,6 +111,10 @@ def load_package(path: Path) -> dict[str, Any]:
     url = str(pkg.get("start_url", ""))
     if not allowed_url(url, demo=pkg.get("is_demo") is True):
         raise SystemExit("Refusing to open an unverified appeal origin.")
+    if pkg.get("is_demo") is not True and (
+        not settings.MUNICIPALITY_AUTOMATION_ENABLED or pkg.get("automation_authorized") is not True
+    ):
+        raise SystemExit("Municipality automation is disabled or lacks authorization evidence.")
     return pkg
 
 

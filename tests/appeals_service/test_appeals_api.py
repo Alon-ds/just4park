@@ -286,7 +286,7 @@ async def test_full_flow_to_user_submission(
     ]
     assert drafted["review"]["route"]["id"] == "tlv-route"
     assert drafted["review"]["deadline"]["status"] == "ok"
-    assert drafted["autofill_sites"] == ["demo", "authority"]
+    assert drafted["autofill_sites"] == ["demo"]
 
     # Cannot approve with placeholders left.
     aid = drafted["id"]
@@ -365,7 +365,7 @@ async def test_full_flow_to_user_submission(
     assert resp.status_code == 409
 
 
-async def test_authority_target_uses_real_site_profile(
+async def test_authority_target_is_blocked_until_explicitly_authorized(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
     approved = await to_approved(client)
@@ -373,11 +373,8 @@ async def test_authority_target_uses_real_site_profile(
         f"/v1/appeals/{approved['id']}/autofill",
         json={"text_hash": approved["draft"]["text_hash"], "target": "authority", "confirm": True},
     )
-    assert resp.status_code == 200
-    pkg = resp.json()
-    assert pkg["is_demo"] is False
-    assert pkg["start_url"].startswith("https://www.tel-aviv.gov.il/")
-    assert pkg["verified_fields"] is False
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "MUNICIPALITY_AUTOMATION_DISABLED"
 
 
 async def test_authority_target_refused_without_profile(

@@ -29,6 +29,7 @@ PLACEHOLDERS_REMAIN = "PLACEHOLDERS_REMAIN"
 CONFIRMATION_REQUIRED = "CONFIRMATION_REQUIRED"
 FILE_GONE = "FILE_GONE"
 NO_SITE_PROFILE = "NO_SITE_PROFILE"
+MUNICIPALITY_AUTOMATION_DISABLED = "MUNICIPALITY_AUTOMATION_DISABLED"
 
 _EDITABLE = {
     AppealStatus.UPLOADED,
@@ -322,6 +323,12 @@ async def prepare_autofill(
     if target == autofill.AUTHORITY and (appeal.authority or "") not in autofill.PROFILES:
         raise AppError(
             NO_SITE_PROFILE, "No site profile for this authority; use the demo form", 422
+        )
+    if target == autofill.AUTHORITY and not autofill.authority_target_available(appeal.authority):
+        raise AppError(
+            MUNICIPALITY_AUTOMATION_DISABLED,
+            "Authority automation is not authorized or enabled; use manual review",
+            409,
         )
     package = autofill.build_package(
         appeal_id=str(appeal.id),

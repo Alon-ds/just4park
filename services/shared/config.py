@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     APPEALS_EXTRACTION_PROVIDER: str = ""
     APPEALS_FILE_KEY: str = ""
+    MUNICIPALITY_AUTOMATION_ENABLED: bool = False
+    FINAL_SUBMISSION_ENABLED: bool = False
     APPEALS_SERVICE_URL: str = "http://localhost:8005"
     # Public URL of the demo appeal form (served by appeals-service), opened by the local autofill
     # script. Production: https://<domain>/api/appeals/v1/appeals/demo-form
@@ -56,6 +58,12 @@ def check_production_settings(s: Settings | None = None) -> None:
     s = s or settings
     if s.ENV == "dev":
         return
+    if s.MUNICIPALITY_AUTOMATION_ENABLED:
+        raise RuntimeError(
+            "MUNICIPALITY_AUTOMATION_ENABLED must remain false until an authorized release"
+        )
+    if s.FINAL_SUBMISSION_ENABLED:
+        raise RuntimeError("FINAL_SUBMISSION_ENABLED must remain false")
     if s.JWT_SECRET in ("", DEV_JWT_SECRET):
         raise RuntimeError(
             "JWT_SECRET must be set to a non-default value when ENV != 'dev'" + _DEV_HINT

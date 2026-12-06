@@ -4,6 +4,7 @@ Chromium. Skipped when Playwright or its browser is not installed."""
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,19 @@ def test_package_refuses_non_https(tmp_path: Path) -> None:
     good = tmp_path / "g.json"
     good.write_text(json.dumps(PKG), encoding="utf-8")
     assert appeal_autofill.load_package(good)["never_submit"] is True
+
+
+def test_package_refuses_authority_target_without_local_enablement(tmp_path: Path) -> None:
+    authority_package = {
+        **PKG,
+        "is_demo": False,
+        "start_url": "https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx",
+        "automation_authorized": True,
+    }
+    package_path = tmp_path / "authority.json"
+    package_path.write_text(json.dumps(authority_package), encoding="utf-8")
+    with pytest.raises(SystemExit, match="disabled or lacks authorization"):
+        appeal_autofill.load_package(package_path)
 
 
 def _browser_check() -> None:
@@ -106,3 +120,21 @@ def test_fills_fields_but_never_submits_or_ticks() -> None:
 )
 def test_allowed_autofill_origin(url: str, demo: bool, expected: bool) -> None:
     assert appeal_autofill.allowed_url(url, demo=demo) is expected
+
+
+def test_authority_automation_requires_flag_verified_fields_and_authorization(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from services.appeals_service.services import autofill
+    from services.shared.config import settings
+
+    assert autofill.authority_target_available("tel_aviv") is False
+    monkeypatch.setattr(settings, "MUNICIPALITY_AUTOMATION_ENABLED", True)
+    assert autofill.authority_target_available("tel_aviv") is False
+    profile = replace(
+        autofill.PROFILES["tel_aviv"],
+        verified_fields=True,
+        authorization_status="authorized",
+    )
+    monkeypatch.setitem(autofill.PROFILES, "tel_aviv", profile)
+    assert autofill.authority_target_available("tel_aviv") is True
