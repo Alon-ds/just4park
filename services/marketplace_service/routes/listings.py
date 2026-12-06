@@ -33,7 +33,7 @@ async def create_listing(
 ) -> ListingOut:
     if settings.ENV != "dev":
         raise AppError("PUBLICATION_REVIEW_REQUIRED", "Use the draft listing workflow", 403)
-    return await svc.create_listing(session, host.id, body)
+    return await svc.create_listing(session, host.id, body, draft=False)
 
 
 @router.post("/drafts", response_model=ListingOut, status_code=201)

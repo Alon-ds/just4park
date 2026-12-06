@@ -1,12 +1,16 @@
+import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
 import pytest
 
+from services.marketplace_service.services import listings as listing_svc
 from services.shared.auth import create_jwt
 from services.shared.config import settings
+from services.shared.errors import AppError
 from services.shared.models import Listing, ListingState, PackageType
+from services.shared.schemas.listing import ListingCreate
 from tests.marketplace_service.conftest import CENTER, at, iso
 
 
@@ -79,6 +83,9 @@ async def test_draft_is_private_and_cannot_be_published_by_host(
     assert (
         await authed_host_client.put(f"/v1/listings/{listing_id}", json={"state": "active"})
     ).status_code == 403
+    assert (
+        await authed_host_client.put(f"/v1/listings/{listing_id}", json={"state": "paused"})
+    ).status_code == 403
     params = {"lat": CENTER[0], "lon": CENTER[1], "start_at": iso(at(10)), "end_at": iso(at(12))}
     assert (await authed_client.get("/v1/listings/search", params=params)).json() == []
     assert (
@@ -98,6 +105,17 @@ async def test_legacy_active_creation_is_development_only(
     resp = await authed_host_client.post("/v1/listings", json=payload())
     assert resp.status_code == 403
     assert resp.json()["error"]["code"] == "PUBLICATION_REVIEW_REQUIRED"
+
+
+async def test_service_cannot_create_active_listing_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    with pytest.raises(AppError) as error:
+        await listing_svc.create_listing(
+            None, uuid.uuid4(), ListingCreate.model_validate(payload()), draft=False
+        )
+    assert error.value.status == 403
 
 
 async def test_listings_require_auth(
