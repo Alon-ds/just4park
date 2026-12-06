@@ -22,6 +22,7 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
   }, [value]);
 
   const suggestions = open ? filterPlaces(text) : [];
+  const matchingSuggestions = filterPlaces(text);
   const expanded = suggestions.length > 0;
 
   function handleChange(next: string) {
@@ -54,15 +55,15 @@ export function AddressInput({ value, onChange, placeholder }: AddressInputProps
         onBlur={() => setOpen(false)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setOpen(false);
-          if (e.key === "ArrowDown" && suggestions.length) {
+          if (e.key === "ArrowDown" && matchingSuggestions.length) {
             e.preventDefault();
             setOpen(true);
-            setActiveIndex((index) => (index + 1) % suggestions.length);
+            setActiveIndex((index) => (index + 1) % matchingSuggestions.length);
           }
-          if (e.key === "ArrowUp" && suggestions.length) {
+          if (e.key === "ArrowUp" && matchingSuggestions.length) {
             e.preventDefault();
             setOpen(true);
-            setActiveIndex((index) => (index - 1 + suggestions.length) % suggestions.length);
+            setActiveIndex((index) => (index - 1 + matchingSuggestions.length) % matchingSuggestions.length);
           }
           if (e.key === "Enter" && expanded && text.trim()) {
             e.preventDefault();

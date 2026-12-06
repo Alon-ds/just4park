@@ -70,4 +70,16 @@ describe("AddressInput", () => {
       { lat: 32.080381, lon: 34.790155 },
     );
   });
+
+  it("reopens suggestions with ArrowDown after Escape", async () => {
+    const user = userEvent.setup();
+    render(<AddressInput value="" onChange={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, "ichilov");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
+  });
 });

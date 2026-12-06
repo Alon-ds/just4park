@@ -57,6 +57,7 @@ export function SearchPage() {
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
   const searchSerial = useRef(0);
+  const routeSerial = useRef(0);
 
   // Proactive suggestion: needs the saved routines as soon as the page opens.
   useEffect(() => {
@@ -101,6 +102,9 @@ export function SearchPage() {
     }
     setRouteBusy(true);
     setRouteError(null);
+    const requestSerial = ++routeSerial.current;
+    const requestDestination = { lat: dest.lat, lon: dest.lon };
+    const requestDeparture = form.departureAt;
     let locationResolved = false;
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) =>
@@ -108,12 +112,14 @@ export function SearchPage() {
       );
       locationResolved = true;
       const origin = { lat: position.coords.latitude, lon: position.coords.longitude };
-      const route = await lotsApi.drivingEta(origin, dest, localInputToUtcIso(form.departureAt));
+      const route = await lotsApi.drivingEta(origin, requestDestination, localInputToUtcIso(requestDeparture));
+      if (requestSerial !== routeSerial.current) return;
       setForm((current) => current.arrivalIsManual ? current : {
         ...current,
         arrivalAt: toLocalInput(new Date(route.arrival_at)),
       });
     } catch {
+      if (requestSerial !== routeSerial.current) return;
       setRouteError(locationResolved ? he.search.routeUnavailable : he.search.locationUnavailable);
     } finally {
       setRouteBusy(false);
@@ -281,6 +287,7 @@ export function SearchPage() {
             value={form.destinationLabel}
             onChange={(label, coords) => {
               searchSerial.current += 1;
+              routeSerial.current += 1;
               setBusy(false);
               setError(null);
               setResults(null);
@@ -301,13 +308,14 @@ export function SearchPage() {
           arrivalAt={form.arrivalAt}
           arrivalIsManual={form.arrivalIsManual}
           exitAt={form.exitAt}
-          onDepartureChange={(v) =>
+          onDepartureChange={(v) => {
+            routeSerial.current += 1;
             setForm((f) => ({
               ...f,
               departureAt: v,
               arrivalAt: f.arrivalIsManual ? f.arrivalAt : v,
-            }))
-          }
+            }));
+          }}
           onArrivalChange={(v, isManual) =>
             setForm((f) => ({
               ...f,
@@ -377,6 +385,12 @@ export function SearchPage() {
           selectedId={selected}
           onMarkerClick={setSelected}
           onMapClick={(lat, lon) => {
+            searchSerial.current += 1;
+            routeSerial.current += 1;
+            setBusy(false);
+            setError(null);
+            setResults(null);
+            setSelected(null);
             setPicked({ lat, lon });
             setForm((f) => ({ ...f, destinationLabel: "", destinationLat: lat, destinationLon: lon }));
           }}

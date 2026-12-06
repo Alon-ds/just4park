@@ -25,7 +25,9 @@ vi.mock("../api/services", () => ({
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
 }));
 vi.mock("../components/Map", () => ({
-  Map: () => <div data-testid="map" />,
+  Map: ({ onMapClick }: { onMapClick: (lat: number, lon: number) => void }) => (
+    <div data-testid="map"><button type="button" onClick={() => onMapClick(32.09, 34.8)}>map destination</button></div>
+  ),
   MARKER_COLORS: { AVAILABLE: "", LIMITED: "", FULL: "", UNKNOWN: "", PRIVATE: "" },
 }));
 
@@ -106,6 +108,23 @@ describe("SearchPage proactive suggestion", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(lotsSearch).toHaveBeenCalledOnce());
     expect(lotsSearch.mock.calls[0][0]).toMatchObject({ lat: 32.080381, lon: 34.790155 });
+  });
+
+  it("ignores a pending search response after the map destination changes", async () => {
+    listRoutines.mockResolvedValue([]);
+    let resolveLots!: (value: unknown) => void;
+    lotsSearch.mockReturnValue(new Promise((resolve) => { resolveLots = resolve; }));
+    searchListings.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await user.click(screen.getByRole("button", { name: "map destination" }));
+    await act(async () => resolveLots({ lots: [{
+      id: "stale-lot", name: "Stale result", lat: 32.07, lon: 34.77, city: "tel_aviv",
+      status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+      confidence: 1, distance_m: 10, score: 1, tariff_day: null, tariff_night: null,
+    }], partial_error: null }));
+    expect(screen.queryByText("Stale result")).not.toBeInTheDocument();
   });
 
   it("ignores a previous search response after the destination changes", async () => {
@@ -326,6 +345,32 @@ describe("SearchPage redesigned form", () => {
       await waitFor(() => expect(drivingEta).toHaveBeenCalledTimes(2));
       expect(getCurrentPosition).toHaveBeenCalledTimes(2);
       expect(arrival).toHaveValue("2026-12-02T18:00");
+    } finally {
+      Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
+    }
+  });
+
+  it("ignores a route response after the destination changes", async () => {
+    listRoutines.mockResolvedValue([]);
+    let resolveRoute!: (value: unknown) => void;
+    drivingEta.mockReturnValue(new Promise((resolve) => { resolveRoute = resolve; }));
+    const original = navigator.geolocation;
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: (success: PositionCallback) => success({
+        coords: { latitude: 31.9, longitude: 34.8 },
+      } as GeolocationPosition) },
+    });
+    try {
+      const user = userEvent.setup();
+      render(<MemoryRouter><SearchPage /></MemoryRouter>);
+      await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      const arrival = screen.getByLabelText(he.arrivalTime.arrival) as HTMLInputElement;
+      const beforeDestinationChange = arrival.value;
+      await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "ichilov");
+      await act(async () => resolveRoute({ arrival_at: "2026-12-02T17:15:00Z", duration_seconds: 2700 }));
+      expect(arrival).toHaveValue(beforeDestinationChange);
     } finally {
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
     }
