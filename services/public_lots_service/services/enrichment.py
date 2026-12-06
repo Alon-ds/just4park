@@ -8,6 +8,11 @@ from datetime import UTC, datetime
 
 from services.public_lots_service.services.navigation_provider import RoutesClient, walking_eta
 from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.routes_client import (
+    release_budget,
+    reserve_budget,
+    with_concurrency_limit,
+)
 from services.public_lots_service.services.tariff_registry import lookup as registry_lookup
 from services.shared.schemas.enriched_result import (
     AvailabilityForecast,
@@ -85,11 +90,24 @@ async def enrich_results(
     now = datetime.now(UTC)
     walking_departure = departure or now
 
-    if routes_client:
-        walking_tasks = [
-            _safe_walking_eta(routes_client, lot, destination, walking_departure) for lot in lots
-        ]
-        walking_results = await asyncio.gather(*walking_tasks)
+    if routes_client and lots:
+        try:
+            reserve_budget(len(lots))
+        except Exception:
+            logger.info("Route budget exhausted; skipping walking ETA for %d lots", len(lots))
+            walking_results: list[WalkingEstimate | None] = [None] * len(lots)
+        else:
+            failed_count = 0
+            walking_tasks = [
+                with_concurrency_limit(
+                    _safe_walking_eta(routes_client, lot, destination, walking_departure)
+                )
+                for lot in lots
+            ]
+            walking_results = await asyncio.gather(*walking_tasks)
+            failed_count = sum(1 for w in walking_results if w is None)
+            if failed_count:
+                release_budget(failed_count)
     else:
         walking_results = [None] * len(lots)
 
