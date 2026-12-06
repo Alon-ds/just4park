@@ -5,7 +5,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "node -e \"process.exit(parseInt(process.versions.node,10)>=25?0:1)\" && NODE_OPTIONS='--no-experimental-webstorage' vitest run || vitest run",
+    "test": "node scripts/run-tests.mjs",
     "lint": "eslint ."
   },
   "dependencies": {

@@ -16,17 +16,19 @@ import { defineConfig, devices } from "@playwright/test";
  * Open headed for debugging:
  *   npx playwright test --headed
  */
+const baseURL = process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173";
+
 export default defineConfig({
+  globalSetup: "./e2e/global-setup.ts",
   testDir: "./e2e",
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: process.env.CI ? "github" : "list",
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173",
+    baseURL,
     trace: "on-first-retry",
     colorScheme: "light",
-    // RTL: Israeli locale
     locale: "he-IL",
     timezoneId: "Asia/Jerusalem",
   },
@@ -40,10 +42,9 @@ export default defineConfig({
       use: { ...devices["iPhone 12"] },
     },
   ],
-  // Automatically start the Vite dev server if not already running.
   webServer: {
     command: "npm run dev",
-    url: "http://localhost:5173",
+    url: baseURL,
     reuseExistingServer: true,
     timeout: 30_000,
   },
