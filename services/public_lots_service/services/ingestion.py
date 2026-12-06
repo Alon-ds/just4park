@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +14,7 @@ from services.shared.models.user import DEFAULT_CITY
 LOT_ID_PREFIX = "tlv_"
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 PROVIDER_TZ = ZoneInfo("Asia/Jerusalem")
+COLLECTION_WINDOW_SECONDS = 600
 
 
 def lot_id_for(source_id: str) -> str:
@@ -32,6 +34,12 @@ def _gis_observed_at(epoch_ms: int | None, fetched_at: datetime) -> datetime | N
     return observed_at if observed_at <= fetched_at else None
 
 
+def _collection_window_start(fetched_at: datetime) -> datetime:
+    """Keep fetched_at exact while grouping collections by UTC transport time."""
+    epoch_seconds = int(fetched_at.astimezone(UTC).timestamp())
+    return datetime.fromtimestamp(epoch_seconds - epoch_seconds % COLLECTION_WINDOW_SECONDS, tz=UTC)
+
+
 async def ingest_lots(
     session: AsyncSession,
     raws: list[GISLotRaw],
@@ -46,6 +54,7 @@ async def ingest_lots(
     now = now or datetime.now(UTC)
     counted = await cv_enabled_ids(session, [lot_id_for(r.lot_id) for r in raws])
     snapshots = 0
+    changed_lot_ids: list[str] = []
     for raw in raws:
         values = {
             "id": lot_id_for(raw.lot_id),
@@ -69,26 +78,65 @@ async def ingest_lots(
         stmt = insert(PublicLot).values(**values)
         camera = values["id"] in counted
         skip = ("id", "city", "status", "capacity") if camera else ("id", "city")
-        update = {k: v for k, v in values.items() if k not in skip}
-        await session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=update))
+        lot_update = {k: v for k, v in values.items() if k not in skip}
+        await session.execute(stmt.on_conflict_do_update(index_elements=["id"], set_=lot_update))
         if camera:
             continue
         observed_at = now if source == "sample" else _gis_observed_at(raw.observed_at, now)
         status = raw.status if observed_at is not None else LotStatus.UNKNOWN
-        snapshots += 1
-        session.add(
-            OccupancySnapshot(
-                lot_id=values["id"],
-                # An UNKNOWN marker records when the poll found no usable observation.
-                observed_at=observed_at or now,
-                fetched_at=now,
-                status=status,
-                confidence=0.0 if status == LotStatus.UNKNOWN else 1.0,
-                source=source,
+        snapshot_values = {
+            "lot_id": values["id"],
+            # An UNKNOWN marker records when the poll found no usable observation.
+            "observed_at": observed_at or now,
+            "fetched_at": now,
+            "status": status,
+            "confidence": 0.0 if status == LotStatus.UNKNOWN else 1.0,
+            "source": source,
+            "collection_window_start": _collection_window_start(now) if source == "live" else None,
+        }
+        if source != "live":
+            session.add(OccupancySnapshot(**snapshot_values))
+            snapshots += 1
+            continue
+
+        inserted_id = (
+            await session.execute(
+                insert(OccupancySnapshot)
+                .values(**snapshot_values)
+                .on_conflict_do_nothing()
+                .returning(OccupancySnapshot.id)
             )
-        )
+        ).scalar_one_or_none()
+        if inserted_id is not None:
+            snapshots += 1
+            changed_lot_ids.append(values["id"])
+            continue
+
+        # Later evidence in the same window replaces the selected reading. A retry
+        # at the same fetched_at is idempotent; no timestamp is rounded or fabricated.
+        updated_id = (
+            await session.execute(
+                update(OccupancySnapshot)
+                .where(
+                    OccupancySnapshot.lot_id == values["id"],
+                    OccupancySnapshot.source == "live",
+                    OccupancySnapshot.collection_window_start
+                    == snapshot_values["collection_window_start"],
+                    OccupancySnapshot.fetched_at < now,
+                )
+                .values(
+                    observed_at=snapshot_values["observed_at"],
+                    fetched_at=now,
+                    status=status,
+                    confidence=snapshot_values["confidence"],
+                )
+                .returning(OccupancySnapshot.id)
+            )
+        ).scalar_one_or_none()
+        if updated_id is not None:
+            changed_lot_ids.append(values["id"])
     await session.flush()
-    stats = await refresh_real_stats(session, [lot_id_for(raw.lot_id) for raw in raws], now)
+    stats = await refresh_real_stats(session, changed_lot_ids, now) if changed_lot_ids else 0
     await session.commit()
     return {
         "lots_upserted": len(raws),

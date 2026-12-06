@@ -7,6 +7,7 @@ from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.routes import lots as lots_routes
+from services.public_lots_service.services import ingestion as ingestion_service
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
@@ -153,6 +154,12 @@ async def test_ingest_upserts_lots_and_snapshots(
     anon_client: httpx.AsyncClient, db_session: AsyncSession, monkeypatch
 ):
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", "s3cret")
+    # Both API calls belong to the same collection window even at a wall-clock boundary.
+    monkeypatch.setattr(
+        ingestion_service,
+        "_collection_window_start",
+        lambda _fetched_at: datetime(2026, 12, 6, 22, 0, tzinfo=UTC),
+    )
     provider_now = datetime.now(UTC).astimezone(ZoneInfo("Asia/Jerusalem")).replace(tzinfo=UTC)
     observed_at = int(provider_now.timestamp() * 1000)
     raws = [
@@ -199,7 +206,7 @@ async def test_ingest_upserts_lots_and_snapshots(
     await anon_client.post("/v1/lots/ingest", headers=headers)
 
     assert await db_session.scalar(select(func.count()).select_from(PublicLot)) == 2
-    assert await db_session.scalar(select(func.count()).select_from(OccupancySnapshot)) == 4
+    assert await db_session.scalar(select(func.count()).select_from(OccupancySnapshot)) == 2
     lot = await db_session.get(PublicLot, "tlv_1")
     assert lot is not None
     await db_session.refresh(lot)

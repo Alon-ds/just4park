@@ -2,7 +2,19 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -53,11 +65,23 @@ class PublicLot(Base):
 
 class OccupancySnapshot(Base):
     __tablename__ = "occupancy_snapshots"
+    __table_args__ = (
+        Index(
+            "uq_occupancy_live_lot_collection_window",
+            "lot_id",
+            "collection_window_start",
+            unique=True,
+            postgresql_where=text("source = 'live' AND collection_window_start IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     lot_id: Mapped[str] = mapped_column(ForeignKey("public_lots.id"), index=True)
     observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    collection_window_start: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     status: Mapped[LotStatus] = mapped_column(Enum(LotStatus, name="lot_status"))
     confidence: Mapped[float] = mapped_column(Float, default=1.0)
     source: Mapped[str] = mapped_column(String)

@@ -1,12 +1,12 @@
 # AWS setup: GIS poller Lambda
 
-Every 2 minutes EventBridge Scheduler invokes a small Lambda that calls
+Every 10 minutes EventBridge Scheduler invokes a small Lambda that calls
 `POST /v1/lots/ingest` on public-lots-service. The ingest endpoint fetches the Tel Aviv
-GIS layer, upserts the lots and writes fresh occupancy snapshots (the 10-minute staleness
-window in the app relies on this cadence).
+GIS layer, upserts the lots and writes fresh occupancy snapshots (the existing freshness
+threshold remains unchanged; provider delays can mark readings stale).
 
 ```
-EventBridge Scheduler (rate(2 minutes)) -> Lambda gis_poller -> https://<domain>/api/lots/v1/lots/ingest
+EventBridge Scheduler (rate(10 minutes)) -> Lambda gis_poller -> https://<domain>/api/lots/v1/lots/ingest
 ```
 
 ## 1. Package the Lambda
@@ -31,7 +31,7 @@ cp handler.py package/
 
 ## 3. Schedule it
 
-EventBridge Scheduler -> create schedule: `rate(2 minutes)`, flexible time window off,
+EventBridge Scheduler -> create schedule: `rate(10 minutes)`, flexible time window off,
 target = the Lambda, retry policy 2 attempts. The handler raises on any non-2xx response
 or network error, so the invocation is marked failed and the retry policy applies.
 Check CloudWatch Logs for the logged result (`GIS ingest ok: {...}`).
