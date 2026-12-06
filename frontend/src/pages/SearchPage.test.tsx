@@ -198,6 +198,25 @@ describe("SearchPage redesigned form", () => {
     await waitFor(() => expect(quote).toHaveBeenCalledWith(expect.objectContaining({ lotOrListingId: "lot1" })));
     expect(await screen.findByTestId("price-quote-lot1")).toHaveTextContent("25.00");
   });
+
+  it("shows unavailable when the quote has no verified total", async () => {
+    quote.mockResolvedValue({ totalAgorot: null, calculationStatus: "unavailable" });
+    lotsSearch.mockResolvedValue({
+      lots: [{
+        id: "lot1", name: "Lot 1", lat: 32.07, lon: 34.77, city: "tel_aviv",
+        status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+        confidence: 1, distance_m: 10, score: 1, tariff_day: 10, tariff_night: 5,
+      }],
+      partial_error: null,
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await user.click(await screen.findByRole("button", { name: he.search.calculatePrice }));
+    expect(await screen.findByTestId("price-quote-lot1")).toHaveTextContent(
+      he.search.priceUnavailable,
+    );
+  });
   it("does not render or warn about private listings when searching public parking", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SearchPage /></MemoryRouter>);

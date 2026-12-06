@@ -62,6 +62,13 @@ establish municipal authorization or make the live integration operational.
   passed. The failure is `tests/public_lots_service/test_pricing.py::test_price_quote_uses_server_side_gis_tariff`
   (`total_agorot` was 0, expected 3750). This is outside appeals but blocks the repo-wide baseline.
   Run `47524177595` succeeded on the earlier `05b1aa90` SHA. CI is commit-specific.
+- Root cause: `/v1/pricing/quote` treated any numeric `tariff_day` as a verified hourly rate,
+  despite missing billing-unit and interval evidence. The branch now returns an unavailable quote
+  with `total_agorot=null` for raw GIS values and updates the frontend/API contract accordingly.
+  This is conservative and matches the existing `/v1/lots/{id}/price` behavior; no exact price is
+  claimed without verified billing semantics. Six database-independent pricing tests, including
+  a direct route test, pass; SearchPage tests (19) and the frontend production build pass. CI and
+  the database-backed API regression remain pending.
 - Local toolchain initially had Python 3.15, no global pytest/mypy; project targets Python 3.12.
   The existing checkout has a Python 3.13.18 `.venv` with pytest, Ruff 0.8.6 and mypy 1.13.0.
 - Baseline `.venv/bin/pytest -q` was started in the original checkout but generated sustained

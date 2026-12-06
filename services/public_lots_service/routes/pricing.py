@@ -38,7 +38,9 @@ async def quote(
         tariff=Tariff(
             hourly_agorot=_agorot(lot.tariff_day),
             daily_max_agorot=_agorot(lot.tariff_daily),
-            verified=bool(lot.tariff_day_text or lot.tariff_day is not None),
+            # Raw GIS numeric fields do not establish billing unit or interval.
+            verified=False,
+            source=lot.tariff_day_text,
         ),
     )
     spans_weekend = any(
@@ -46,26 +48,22 @@ async def quote(
         for offset in range((request.exit_at.date() - request.arrival_at.date()).days + 1)
     )
     source = lot.tariff_day_text or "municipality GIS tariff"
-    line_items = (
-        [
-            PriceLineItemSchema(
-                label="Parking tariff",
-                amount_agorot=calculation.total_agorot or 0,
-            )
-        ]
-        if calculation.status == "exact"
-        else []
-    )
+    line_items = []
+    if calculation.total_agorot is not None:
+        line_items.append(
+            PriceLineItemSchema(label="Parking tariff", amount_agorot=calculation.total_agorot)
+        )
     return PriceQuoteSchema(
         id=str(uuid4()),
         lot_or_listing_id=lot.id,
         arrival_at=request.arrival_at,
         exit_at=request.exit_at,
-        total_agorot=calculation.total_agorot or 0,
+        total_agorot=calculation.total_agorot,
         line_items=line_items,
         tariff_source=source,
         spans_midnight=request.arrival_at.date() != request.exit_at.date(),
         spans_weekend=spans_weekend,
         calculation_status=CalculationStatus(calculation.status),
         valid_until=datetime.now(UTC) + timedelta(minutes=5),
+        unavailable_reason=calculation.reason,
     )

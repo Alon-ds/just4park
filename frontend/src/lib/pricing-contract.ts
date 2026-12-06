@@ -15,7 +15,7 @@ export interface PriceQuote {
   lotOrListingId: string;
   arrivalAt: string;
   exitAt: string;
-  totalAgorot: number;
+  totalAgorot: number | null;
   currency: "ILS";
   lineItems: PriceLineItem[];
   tariffSource: string;
