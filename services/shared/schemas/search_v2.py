@@ -141,7 +141,7 @@ class PriceEstimateSchema(BaseModel):
 
 
 class ArrivalPredictionSchema(BaseModel):
-    status: str
+    status: str | None = None
     target_arrival_at: datetime | None = None
     issued_at: datetime | None = None
     horizon_minutes: int | None = None
@@ -212,9 +212,9 @@ class RecommendedLotSchema(BaseModel):
 
     # Availability
     availability: AvailabilityEvidenceSchema
-    current_occupancy: CurrentOccupancySchema
+    current_occupancy: CurrentOccupancySchema | None = None
     arrival_prediction: ArrivalPredictionSchema
-    arrival_forecast: ArrivalPredictionSchema
+    arrival_forecast: ArrivalPredictionSchema | None = None
 
     # Raw
     distance_m: float
