@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
 import type { Lot, Routine } from "../types";
@@ -94,6 +95,22 @@ describe("SearchPage proactive suggestion", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(lotsSearch).toHaveBeenCalled());
     expect(lotsSearch.mock.calls[0][0].at).toBe("2026-11-29T06:30:00.000Z"); // now + 30 min
+  });
+
+  it("displays valid responses when mounted in React StrictMode", async () => {
+    listRoutines.mockResolvedValue([]);
+    lotsSearch.mockResolvedValue({
+      lots: [{
+        id: "strict-lot", name: "StrictMode lot", lat: 32.07, lon: 34.77, city: "tel_aviv",
+        status: "AVAILABLE", source: "live", freshness_minutes: 1, is_stale: false,
+        confidence: 1, distance_m: 10, score: 1, tariff_day: null, tariff_night: null,
+      }],
+      partial_error: null,
+    });
+    const user = userEvent.setup();
+    render(<StrictMode><MemoryRouter><SearchPage /></MemoryRouter></StrictMode>);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    expect(await screen.findByText("StrictMode lot")).toBeInTheDocument();
   });
 
   it("does not call parking APIs while typing and searches with selected destination coordinates", async () => {
