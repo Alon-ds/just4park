@@ -48,6 +48,21 @@ export function isGeoError(e: unknown): e is GeoError {
   return typeof e === "object" && e !== null && "kind" in e;
 }
 
+export async function getCurrentPositionWithRetry(maxAttempts = 2): Promise<GeoResult> {
+  let lastError: GeoError | undefined;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await getCurrentPosition();
+    } catch (err) {
+      lastError = err as GeoError;
+      if (lastError.kind === "permission_denied" || lastError.kind === "insecure_context") {
+        throw lastError;
+      }
+    }
+  }
+  throw lastError!;
+}
+
 export async function queryPermission(): Promise<"granted" | "denied" | "prompt" | "unknown"> {
   try {
     if (!navigator.permissions) return "unknown";

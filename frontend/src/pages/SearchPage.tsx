@@ -14,7 +14,7 @@ import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
-import { getCurrentPosition, isGeoError } from "../lib/geolocation";
+import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { todaySuggestion } from "../lib/suggestion";
@@ -109,7 +109,11 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
 export function SearchPage() {
   const { user } = useAuth();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
-  const [origin, setOrigin] = useState<OriginCoords | null>(null);
+  const [origin, setOriginRaw] = useState<OriginCoords | null>(null);
+  const setOrigin = (o: OriginCoords | null) => {
+    gpsSerialRef.current++;
+    setOriginRaw(o);
+  };
   const [mapPinTarget, setMapPinTarget] = useState<MapPinTarget | null>(null);
   const [pendingPin, setPendingPin] = useState<{ lat: number; lon: number } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,6 +132,8 @@ export function SearchPage() {
   const searchSerialRef = useRef(0);
   // Stale-request guard for ETA calculations.
   const etaSerialRef = useRef(0);
+  // Stale-request guard for GPS acquisition.
+  const gpsSerialRef = useRef(0);
   // The last successful ETA: the inputs it answers and the arrival it produced.
   const [eta, setEta] = useState<{ key: string; arrivalAt: string } | null>(null);
 
@@ -253,18 +259,31 @@ export function SearchPage() {
       return fetchEta(loc, confirmedDest, form.departureAt);
     }
     // Fall back to GPS via shared geolocation module
+    const gpsSerial = ++gpsSerialRef.current;
     setRouteBusy(true);
     setRouteError(null);
     try {
-      const pos = await getCurrentPosition();
+      const pos = await getCurrentPositionWithRetry();
+      if (gpsSerialRef.current !== gpsSerial) return;
+      if (!Number.isFinite(pos.lat) || !Number.isFinite(pos.lon)) {
+        setRouteError(he.search.locationUnavailable);
+        setRouteBusy(false);
+        return;
+      }
+      if (pos.lat < -90 || pos.lat > 90 || pos.lon < -180 || pos.lon > 180) {
+        setRouteError(he.search.locationUnavailable);
+        setRouteBusy(false);
+        return;
+      }
       const gps = { lat: pos.lat, lon: pos.lon };
-      setOrigin({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
+      setOriginRaw({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
         await fetchEta(gps, confirmedDest, form.departureAt);
       } else {
         setRouteBusy(false);
       }
     } catch (err) {
+      if (gpsSerialRef.current !== gpsSerial) return;
       const kind = isGeoError(err) ? err.kind : "position_unavailable";
       const msg =
         kind === "permission_denied" ? he.origin.permissionDenied
