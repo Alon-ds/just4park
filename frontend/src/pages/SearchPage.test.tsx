@@ -94,6 +94,20 @@ describe("SearchPage proactive suggestion", () => {
     expect(lotsSearch.mock.calls[0][0].at).toBe("2026-11-29T06:30:00.000Z"); // now + 30 min
   });
 
+  it("does not call parking APIs while typing and searches with selected destination coordinates", async () => {
+    listRoutines.mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<MemoryRouter><SearchPage /></MemoryRouter>);
+    const input = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.type(input, "ichilov");
+    expect(lotsSearch).not.toHaveBeenCalled();
+    expect(searchListings).not.toHaveBeenCalled();
+    await user.click(screen.getAllByRole("option", { name: /\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/ })[0]);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(lotsSearch).toHaveBeenCalledOnce());
+    expect(lotsSearch.mock.calls[0][0]).toMatchObject({ lat: 32.080381, lon: 34.790155 });
+  });
+
   it("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
     // departure = 08:30 Jerusalem (now+30min), default exit = 10:30 Jerusalem (now+2.5h)
     // Routine at 11:00 Jerusalem is later than current exit 10:30 → stale-closure bug would

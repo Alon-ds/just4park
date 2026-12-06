@@ -22,7 +22,7 @@ describe("AddressInput", () => {
     render(<AddressInput value="" onChange={onChange} />);
     await user.type(screen.getByRole("combobox"), DIZN);
     await user.click(screen.getByText(DIZENGOFF_RE));
-    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, { lat: 32.0777, lon: 34.7745 });
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, { lat: 32.0779938, lon: 34.7743493 });
   });
 
   it("calls onChange with null coords when the user clears the field", async () => {
@@ -31,5 +31,28 @@ describe("AddressInput", () => {
     render(<AddressInput value={DIZENGOFF_NAME} onChange={onChange} />);
     await user.clear(screen.getByRole("combobox"));
     expect(onChange).toHaveBeenLastCalledWith("", null);
+  });
+
+  it("shows Hebrew labels when the user searches in English and returns coordinates only on selection", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    await user.type(screen.getByRole("combobox"), "ichilov");
+    expect(screen.getByText(/\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/)).toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith("ichilov", null);
+    await user.click(screen.getByRole("option"));
+    expect(onChange).toHaveBeenLastCalledWith(
+      "\u05d1\u05d9\u05ea \u05d7\u05d5\u05dc\u05d9\u05dd \u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1",
+      { lat: 32.080381, lon: 34.790155 },
+    );
+  });
+
+  it("keeps coordinates null for an unknown destination", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    await user.type(screen.getByRole("combobox"), "unknown place");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith("unknown place", null);
   });
 });
