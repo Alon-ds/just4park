@@ -234,3 +234,24 @@ test("refresh recovers the existing quote and confirmation key after a lost resp
   expect(newQuotes).toBe(1);
   expect(keys).toEqual([keys[0], keys[0]]);
 });
+
+test("the host navigation fits the search page at supported viewport widths", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "offline-host", email: "host@example.test", roles: ["driver", "host"] },
+  }));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: he.nav.camera, exact: true })).toBeVisible();
+
+  for (const width of [320, 375, 390, 414, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate((vw) => {
+      let maxRight = 0;
+      document.querySelectorAll("*").forEach(el => {
+        if (el.closest(".leaflet-container")) return;
+        const r = el.getBoundingClientRect();
+        if (r.right > maxRight) maxRight = r.right;
+      });
+      return Math.round(maxRight) - vw;
+    }, width), { message: `page overflow at ${width}px`, timeout: 2000 }).toBeLessThanOrEqual(0);
+  }
+});

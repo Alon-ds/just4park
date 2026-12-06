@@ -157,6 +157,7 @@ button.secondary:disabled:hover { background: #fff; }
   align-items: start;
 }
 .results { grid-column: 1 / -1; }
+.map-col { min-width: 0; overflow: clip; }
 .map { width: 100%; border-radius: var(--radius-card); border: 1px solid var(--border); z-index: 0; }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: .8rem; padding: 0; margin: .5rem 0 0; font-size: var(--text-label); }
 .dot { display: inline-block; width: .75rem; height: .75rem; border-radius: 50%; vertical-align: middle; }
@@ -200,6 +201,7 @@ button.secondary:disabled:hover { background: #fff; }
   .search-layout { grid-template-columns: 1fr; }
   .page { padding: 1rem; }
   .topbar { padding: .6rem 1rem; }
+  .topbar nav { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
   .msg { max-width: 95%; }
   button, .btn { width: 100%; }
   .booking-actions button, .booking-actions .btn { width: auto; }
@@ -209,6 +211,7 @@ button.secondary:disabled:hover { background: #fff; }
   .card { padding: .75rem; border-radius: 12px; }
   .facts dt, .facts dd { font-size: 0.85rem; }
   .topbar nav { gap: 0.25rem; font-size: 0.8rem; }
+  .topbar nav a { padding: .3rem .5rem; }
   .cards { grid-template-columns: 1fr; }
   .row { flex-direction: column; }
 }

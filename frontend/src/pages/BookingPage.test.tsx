@@ -133,4 +133,46 @@ describe("BookingPage", () => {
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(he.booking.quoteFailed);
   });
+
+  it("shows error when missing required params", () => {
+    render(
+      <MemoryRouter initialEntries={["/book"]}>
+        <BookingPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(he.booking.missingParams)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: he.booking.backToSearch })).toHaveAttribute("href", "/");
+  });
+
+  it("shows cancel confirmation dialog after booking is confirmed", async () => {
+    confirmBooking.mockResolvedValueOnce(booking);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/book?quote=q-1"]}>
+        <BookingPage />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: he.booking.confirm }));
+    await waitFor(() => expect(screen.getByText(he.booking.confirmed)).toBeInTheDocument(), { timeout: 4000 });
+    await user.click(screen.getByRole("button", { name: he.booking.cancelBooking }));
+    expect(screen.getByText(he.bookings.cancelConfirm)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: he.common.yes })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: he.common.no })).toBeInTheDocument();
+  });
+
+  it("shows navigate link after booking is confirmed", async () => {
+    confirmBooking.mockResolvedValueOnce(booking);
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/book?quote=q-1"]}>
+        <BookingPage />
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: he.booking.confirm }));
+    await waitFor(() => expect(screen.getByText(he.booking.confirmed)).toBeInTheDocument(), { timeout: 4000 });
+    const navLink = screen.getByRole("link", { name: he.booking.navigate });
+    expect(navLink).toBeInTheDocument();
+    expect(navLink).toHaveAttribute("target", "_blank");
+    expect(navLink).toHaveAttribute("href", expect.stringContaining("32.07"));
+  });
 });
