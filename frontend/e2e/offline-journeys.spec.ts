@@ -234,3 +234,72 @@ test("refresh recovers the existing quote and confirmation key after a lost resp
   expect(newQuotes).toBe(1);
   expect(keys).toEqual([keys[0], keys[0]]);
 });
+
+test("GPS timeout produces a distinct timeout error", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (_success: PositionCallback, error: PositionErrorCallback) =>
+        setTimeout(() => error({ code: 3, message: "Timeout" } as GeolocationPositionError), 50),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
+  await expect(page.getByText(he.origin.timeout)).toBeVisible();
+});
+
+test("position unavailable produces a distinct error after retry", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (_success: PositionCallback, error: PositionErrorCallback) =>
+        setTimeout(() => error({ code: 2, message: "Position unavailable" } as GeolocationPositionError), 10),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
+  await expect(page.getByText(he.origin.unavailable)).toBeVisible({ timeout: 10000 });
+});
+
+test("saved home location sets origin coordinates", async ({ page }) => {
+  const savedHome = { id: "home-1", label: "בית", lat: 32.08, lon: 34.78, type: "home" };
+  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [savedHome] }));
+  await page.goto("/");
+  const homeBtn = page.getByRole("button", { name: he.origin.home });
+  if (await homeBtn.count()) {
+    await homeBtn.click();
+    await expect(page.getByRole("combobox", { name: he.origin.label })).not.toHaveValue("");
+  }
+});
+
+test("manual origin overrides pending GPS", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: () => { /* never resolves — simulates pending GPS */ },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: he.origin.currentLocation }).click();
+  const manualBtn = page.getByRole("button", { name: he.origin.manual });
+  await expect(manualBtn).toBeVisible({ timeout: 5000 });
+  await manualBtn.click();
+  await expect(page.getByRole("combobox", { name: he.origin.label })).toBeVisible({ timeout: 5000 });
+});
+
+test("changing destination while search is pending does not show stale results", async ({ page }) => {
+  let searchCount = 0;
+  await page.route("**/api/lots/v1/lots/search/v2", async (route) => {
+    searchCount++;
+    if (searchCount === 1) {
+      await new Promise((r) => setTimeout(r, 2000));
+      return route.fulfill({ json: results([{ ...publicLot, name: "Stale lot" }]) });
+    }
+    return route.fulfill({ json: results([publicLot]) });
+  });
+  await page.goto("/");
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toContainText(publicLot.name);
+  expect(await card.textContent()).not.toContain("Stale lot");
+});

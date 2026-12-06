@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { he } from "../src/i18n/he";
 
 async function devLogin(page: Page) {
   await page.goto("/login");
@@ -13,49 +12,45 @@ async function devLogin(page: Page) {
   }
 }
 
-const pages = [
-  ["/login", "login"],
-  ["/", "home"],
-  ["/bookings", "bookings"],
-  ["/host", "host"],
-  ["/routines", "routines"],
-  ["/chat", "chat"],
-  ["/appeals", "appeals"],
-  ["/profile", "profile"],
+const pages: [string, string, string][] = [
+  ["/login", "login", "h1"],
+  ["/", "home", "h1"],
+  ["/bookings", "bookings", "h1"],
+  ["/host", "host", "h1"],
+  ["/routines", "routines", "h1"],
+  ["/chat", "chat", "h1"],
+  ["/appeals", "appeals", "h1"],
+  ["/profile", "profile", "h1"],
 ];
 
-for (const [route, name] of pages) {
-  test(`${name} page has white background (light mode)`, async ({ page }) => {
+for (const [route, name, landmark] of pages) {
+  test(`${name} page has white background (light mode)`, async ({ page, browserName }) => {
     if (route !== "/login") await devLogin(page);
-    await page.goto(route, { waitUntil: "networkidle", timeout: 10000 }).catch(() => {});
-    await page.waitForTimeout(300);
+    await page.goto(route, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await expect(page.locator(landmark).first()).toBeVisible({ timeout: 5000 });
 
-    const backgrounds = await page.evaluate(() => {
-      const r: Record<string, string> = {};
-      for (const sel of ["html", "body", "#root"]) {
-        const el = document.querySelector(sel);
-        if (el) r[sel] = getComputedStyle(el).backgroundColor;
-      }
-      return r;
+    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    expect(bodyBg, `body on ${name}`).toBe("rgb(255, 255, 255)");
+
+    const mainBg = await page.evaluate(() => {
+      const main = document.querySelector("section") || document.querySelector("main");
+      return main ? getComputedStyle(main).backgroundColor : null;
     });
-
-    console.log(`${name}: ${JSON.stringify(backgrounds)}`);
-    for (const [sel, bg] of Object.entries(backgrounds)) {
-      const ok = bg === "rgb(255, 255, 255)" || bg === "rgba(0, 0, 0, 0)";
-      expect(ok, `${sel} on ${name}: ${bg}`).toBe(true);
+    if (mainBg && mainBg !== "rgba(0, 0, 0, 0)") {
+      expect(mainBg, `main surface on ${name}`).toBe("rgb(255, 255, 255)");
     }
 
-    await page.screenshot({ path: `test-results/bg-${name}.png`, fullPage: true });
+    await page.screenshot({ path: `test-results/bg-${browserName}-${name}.png`, fullPage: true });
   });
 }
 
-test("dark OS preference still shows white background", async ({ browser }) => {
+test("dark OS preference still shows white background", async ({ browser, browserName }) => {
   const ctx = await browser.newContext({ colorScheme: "dark" });
   const page = await ctx.newPage();
   await page.goto("/login");
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 5000 });
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  console.log(`dark-pref body bg: ${bg}`);
   expect(bg).toBe("rgb(255, 255, 255)");
-  await page.screenshot({ path: "test-results/bg-dark-pref.png", fullPage: true });
+  await page.screenshot({ path: `test-results/bg-${browserName}-dark-pref.png`, fullPage: true });
   await ctx.close();
 });
