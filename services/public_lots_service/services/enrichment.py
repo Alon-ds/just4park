@@ -58,13 +58,18 @@ def estimate_price(lot: LotOut, duration_minutes: int) -> PriceEstimate:
 
 async def _safe_walking_eta(
     client: RoutesClient,
-    origin: tuple[float, float],
     lot: LotOut,
+    destination: tuple[float, float],
     departure: datetime,
 ) -> WalkingEstimate | None:
     try:
-        seconds, arrival = await walking_eta(client, origin, (lot.lat, lot.lon), departure)
-        return WalkingEstimate(duration_seconds=seconds, arrival_at=arrival)
+        seconds, arrival = await walking_eta(client, (lot.lat, lot.lon), destination, departure)
+        return WalkingEstimate(
+            duration_seconds=seconds,
+            walking_departure_at=departure,
+            arrival_at=arrival,
+            route_source="amazon_location_routes",
+        )
     except Exception:
         logger.debug("Walking ETA failed for lot %s", lot.id, exc_info=True)
         return None
@@ -72,7 +77,7 @@ async def _safe_walking_eta(
 
 async def enrich_results(
     lots: list[LotOut],
-    origin: tuple[float, float],
+    destination: tuple[float, float],
     departure: datetime,
     routes_client: RoutesClient | None = None,
     duration_minutes: int = DEFAULT_PARKING_HOURS * 60,
@@ -82,7 +87,7 @@ async def enrich_results(
 
     if routes_client:
         walking_tasks = [
-            _safe_walking_eta(routes_client, origin, lot, walking_departure) for lot in lots
+            _safe_walking_eta(routes_client, lot, destination, walking_departure) for lot in lots
         ]
         walking_results = await asyncio.gather(*walking_tasks)
     else:
@@ -100,14 +105,16 @@ def _build_forecast(lot: LotOut) -> AvailabilityForecast | None:
     if lot.source == "forecast":
         return AvailabilityForecast(
             predicted_status=lot.status.value,
-            availability_probability=lot.confidence if lot.confidence < 1.0 else None,
+            availability_probability=None,
+            data_confidence=lot.confidence if lot.confidence < 1.0 else None,
             reliability="medium" if lot.confidence >= 0.5 else "low",
             source="historical_pattern",
         )
     if lot.source == "live" and not lot.is_stale:
         return AvailabilityForecast(
             predicted_status=lot.status.value,
-            availability_probability=lot.confidence,
+            availability_probability=None,
+            data_confidence=lot.confidence,
             reliability="high",
             source="live_reading",
         )

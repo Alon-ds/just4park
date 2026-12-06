@@ -9,7 +9,11 @@ from services.shared.schemas.public_lot import LotOut
 
 class WalkingEstimate(BaseModel):
     duration_seconds: int
+    walking_departure_at: datetime | None = None
     arrival_at: datetime
+    walking_distance_m: int | None = None
+    route_source: str = "amazon_location_routes"
+    status: str = "ok"
 
 
 class PriceEstimate(BaseModel):
@@ -22,6 +26,7 @@ class PriceEstimate(BaseModel):
 class AvailabilityForecast(BaseModel):
     predicted_status: str
     availability_probability: float | None = None
+    data_confidence: float | None = None
     reliability: str
     source: str
 
