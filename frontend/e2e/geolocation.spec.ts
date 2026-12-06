@@ -1,5 +1,16 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { he } from "../src/i18n/he";
+
+async function devLogin(page: Page, email: string) {
+  await page.goto("/login");
+  const input = page.locator('input[type="email"]');
+  if (!(await input.count())) return;
+  await input.fill(email);
+  const btn = page.locator('button[type="submit"]');
+  await expect(btn).toBeEnabled({ timeout: 3000 });
+  await btn.click();
+  await expect(page).not.toHaveURL(/login/, { timeout: 10000 });
+}
 
 test.describe("Geolocation permission handling", () => {
   test("granted GPS sets origin and shows accuracy", async ({ browser }) => {
@@ -8,13 +19,7 @@ test.describe("Geolocation permission handling", () => {
       permissions: ["geolocation"],
     });
     const page = await ctx.newPage();
-    await page.goto("/login");
-    const email = page.locator('input[type="email"]');
-    if (await email.count()) {
-      await email.fill("geo-test@test.com");
-      await page.locator('button[type="submit"]').click();
-      await expect(page).not.toHaveURL(/login/, { timeout: 5000 });
-    }
+    await devLogin(page, "geo-test@test.com");
     await page.goto("/");
     const gpsBtn = page.getByRole("button", { name: he.origin.currentLocation });
     await gpsBtn.click();
@@ -28,13 +33,7 @@ test.describe("Geolocation permission handling", () => {
       permissions: [],
     });
     const page = await ctx.newPage();
-    await page.goto("/login");
-    const email = page.locator('input[type="email"]');
-    if (await email.count()) {
-      await email.fill("geo-denied@test.com");
-      await page.locator('button[type="submit"]').click();
-      await expect(page).not.toHaveURL(/login/, { timeout: 5000 });
-    }
+    await devLogin(page, "geo-denied@test.com");
     await page.goto("/");
     const gpsBtn = page.getByRole("button", { name: he.origin.currentLocation });
     await gpsBtn.click();
@@ -48,13 +47,7 @@ test.describe("Geolocation permission handling", () => {
   });
 
   test("manual address entry works without GPS", async ({ page }) => {
-    await page.goto("/login");
-    const email = page.locator('input[type="email"]');
-    if (await email.count()) {
-      await email.fill("geo-manual@test.com");
-      await page.locator('button[type="submit"]').click();
-      await expect(page).not.toHaveURL(/login/, { timeout: 5000 });
-    }
+    await devLogin(page, "geo-manual@test.com");
     await page.goto("/");
     const manualBtn = page.getByRole("button", { name: he.origin.manual });
     await manualBtn.click();
@@ -63,13 +56,7 @@ test.describe("Geolocation permission handling", () => {
   });
 
   test("map pin selection works without GPS", async ({ page }) => {
-    await page.goto("/login");
-    const email = page.locator('input[type="email"]');
-    if (await email.count()) {
-      await email.fill("geo-map@test.com");
-      await page.locator('button[type="submit"]').click();
-      await expect(page).not.toHaveURL(/login/, { timeout: 5000 });
-    }
+    await devLogin(page, "geo-map@test.com");
     await page.goto("/");
     const mapBtn = page.getByRole("button", { name: he.origin.mapPin });
     await mapBtn.click();

@@ -8,8 +8,10 @@ async function devLogin(page: Page) {
     await email.fill("bg-check@test.com");
     const host = page.locator('input[type="checkbox"]');
     if (await host.count()) await host.check();
-    await page.locator('button[type="submit"]').click();
-    await expect(page).not.toHaveURL(/login/, { timeout: 5000 });
+    const btn = page.locator('button[type="submit"]');
+    await expect(btn).toBeEnabled({ timeout: 3000 });
+    await btn.click();
+    await expect(page).not.toHaveURL(/login/, { timeout: 10000 });
   }
 }
 
