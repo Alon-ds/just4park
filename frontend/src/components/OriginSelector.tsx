@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { he } from "../i18n/he";
 import { AddressInput } from "./AddressInput";
-import { getCurrentPosition, isGeoError } from "../lib/geolocation";
-import type { GeoResult } from "../lib/geolocation";
+import { getCurrentPosition, getGeoDiagnostics, isGeoError } from "../lib/geolocation";
+import type { GeoDiagnostics, GeoResult } from "../lib/geolocation";
 import type { SavedLocation } from "../types";
+import { lotsApi } from "../api/services";
 
 export interface OriginCoords {
   lat: number;
@@ -36,6 +37,8 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
   const [mode, setMode] = useState<Mode>("idle");
   const [manualText, setManualText] = useState("");
   const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoDiagnostics, setGeoDiagnostics] = useState<GeoDiagnostics | null>(null);
+  const [routingReadiness, setRoutingReadiness] = useState<string>("not checked");
   const gpsRequest = useRef(0);
   useEffect(() => () => { gpsRequest.current += 1; }, []);
   const knownLocations = savedLocations.filter((l) => l.slot === "home" || l.slot === "work");
@@ -45,9 +48,21 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     const request = ++gpsRequest.current;
     setMode("locating");
     setGeoError(null);
+    const startedAt = performance.now();
+    const initialDiagnostics = import.meta.env.DEV ? await getGeoDiagnostics() : null;
+    if (import.meta.env.DEV) {
+      void lotsApi.navigationReadiness().then((r) => {
+        setRoutingReadiness(r.enabled ? (r.sdk_client_initializable ? "enabled; client ready" : "enabled; client unavailable") : "disabled by server policy");
+      }).catch(() => setRoutingReadiness("service unavailable or authentication/network error"));
+    }
     try {
       const pos: GeoResult = await getCurrentPosition();
       if (request !== gpsRequest.current) return;
+      setGeoDiagnostics(initialDiagnostics ? {
+        ...initialDiagnostics,
+        durationMs: Math.round(performance.now() - startedAt),
+        accuracyM: Math.round(pos.accuracyM),
+      } : null);
       onChange({
         lat: pos.lat,
         lon: pos.lon,
@@ -59,6 +74,12 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     } catch (err) {
       if (request !== gpsRequest.current) return;
       const kind = isGeoError(err) ? err.kind : "position_unavailable";
+      setGeoDiagnostics(initialDiagnostics ? {
+        ...initialDiagnostics,
+        durationMs: Math.round(performance.now() - startedAt),
+        errorKind: kind as GeoDiagnostics["errorKind"],
+        errorCode: isGeoError(err) ? (err.code ?? null) : null,
+      } : null);
       setGeoError(geoErrorLabel(kind));
       setMode("manual");
     }
@@ -145,6 +166,20 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
         <p className="error-inline" role="alert">
           {geoError}
         </p>
+      )}
+      {import.meta.env.DEV && geoDiagnostics && (
+        <details className="muted small" data-testid="geo-diagnostics">
+          <summary>Location diagnostics</summary>
+          <dl>
+            <dt>Secure context</dt><dd>{String(geoDiagnostics.secureContext)}</dd>
+            <dt>Geolocation API</dt><dd>{String(geoDiagnostics.geolocationAvailable)}</dd>
+            <dt>Permission</dt><dd>{geoDiagnostics.permission}</dd>
+            <dt>Duration</dt><dd>{geoDiagnostics.durationMs} ms</dd>
+            <dt>Error</dt><dd>{geoDiagnostics.errorKind ?? "none"} ({geoDiagnostics.errorCode ?? "n/a"})</dd>
+            <dt>Accuracy</dt><dd>{geoDiagnostics.accuracyM === null ? "n/a" : `${geoDiagnostics.accuracyM} m`}</dd>
+            <dt>Routing readiness</dt><dd>{routingReadiness}</dd>
+          </dl>
+        </details>
       )}
       {mode === "manual" && !value && !mapPicking && (
         <AddressInput

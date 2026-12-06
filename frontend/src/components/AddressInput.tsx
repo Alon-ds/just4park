@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { geocodingApi, type GeocodingResult } from "../api/services";
 import { he } from "../i18n/he";
 import { filterPlaces } from "../lib/places";
 
@@ -10,12 +11,14 @@ export interface AddressInputProps {
   autoFocus?: boolean;
 }
 
-// Free-text destination field with a suggestion dropdown built from the curated PLACES list.
-// Coordinates are only reported when the user picks a suggestion; typing or clearing reports null.
+// Provider suggestions are preferred. The curated list remains an offline fallback.
 export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocus }: AddressInputProps) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [remoteSuggestions, setRemoteSuggestions] = useState<GeocodingResult[]>([]);
+  const [resolving, setResolving] = useState(false);
+  const requestId = useRef(0);
   const listId = useId();
 
   // Follow external changes to the value prop (e.g. the parent resets the field).
@@ -24,7 +27,38 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     setActiveIndex(-1);
   }, [value]);
 
-  const suggestions = open ? filterPlaces(text) : [];
+  useEffect(() => {
+    const request = ++requestId.current;
+    const controller = new AbortController();
+    setRemoteSuggestions([]);
+    if (!open || text.trim().length < 3) return () => controller.abort();
+    const timer = window.setTimeout(() => {
+      void geocodingApi.suggest(text.trim(), controller.signal)
+        .then((result) => {
+          if (request === requestId.current) setRemoteSuggestions(result.results);
+        })
+        .catch(() => {
+          if (request === requestId.current) setRemoteSuggestions([]);
+        });
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [text, open]);
+
+  const localSuggestions = filterPlaces(text);
+  const suggestions = open
+    ? remoteSuggestions.length > 0
+      ? remoteSuggestions.map((place, index) => ({
+          id: place.place_id ?? `remote-${index}`,
+          name: place.label,
+          lat: place.lat ?? 0,
+          lon: place.lon ?? 0,
+          placeId: place.place_id,
+        }))
+      : localSuggestions.map((place) => ({ ...place, placeId: null }))
+    : [];
   const expanded = suggestions.length > 0;
 
   function handleChange(next: string) {
@@ -34,11 +68,24 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     onChange(next, null);
   }
 
-  function handleSelect(name: string, lat: number, lon: number) {
-    setText(name);
+  async function handleSelect(place: (typeof suggestions)[number]) {
+    let coords = { lat: place.lat, lon: place.lon };
+    if (place.placeId) {
+      setResolving(true);
+      try {
+        const resolved = await geocodingApi.resolve(place.placeId);
+        if (resolved.lat === null || resolved.lon === null) return;
+        coords = { lat: resolved.lat, lon: resolved.lon };
+      } catch {
+        return;
+      } finally {
+        setResolving(false);
+      }
+    }
+    setText(place.name);
     setOpen(false);
     setActiveIndex(-1);
-    onChange(name, { lat, lon });
+    onChange(place.name, coords);
   }
 
   return (
@@ -62,7 +109,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
             setOpen(false);
             setActiveIndex(-1);
           } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-            const options = filterPlaces(text);
+            const options = suggestions;
             if (options.length === 0) return;
             e.preventDefault();
             setOpen(true);
@@ -72,10 +119,11 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           } else if (e.key === "Enter" && expanded) {
             e.preventDefault();
             const active = suggestions[activeIndex];
-            if (active) handleSelect(active.name, active.lat, active.lon);
+            if (active) void handleSelect(active);
           }
         }}
       />
+      {resolving && <p className="muted small" role="status">{he.common.loading}</p>}
       {open && text.length >= 2 && suggestions.length === 0 && (
         <p className="muted small" style={{ margin: "0.25rem 0" }}>{he.search.noSuggestions}</p>
       )}
@@ -89,7 +137,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
               aria-selected={index === activeIndex}
               style={index === activeIndex ? { background: "var(--primary-soft)" } : undefined}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => handleSelect(place.name, place.lat, place.lon)}
+              onClick={() => void handleSelect(place)}
             >
               {place.name}
             </li>

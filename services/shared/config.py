@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     AWS_REGION: str = "us-east-1"
     # Provider calls are fail-closed until explicitly enabled by server policy.
     SEARCH_V2_ROUTING_ENABLED: bool = False
+    AMAZON_PLACES_ENABLED: bool = False
+    GEOCODING_PROVIDER: str = "disabled"
     SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)
     SEARCH_V2_ROUTE_TIMEOUT_SECONDS: float = Field(default=8.0, gt=0, le=30)
     # Per process, not shared between replicas. One search uses up to 20 calls.

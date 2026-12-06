@@ -202,8 +202,7 @@ async def search_v2(
 ) -> SearchResponseV2:
     now = datetime.now(UTC)
     departure = body.departure_at or now
-    arrival_time = body.arrival_at or departure
-    if body.exit_at is not None and body.exit_at <= arrival_time:
+    if body.exit_at is not None and body.arrival_at and body.exit_at <= body.arrival_at:
         raise AppError(VALIDATION, "exit_at must be after departure and arrival", 422)
 
     constraint_messages: list[str] = []
@@ -242,24 +241,18 @@ async def search_v2(
     total_candidates = len(rows)
     db_candidates = [(lot, float(d)) for lot, d in rows]
 
-    # 2. Batch occupancy.
-    readings = await get_occupancies(
-        session, [lot.id for lot, _ in db_candidates], arrival_time, now=now
-    )
-
-    # 3. Build candidates.
+    # 2. Build candidates without pre-routing occupancy assumptions. Candidate
+    # arrival timestamps are only known after each driving route is calculated.
     candidates: list[_CandidateV2] = []
     for lot, dist in db_candidates:
-        reading = readings[lot.id]
         candidates.append(
             _CandidateV2(
                 lot_id=lot.id,
-                # Forecast/sample evidence is not validated for production ranking.
-                status=reading.status if reading.source == "live" else LotStatus.UNKNOWN,
-                confidence=reading.confidence if reading.source == "live" else 0.0,
-                is_stale=reading.is_stale,
-                source=reading.source if reading.source == "live" else "none",
-                freshness_minutes=reading.freshness_minutes if reading.source == "live" else None,
+                status=LotStatus.UNKNOWN,
+                confidence=0.0,
+                is_stale=False,
+                source="none",
+                freshness_minutes=None,
                 distance_m=dist,
             )
         )
@@ -314,14 +307,69 @@ async def search_v2(
     elif body.routing_enabled and body.origin:
         degradation_messages.append("routing disabled by server policy")
 
-    # A fixed exit that the driver cannot reach in time leaves no parking interval.
+    # Resolve occupancy after routing, in batches grouped by the candidates'
+    # actual target arrival time. Manual arrival remains a common explicit time;
+    # without routing or a manual arrival, availability stays unknown.
+    candidate_arrivals: dict[str, datetime | None] = {
+        c.lot_id: body.arrival_at
+        or (
+            departure + _td(seconds=c.drive_seconds)
+            if body.departure_at is not None and c.drive_seconds is not None
+            else None
+        )
+        for c in routed
+    }
+    grouped_arrivals: dict[datetime, list[str]] = {}
+    for lot_id, target in candidate_arrivals.items():
+        if target is not None:
+            grouped_arrivals.setdefault(target, []).append(lot_id)
+
+    readings_by_lot: dict[str, OccupancyReading] = {}
+    for target, lot_ids in grouped_arrivals.items():
+        readings_by_lot.update(await get_occupancies(session, lot_ids, target, now=now))
+
+    routed = [
+        replace(
+            c,
+            status=(
+                readings_by_lot[c.lot_id].status
+                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                else LotStatus.UNKNOWN
+            ),
+            confidence=(
+                readings_by_lot[c.lot_id].confidence
+                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                else 0.0
+            ),
+            is_stale=(
+                readings_by_lot[c.lot_id].is_stale
+                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                else False
+            ),
+            source=(
+                readings_by_lot[c.lot_id].source
+                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                else "none"
+            ),
+            freshness_minutes=(
+                readings_by_lot[c.lot_id].freshness_minutes
+                if c.lot_id in readings_by_lot and readings_by_lot[c.lot_id].source == "live"
+                else None
+            ),
+        )
+        for c in routed
+    ]
+
+    # When an explicit parking arrival was not supplied, a fixed exit must be
+    # after each candidate's route-derived arrival. Candidates without a usable
+    # route cannot be checked against that exit and are omitted.
     if body.exit_at is not None and body.arrival_at is None:
-        reachable: list[_CandidateV2] = []
+        reachable = []
         for c in routed:
-            if (
-                c.drive_seconds is not None
-                and departure + _td(seconds=c.drive_seconds) >= body.exit_at
-            ):
+            candidate_arrival = candidate_arrivals[c.lot_id]
+            if candidate_arrival is None:
+                constraint_messages.append("route required to verify arrival before requested exit")
+            elif candidate_arrival >= body.exit_at:
                 constraint_messages.append("driver would arrive after the requested exit time")
             else:
                 reachable.append(c)
@@ -332,9 +380,7 @@ async def search_v2(
     prices: dict[str, PriceEstimateSchema] = {}
     arrival_times: dict[str, datetime | None] = {}
     for c in routed:
-        lot_arrival = body.arrival_at
-        if lot_arrival is None and c.drive_seconds is not None:
-            lot_arrival = departure + _td(seconds=c.drive_seconds)
+        lot_arrival = candidate_arrivals[c.lot_id]
         arrival_times[c.lot_id] = lot_arrival
 
         lot_exit = body.exit_at
@@ -407,12 +453,20 @@ async def search_v2(
                 provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
             ),
             price=prices[c.lot_id],
-            availability=AvailabilityEvidenceSchema(
-                tier=_lot_status_to_tier(c.status),
-                source=_availability_source(c.source),
-                is_stale=c.is_stale,
-                freshness_minutes=c.freshness_minutes,
-                confidence=c.confidence,
+            availability=(
+                AvailabilityEvidenceSchema(
+                    tier=_lot_status_to_tier(c.status),
+                    source=_availability_source(c.source),
+                    is_stale=c.is_stale,
+                    freshness_minutes=c.freshness_minutes,
+                    confidence=c.confidence,
+                )
+                if c.lot_id in readings_by_lot
+                else AvailabilityEvidenceSchema(
+                    tier=AvailabilityTier.unknown,
+                    source=AvailabilitySource.none,
+                    confidence=0.0,
+                )
             ),
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(

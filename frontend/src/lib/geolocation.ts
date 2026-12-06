@@ -15,6 +15,38 @@ export interface GeoResult {
 export interface GeoError {
   kind: GeoErrorKind;
   message: string;
+  code?: number;
+}
+
+export interface GeoDiagnostics {
+  secureContext: boolean;
+  geolocationAvailable: boolean;
+  permission: "granted" | "denied" | "prompt" | "unknown";
+  durationMs: number | null;
+  errorKind: GeoErrorKind | null;
+  errorCode: number | null;
+  accuracyM: number | null;
+}
+
+export async function getGeoDiagnostics(): Promise<GeoDiagnostics> {
+  let permission: GeoDiagnostics["permission"] = "unknown";
+  try {
+    if (navigator.permissions) {
+      const status = await navigator.permissions.query({ name: "geolocation" });
+      permission = status.state as GeoDiagnostics["permission"];
+    }
+  } catch {
+    // Safari and embedded browsers may not expose the permission query.
+  }
+  return {
+    secureContext: window.isSecureContext,
+    geolocationAvailable: Boolean(navigator.geolocation),
+    permission,
+    durationMs: null,
+    errorKind: null,
+    errorCode: null,
+    accuracyM: null,
+  };
 }
 
 /** Returns coords or throws GeoError. Never throws raw GeolocationPositionError. */
@@ -35,10 +67,9 @@ export async function getCurrentPosition(): Promise<GeoResult> {
           timestamp: pos.timestamp,
         }),
       (err) => {
-        console.warn("[Geolocation]", err.code, err.message);
         const kind: GeoErrorKind =
           err.code === 1 ? "permission_denied" : err.code === 2 ? "position_unavailable" : "timeout";
-        reject({ kind, message: err.message } as GeoError);
+        reject({ kind, code: err.code, message: err.message } as GeoError);
       },
       { enableHighAccuracy: false, timeout: 30000, maximumAge: 60000 },
     );

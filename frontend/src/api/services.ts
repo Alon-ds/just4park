@@ -84,6 +84,8 @@ export const savedLocationsApi = {
 };
 
 export const lotsApi = {
+  navigationReadiness: () =>
+    http.get<{ enabled: boolean; region_configured: boolean; sdk_client_initializable: boolean; provider_call_made: boolean }>(`${API.lots}/v1/navigation/readiness`).then((r) => r.data),
   drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at: string) =>
     http.post<{ arrival_at: string; duration_seconds: number }>(`${API.lots}/v1/navigation/driving-eta`, {
       origin,
@@ -100,6 +102,32 @@ export const lotsApi = {
     http
       .put<GateCount>(`${API.lots}/v1/lots/${encodeURIComponent(id)}/gate`, body)
       .then((r) => r.data),
+};
+
+export interface GeocodingResult {
+  label: string;
+  place_id: string | null;
+  lat: number | null;
+  lon: number | null;
+}
+
+export const geocodingApi = {
+  suggest: (query: string, signal?: AbortSignal) =>
+    http.get<{ results: GeocodingResult[]; provider: string }>(`${API.lots}/v1/navigation/places/suggest`, {
+      params: { q: query, language: "he" }, signal,
+    }).then((r) => r.data),
+  forward: (query: string, signal?: AbortSignal) =>
+    http.post<{ results: GeocodingResult[]; provider: string }>(`${API.lots}/v1/navigation/places/geocode`, {
+      query, language: "he",
+    }, { signal }).then((r) => r.data),
+  resolve: (placeId: string) =>
+    http.post<{ result: GeocodingResult }>(`${API.lots}/v1/navigation/places/resolve`, {
+      place_id: placeId, language: "he",
+    }).then((r) => r.data.result),
+  reverse: (lat: number, lon: number) =>
+    http.post<{ result: GeocodingResult }>(`${API.lots}/v1/navigation/places/reverse-geocode`, {
+      lat, lon, language: "he",
+    }).then((r) => r.data.result),
 };
 
 export interface StartRunBody {

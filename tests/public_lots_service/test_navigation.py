@@ -91,3 +91,42 @@ async def test_authenticated_route_endpoint_is_disabled_by_server_policy() -> No
         app.dependency_overrides.pop(get_current_user, None)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "ROUTES_DISABLED"
+
+
+@pytest.mark.asyncio
+async def test_navigation_readiness_is_non_billable_and_reports_disabled(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/v1/navigation/readiness")
+    assert response.status_code == 200
+    assert response.json() == {
+        "enabled": False,
+        "region_configured": True,
+        "sdk_client_initializable": False,
+        "provider_call_made": False,
+    }
+
+
+@pytest.mark.asyncio
+async def test_places_suggestions_use_authenticated_mock_provider(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "GEOCODING_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "AMAZON_PLACES_ENABLED", False)
+    app.dependency_overrides[get_current_user] = lambda: User(id=uuid.uuid4())
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            suggestions = await client.get(
+                "/v1/navigation/places/suggest", params={"q": "rishon", "language": "en"}
+            )
+            resolved = await client.post(
+                "/v1/navigation/places/resolve", json={"place_id": "fixture-rishon", "language": "en"}
+            )
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert suggestions.status_code == 200
+    assert suggestions.json()["results"][0]["lat"] == 31.973
+    assert resolved.status_code == 200
+    assert resolved.json()["result"]["lon"] == 34.7925

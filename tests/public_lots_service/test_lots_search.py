@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -13,6 +14,7 @@ from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
 from tests.public_lots_service.conftest import CENTER, add_lot, add_snapshot
 
 SEARCH = "/v1/lots/search"
+SEARCH_V2 = "/v1/lots/search/v2"
 
 
 @pytest.fixture(autouse=True)
@@ -367,6 +369,68 @@ async def test_search_batches_occupancy_and_forecast_queries(
     assert len(queries) == 2
     assert sum("from occupancy_snapshots" in query for query in queries) == 1
     assert sum("from lot_stats" in query for query in queries) == 1
+
+
+async def test_search_v2_uses_candidate_specific_arrival_for_occupancy(
+    authed_client: httpx.AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Routing results determine each candidate's target time before occupancy lookup."""
+    await add_lot(db_session, "candidate-a", CENTER[0], CENTER[1])
+    await add_lot(db_session, "candidate-b", CENTER[0], CENTER[1] + 0.001)
+    await db_session.commit()
+
+    departure = datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=5)
+    arrivals: dict[str, datetime] = {}
+
+    async def fake_drive(_user_id, _origin, destination, _departure):
+        return 600 if destination[1] == CENTER[1] else 1200
+
+    async def fake_walk(_user_id, _origin, _destination):
+        return 180
+
+    async def fake_occupancies(_session, lot_ids, at, now=None):
+        for lot_id in lot_ids:
+            arrivals[lot_id] = at
+        return {
+            lot_id: lots_routes.OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=1.0,
+            )
+            for lot_id in lot_ids
+        }
+
+    monkeypatch.setattr(lots_routes.settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(lots_routes.routing_policy, "drive", fake_drive)
+    monkeypatch.setattr(lots_routes.routing_policy, "walk", fake_walk)
+    occupancy = AsyncMock(side_effect=fake_occupancies)
+    monkeypatch.setattr(lots_routes, "get_occupancies", occupancy)
+
+    response = await authed_client.post(
+        SEARCH_V2,
+        json={
+            "origin": {"lat": CENTER[0] - 0.01, "lon": CENTER[1]},
+            "destination": {"lat": CENTER[0], "lon": CENTER[1]},
+            "departure_at": departure.isoformat(),
+            "duration_minutes": 60,
+            "radius_m": 1000,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert arrivals == {
+        "candidate-a": departure + timedelta(seconds=600),
+        "candidate-b": departure + timedelta(seconds=1200),
+    }
+    assert occupancy.await_count == 2
+    for item in response.json()["recommendations"]:
+        assert item["parking_arrival_at"] == arrivals[item["lot_id"]].isoformat().replace(
+            "+00:00", "Z"
+        )
 
 
 async def test_search_latest_unknown_supersedes_earlier_live(

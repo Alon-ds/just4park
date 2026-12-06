@@ -120,6 +120,16 @@ class RoutingPolicy:
             **{name: self._metrics[name] for name in names},
         }
 
+    def can_initialize_client(self) -> bool:
+        """Check local SDK/config initialization only; make no provider request."""
+        if not settings.SEARCH_V2_ROUTING_ENABLED:
+            return False
+        try:
+            self._client_factory()
+        except Exception:
+            return False
+        return True
+
     def _expire(self, calls: deque[float], window: float) -> None:
         cutoff = self._clock() - window
         while calls and calls[0] <= cutoff:
