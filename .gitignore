@@ -37,3 +37,4 @@ tmp/
 # cv-edge-service: uploaded/downloaded demo videos and YOLO weights
 data/
 *.pt
+docker-compose.override.yml
