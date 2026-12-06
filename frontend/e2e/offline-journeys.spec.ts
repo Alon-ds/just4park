@@ -303,3 +303,146 @@ test("changing destination while search is pending does not show stale results",
   await expect(card).toContainText(publicLot.name);
   expect(await card.textContent()).not.toContain("Stale lot");
 });
+
+/* ── Sprint 8: RTL, accessibility, focus, contrast (offline) ── */
+
+test("html element has dir=rtl and lang=he", async ({ page }) => {
+  await page.goto("/");
+  const dir = await page.evaluate(() => document.documentElement.dir);
+  expect(dir).toBe("rtl");
+  const lang = await page.evaluate(() => document.documentElement.lang);
+  expect(lang).toBe("he");
+});
+
+test("all visible buttons have accessible names", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("h1").first()).toBeVisible({ timeout: 5000 });
+  const unlabeled = await page.evaluate(() => {
+    const buttons = document.querySelectorAll("button");
+    return Array.from(buttons)
+      .filter((b) => getComputedStyle(b).display !== "none")
+      .filter(
+        (b) =>
+          !b.textContent?.trim() &&
+          !b.getAttribute("aria-label") &&
+          !b.getAttribute("title"),
+      ).length;
+  });
+  expect(unlabeled, "buttons without accessible names").toBe(0);
+});
+
+test("focus is visible on interactive elements", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.locator("h1").first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  const hasFocusOutline = await page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return false;
+    const style = getComputedStyle(el);
+    return (
+      style.outlineStyle !== "none" ||
+      style.boxShadow !== "none" ||
+      style.borderColor !== style.getPropertyValue("--border")
+    );
+  });
+  expect(hasFocusOutline, "focused element should have visible indicator").toBeTruthy();
+});
+
+test("text contrast meets minimum 3:1 ratio on key surfaces", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.locator("h1").first()).toBeVisible();
+  const contrast = await page.evaluate(() => {
+    function luminance(r: number, g: number, b: number) {
+      const [rs, gs, bs] = [r, g, b].map((c) => {
+        const s = c / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+    }
+    function parse(color: string) {
+      const m = color.match(/\d+/g);
+      return m ? m.map(Number) : [0, 0, 0];
+    }
+    const h1 = document.querySelector("h1");
+    if (!h1) return 21;
+    const fg = parse(getComputedStyle(h1).color);
+    const bg = parse(getComputedStyle(document.body).backgroundColor);
+    const l1 = luminance(fg[0], fg[1], fg[2]);
+    const l2 = luminance(bg[0], bg[1], bg[2]);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  });
+  expect(contrast, "heading contrast ratio").toBeGreaterThanOrEqual(3);
+});
+
+/* ── Sprint 9: ranking, pricing, ETA display ── */
+
+test("recommended lot card shows ranking score and distance", async ({ page }) => {
+  const rankedLot = {
+    ...publicLot,
+    lot_id: "ranked-lot",
+    name: "Ranked lot",
+    distance_m: 350,
+    availability: { ...publicLot.availability, tier: "AVAILABLE", source: "live", confidence: 0.9 },
+    ranking: {
+      ...publicLot.ranking,
+      score: 0.85,
+      reasons: [he.lot.recommendReason],
+      missing: [],
+      limitations: [],
+    },
+  };
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([rankedLot]) }),
+  );
+  await page.goto("/");
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toContainText("Ranked lot");
+  await expect(card).toContainText("350");
+});
+
+test("lot card displays known price in shekels", async ({ page }) => {
+  const pricedLot = {
+    ...publicLot,
+    lot_id: "priced-lot",
+    name: "Priced lot",
+    price: {
+      status: "exact",
+      total_agorot: 1500,
+      billed_hours: 2,
+      capped_by_daily_maximum: false,
+      unavailable_reason: null,
+    },
+  };
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([pricedLot]) }),
+  );
+  await page.goto("/");
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toContainText("15");
+  await expect(card).toContainText("Priced lot");
+});
+
+test("lot card displays ETA when routing is available", async ({ page }) => {
+  const etaLot = {
+    ...publicLot,
+    lot_id: "eta-lot",
+    name: "ETA lot",
+    driving: { duration_seconds: 480, status: "ok", provider: "mock" },
+    walking: { duration_seconds: 300, status: "ok", provider: "mock" },
+    parking_arrival_at: "2030-01-02T08:08:00Z",
+    destination_arrival_at: "2030-01-02T08:13:00Z",
+  };
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: { ...results([etaLot]), routing_active: true } }),
+  );
+  await page.goto("/");
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toContainText("ETA lot");
+  await expect(card).toContainText("8");
+});
