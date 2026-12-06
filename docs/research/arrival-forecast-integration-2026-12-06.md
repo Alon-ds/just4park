@@ -6,6 +6,10 @@ Search V2 now returns `current_occupancy` and `arrival_forecast` as separate obj
 
 Validated model windows are 15, 30, 60, and 120 minutes. A routed time within 30 seconds of one of these integer minute windows uses that window to account for route timestamp seconds. Other horizons abstain; no interpolation or extrapolation is performed. Synthetic demo fixtures are limited to those windows too. Production probabilities require the existing release gate and a trusted horizon-specific model registration. No model is currently registered.
 
+The independent PR #62 prediction-integrity patch was recovered from the checksum-verified `cto/arrival-forecast-handoff` bundle and applied to the exact reviewed `tournament.py` source blob (`0706540c72e4956007b9ed2ac377ec04356df990`). It now rejects malformed identities/timestamps and nonbinary availability labels, preserves fetch-time provenance, prevents synthetic or unknown-source inputs from being certified as real, and purges labels received after a chronological split boundary. The module remains an offline research path and does not register a serving model.
+
+The independent readiness patch adds `release_gate_failures()` and stable blocker codes. Per-horizon readiness calls that function, while `release_gate()` returns the same Boolean decision as before. A 10,000-case differential check against the original gate returned identical outcomes.
+
 Shadow predictions use a clearly labeled persistence baseline from fresh, known `AVAILABLE` or `FULL` live observations. The API returns `status: shadow`, `probability_available: null`, and an explicit non-user-facing limitation. The separate `prediction.shadow_forecasts` table records the internal score, model version, issue/target times and later outcome. GIS ingestion attaches only fresh known live observations; unknown, stale, sampled, and limited states do not become labels. Evaluation reads matured outcomes and reports each horizon separately.
 
 ## Isolated acceptance evidence
@@ -53,8 +57,9 @@ With prediction mode disabled, the three candidates returned `status: disabled`,
 ### Verification status
 
 - Focused prediction and Search V2 tests: 109 passed. AI consumer compatibility tests: 28 passed.
-- Full backend suite: 753 passed, 8 skipped, 2 deselected (live Bedrock tests; no paid requests made).
+- Full backend suite: 790 passed, 8 skipped, 2 deselected (live Bedrock tests; no paid requests made).
 - `ruff format .`, `ruff check .`, format check for CI paths, and mypy over services and changed tests passed.
+- The independent prediction-integrity patch tests and release-gate diagnostics tests are included in the final backend regression run; the integrity patch's new focused cases passed without warnings.
 - Repository-wide Hebrew code-point scan: 0 source/config/document text files contained Hebrew code points.
 - The Chromium screenshot in `docs/audits/screenshots/arrival-forecast-shadow-search.png` shows the working RTL journey and three search cards. It does not yet show arrival forecast details in the cards; the frontend forecast display is still pending the separately assigned frontend owner. The CUA browser host was unavailable during the final retest.
 
