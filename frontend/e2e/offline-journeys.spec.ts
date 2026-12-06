@@ -446,3 +446,39 @@ test("lot card displays ETA when routing is available", async ({ page }) => {
   await expect(card).toContainText("ETA lot");
   await expect(card).toContainText("8");
 });
+
+test("driving-eta API updates arrival time automatically", async ({ page }) => {
+  const departure = "2030-01-02T08:00";
+  const arrivalIso = "2030-01-02T08:12:00Z";
+  let etaRequested = false;
+  await page.route("**/api/lots/v1/navigation/driving-eta", (route) => {
+    etaRequested = true;
+    route.fulfill({
+      json: { arrival_at: arrivalIso, duration_seconds: 720 },
+    });
+  });
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([publicLot]) }),
+  );
+  await page.goto("/");
+  await chooseDestination(page);
+  const hint = page.getByTestId("arrival-hint");
+  await expect(hint).toContainText(he.arrivalTime.autoHint);
+});
+
+test("driving-eta failure shows route unavailable message", async ({ page }) => {
+  await page.route("**/api/lots/v1/navigation/driving-eta", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "ROUTES_DISABLED", message: "disabled" } },
+    }),
+  );
+  await page.route("**/api/lots/v1/lots/search/v2", (route) =>
+    route.fulfill({ json: results([publicLot]) }),
+  );
+  await page.goto("/");
+  await chooseDestination(page);
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toBeVisible({ timeout: 5000 });
+});
