@@ -433,6 +433,32 @@ describe("SearchPage redesigned form", () => {
     }
   });
 
+  it("does not overwrite a manual arrival changed while the route is pending", async () => {
+    listRoutines.mockResolvedValue([]);
+    let resolveRoute!: (value: unknown) => void;
+    drivingEta.mockReturnValue(new Promise((resolve) => { resolveRoute = resolve; }));
+    const original = navigator.geolocation;
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: (success: PositionCallback) => success({
+        coords: { latitude: 31.9, longitude: 34.8 },
+      } as GeolocationPosition) },
+    });
+    try {
+      const user = userEvent.setup();
+      render(<MemoryRouter><SearchPage /></MemoryRouter>);
+      await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      const arrival = screen.getByLabelText(he.arrivalTime.arrival);
+      await user.clear(arrival);
+      await user.type(arrival, "2026-12-02T18:00");
+      await act(async () => resolveRoute({ arrival_at: "2026-12-02T17:15:00Z", duration_seconds: 2700 }));
+      expect(arrival).toHaveValue("2026-12-02T18:00");
+    } finally {
+      Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
+    }
+  });
+
   it("does not request a route when current location is denied", async () => {
     listRoutines.mockResolvedValue([]);
     const original = navigator.geolocation;

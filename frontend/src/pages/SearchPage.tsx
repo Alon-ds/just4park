@@ -60,6 +60,8 @@ export function SearchPage() {
   const routeSerial = useRef(0);
   const quoteSerial = useRef(0);
   const mountedRef = useRef(true);
+  const formRef = useRef(form);
+  formRef.current = form;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -145,7 +147,9 @@ export function SearchPage() {
       const route = await lotsApi.drivingEta(origin, requestDestination, localInputToUtcIso(requestDeparture));
       if (!mountedRef.current || requestSerial !== routeSerial.current) return;
       const nextArrival = toLocalInput(new Date(route.arrival_at));
-      if (!form.arrivalIsManual && nextArrival !== form.arrivalAt) invalidatePendingSearch();
+      const latestForm = formRef.current;
+      if (latestForm.arrivalIsManual) return;
+      if (nextArrival !== latestForm.arrivalAt) invalidatePendingSearch();
       setForm((current) => {
         if (current.arrivalIsManual) return current;
         return { ...current, arrivalAt: nextArrival };
@@ -364,6 +368,7 @@ export function SearchPage() {
             }));
           }}
           onArrivalChange={(v, isManual) => {
+            invalidatePendingRoute();
             invalidatePendingSearch();
             setForm((f) => ({
               ...f,
