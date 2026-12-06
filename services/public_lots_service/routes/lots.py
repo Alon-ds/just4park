@@ -10,6 +10,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
@@ -34,6 +35,7 @@ from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import LotStatus, PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
 from services.shared.schemas.search_v2 import (
@@ -159,6 +161,22 @@ async def search(
         out.score = ranking.score(option)
         outs[lot.id] = out
     return LotSearchResult(lots=[outs[o.lot_id] for o in ranking.rank(options)])
+
+
+@router.get("/{lot_id}/price", response_model=PriceQuoteSchema)
+async def quote_price(
+    lot_id: str,
+    arrival_at: AwareDatetime,
+    exit_at: AwareDatetime,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PriceQuoteSchema:
+    if exit_at.astimezone(UTC) <= arrival_at.astimezone(UTC):
+        raise AppError(VALIDATION, "exit_at must be after arrival_at", 422)
+    request = PriceQuoteRequestSchema(
+        lot_or_listing_id=lot_id, arrival_at=arrival_at, exit_at=exit_at
+    )
+    return await price_quote(request, user, session)
 
 
 @router.get("/{lot_id}", response_model=LotOut)

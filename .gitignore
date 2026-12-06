@@ -38,3 +38,7 @@ tmp/
 data/
 *.pt
 docker-compose.override.yml
+
+# Local browser test output
+frontend/test-results/
+frontend/playwright-report/
