@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, routinesApi } from "../api/services";
@@ -56,6 +56,39 @@ export function SearchPage() {
   const [quote, setQuote] = useState<{ lotId: string; totalAgorot: number; status: string } | null>(null);
   const [quoteBusy, setQuoteBusy] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+  const searchSerial = useRef(0);
+  const routeSerial = useRef(0);
+  const quoteSerial = useRef(0);
+  const mountedRef = useRef(true);
+  const formRef = useRef(form);
+  formRef.current = form;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      searchSerial.current += 1;
+      routeSerial.current += 1;
+      quoteSerial.current += 1;
+    };
+  }, []);
+
+  function invalidatePendingSearch() {
+    searchSerial.current += 1;
+    setBusy(false);
+    setResults(null);
+    setSelected(null);
+    setQuote(null);
+    setQuoteBusy(null);
+    setQuoteError(null);
+    quoteSerial.current += 1;
+  }
+
+  function invalidatePendingRoute() {
+    routeSerial.current += 1;
+    setRouteBusy(false);
+    setRouteError(null);
+  }
 
   // Proactive suggestion: needs the saved routines as soon as the page opens.
   useEffect(() => {
@@ -85,7 +118,7 @@ export function SearchPage() {
       setError(he.search.chooseSuggestedDestination);
       return;
     }
-    void runSearch(dest, form.arrivalAt, form.exitAt, form.parkingKind);
+    void runSearch(dest, form.arrivalAt, form.exitAt, form.parkingKind, form.radiusM, form.maxPrice);
   }
 
   async function calculateArrival() {
@@ -100,27 +133,39 @@ export function SearchPage() {
     }
     setRouteBusy(true);
     setRouteError(null);
+    const requestSerial = ++routeSerial.current;
+    const requestDestination = { lat: dest.lat, lon: dest.lon };
+    const requestDeparture = form.departureAt;
     let locationResolved = false;
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) =>
         navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000, maximumAge: 0 }),
       );
       locationResolved = true;
+      if (!mountedRef.current || requestSerial !== routeSerial.current) return;
       const origin = { lat: position.coords.latitude, lon: position.coords.longitude };
-      const route = await lotsApi.drivingEta(origin, dest, localInputToUtcIso(form.departureAt));
-      setForm((current) => current.arrivalIsManual ? current : {
-        ...current,
-        arrivalAt: toLocalInput(new Date(route.arrival_at)),
+      const route = await lotsApi.drivingEta(origin, requestDestination, localInputToUtcIso(requestDeparture));
+      if (!mountedRef.current || requestSerial !== routeSerial.current) return;
+      const nextArrival = toLocalInput(new Date(route.arrival_at));
+      const latestForm = formRef.current;
+      if (latestForm.arrivalIsManual) return;
+      if (nextArrival !== latestForm.arrivalAt) invalidatePendingSearch();
+      setForm((current) => {
+        if (current.arrivalIsManual) return current;
+        return { ...current, arrivalAt: nextArrival };
       });
     } catch {
+      if (requestSerial !== routeSerial.current) return;
       setRouteError(locationResolved ? he.search.routeUnavailable : he.search.locationUnavailable);
     } finally {
-      setRouteBusy(false);
+      if (mountedRef.current && requestSerial === routeSerial.current) setRouteBusy(false);
     }
   }
 
   function applySuggestion() {
     if (!suggestion || busy) return;
+    invalidatePendingRoute();
+    invalidatePendingSearch();
     const target = { lat: suggestion.routine.destination_lat, lon: suggestion.routine.destination_lon };
     setPicked(target);
     // Preserve the existing parking duration; bump exitAt if the suggestion arrival falls
@@ -144,7 +189,7 @@ export function SearchPage() {
       arrivalIsManual: false,
       exitAt: newExitAt,
     }));
-    void runSearch(target, suggestion.when, newExitAt, form.parkingKind);
+    void runSearch(target, suggestion.when, newExitAt, form.parkingKind, form.radiusM, form.maxPrice);
   }
 
   async function runSearch(
@@ -152,6 +197,8 @@ export function SearchPage() {
     arrivalLocal: string,
     exitLocal: string,
     parkingKind: ParkingKind,
+    radiusM = form.radiusM,
+    maxPrice = form.maxPrice,
   ) {
     // Validate exit time is after arrival time
     if (!arrivalLocal || !exitLocal) {
@@ -165,6 +212,7 @@ export function SearchPage() {
       return;
     }
 
+    const serial = ++searchSerial.current;
     setBusy(true);
     setError(null);
     setSelected(null);
@@ -173,7 +221,7 @@ export function SearchPage() {
     const base = {
       lat: target.lat,
       lon: target.lon,
-      radius_m: form.radiusM,
+      radius_m: radiusM,
       // Search currently supports private cars only; keep this fixed until
       // other vehicle compatibility rules are implemented end to end.
       vehicle_type: "car" as const,
@@ -191,10 +239,11 @@ export function SearchPage() {
             ...base,
             start_at: startAt,
             end_at: endAt,
-            ...(form.maxPrice !== "" ? { max_price: Number(form.maxPrice) } : {}),
+            ...(maxPrice !== "" ? { max_price: Number(maxPrice) } : {}),
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
+    if (!mountedRef.current || serial !== searchSerial.current) return;
     setBusy(false);
     const lotsFailed = shouldSearchLots && lotsRes.status === "rejected";
     const listingsFailed = shouldSearchListings && listingsRes.status === "rejected";
@@ -220,19 +269,32 @@ export function SearchPage() {
 
   async function calculatePrice(lotId: string) {
     if (!results || quoteBusy) return;
+    const requestQuoteSerial = ++quoteSerial.current;
+    const requestSearchSerial = searchSerial.current;
+    const requestStartAt = results.startAt;
+    const requestEndAt = results.endAt;
     setQuoteBusy(lotId);
     setQuoteError(null);
     try {
       const result = await lotsApi.quote({
         lotOrListingId: lotId,
-        arrivalAt: results.startAt,
-        exitAt: results.endAt,
+        arrivalAt: requestStartAt,
+        exitAt: requestEndAt,
       });
-      setQuote({ lotId, totalAgorot: result.totalAgorot, status: result.calculationStatus });
+      if (
+        mountedRef.current &&
+        requestQuoteSerial === quoteSerial.current &&
+        requestSearchSerial === searchSerial.current &&
+        results.lots?.some((lot) => lot.id === lotId)
+      ) {
+        setQuote({ lotId, totalAgorot: result.totalAgorot, status: result.calculationStatus });
+      }
     } catch (reason) {
-      setQuoteError(errorMessage(reason));
+      if (mountedRef.current && requestQuoteSerial === quoteSerial.current && requestSearchSerial === searchSerial.current) {
+        setQuoteError(errorMessage(reason));
+      }
     } finally {
-      setQuoteBusy(null);
+      if (mountedRef.current && requestQuoteSerial === quoteSerial.current) setQuoteBusy(null);
     }
   }
 
@@ -277,6 +339,9 @@ export function SearchPage() {
           <AddressInput
             value={form.destinationLabel}
             onChange={(label, coords) => {
+              invalidatePendingSearch();
+              invalidatePendingRoute();
+              setError(null);
               setForm((f) => ({
                 ...f,
                 destinationLabel: label,
@@ -293,21 +358,28 @@ export function SearchPage() {
           arrivalAt={form.arrivalAt}
           arrivalIsManual={form.arrivalIsManual}
           exitAt={form.exitAt}
-          onDepartureChange={(v) =>
+          onDepartureChange={(v) => {
+            invalidatePendingRoute();
+            invalidatePendingSearch();
             setForm((f) => ({
               ...f,
               departureAt: v,
               arrivalAt: f.arrivalIsManual ? f.arrivalAt : v,
-            }))
-          }
-          onArrivalChange={(v, isManual) =>
+            }));
+          }}
+          onArrivalChange={(v, isManual) => {
+            invalidatePendingRoute();
+            invalidatePendingSearch();
             setForm((f) => ({
               ...f,
               arrivalAt: isManual ? v : f.departureAt,
               arrivalIsManual: isManual,
-            }))
-          }
-          onExitChange={(v) => setForm((f) => ({ ...f, exitAt: v }))}
+            }));
+          }}
+          onExitChange={(v) => {
+            invalidatePendingSearch();
+            setForm((f) => ({ ...f, exitAt: v }));
+          }}
         />
         <fieldset>
           <legend>{he.search.parkingKind}</legend>
@@ -318,7 +390,10 @@ export function SearchPage() {
                 name="parkingKind"
                 value={kind}
                 checked={form.parkingKind === kind}
-                onChange={() => setForm((f) => ({ ...f, parkingKind: kind }))}
+                onChange={() => {
+                  invalidatePendingSearch();
+                  setForm((f) => ({ ...f, parkingKind: kind }));
+                }}
               />
               {he.parkingKind[kind]}
             </label>
@@ -334,7 +409,10 @@ export function SearchPage() {
               step="100"
               required
               value={form.radiusM}
-              onChange={(e) => setForm((f) => ({ ...f, radiusM: Number(e.target.value) }))}
+              onChange={(e) => {
+                invalidatePendingSearch();
+                setForm((f) => ({ ...f, radiusM: Number(e.target.value) }));
+              }}
             />
           </label>
           <label>
@@ -344,7 +422,10 @@ export function SearchPage() {
               min="0"
               step="1"
               value={form.maxPrice}
-              onChange={(e) => setForm((f) => ({ ...f, maxPrice: e.target.value }))}
+              onChange={(e) => {
+                invalidatePendingSearch();
+                setForm((f) => ({ ...f, maxPrice: e.target.value }));
+              }}
             />
           </label>
         </div>
@@ -369,6 +450,9 @@ export function SearchPage() {
           selectedId={selected}
           onMarkerClick={setSelected}
           onMapClick={(lat, lon) => {
+            invalidatePendingSearch();
+            invalidatePendingRoute();
+            setError(null);
             setPicked({ lat, lon });
             setForm((f) => ({ ...f, destinationLabel: "", destinationLat: lat, destinationLon: lon }));
           }}
