@@ -230,11 +230,10 @@ export function SearchPage() {
 
   const topLots = useMemo(() => results?.lots?.slice(0, 3) ?? null, [results?.lots]);
 
-  const enrichedMap = useMemo(() => {
-    if (!enriched) return new Map<string, EnrichedLot>();
-    const m = new Map<string, EnrichedLot>();
-    for (const e of enriched) m.set(e.lot.id, e);
-    return m;
+  const enrichedIndex = useMemo(() => {
+    const idx: Record<string, EnrichedLot> = {};
+    if (enriched) for (const e of enriched) idx[e.lot.id] = e;
+    return idx;
   }, [enriched]);
 
   function toggleCompare(lotId: string) {
@@ -250,8 +249,8 @@ export function SearchPage() {
   }
 
   const compareItems = useMemo(
-    () => Array.from(compareIds).map((id) => enrichedMap.get(id)).filter((e): e is EnrichedLot => !!e),
-    [compareIds, enrichedMap],
+    () => Array.from(compareIds).map((id) => enrichedIndex[id]).filter((e): e is EnrichedLot => !!e),
+    [compareIds, enrichedIndex],
   );
 
   async function calculatePrice(lotId: string) {
@@ -439,7 +438,7 @@ export function SearchPage() {
               {topLots !== null && topLots.length === 0 && <p className="muted">{he.search.noLots}</p>}
               <div className="cards">
                 {(topLots ?? []).map((l) => {
-                  const e = enrichedMap.get(l.id);
+                  const e = enrichedIndex[l.id];
                   return (
                     <div key={l.id}>
                       <LotCard
