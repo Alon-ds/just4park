@@ -1,0 +1,7 @@
+# Security and privacy model
+
+Current authentication verifies JWT signature/expiry, loads the user by token subject, and checks current database roles. Keep production secret validation and the disabled production dev-login path. Every new host, driver and administrative operation must check role, ownership, object state, and permitted transition server-side.
+
+Verification providers return status and opaque references. Administrative rental-right review requires a distinct authorized role and an audit entry; user declaration cannot approve itself. Identity files and exact entry instructions are private. Public listing search gets approximate location and safe media only. Expose entry details only to the authorized driver for a confirmed reservation within a defined access period. Strip image metadata, validate decoded content and type, and enforce size limits before storing media outside the main relational database.
+
+Payment adapters tokenize with a provider and never store card numbers. Verify webhook signatures, deduplicate provider events, and record immutable amounts. Rate-limit messaging, uploads, request creation, and approval attempts. Audit sensitive actions without logging document content, precise coordinates, access codes, or full payment data. Retention and deletion policies require owner/legal approval before production use. Existing manual appeal submission and vehicle counting privacy boundaries remain unchanged.
