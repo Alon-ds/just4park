@@ -86,6 +86,25 @@ def test_duration_rounds_up_to_a_billed_hour() -> None:
     assert quote.billed_hours == 2
 
 
+def test_fifteen_minute_hourly_increment_prices_exactly_and_rounds_up() -> None:
+    tariff = Tariff(
+        hourly_agorot=2400,
+        verified=True,
+        source="synthetic-test-source",
+        currency="ILS",
+        billing_unit="hour",
+        billing_increment_minutes=15,
+    )
+
+    one_minute = calculate_price(duration_minutes=1, tariff=tariff)
+    fifteen_minutes = calculate_price(duration_minutes=15, tariff=tariff)
+    sixteen_minutes = calculate_price(duration_minutes=16, tariff=tariff)
+
+    assert one_minute.total_agorot == 600
+    assert fifteen_minutes.total_agorot == 600
+    assert sixteen_minutes.total_agorot == 1200
+
+
 def test_exactly_one_hour_bills_one_hour() -> None:
     quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=600, **VERIFIED))
 
@@ -248,3 +267,46 @@ def test_unknown_daily_cap_policy_cannot_produce_an_exact_price(hours: int) -> N
     )
     assert quote.status == "unavailable"
     assert quote.total_agorot is None
+
+
+def test_fixed_entry_tariff_supports_explicit_grace_and_validity_window() -> None:
+    entry_tariff = Tariff(
+        hourly_agorot=None,
+        verified=True,
+        source="synthetic-test-source",
+        currency="ILS",
+        billing_unit="entry",
+        entry_fee_agorot=3600,
+        entry_valid_minutes=24 * 60,
+        free_stay_minutes=15,
+    )
+
+    free = calculate_price(duration_minutes=15, tariff=entry_tariff)
+    charged = calculate_price(duration_minutes=16, tariff=entry_tariff)
+    full_window = calculate_price(duration_minutes=24 * 60, tariff=entry_tariff)
+    beyond_window = calculate_price(duration_minutes=(24 * 60) + 1, tariff=entry_tariff)
+
+    assert free.status == "exact" and free.total_agorot == 0
+    assert charged.status == "exact" and charged.total_agorot == 3600
+    assert full_window.status == "exact" and full_window.total_agorot == 3600
+    assert beyond_window.status == "unavailable"
+    assert beyond_window.reason == "stay exceeds the verified entry tariff window"
+
+
+def test_fixed_entry_free_stay_cannot_exceed_the_tariff_validity_window() -> None:
+    invalid_tariff = Tariff(
+        hourly_agorot=None,
+        verified=True,
+        source="synthetic-test-source",
+        currency="ILS",
+        billing_unit="entry",
+        entry_fee_agorot=3600,
+        entry_valid_minutes=20,
+        free_stay_minutes=30,
+    )
+
+    quote = calculate_price(duration_minutes=25, tariff=invalid_tariff)
+
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+    assert quote.reason == "entry tariff is invalid"

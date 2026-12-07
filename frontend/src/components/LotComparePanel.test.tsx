@@ -15,7 +15,18 @@ const baseLot: RecommendedLot = {
   availability: { tier: "AVAILABLE", is_stale: false, freshness_minutes: 2, source: "live", confidence: 0.95 },
   driving: { status: "exact", duration_seconds: 300, provider: null },
   walking: { status: "exact", duration_seconds: 600, provider: null },
-  price: { status: "exact", total_agorot: 1500, billed_hours: null, capped_by_daily_maximum: false, unavailable_reason: null },
+  price: {
+    status: "exact",
+    total_agorot: 1500,
+    billed_hours: null,
+    capped_by_daily_maximum: false,
+    unavailable_reason: null,
+    tariff_source: "Operator sheet",
+    tariff_source_url: null,
+    tariff_verified_at: "2026-12-07T00:00:00Z",
+    applied_tariff_rules: [],
+    limitations: [],
+  },
   parking_arrival_at: "2026-12-03T10:00:00Z",
   destination_arrival_at: "2026-12-03T10:10:00Z",
   ranking: { score: 90, availability_score: 25, price_score: 25, drive_score: 20, walk_score: 10, distance_score: 10, reasons: [], missing: [], limitations: [] },
@@ -41,6 +52,9 @@ describe("LotComparePanel", () => {
     expect(screen.getByText("Lot B")).toBeInTheDocument();
     expect(screen.getByText(he.lot.drivingDuration)).toBeInTheDocument();
     expect(screen.getByText(he.lot.totalCost)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.tariffSource)).toBeInTheDocument();
+    expect(screen.getAllByRole("cell").filter((cell) => cell.textContent?.startsWith("Operator sheet")))
+      .toHaveLength(2);
   });
 
   it("shows unavailable when prediction probability is missing", () => {

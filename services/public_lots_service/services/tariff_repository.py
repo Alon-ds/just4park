@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import OrderedDict
 from datetime import UTC, date, datetime
 from typing import cast
 from urllib.parse import urlsplit
@@ -13,16 +14,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services.pricing import CapPolicy, Tariff
 from services.public_lots_service.services.tariff_registry import stay_dates
-from services.shared.models import ParkingTariff, PublicLot
+from services.shared.models import ParkingOperator, ParkingTariff, PublicLot
 
 
 def _fingerprint(
     *,
     lot_id: str,
+    operator_id: str | None,
     source_name: str,
     source_url: str,
     raw_source_text: str,
-    effective_from: date,
+    effective_from: date | None,
     effective_until: date | None,
     verification_status: str,
     rules: list[dict[str, object]],
@@ -30,10 +32,11 @@ def _fingerprint(
 ) -> str:
     payload = {
         "lot_id": lot_id,
+        "operator_id": operator_id,
         "source_name": source_name,
         "source_url": source_url,
         "raw_source_text": raw_source_text,
-        "effective_from": effective_from.isoformat(),
+        "effective_from": effective_from.isoformat() if effective_from else None,
         "effective_until": effective_until.isoformat() if effective_until else None,
         "verification_status": verification_status,
         "rules": rules,
@@ -43,13 +46,39 @@ def _fingerprint(
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+async def upsert_operator(
+    session: AsyncSession,
+    *,
+    operator_id: str,
+    name: str,
+    website_url: str | None = None,
+) -> ParkingOperator:
+    """Register a stable operator identity without silently reassigning it."""
+    if not operator_id.strip() or not name.strip():
+        raise ValueError("operator ID and name are required")
+    if website_url is not None:
+        parsed_url = urlsplit(website_url)
+        if parsed_url.scheme != "https" or not parsed_url.hostname:
+            raise ValueError("operator website URL must use HTTPS")
+    existing = await session.get(ParkingOperator, operator_id)
+    if existing is not None:
+        if existing.name != name or existing.website_url != website_url:
+            raise ValueError("operator identity is already registered with different metadata")
+        return existing
+    operator = ParkingOperator(id=operator_id, name=name, website_url=website_url)
+    session.add(operator)
+    await session.flush()
+    return operator
+
+
 async def upsert_tariff(
     session: AsyncSession,
     *,
     lot_id: str,
+    operator_id: str | None = None,
     source_name: str,
     source_url: str,
-    effective_from: date,
+    effective_from: date | None,
     effective_until: date | None,
     verification_status: str,
     raw_source_text: str,
@@ -68,7 +97,13 @@ async def upsert_tariff(
         raise ValueError("unsupported tariff verification status")
     if verification_status == "verified" and verified_at is None:
         raise ValueError("verified tariff requires a verification timestamp")
-    if effective_until is not None and effective_until < effective_from:
+    if verification_status == "verified" and effective_from is None:
+        raise ValueError("verified tariff requires an effective-from date")
+    if (
+        effective_until is not None
+        and effective_from is not None
+        and effective_until < effective_from
+    ):
         raise ValueError("tariff effective_until precedes effective_from")
     collected = collected_at or datetime.now(UTC)
     if collected.tzinfo is None or collected.utcoffset() is None:
@@ -81,8 +116,11 @@ async def upsert_tariff(
     )
     if lot_row is None:
         raise ValueError("tariff lot_id does not exist")
+    if operator_id is not None and await session.get(ParkingOperator, operator_id) is None:
+        raise ValueError("tariff operator_id does not exist")
     fingerprint = _fingerprint(
         lot_id=lot_id,
+        operator_id=operator_id,
         source_name=source_name,
         source_url=source_url,
         raw_source_text=raw_source_text,
@@ -108,6 +146,7 @@ async def upsert_tariff(
     ) + 1
     record = ParkingTariff(
         lot_id=lot_id,
+        operator_id=operator_id,
         version=version,
         source_fingerprint=fingerprint,
         source_name=source_name,
@@ -129,27 +168,61 @@ async def upsert_tariff(
 async def find_current_tariff(
     session: AsyncSession, lot_id: str, on_date: date
 ) -> ParkingTariff | None:
-    """Return the newest verified tariff effective on the requested local date."""
-    return await session.scalar(
-        select(ParkingTariff)
-        .where(
-            ParkingTariff.lot_id == lot_id,
-            ParkingTariff.verification_status == "verified",
-            ParkingTariff.effective_from <= on_date,
-            (ParkingTariff.effective_until.is_(None) | (ParkingTariff.effective_until >= on_date)),
+    """Return a current tariff only when current source observations agree."""
+    records = list(
+        (
+            await session.scalars(
+                select(ParkingTariff)
+                .where(
+                    ParkingTariff.lot_id == lot_id,
+                    ParkingTariff.verification_status == "verified",
+                    ParkingTariff.effective_from <= on_date,
+                    (
+                        ParkingTariff.effective_until.is_(None)
+                        | (ParkingTariff.effective_until >= on_date)
+                    ),
+                )
+                .order_by(ParkingTariff.version.desc(), ParkingTariff.effective_from.desc())
+            )
+        ).all()
+    )
+    if not records:
+        return None
+
+    # A newer version from the same source replaces its earlier observation.
+    # Independent sources remain eligible evidence and must agree before a quote.
+    newest_by_source: OrderedDict[tuple[str, str], ParkingTariff] = OrderedDict()
+    for record in records:
+        newest_by_source.setdefault((record.source_name, record.source_url), record)
+    signatures = {
+        (
+            json.dumps(record.rules, sort_keys=True, separators=(",", ":")),
+            json.dumps(record.discount_conditions, sort_keys=True, separators=(",", ":")),
         )
-        .order_by(ParkingTariff.effective_from.desc(), ParkingTariff.version.desc())
-        .limit(1)
+        for record in newest_by_source.values()
+    }
+    if len(signatures) != 1:
+        return None
+
+    return max(
+        newest_by_source.values(),
+        key=lambda record: (record.effective_from or date.min, record.version),
     )
 
 
 async def resolve_tariff_for_stay(
-    session: AsyncSession, lot_id: str, arrival_at: datetime, exit_at: datetime
+    session: AsyncSession,
+    lot_id: str,
+    arrival_at: datetime,
+    exit_at: datetime,
+    tariff_version: int | None = None,
 ) -> tuple[Tariff, ParkingTariff | None]:
     """Resolve only verified rules exactly representable by the shared calculator."""
     first_day, last_day = stay_dates(arrival_at, exit_at)
     record = await find_current_tariff(session, lot_id, first_day)
     if record is None:
+        return Tariff(hourly_agorot=None), None
+    if tariff_version is not None and record.version != tariff_version:
         return Tariff(hourly_agorot=None), None
     if record.effective_until is not None and last_day > record.effective_until:
         return Tariff(hourly_agorot=None), None
@@ -168,7 +241,61 @@ async def resolve_tariff_for_stay(
 
     hourly = [rule for rule in record.rules if rule.get("type") == "hourly"]
     caps = [rule for rule in record.rules if rule.get("type") == "daily_max"]
-    if len(hourly) != 1 or len(caps) > 1 or len(hourly) + len(caps) != len(record.rules):
+    entries = [rule for rule in record.rules if rule.get("type") == "fixed_entry"]
+    free_stays = [rule for rule in record.rules if rule.get("type") == "free_stay"]
+    if entries:
+        if (
+            len(entries) != 1
+            or hourly
+            or caps
+            or len(free_stays) > 1
+            or len(entries) + len(free_stays) != len(record.rules)
+        ):
+            return Tariff(hourly_agorot=None), record
+        entry = entries[0]
+        amount = entry.get("amount_agorot")
+        valid_minutes = entry.get("valid_minutes")
+        if (
+            set(entry) != {"type", "amount_agorot", "valid_minutes"}
+            or not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount < 0
+            or not isinstance(valid_minutes, int)
+            or isinstance(valid_minutes, bool)
+            or valid_minutes <= 0
+        ):
+            return Tariff(hourly_agorot=None), record
+        free_minutes = 0
+        if free_stays:
+            free_rule = free_stays[0]
+            candidate_free_minutes = free_rule.get("minutes")
+            if (
+                set(free_rule) != {"type", "minutes"}
+                or not isinstance(candidate_free_minutes, int)
+                or isinstance(candidate_free_minutes, bool)
+                or not 0 <= candidate_free_minutes <= valid_minutes
+            ):
+                return Tariff(hourly_agorot=None), record
+            free_minutes = candidate_free_minutes
+        return (
+            Tariff(
+                hourly_agorot=None,
+                verified=True,
+                source=record.source_url,
+                currency="ILS",
+                billing_unit="entry",
+                entry_fee_agorot=amount,
+                entry_valid_minutes=valid_minutes,
+                free_stay_minutes=free_minutes,
+            ),
+            record,
+        )
+    if (
+        len(hourly) != 1
+        or len(caps) > 1
+        or len(free_stays) > 1
+        or len(hourly) + len(caps) + len(free_stays) != len(record.rules)
+    ):
         return Tariff(hourly_agorot=None), record
     hourly_rule = hourly[0]
     rate = hourly_rule.get("amount_agorot")
@@ -178,7 +305,9 @@ async def resolve_tariff_for_stay(
         or not isinstance(rate, int)
         or isinstance(rate, bool)
         or rate < 0
-        or increment != 60
+        or not isinstance(increment, int)
+        or isinstance(increment, bool)
+        or increment <= 0
     ):
         return Tariff(hourly_agorot=None), record
     cap_amount: int | None = None
@@ -196,6 +325,18 @@ async def resolve_tariff_for_stay(
             return Tariff(hourly_agorot=None), record
         cap_amount = amount
         cap_policy = cast(CapPolicy, policy)
+    free_minutes = 0
+    if free_stays:
+        free_rule = free_stays[0]
+        candidate_free_minutes = free_rule.get("minutes")
+        if (
+            set(free_rule) != {"type", "minutes"}
+            or not isinstance(candidate_free_minutes, int)
+            or isinstance(candidate_free_minutes, bool)
+            or candidate_free_minutes < 0
+        ):
+            return Tariff(hourly_agorot=None), record
+        free_minutes = candidate_free_minutes
     return (
         Tariff(
             hourly_agorot=rate,
@@ -204,8 +345,9 @@ async def resolve_tariff_for_stay(
             source=record.source_url,
             currency="ILS",
             billing_unit="hour",
-            billing_increment_minutes=60,
+            billing_increment_minutes=increment,
             cap_policy=cap_policy,
+            free_stay_minutes=free_minutes,
         ),
         record,
     )

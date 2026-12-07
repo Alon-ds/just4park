@@ -16,7 +16,18 @@ function makeLot(overrides: Partial<RecommendedLot> = {}): RecommendedLot {
     destination_arrival_at: "2026-12-03T09:40:00+02:00",
     driving: { duration_seconds: 300, status: "exact", provider: "aws" },
     walking: { duration_seconds: 600, status: "exact", provider: "aws" },
-    price: { total_agorot: 1550, status: "exact", billed_hours: 2, capped_by_daily_maximum: false, unavailable_reason: null },
+    price: {
+      total_agorot: 1550,
+      status: "exact",
+      billed_hours: 2,
+      capped_by_daily_maximum: false,
+      unavailable_reason: null,
+      tariff_source: null,
+      tariff_source_url: null,
+      tariff_verified_at: null,
+      applied_tariff_rules: [],
+      limitations: [],
+    },
     availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 0.9 },
     distance_m: 450,
     ranking: { score: 85, availability_score: 90, price_score: 80, drive_score: 70, walk_score: 60, distance_score: 75, reasons: [], missing: [], limitations: [] },
@@ -33,12 +44,12 @@ describe("RecommendedLotCard", () => {
   });
 
   it("shows free cost for zero agorot", () => {
-    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: 0, status: "exact", billed_hours: 0, capped_by_daily_maximum: false, unavailable_reason: null } })} rank={1} />);
+    render(<RecommendedLotCard lot={makeLot({ price: { ...makeLot().price, total_agorot: 0, billed_hours: 0 } })} rank={1} />);
     expect(screen.getByText(he.lot.freeCost)).toBeInTheDocument();
   });
 
   it("shows unknown cost when status is unavailable", () => {
-    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: null, status: "unavailable", billed_hours: null, capped_by_daily_maximum: false, unavailable_reason: "no tariff" } })} rank={1} />);
+    render(<RecommendedLotCard lot={makeLot({ price: { ...makeLot().price, total_agorot: null, status: "unavailable", billed_hours: null, unavailable_reason: "no tariff" } })} rank={1} />);
     expect(screen.getByText(he.lot.unknownCost)).toBeInTheDocument();
   });
 
@@ -131,6 +142,28 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
     expect(screen.getByRole("note")).toBeInTheDocument();
+  });
+
+  it("shows tariff provenance, applied rules and limitations", async () => {
+    const user = userEvent.setup();
+    render(<RecommendedLotCard lot={makeLot({
+      price: {
+        ...makeLot().price,
+        tariff_source: "Official tariff sheet",
+        tariff_source_url: "https://example.test/tariff",
+        tariff_verified_at: "2026-12-07T00:00:00Z",
+        applied_tariff_rules: ["Billed hourly."],
+        limitations: ["Tax treatment is not stated."],
+      },
+    })} />);
+    await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
+    expect(screen.getByRole("link", { name: "Official tariff sheet" })).toHaveAttribute(
+      "href",
+      "https://example.test/tariff",
+    );
+    expect(screen.getByText("Billed hourly.")).toBeInTheDocument();
+    expect(screen.getByText("Tax treatment is not stated.")).toBeInTheDocument();
+    expect(screen.getByText((content) => content.includes("2026"))).toBeInTheDocument();
   });
 
   it("fires compare toggle callback", async () => {

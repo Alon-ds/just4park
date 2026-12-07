@@ -12,13 +12,26 @@ depends_on = None
 
 def upgrade() -> None:
     op.create_table(
+        "parking_operators",
+        sa.Column("id", sa.String(length=64), primary_key=True),
+        sa.Column("name", sa.String(length=255), nullable=False),
+        sa.Column("website_url", sa.Text(), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+    )
+    op.create_table(
         "parking_tariffs",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
         sa.Column(
             "lot_id",
             sa.String(),
-            sa.ForeignKey("public_lots.id", ondelete="CASCADE"),
+            sa.ForeignKey("public_lots.id", ondelete="RESTRICT"),
             nullable=False,
+        ),
+        sa.Column(
+            "operator_id",
+            sa.String(length=64),
+            sa.ForeignKey("parking_operators.id", ondelete="RESTRICT"),
+            nullable=True,
         ),
         sa.Column("version", sa.Integer(), nullable=False),
         sa.Column("source_fingerprint", sa.String(length=64), nullable=False),
@@ -27,7 +40,7 @@ def upgrade() -> None:
         sa.Column("raw_source_text", sa.Text(), nullable=False),
         sa.Column("collected_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("verified_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("effective_from", sa.Date(), nullable=False),
+        sa.Column("effective_from", sa.Date(), nullable=True),
         sa.Column("effective_until", sa.Date(), nullable=True),
         sa.Column("verification_status", sa.String(length=16), nullable=False),
         sa.Column("rules", postgresql.JSONB(), nullable=False),
@@ -37,7 +50,7 @@ def upgrade() -> None:
             "lot_id", "source_fingerprint", name="uq_parking_tariffs_lot_fingerprint"
         ),
         sa.CheckConstraint(
-            "effective_until IS NULL OR effective_until >= effective_from",
+            "effective_until IS NULL OR effective_from IS NULL OR effective_until >= effective_from",
             name="ck_parking_tariffs_effective_range",
         ),
         sa.CheckConstraint(
@@ -55,3 +68,4 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index("ix_parking_tariffs_lookup", table_name="parking_tariffs")
     op.drop_table("parking_tariffs")
+    op.drop_table("parking_operators")

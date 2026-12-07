@@ -136,6 +136,11 @@ class PriceEstimateSchema(BaseModel):
     billed_hours: int | None = None
     capped_by_daily_maximum: bool = False
     unavailable_reason: str | None = None
+    tariff_source: str | None = None
+    tariff_source_url: str | None = None
+    tariff_verified_at: datetime | None = None
+    applied_tariff_rules: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
 
 
 class AvailabilityEvidenceSchema(BaseModel):
