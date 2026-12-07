@@ -76,6 +76,18 @@ class Appeal(Base):
     ground: Mapped[str | None] = mapped_column(String, default=None)
     user_facts: Mapped[str | None] = mapped_column(Text, default=None)
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # APP-207: classification results stored as JSONB for auditability
+    classification: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    # APP-209: selected procedure rule ID and version
+    procedure_rule_id: Mapped[str | None] = mapped_column(String, default=None)
+    # APP-211: user corrections tracked with provenance
+    user_corrections: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
+    # APP-206: receipt date for deadline calculation (separate from violation/issue dates)
+    notice_receipt_date: Mapped[date | None] = mapped_column(Date, default=None)
+    # APP-206: printed payment deadline (separate from calculated appeal deadline)
+    payment_deadline: Mapped[date | None] = mapped_column(Date, default=None)
+    # Issue date may differ from violation date
+    issue_date: Mapped[date | None] = mapped_column(Date, default=None)
     submit_idempotency_key: Mapped[str | None] = mapped_column(String, unique=True, default=None)
     autofill_target: Mapped[str | None] = mapped_column(String, default=None)  # demo | authority
     autofill_prepared_at: Mapped[datetime | None] = mapped_column(

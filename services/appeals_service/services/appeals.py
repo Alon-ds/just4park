@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import autofill, clock, drafting, extraction, storage
+from services.appeals_service.services.classification import classify_fine
 from services.appeals_service.services.rules import GROUNDS, normalize_authority
 from services.shared.errors import CONFLICT, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
@@ -149,6 +150,7 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         raise _duplicate(dup_id)
 
     old = appeal.fields or {}
+    corrections = dict(appeal.user_corrections or {})
     new_fields: dict[str, Any] = {}
     for name, value in values.items():
         prev = old.get(name) or {}
@@ -160,11 +162,43 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
             "problem": None,
             "source": "user" if changed or prev.get("source") == "user" else "extracted",
         }
+        if changed and prev.get("source") == "extracted":
+            corrections[name] = {
+                "original_value": prev.get("value"),
+                "corrected_value": value,
+                "corrected_at": clock.utcnow().isoformat(),
+            }
+    appeal.user_corrections = corrections
     appeal.fields = new_fields
     appeal.ticket_number = body.ticket_number
     appeal.authority = authority
     appeal.violation_date = body.violation_date
     appeal.violation_reason = values["violation_reason"]
+
+    # Run classification on updated fields
+    amount_str = values.get("amount")
+    amount_int = None
+    if amount_str:
+        try:
+            amount_int = int(amount_str)
+        except (ValueError, TypeError):
+            pass
+    result = classify_fine(
+        violation_code=values.get("violation_code"),
+        violation_reason=values.get("violation_reason"),
+        amount=amount_int,
+    )
+    appeal.classification = {
+        "fine_type": result.fine_type.value,
+        "legal_notice_type": result.legal_notice_type.value,
+        "evidence": result.evidence,
+        "confidence": result.confidence,
+        "needs_user_confirmation": result.needs_user_confirmation,
+        "original_violation_code": result.original_violation_code,
+        "original_violation_reason": result.original_violation_reason,
+        "original_amount": result.original_amount,
+    }
+
     # Any approval was for a letter built from the old facts.
     appeal.status = AppealStatus.CONFIRMED
     try:

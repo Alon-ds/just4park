@@ -106,7 +106,22 @@ def review(
             deadline = check_deadline(date.fromisoformat(str(raw_date)), today)
         except ValueError:
             deadline = None
-        if deadline and deadline.status == "passed":
+        if deadline and deadline.status == "unknown":
+            if deadline.needs_receipt_date:
+                questions.append(
+                    Question(
+                        "receipt_date",
+                        "\u05de\u05ea\u05d9 \u05e7\u05d9\u05d1\u05dc\u05ea \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4? "
+                        "\u05d4\u05de\u05d5\u05e2\u05d3 \u05ea\u05dc\u05d5\u05d9 \u05d1\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e7\u05d1\u05dc\u05d4.",
+                        True,
+                    )
+                )
+            else:
+                warnings.append(
+                    "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05d7\u05e9\u05d1 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05d1\u05d0\u05d5\u05e4\u05df \u05d0\u05d5\u05d8\u05d5\u05de\u05d8\u05d9. "
+                    "\u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4."
+                )
+        elif deadline and deadline.status == "passed" and deadline.deadline:
             questions.append(
                 Question(
                     "deadline",
@@ -115,7 +130,7 @@ def review(
                     True,
                 )
             )
-        elif deadline and deadline.status == "soon":
+        elif deadline and deadline.status == "soon" and deadline.days_left is not None:
             warnings.append(
                 f"\u05e0\u05d5\u05ea\u05e8\u05d5 {deadline.days_left} \u05d9\u05de\u05d9\u05dd \u05d1\u05dc\u05d1\u05d3 \u05e2\u05d3 \u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4."
             )
@@ -210,10 +225,16 @@ def build_draft(
     main = rules[g.rule_id]
     lines.append(f"{n}. {_first_sentence(main.text)} [\u05de\u05e7\u05d5\u05e8: {main.title}]")
     n += 1
-    lines.append(
-        f"{n}. \u05d4\u05d1\u05e7\u05e9\u05d4 \u05de\u05d5\u05d2\u05e9\u05ea \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05d5\u05e2\u05d3: \u05d4\u05d3\u05d5\u05d7 \u05de\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}, \u05d5\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4 "
-        f"\u05d4\u05d5\u05d0 {deadline.deadline:%d/%m/%Y}. [\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
-    )
+    if deadline.deadline:
+        lines.append(
+            f"{n}. \u05d4\u05d1\u05e7\u05e9\u05d4 \u05de\u05d5\u05d2\u05e9\u05ea \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05d5\u05e2\u05d3: \u05d4\u05d3\u05d5\u05d7 \u05de\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}, \u05d5\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4 "
+            f"\u05d4\u05d5\u05d0 {deadline.deadline:%d/%m/%Y}. [\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
+        )
+    else:
+        lines.append(
+            f"{n}. \u05d4\u05d1\u05e7\u05e9\u05d4 \u05de\u05d5\u05d2\u05e9\u05ea \u05dc\u05e4\u05e0\u05d9 \u05ea\u05d5\u05dd \u05d4\u05de\u05d5\u05e2\u05d3. "
+            f"[\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
+        )
     lines += [
         "",
         "\u05dc\u05d0\u05d5\u05e8 \u05d4\u05d0\u05de\u05d5\u05e8, \u05d0\u05d1\u05e7\u05e9 \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7.",
