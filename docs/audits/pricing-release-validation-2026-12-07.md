@@ -6,11 +6,15 @@ The local release candidate starts from PR #104's canonical-reconciled code at
 `06b38e1795384c002f43028ec3b9ee738b5ed5e5`; it also includes the later
 report-only PR head `565314276a957701dbd239202da8ab87822379ea`. Pricing
 persistence, the forecast-contract/UI reconciliation, and the database batch
-read fix were applied selectively. The candidate does not modify the canonical
-or Claude source worktrees. No push, merge, or deployment was performed.
+read fix were applied selectively. At owner direction, the local
+`integration/canonical-5199` ref was fast-forwarded from the preserved
+`0c43d0f3` history to candidate commit `34edef41`; this report-only correction
+records that transfer. The remote canonical ref was not changed. No push,
+merge commit, or deployment was performed; Claude's source worktree is unchanged.
 
-The local canonical checkout is `0c43d0f366517f2e88211837727d696239492482`; its
-remote is `0459f37caf16b785daf45246cfc889afe9061e60`. Three local commits are ahead:
+The local canonical ref started at `0c43d0f366517f2e88211837727d696239492482`
+and was fast-forwarded to the assembled candidate; its remote remains
+`0459f37caf16b785daf45246cfc889afe9061e60`. The three pre-existing local commits remain:
 `7ae85648` (booking overlap constraint), `80785990` (local V4 checkpoint), and
 `0c43d0f3` (independent mypy baseline cleanup). The first two are common ancestors
 of the original Codex and Claude work. The original pricing branch does not
@@ -18,10 +22,12 @@ contain `0c43d0f3`; latest PR #104 at `06b38e17` does.
 
 At final inspection the path named `just4park-canonical-5199` was checked out on
 `claude/appeals-procedure-engine` at `d29ac03a`; it was not checked out on the
-canonical branch. The `integration/canonical-5199` ref remains at `0c43d0f3`.
-The latest search integration PR is #104 at `06b38e17`, based on remote
+canonical branch. The canonical ref now contains the assembled candidate while
+the original worktree remains on its appeals branch.
+The latest search integration PR is #104 at `56531427`, based on remote
 canonical `0459f37c` and containing the three local canonical commits through
-`0c43d0f3`. GitHub reported no checks for that current PR head at review time.
+`0c43d0f3`. Its exact-head CI run `47876344003` passed all five jobs; independent
+review remains pending.
 The latest Claude prediction branch is `fa5584ce`; its handoff table's
 `a57e2578` Claude head and `d29ac03a` canonical checkout label are stale or
 misidentified. Exact reconciliation is recorded in

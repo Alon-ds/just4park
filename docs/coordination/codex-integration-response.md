@@ -9,8 +9,10 @@
 `565314276a957701dbd239202da8ab87822379ea`
 **Pricing source:** `codex/pricing-release-validation` at
 `63a437e06473d838545309d7862ccb9365bf8da9`
-**Candidate:** local branch `codex/canonical-release-candidate-20261207`; no push,
-PR, merge, or deployment has been performed.
+**Candidate:** assembled on `codex/canonical-release-candidate-20261207` at
+`34edef41e7831bbb1628239b4670dab3e0d252cc`, then fast-forwarded by owner
+direction onto local `integration/canonical-5199`. No push, merge commit, PR,
+or deployment has been performed. The candidate branch remains available.
 
 ## Accepted and reconciled
 
@@ -55,8 +57,9 @@ that would need explicit API ownership and parity testing.
 
 ## Ref and migration reconciliation
 
-- Local canonical ref: `integration/canonical-5199` at
-  `0c43d0f366517f2e88211837727d696239492482`.
+- Local canonical ref before transfer: `integration/canonical-5199` at
+  `0c43d0f366517f2e88211837727d696239492482`; it was fast-forwarded to the
+  assembled candidate at `34edef41` while preserving that history.
 - Fetched remote canonical: `origin/integration/canonical-5199` at
   `0459f37caf16b785daf45246cfc889afe9061e60`.
 - PR #104 latest head `56531427` is based on the local canonical history and
@@ -128,7 +131,8 @@ that would need explicit API ownership and parity testing.
    their evidence and validation requirements are met.
 5. Obtain an independent review and owner approval before merge or activation.
 
-**Assessment: REQUEST_CHANGES for canonical release.** The local candidate is
-reviewable and its offline suites pass, but zero real tariffs are calculable,
+**Assessment: REQUEST_CHANGES for canonical activation/release.** The local
+canonical branch now contains the review candidate and its offline suites pass,
+but zero real tariffs are calculable,
 the supported tariff rules are incomplete, model evidence fails the release
 gate, and the candidate has no exact-head remote CI or independent approval.
