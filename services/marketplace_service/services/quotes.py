@@ -24,7 +24,7 @@ NOT_AVAILABLE = "NOT_AVAILABLE"
 QUOTE_TTL = timedelta(minutes=15)
 PAST_START_GRACE = timedelta(minutes=5)
 RATE_VERSION = "v1"
-ACTIVE_BOOKING_STATUSES = (BookingStatus.CONFIRMED, BookingStatus.IN_USE)
+ACTIVE_BOOKING_STATUSES = (BookingStatus.HELD, BookingStatus.CONFIRMED, BookingStatus.IN_USE)
 CENT = Decimal("0.01")
 
 

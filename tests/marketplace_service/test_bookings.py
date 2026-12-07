@@ -315,6 +315,45 @@ async def test_concurrent_approvals_of_overlapping_requests_exactly_one_wins(
     assert sorted(p.status.value for p in payments) == ["paid", "pending"]
 
 
+async def test_concurrent_approvals_prevent_driver_overlap_across_listings(
+    authed_client: httpx.AsyncClient,
+    listing: Listing,
+    make_listing: Callable[..., Awaitable[Listing]],
+    host_a: User,
+    host_b: User,
+    auth_headers: Callable[[User], dict[str, str]],
+    db_session: AsyncSession,
+) -> None:
+    other_listing = await make_listing(host=host_b)
+    first = await request_booking(
+        authed_client, await make_quote(authed_client, listing, 10, 12), "driver-race-a"
+    )
+    second = await request_booking(
+        authed_client,
+        await make_quote(authed_client, other_listing, 10, 12),
+        "driver-race-b",
+    )
+
+    responses = await _concurrent_posts(
+        [
+            (host_a, f"/v1/bookings/{first.json()['id']}/approve"),
+            (host_b, f"/v1/bookings/{second.json()['id']}/approve"),
+        ],
+        auth_headers,
+    )
+
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    db_session.expire_all()
+    confirmed = (
+        (await db_session.execute(select(Booking).where(Booking.status == BookingStatus.CONFIRMED)))
+        .scalars()
+        .all()
+    )
+    payments = (await db_session.execute(select(Payment))).scalars().all()
+    assert len(confirmed) == 1
+    assert sorted(payment.status.value for payment in payments) == ["paid", "pending"]
+
+
 async def test_concurrent_approve_and_cancel_leave_consistent_payment(
     authed_client: httpx.AsyncClient,
     listing: Listing,
@@ -637,6 +676,101 @@ async def test_db_constraint_rejects_overlap_even_without_service_checks(
         )
         if i == 0:
             await db_session.commit()
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+    await db_session.rollback()
+
+
+async def test_db_constraint_rejects_driver_overlap_across_listings(
+    db_session: AsyncSession,
+    listing: Listing,
+    make_listing: Callable[..., Awaitable[Listing]],
+    host_b: User,
+    driver_a: User,
+) -> None:
+    other_listing = await make_listing(host=host_b)
+    for index, candidate in enumerate((listing, other_listing)):
+        db_session.add(
+            Booking(
+                listing_id=candidate.id,
+                driver_id=driver_a.id,
+                start_at=at(10),
+                end_at=at(12),
+                status=BookingStatus.CONFIRMED,
+                idempotency_key=f"driver-overlap-{index}",
+            )
+        )
+        if index == 0:
+            await db_session.commit()
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+    await db_session.rollback()
+
+
+async def test_db_constraint_protects_driver_during_active_hold(
+    db_session: AsyncSession,
+    listing: Listing,
+    make_listing: Callable[..., Awaitable[Listing]],
+    host_b: User,
+    driver_a: User,
+) -> None:
+    other_listing = await make_listing(host=host_b)
+    db_session.add(
+        Booking(
+            listing_id=listing.id,
+            driver_id=driver_a.id,
+            start_at=at(10),
+            end_at=at(12),
+            status=BookingStatus.HELD,
+            idempotency_key="driver-held-overlap",
+        )
+    )
+    await db_session.commit()
+    db_session.add(
+        Booking(
+            listing_id=other_listing.id,
+            driver_id=driver_a.id,
+            start_at=at(10),
+            end_at=at(12),
+            status=BookingStatus.CONFIRMED,
+            idempotency_key="driver-confirmed-overlap",
+        )
+    )
+
+    with pytest.raises(IntegrityError):
+        await db_session.commit()
+    await db_session.rollback()
+
+
+async def test_db_constraint_protects_listing_during_active_hold(
+    db_session: AsyncSession,
+    listing: Listing,
+    driver_a: User,
+    driver_b: User,
+) -> None:
+    db_session.add(
+        Booking(
+            listing_id=listing.id,
+            driver_id=driver_a.id,
+            start_at=at(10),
+            end_at=at(12),
+            status=BookingStatus.HELD,
+            idempotency_key="listing-held-overlap",
+        )
+    )
+    await db_session.commit()
+    db_session.add(
+        Booking(
+            listing_id=listing.id,
+            driver_id=driver_b.id,
+            start_at=at(10),
+            end_at=at(12),
+            status=BookingStatus.CONFIRMED,
+            idempotency_key="listing-confirmed-overlap",
+        )
+    )
+
     with pytest.raises(IntegrityError):
         await db_session.commit()
     await db_session.rollback()
