@@ -20,6 +20,19 @@ interface Props {
 }
 
 const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
+  {
+    label: he.lot.futureAvailability,
+    get: (lot) => {
+      const prediction = lot.arrival_prediction;
+      if (!prediction || prediction.probability_available === null) return he.lot.predictionUnavailable;
+      const value = `${Math.round(prediction.probability_available * 100)}%`;
+      return prediction.validated_for_production ? value : `${he.lot.syntheticPrediction}: ${value}`;
+    },
+  },
+  {
+    label: he.lot.currentOccupancy,
+    get: (lot) => statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier),
+  },
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? formatMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
   { label: he.lot.walkingDuration, get: (l) => l.walking.status === "exact" ? formatMinutes(l.walking.duration_seconds) : he.lot.routeUnavailable },
   { label: he.lot.totalCost, get: (l) => formatPrice(l.price.total_agorot, l.price.status) },

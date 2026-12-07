@@ -141,8 +141,32 @@ class PriceEstimateSchema(BaseModel):
 class AvailabilityEvidenceSchema(BaseModel):
     tier: AvailabilityTier
     source: AvailabilitySource
+    observed_at: datetime | None = None
     is_stale: bool = False
     freshness_minutes: float | None = None
+    confidence: float
+
+
+class ArrivalPredictionSchema(BaseModel):
+    status: str | None = None
+    target_arrival_at: datetime | None = None
+    issued_at: datetime | None = None
+    horizon_minutes: int | None = None
+    model_horizon_minutes: int | None = None
+    probability_available: float | None = Field(default=None, ge=0.0, le=1.0)
+    model_version: str | None = None
+    source: str | None = None
+    limitations: list[str] = Field(default_factory=list)
+    unavailable_reason: str | None = None
+    validated_for_production: bool = False
+
+
+class CurrentOccupancySchema(BaseModel):
+    status: AvailabilityTier
+    source: AvailabilitySource
+    observed_at: datetime | None = None
+    freshness_minutes: float | None = None
+    is_stale: bool = False
     confidence: float
 
 
@@ -183,6 +207,8 @@ class RecommendedLotSchema(BaseModel):
 
     # Availability
     availability: AvailabilityEvidenceSchema
+    current_occupancy: CurrentOccupancySchema | None = None
+    arrival_prediction: ArrivalPredictionSchema
 
     # Raw
     distance_m: float

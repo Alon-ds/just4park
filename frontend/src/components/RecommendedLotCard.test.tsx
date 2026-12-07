@@ -69,6 +69,55 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(he.lot.unknownSource)).toBeInTheDocument();
   });
 
+  it("renders a zero percent future forecast separately from current occupancy", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      arrival_prediction: {
+        status: "synthetic_demo",
+        target_arrival_at: "2026-12-08T00:00:00Z",
+        issued_at: "2026-12-07T22:00:00Z",
+        horizon_minutes: 120,
+        model_horizon_minutes: 120,
+        probability_available: 0,
+        model_version: "fixture-v1",
+        source: "synthetic_fixture",
+        limitations: ["synthetic fixture only"],
+        unavailable_reason: null,
+        validated_for_production: false,
+      },
+      current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 1, confidence: 1 },
+    })} />);
+
+    expect(screen.getByText(`${he.lot.predictedFull} · 0%`)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.syntheticPrediction)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`)).toBeInTheDocument();
+    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
+      "aria-label",
+      `${he.lot.predictedFull}: 0%`,
+    );
+  });
+
+  it("never renders null forecast probability as zero percent", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      arrival_prediction: {
+        status: "unavailable",
+        target_arrival_at: null,
+        issued_at: null,
+        horizon_minutes: null,
+        model_horizon_minutes: null,
+        probability_available: null,
+        model_version: null,
+        source: null,
+        limitations: [],
+        unavailable_reason: "no validated model",
+        validated_for_production: false,
+      },
+    })} />);
+
+    expect(screen.queryByText("0%", { selector: ".forecast-value" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("forecast-availability-scale")).toHaveClass("is-unavailable");
+    expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
+  });
+
   it("renders ranking reasons and limitations", () => {
     const lot = makeLot({ ranking: { score: 50, availability_score: 50, price_score: 50, drive_score: 50, walk_score: 50, distance_score: 50, reasons: ["\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc"], missing: [], limitations: ["\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1"] } });
     render(<RecommendedLotCard lot={lot} rank={2} />);

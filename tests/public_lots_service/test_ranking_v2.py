@@ -183,6 +183,20 @@ def test_closed_lot_scores_zero_availability() -> None:
     assert sc.availability_score == 0.0
 
 
+def test_validated_forecast_probability_replaces_current_availability_score() -> None:
+    current_available = make("a", status=LotStatus.AVAILABLE, availability_probability=0.0)
+    current_full = make("b", status=LotStatus.FULL, availability_probability=0.9)
+
+    assert score_candidate(current_available).availability_score == 0.0
+    assert score_candidate(current_full).availability_score == 0.9
+
+
+def test_unvalidated_forecast_does_not_replace_current_availability_score() -> None:
+    current_available = make("a", status=LotStatus.AVAILABLE, availability_probability=None)
+
+    assert score_candidate(current_available).availability_score == 0.9
+
+
 # ---------------------------------------------------------------------------
 # RANK-017 — ranking order
 # ---------------------------------------------------------------------------
