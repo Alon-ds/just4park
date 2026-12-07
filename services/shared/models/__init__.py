@@ -23,7 +23,7 @@ from services.shared.models.public_lot import (
     PublicLot,
 )
 from services.shared.models.rag import RagChunk
-from services.shared.models.user import Routine, Trip, User
+from services.shared.models.user import Routine, SavedLocation, Trip, User
 
 __all__ = [
     "APPEAL_ACTIVE_UNIQUE",
@@ -49,6 +49,7 @@ __all__ = [
     "RagChunk",
     "Quote",
     "Routine",
+    "SavedLocation",
     "Trip",
     "User",
 ]

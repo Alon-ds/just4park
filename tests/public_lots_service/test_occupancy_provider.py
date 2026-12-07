@@ -4,8 +4,31 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services.occupancy_provider import get_occupancy
+from services.shared.config import settings
 from services.shared.models import LotStat, LotStatus
 from tests.public_lots_service.conftest import add_lot, add_snapshot
+
+
+@pytest.fixture(autouse=True)
+def enable_forecast_for_historical_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "PUBLIC_LOT_FORECASTS_ENABLED", True)
+
+
+async def test_unapproved_forecast_abstains_without_substituting_a_live_reading(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(settings, "PUBLIC_LOT_FORECASTS_ENABLED", False)
+    now = datetime(2030, 1, 7, 7, 15, tzinfo=UTC)
+    await add_lot(db_session, "lot1", 32.08, 34.78)
+    db_session.add(
+        LotStat(lot_id="lot1", day_of_week=0, hour=10, avg_occupancy=0.1, sample_count=40)
+    )
+    await db_session.flush()
+
+    reading = await get_occupancy(db_session, "lot1", now + timedelta(hours=1), now=now)
+    assert reading.status == LotStatus.UNKNOWN
+    assert reading.source == "none"
+    assert reading.confidence == 0
 
 
 @pytest.mark.filterwarnings("error::sqlalchemy.exc.SADeprecationWarning")

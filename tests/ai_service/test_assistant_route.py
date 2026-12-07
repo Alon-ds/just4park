@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import Any
@@ -8,6 +9,7 @@ from langchain_core.messages import AIMessage
 
 from services.ai_service.main import app
 from services.ai_service.routes import assistant
+from services.shared.errors import AppError
 from services.shared.models import User
 from tests.ai_service.conftest import fake_retriever
 from tests.ai_service.fakes import (
@@ -126,3 +128,49 @@ async def test_missing_api_key_is_ai_unavailable(
         r = await c.post("/v1/assistant/query", json={"message": "\u05d4\u05d9\u05d9"})
     assert r.status_code == 503
     assert r.json()["error"]["code"] == "AI_UNAVAILABLE"
+
+
+@pytest.mark.parametrize(("provider", "key"), [("disabled", "test-key"), ("anthropic", "")])
+def test_assistant_provider_requires_an_explicit_opt_in_and_key(
+    monkeypatch: pytest.MonkeyPatch, provider: str, key: str
+) -> None:
+    monkeypatch.setattr(assistant.settings, "ASSISTANT_PROVIDER", provider)
+    monkeypatch.setattr(assistant.settings, "ANTHROPIC_API_KEY", key)
+
+    def unexpected() -> None:
+        pytest.fail("Unavailable assistant must not construct a provider")
+
+    monkeypatch.setattr(assistant, "build_llm", unexpected)
+    with pytest.raises(AppError) as exc_info:
+        assistant.get_chat_model()
+    assert exc_info.value.code == "AI_UNAVAILABLE"
+
+
+def test_explicit_assistant_provider_constructs_only_the_configured_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = ScriptedChatModel(script=[])
+    monkeypatch.setattr(assistant.settings, "ASSISTANT_PROVIDER", "anthropic")
+    monkeypatch.setattr(assistant.settings, "ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr(assistant, "build_llm", lambda: model)
+    assert assistant.get_chat_model() is model
+
+
+async def test_assistant_turn_deadline_cancels_provider_work(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stopped = False
+
+    async def never_finishes(*args: object, **kwargs: object) -> None:
+        nonlocal stopped
+        try:
+            await asyncio.Future()
+        finally:
+            stopped = True
+
+    monkeypatch.setattr(assistant.settings, "ASSISTANT_TURN_TIMEOUT_SECONDS", 0.01)
+    monkeypatch.setattr(assistant, "run_agent", never_finishes)
+    response = await client.post("/v1/assistant/query", json={"message": "hello"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "AI_UNAVAILABLE"
+    assert stopped

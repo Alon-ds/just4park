@@ -411,3 +411,31 @@ ports 8001 (user), 8002 (public-lots), 8003 (marketplace), 8004 (ai),
 
 *Audit performed read-only. No data was modified, deleted, or reseeded.*
 *No cloud infrastructure was provisioned or changed.*
+
+## Municipal layer metadata refresh, December 4, 2026
+
+One public, read-only metadata request per layer returned an ArcGIS feature layer
+with source spatial reference EPSG:2039. This check read schema metadata and
+fetched zero feature records. It therefore leaves field completeness, duplicate
+rates, actual update intervals, point-in-time reliability, and per-layer reuse
+rights open.
+
+| Layer | Published subject | Geometry | Relevant published fields |
+| --- | --- | --- | --- |
+| [476](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/476?f=pjson) | Netz camera locations | Point | `name`, `atar`, `sug`, `date_import`. Location metadata only. |
+| [970](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970?f=pjson) | Ahuzot HaHof lots | Point | `code_achoza`, `status_chenyon`, `tr_status_chenyon` (date), capacity and tariff fields. |
+| [556](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/556?f=pjson) | Public lots | Point | `lot_num`, `address`, `num_vehicles`, `num_disabled`, `expiry_date`. |
+| [488](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/488?f=pjson) | Overnight resident lots | Point | `ahuzat_hof_code`, `taarif_yom`, `taarif_layla`, `num_vehicles`. |
+| [555](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/555?f=pjson) | Private parking locations | Point | Address, use class, floor and `num_cley_rechev`. Rental permission requires separate evidence. |
+| [852](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/852?f=pjson) | Roadworks | Polyline | `date_start`, `date_end`, `time_start`, `time_end`, `tzimtzum_netivim`, `avodot_ptuhot`. |
+| [853](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/853?f=pjson) | Roadwork points | Point | `date_start_time_start`, `date_end_time_end` (dates), work type and lane reduction. |
+| [891](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/891?f=pjson) | Waze reports | Point | `uuid`, `pubMillis`, `updateDate` (date), `type`, `reliability`, `confidence`. |
+| [892](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/892?f=pjson) | Waze traffic jams | Polyline | `uuid`, `pubMillis`, `updateDate` (date), `speedKMH`, `length`, `delay`, `level`. |
+| [410](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/410?f=pjson) | Digitel events | Point | `NbrId`, `modified`, `publishdate`, `startdate`, `dateImport` (dates), name and location. |
+| [745](https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/745?f=pjson) | Cultural institutions | Point | `NAME_ENG`, `MAIN_TARBOT`, `OWNER`, `status`, `UniqueId`. |
+
+The municipality publishes general Open Data terms. Before commercial use or
+retention, confirm that the catalogue entry for each ArcGIS layer falls under
+those terms and check third-party rights separately for the Waze layers. GIS
+transport timestamps, publisher updates, event start times, and application
+fetch times carry different meanings. [Municipal Open Data terms](https://opendatasource.tel-aviv.gov.il/en/Pages/faq.aspx)

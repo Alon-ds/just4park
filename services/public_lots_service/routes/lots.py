@@ -1,13 +1,17 @@
+import asyncio
 import hmac
-from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
+from collections.abc import Awaitable
+from dataclasses import replace
+from datetime import UTC, datetime
+from datetime import timedelta as _td
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.public_lots_service.services import ranking
+from services.public_lots_service.routes.pricing import quote as price_quote
+from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
@@ -16,27 +20,43 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancies,
     get_occupancy,
 )
-from services.public_lots_service.services.pricing import Tariff, calculate_price
+from services.public_lots_service.services.pricing import billable_minutes, calculate_price
+from services.public_lots_service.services.ranking_v2 import CandidateV2 as _CandidateV2
+from services.public_lots_service.services.routing_policy import (
+    ROUTES_BUDGET_EXHAUSTED,
+    ROUTES_RATE_LIMITED,
+    routing_policy,
+)
+from services.public_lots_service.services.tariff_registry import resolve_tariff
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
-from services.shared.errors import NOT_FOUND, AppError
+from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
-from services.shared.models import PublicLot, User
+from services.shared.models import LotStatus, PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
-from services.shared.schemas.pricing_contract import (
-    CalculationStatus,
-    PriceLineItemSchema,
-    PriceQuoteSchema,
-)
+from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
+from services.shared.schemas.search_v2 import (
+    AvailabilityEvidenceSchema,
+    AvailabilitySource,
+    AvailabilityTier,
+    JourneyLegSchema,
+    ParkingKind,
+    PriceEstimateSchema,
+    PriceStatus,
+    RankingExplanationSchema,
+    RecommendedLotSchema,
+    RouteStatus,
+    SearchRequestV2,
+    SearchResponseV2,
+)
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
-JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 
 def _lot_out(lot: PublicLot, reading: OccupancyReading) -> LotOut:
@@ -148,43 +168,15 @@ async def quote_price(
     lot_id: str,
     arrival_at: AwareDatetime,
     exit_at: AwareDatetime,
-    _user: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> PriceQuoteSchema:
-    lot = await session.get(PublicLot, lot_id)
-    if lot is None:
-        raise AppError(NOT_FOUND, "Lot not found", 404)
-
-    duration_minutes = int((exit_at - arrival_at).total_seconds() // 60)
-    calculation = calculate_price(
-        duration_minutes=duration_minutes,
-        tariff=Tariff(
-            hourly_agorot=round(lot.tariff_day * 100) if lot.tariff_day is not None else None
-        ),
+    if exit_at.astimezone(UTC) <= arrival_at.astimezone(UTC):
+        raise AppError(VALIDATION, "exit_at must be after arrival_at", 422)
+    request = PriceQuoteRequestSchema(
+        lot_or_listing_id=lot_id, arrival_at=arrival_at, exit_at=exit_at
     )
-    local_arrival = arrival_at.astimezone(JERUSALEM)
-    local_exit = exit_at.astimezone(JERUSALEM)
-    line_items = []
-    if calculation.total_agorot is not None:
-        line_items.append(
-            PriceLineItemSchema(
-                label="verified hourly tariff", amount_agorot=calculation.total_agorot
-            )
-        )
-    return PriceQuoteSchema(
-        id=f"{lot.id}:{int(arrival_at.timestamp())}:{int(exit_at.timestamp())}",
-        lot_or_listing_id=lot.id,
-        arrival_at=arrival_at,
-        exit_at=exit_at,
-        total_agorot=calculation.total_agorot,
-        line_items=line_items,
-        tariff_source="municipality_gis" if lot.tariff_day is not None else "none",
-        spans_midnight=local_arrival.date() != local_exit.date(),
-        spans_weekend=any(day.weekday() >= 5 for day in (local_arrival.date(), local_exit.date())),
-        calculation_status=CalculationStatus(calculation.status),
-        valid_until=datetime.now(UTC) + timedelta(minutes=5),
-        unavailable_reason=calculation.reason,
-    )
+    return await price_quote(request, user, session)
 
 
 @router.get("/{lot_id}", response_model=LotOut)
@@ -199,3 +191,273 @@ async def get_lot(
         raise AppError(NOT_FOUND, "Lot not found", 404)
     now = datetime.now(UTC)
     return _lot_out(lot, await get_occupancy(session, lot.id, at or now, now=now))
+
+
+# ---------------------------------------------------------------------------
+# Search V2 — unified smart recommendation endpoint
+# ---------------------------------------------------------------------------
+
+SHORTLIST_CAP = 10  # max candidates forwarded to routing/pricing
+
+
+def _lot_status_to_tier(status: LotStatus) -> AvailabilityTier:
+    return AvailabilityTier(status.value)
+
+
+def _availability_source(source: str) -> AvailabilitySource:
+    return (
+        AvailabilitySource(source)
+        if source in AvailabilitySource._value2member_map_
+        else AvailabilitySource.none
+    )
+
+
+@router.post("/search/v2", response_model=SearchResponseV2)
+async def search_v2(
+    body: SearchRequestV2,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SearchResponseV2:
+    now = datetime.now(UTC)
+    departure = body.departure_at or now
+    arrival_time = body.arrival_at or departure
+    if body.exit_at is not None and body.exit_at <= arrival_time:
+        raise AppError(VALIDATION, "exit_at must be after departure and arrival", 422)
+
+    constraint_messages: list[str] = []
+    degradation_messages: list[str] = []
+
+    # INT-008: V2 covers public lots only; private marketplace is a separate service.
+    if body.parking_kind == ParkingKind.private:
+        degradation_messages.append(
+            "V2 search covers public lots only; use the marketplace for private parking"
+        )
+        return SearchResponseV2(
+            recommendations=[],
+            total_candidates=0,
+            shortlisted=0,
+            routing_active=False,
+            generated_at=now,
+            constraint_messages=[],
+            degradation_messages=degradation_messages,
+        )
+
+    # 1. Spatial candidates from PostgreSQL.
+    min_lat, max_lat, min_lon, max_lon = bounding_box(
+        body.destination.lat, body.destination.lon, body.radius_m
+    )
+    dist_expr = distance_m(body.destination.lat, body.destination.lon)
+    rows = (
+        await session.execute(
+            select(PublicLot, dist_expr.label("distance_m")).where(
+                PublicLot.city == body.city,
+                PublicLot.lat.between(min_lat, max_lat),
+                PublicLot.lon.between(min_lon, max_lon),
+                dist_expr <= body.radius_m,
+            )
+        )
+    ).all()
+    total_candidates = len(rows)
+    db_candidates = [(lot, float(d)) for lot, d in rows]
+
+    # 2. Batch occupancy.
+    readings = await get_occupancies(
+        session, [lot.id for lot, _ in db_candidates], arrival_time, now=now
+    )
+
+    # 3. Build candidates.
+    candidates: list[_CandidateV2] = []
+    for lot, dist in db_candidates:
+        reading = readings[lot.id]
+        candidates.append(
+            _CandidateV2(
+                lot_id=lot.id,
+                # Forecast/sample evidence is not validated for production ranking.
+                status=reading.status if reading.source == "live" else LotStatus.UNKNOWN,
+                confidence=reading.confidence if reading.source == "live" else 0.0,
+                is_stale=reading.is_stale,
+                source=reading.source if reading.source == "live" else "none",
+                freshness_minutes=reading.freshness_minutes if reading.source == "live" else None,
+                distance_m=dist,
+            )
+        )
+
+    # 4. Hard constraints: remove closed lots before routing (saves AWS calls).
+    constrained = ranking_v2.apply_hard_constraints(candidates, exclude_closed=True)
+    for _, reason in constrained.removed:
+        constraint_messages.append(reason)
+
+    # 5. Shortlist by straight-line distance before AWS routing.
+    shortlist = sorted(constrained.passed, key=lambda c: c.distance_m)[:SHORTLIST_CAP]
+    lot_lookup: dict[str, PublicLot] = {lot.id: lot for lot, _ in db_candidates}
+
+    # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
+    #    Routing happens BEFORE pricing so each lot's parking_arrival_at informs
+    #    the candidate-specific price window (INT-013).
+    routing_active = False
+    routed: list[_CandidateV2] = list(shortlist)
+
+    if body.routing_enabled and body.origin and settings.SEARCH_V2_ROUTING_ENABLED:
+        routing_active = True
+        origin = (body.origin.lat, body.origin.lon)
+        destination = (body.destination.lat, body.destination.lon)
+
+        async def _estimate(call: Awaitable[int], unavailable: str) -> int | None:
+            # INT-016: any provider failure or policy refusal degrades, never crashes.
+            try:
+                return await call
+            except AppError as exc:
+                if exc.code in (ROUTES_RATE_LIMITED, ROUTES_BUDGET_EXHAUSTED):
+                    degradation_messages.append(exc.message)
+                else:
+                    degradation_messages.append(unavailable)
+                return None
+
+        async def _route_lot(c: _CandidateV2) -> _CandidateV2:
+            lot = lot_lookup[c.lot_id]
+            drive_s, walk_s = await asyncio.gather(
+                _estimate(
+                    routing_policy.drive(user.id, origin, (lot.lat, lot.lon), departure),
+                    f"driving ETA unavailable for lot {c.lot_id}",
+                ),
+                _estimate(
+                    routing_policy.walk(user.id, (lot.lat, lot.lon), destination),
+                    f"walking ETA unavailable for lot {c.lot_id}",
+                ),
+            )
+            return replace(c, drive_seconds=drive_s, walk_seconds=walk_s)
+
+        routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
+
+    elif body.routing_enabled and body.origin:
+        degradation_messages.append("routing disabled by server policy")
+
+    # A fixed exit that the driver cannot reach in time leaves no parking interval.
+    if body.exit_at is not None and body.arrival_at is None:
+        reachable: list[_CandidateV2] = []
+        for c in routed:
+            if (
+                c.drive_seconds is not None
+                and departure + _td(seconds=c.drive_seconds) >= body.exit_at
+            ):
+                constraint_messages.append("driver would arrive after the requested exit time")
+            else:
+                reachable.append(c)
+        routed = reachable
+
+    # Price the stay using the same verified tariff as a stand-alone price quote.
+    priced: list[_CandidateV2] = []
+    prices: dict[str, PriceEstimateSchema] = {}
+    arrival_times: dict[str, datetime | None] = {}
+    for c in routed:
+        lot_arrival = body.arrival_at
+        if lot_arrival is None and c.drive_seconds is not None:
+            lot_arrival = departure + _td(seconds=c.drive_seconds)
+        arrival_times[c.lot_id] = lot_arrival
+
+        lot_exit = body.exit_at
+        if lot_exit is None and lot_arrival is not None and body.duration_minutes is not None:
+            lot_exit = lot_arrival + _td(minutes=body.duration_minutes)
+        if lot_arrival is None or lot_exit is None:
+            price = PriceEstimateSchema(
+                status=PriceStatus.unavailable,
+                unavailable_reason="arrival time and parking duration are required",
+            )
+        else:
+            tariff, _ = resolve_tariff(c.lot_id, lot_arrival, lot_exit)
+            minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
+            calc = calculate_price(duration_minutes=minutes, tariff=tariff)
+            price = PriceEstimateSchema(
+                status=PriceStatus(calc.status),
+                total_agorot=calc.total_agorot,
+                billed_hours=calc.billed_hours if calc.status == "exact" else None,
+                capped_by_daily_maximum=calc.capped_by_daily_maximum,
+                unavailable_reason=calc.reason,
+            )
+        prices[c.lot_id] = price
+        priced.append(
+            replace(c, total_cost_agorot=price.total_agorot, cost_status=price.status.value)
+        )
+
+    # Keep the budget strict even when the driver asks to see unknown prices.
+    unknown_prices: list[_CandidateV2] = []
+    if body.max_total_agorot is not None:
+        budget_result = ranking_v2.apply_hard_constraints(
+            priced, max_total_agorot=body.max_total_agorot
+        )
+        for candidate, reason in budget_result.removed:
+            constraint_messages.append(reason)
+            if (
+                body.include_unknown_price_alternatives
+                and candidate.cost_status == PriceStatus.unavailable
+                and candidate.status != LotStatus.CLOSED
+            ):
+                unknown_prices.append(candidate)
+        priced = budget_result.passed
+
+    def recommendation(sc: ranking_v2.ScoredCandidate) -> RecommendedLotSchema:
+        c = sc.candidate
+        lot = lot_lookup[c.lot_id]
+
+        drive_arrival = arrival_times[c.lot_id]
+        dest_arrival: datetime | None = None
+        if drive_arrival is not None and c.walk_seconds is not None:
+            dest_arrival = drive_arrival + _td(seconds=c.walk_seconds)
+
+        return RecommendedLotSchema(
+            lot_id=lot.id,
+            name=lot.name,
+            lat=lot.lat,
+            lon=lot.lon,
+            address=lot.address,
+            parking_arrival_at=drive_arrival,
+            destination_arrival_at=dest_arrival,
+            driving=JourneyLegSchema(
+                duration_seconds=c.drive_seconds,
+                status=RouteStatus.exact
+                if c.drive_seconds is not None
+                else RouteStatus.unavailable,
+                provider="amazon_location_routes_v2" if c.drive_seconds is not None else None,
+            ),
+            walking=JourneyLegSchema(
+                duration_seconds=c.walk_seconds,
+                status=RouteStatus.exact if c.walk_seconds is not None else RouteStatus.unavailable,
+                provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
+            ),
+            price=prices[c.lot_id],
+            availability=AvailabilityEvidenceSchema(
+                tier=_lot_status_to_tier(c.status),
+                source=_availability_source(c.source),
+                is_stale=c.is_stale,
+                freshness_minutes=c.freshness_minutes,
+                confidence=c.confidence,
+            ),
+            distance_m=c.distance_m,
+            ranking=RankingExplanationSchema(
+                score=sc.score,
+                availability_score=sc.availability_score,
+                price_score=sc.price_score,
+                drive_score=sc.drive_score,
+                walk_score=sc.walk_score,
+                distance_score=sc.distance_score,
+                reasons=sc.reasons,
+                missing=sc.missing,
+                limitations=sc.limitations,
+            ),
+        )
+
+    return SearchResponseV2(
+        recommendations=[
+            recommendation(item) for item in ranking_v2.rank(priced, radius_m=body.radius_m)[:3]
+        ],
+        unknown_price_alternatives=[
+            recommendation(item)
+            for item in ranking_v2.rank(unknown_prices, radius_m=body.radius_m)[:3]
+        ],
+        total_candidates=total_candidates,
+        shortlisted=len(shortlist),
+        routing_active=routing_active,
+        generated_at=now,
+        constraint_messages=list(dict.fromkeys(constraint_messages)),
+        degradation_messages=list(dict.fromkeys(degradation_messages)),
+    )

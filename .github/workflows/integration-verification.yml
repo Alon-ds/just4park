@@ -41,6 +41,39 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  frontend-browser:
+    name: Chromium frontend journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Install Chromium and system libraries
+        run: npx playwright install --with-deps chromium
+      - name: Run offline browser journeys
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE: frontend-chromium-junit.xml
+        run: >-
+          npx playwright test --project=chromium --reporter=list,junit
+          e2e/offline-journeys.spec.ts e2e/navigation.spec.ts e2e/smoke.spec.ts e2e/search-form.spec.ts
+      - name: Retain frontend browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-chromium-junit
+          path: frontend/frontend-chromium-junit.xml
+          if-no-files-found: warn
+          retention-days: 14
+
   vision:
     name: Real YOLO vehicle-counting
     runs-on: ubuntu-latest

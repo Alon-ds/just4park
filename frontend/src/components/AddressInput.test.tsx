@@ -9,6 +9,33 @@ const DIZENGOFF_NAME = "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\
 const DIZENGOFF_RE = /\u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3/;
 
 describe("AddressInput", () => {
+  it("selects the active option with the keyboard and exposes its accessible ID", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, DIZN);
+    await user.keyboard("{ArrowDown}");
+    const option = screen.getByRole("option", { selected: true });
+    expect(input).toHaveAttribute("aria-activedescendant", option.id);
+    await user.keyboard("{Enter}");
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, { lat: 32.0777, lon: 34.7745 });
+    expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("dismisses suggestions without resolving an address on Escape", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<AddressInput value="" onChange={onChange} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, DIZN);
+    await user.keyboard("{ArrowDown}{Escape}");
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+    expect(onChange).toHaveBeenLastCalledWith(DIZN, null);
+  });
+
+
   it("shows dropdown suggestions when the user types a known place substring", async () => {
     const user = userEvent.setup();
     render(<AddressInput value="" onChange={vi.fn()} />);
@@ -63,6 +90,7 @@ describe("AddressInput", () => {
     const input = screen.getByRole("combobox");
     expect(input).toHaveAttribute("dir", "rtl");
     await user.type(input, "ichilov");
+    await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
     await user.keyboard("{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(

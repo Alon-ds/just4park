@@ -49,7 +49,7 @@ services:
     environment:
       ENV: dev
       GIS_INGEST_URL: http://public-lots-service:8002/v1/lots/ingest
-      GIS_POLL_INTERVAL_SECONDS: 120
+      GIS_POLL_INTERVAL_SECONDS: 600
     depends_on:
       public-lots-service:
         condition: service_started
@@ -61,6 +61,7 @@ services:
     environment:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
+      MARKETPLACE_REQUEST_BOOKING_ENABLED: "true"
     ports:
       - "8003:8003"
     depends_on:

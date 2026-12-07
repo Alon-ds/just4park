@@ -221,10 +221,12 @@ Rules:
 _extractor: Extractor | None = None
 
 
-def get_extractor() -> Extractor:
+def get_extractor() -> Extractor | None:
     global _extractor
     if _extractor is None:
         provider = (settings.APPEALS_EXTRACTION_PROVIDER or "").strip().lower()
+        if provider in {"", "disabled"}:
+            return None
         if provider == "anthropic":
             if not settings.ANTHROPIC_API_KEY:
                 raise RuntimeError(
@@ -235,18 +237,9 @@ def get_extractor() -> Extractor:
         elif provider == "bedrock":
             _extractor = BedrockExtractor()
             logger.info("Extraction provider: bedrock (model=%s)", settings.BEDROCK_MODEL)
-        elif provider == "":
-            if settings.ANTHROPIC_API_KEY.strip():
-                _extractor = AnthropicExtractor()
-                logger.info(
-                    "Extraction provider: anthropic (auto, model=%s)", settings.ANTHROPIC_MODEL
-                )
-            else:
-                _extractor = BedrockExtractor()
-                logger.info("Extraction provider: bedrock (auto, model=%s)", settings.BEDROCK_MODEL)
         else:
             raise RuntimeError(
-                f"Unknown APPEALS_EXTRACTION_PROVIDER={provider!r}; use 'anthropic' or 'bedrock'"
+                "Unknown APPEALS_EXTRACTION_PROVIDER; use disabled, anthropic, or bedrock"
             )
     return _extractor
 
@@ -337,6 +330,8 @@ async def extract_fields(content_type: str, data: bytes) -> tuple[FieldMap, bool
     except RuntimeError:
         logger.exception("Extraction provider misconfigured")
         return empty_fields("provider_misconfigured"), False
+    if extractor is None:
+        return empty_fields("extraction_disabled"), False
     try:
         raw = await extractor.extract(content_type, data)
     except Exception as exc:  # noqa: BLE001 - any model/network failure falls back to manual entry

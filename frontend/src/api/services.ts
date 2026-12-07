@@ -5,6 +5,7 @@ import type {
   AppealSummary,
   AutofillPackage,
   AssistantResponse,
+  AvailabilityWindowCreate,
   Booking,
   CvRun,
   CvVideo,
@@ -19,6 +20,10 @@ import type {
   Quote,
   Routine,
   RoutineCreate,
+  SavedLocation,
+  SavedLocationCreate,
+  SearchRequestV2,
+  SearchResponseV2,
   TokenResponse,
   User,
   VehicleType,
@@ -34,6 +39,17 @@ export interface SearchParams {
   at?: string;
   vehicle_type?: VehicleType;
 }
+
+export type {
+  AvailabilityEvidence,
+  CoordV2,
+  JourneyLeg,
+  PriceEstimate,
+  RankingExplanation,
+  RecommendedLot,
+  SearchRequestV2,
+  SearchResponseV2,
+} from "../types";
 
 export const usersApi = {
   devLogin: (email: string, roles: string[]) =>
@@ -53,18 +69,32 @@ export const routinesApi = {
   list: () => http.get<Routine[]>(`${API.users}/v1/routines`).then((r) => r.data),
   create: (body: RoutineCreate) =>
     http.post<Routine>(`${API.users}/v1/routines`, body).then((r) => r.data),
+  update: (id: string, body: RoutineCreate) =>
+    http.put<Routine>(`${API.users}/v1/routines/${id}`, body).then((r) => r.data),
   remove: (id: string) => http.delete(`${API.users}/v1/routines/${id}`).then(() => undefined),
+};
+
+export const savedLocationsApi = {
+  list: () => http.get<SavedLocation[]>(`${API.users}/v1/saved-locations`).then((r) => r.data),
+  create: (body: SavedLocationCreate) =>
+    http.post<SavedLocation>(`${API.users}/v1/saved-locations`, body).then((r) => r.data),
+  update: (id: string, body: SavedLocationCreate) =>
+    http.put<SavedLocation>(`${API.users}/v1/saved-locations/${id}`, body).then((r) => r.data),
+  remove: (id: string) =>
+    http.delete(`${API.users}/v1/saved-locations/${id}`).then(() => undefined),
 };
 
 export const lotsApi = {
   drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at: string) =>
-    http.post<{ arrival_at: string; duration_seconds: number }>(`${API.lots}/v1/navigation/driving-eta`, {
+    http.post<{ arrival_at: string; duration_seconds: number; source?: string; computed_at?: string; traffic_data_available?: boolean }>(`${API.lots}/v1/navigation/driving-eta`, {
       origin,
       destination,
       departure_at,
     }).then((r) => r.data),
   search: (p: SearchParams) =>
     http.get<LotSearchResult>(`${API.lots}/v1/lots/search`, { params: p }).then((r) => r.data),
+  searchV2: (body: SearchRequestV2) =>
+    http.post<SearchResponseV2>(`${API.lots}/v1/lots/search/v2`, body).then((r) => r.data),
   get: (id: string) =>
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
   quote: (body: PriceQuoteRequest) =>
@@ -139,6 +169,16 @@ export const marketplaceApi = {
       .then((r) => r.data),
   cancelBooking: (id: string) =>
     http.post<Booking>(`${API.marketplace}/v1/bookings/${id}/cancel`).then((r) => r.data),
+  updateListingWindows: (id: string, windows: AvailabilityWindowCreate[]) =>
+    http.put<Listing>(`${API.marketplace}/v1/listings/${id}`, { availability_windows: windows }).then((r) => r.data),
+  requestBooking: (quote_id: string, idempotency_key: string) =>
+    http
+      .post<Booking>(`${API.marketplace}/v1/bookings/requests`, { quote_id, idempotency_key })
+      .then((r) => r.data),
+  approveBooking: (id: string) =>
+    http.post<Booking>(`${API.marketplace}/v1/bookings/${id}/approve`).then((r) => r.data),
+  declineBooking: (id: string) =>
+    http.post<Booking>(`${API.marketplace}/v1/bookings/${id}/decline`).then((r) => r.data),
 };
 
 export const assistantApi = {
@@ -157,10 +197,14 @@ export const appealsApi = {
   meta: () => http.get<AppealsMeta>(`${appealsBase}/meta`).then((r) => r.data),
   list: () => http.get<AppealSummary[]>(appealsBase).then((r) => r.data),
   get: (id: string) => http.get<Appeal>(`${appealsBase}/${id}`).then((r) => r.data),
-  upload: (file: File) => {
+  upload: (file: File, onProgress?: (pct: number) => void) => {
     const form = new FormData();
     form.append("file", file);
-    return http.post<Appeal>(appealsBase, form).then((r) => r.data);
+    return http.post<Appeal>(appealsBase, form, {
+      onUploadProgress: onProgress
+        ? (e) => { if (e.total) onProgress(Math.round((e.loaded / e.total) * 100)); }
+        : undefined,
+    }).then((r) => r.data);
   },
   retryExtraction: (id: string) =>
     http.post<Appeal>(`${appealsBase}/${id}/extract`).then((r) => r.data),

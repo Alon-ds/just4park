@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localInputToUtcIso, toLocalInput } from "./time";
+import { formatDateTime, localInputToUtcIso, toLocalInput } from "./time";
 
 describe("Asia/Jerusalem conversion", () => {
   it("converts winter (UTC+2) and summer (UTC+3) wall-clock times to UTC", () => {
@@ -9,5 +9,10 @@ describe("Asia/Jerusalem conversion", () => {
 
   it("round-trips through the datetime-local format", () => {
     expect(toLocalInput(new Date("2026-12-01T08:00:00Z"))).toBe("2026-12-01T10:00");
+  });
+
+  it("formatDateTime returns a readable Jerusalem-time string", () => {
+    const result = formatDateTime("2026-12-01T08:00:00Z");
+    expect(result).toContain("10:00");
   });
 });

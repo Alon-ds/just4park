@@ -51,7 +51,16 @@ def validate_upload(content_type: str, data: bytes) -> None:
         raise AppError(VALIDATION, "Empty file", 422)
     if len(data) > MAX_BYTES:
         raise AppError(VALIDATION, "File too large", 413, {"max_bytes": MAX_BYTES})
-    if not data.startswith(_MAGIC[content_type]):
+    matches_content_type = data.startswith(_MAGIC[content_type])
+    if content_type == "image/webp":
+        # WebP uses a RIFF container with its own format identifier and declared size.
+        matches_content_type = (
+            matches_content_type
+            and len(data) >= 20
+            and data[8:12] == b"WEBP"
+            and int.from_bytes(data[4:8], "little") == len(data) - 8
+        )
+    if not matches_content_type:
         raise AppError(VALIDATION, "File content does not match its type", 415)
 
 

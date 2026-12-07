@@ -1,7 +1,19 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ARRAY, Boolean, DateTime, Float, ForeignKey, SmallInteger, String, func, text
+from sqlalchemy import (
+    ARRAY,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    SmallInteger,
+    String,
+    func,
+    text,
+)
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -23,6 +35,30 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class SavedLocation(Base):
+    __tablename__ = "saved_locations"
+    __table_args__ = (
+        Index(
+            "ix_saved_locations_user_slot",
+            "user_id",
+            "slot",
+            unique=True,
+            postgresql_where=text("slot IS NOT NULL"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    slot: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    name: Mapped[str] = mapped_column(String(120))
+    address: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    lat: Mapped[float] = mapped_column(Float)
+    lon: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Routine(Base):
     __tablename__ = "routines"
 
@@ -35,6 +71,14 @@ class Routine(Base):
     dest_lat: Mapped[float] = mapped_column(Float)
     dest_lon: Mapped[float] = mapped_column(Float)
     city: Mapped[str] = mapped_column(String, default=DEFAULT_CITY)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    origin_lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    origin_lon: Mapped[float | None] = mapped_column(Float, nullable=True)
+    days_of_week: Mapped[list[int] | None] = mapped_column(ARRAY(SmallInteger), nullable=True)
+    duration_minutes: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    max_budget_agorot: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    radius_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    parking_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class Trip(Base):

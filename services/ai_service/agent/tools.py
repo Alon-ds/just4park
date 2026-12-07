@@ -2,29 +2,36 @@ import inspect
 import re
 import uuid
 from collections.abc import Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 import httpx
 from langchain_core.tools import StructuredTool
-from pydantic import create_model
+from pydantic import ValidationError, create_model
 
 from services.ai_service.agent.context import AgentContext
 from services.ai_service.agent.places import TEL_AVIV_PLACES
 from services.ai_service.rag.retriever import retrieve
-from services.public_lots_service.services import ranking
 from services.shared.config import settings
 from services.shared.models import LotStatus
-from services.shared.schemas.search import RankedOption
+from services.shared.schemas.search_v2 import (
+    AvailabilityEvidenceSchema,
+    CoordV2,
+    ParkingKind,
+    PriceStatus,
+    RecommendedLotSchema,
+    SearchRequestV2,
+    SearchResponseV2,
+)
 
 __all__ = ["TEL_AVIV_PLACES", "build_tools", "ToolOutput"]
 
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 HTTP_TIMEOUT_S = 10.0
 MAX_RADIUS_M = 5000
-NEUTRAL_PRICE_NORM = 0.5  # lot without a published tariff: neither cheap nor expensive
 ERROR_PREFIX = "\u05e9\u05d2\u05d9\u05d0\u05d4"
 
 # (text for the LLM, artifact: {"sources": [...], "pending_action": {...}})
@@ -73,7 +80,7 @@ def _parse_dt(value: str) -> datetime:
 
 def _time_range(start_at: str, end_at: str) -> tuple[datetime, datetime]:
     start, end = _parse_dt(start_at), _parse_dt(end_at)
-    if end <= start:
+    if end.astimezone(UTC) <= start.astimezone(UTC):
         raise ToolError(
             "\u05d6\u05de\u05df \u05d4\u05e1\u05d9\u05d5\u05dd \u05d7\u05d9\u05d9\u05d1 \u05dc\u05d4\u05d9\u05d5\u05ea \u05d0\u05d7\u05e8\u05d9 \u05d6\u05de\u05df \u05d4\u05d4\u05ea\u05d7\u05dc\u05d4"
         )
@@ -141,31 +148,32 @@ class _Downstream:
         )
 
 
-def _freshness_note(lot: dict[str, Any]) -> str:
-    if lot["source"] == "none":
+def _freshness_note(availability: AvailabilityEvidenceSchema) -> str:
+    if availability.source == "none":
         return "\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05df \u05d6\u05de\u05d9\u05e0\u05d5\u05ea"
-    minutes = lot.get("freshness_minutes")
+    minutes = availability.freshness_minutes
     age = (
         f" (\u05dc\u05e4\u05e0\u05d9 {round(minutes)} \u05d3\u05e7\u05d5\u05ea)"
         if minutes is not None
         else ""
     )
-    if lot["is_stale"]:
+    if availability.is_stale:
         return ""  # staleness is stated inline with the status
-    if lot["source"] == "forecast":
+    if availability.source == "forecast":
         return "\u05ea\u05d7\u05d6\u05d9\u05ea \u05d4\u05d9\u05e1\u05d8\u05d5\u05e8\u05d9\u05ea, \u05dc\u05d0 \u05e0\u05ea\u05d5\u05df \u05d7\u05d9"
-    if lot["source"] == "sample":
+    if availability.source == "sample":
         return "\u05e0\u05ea\u05d5\u05e0\u05d9 \u05d3\u05d5\u05d2\u05de\u05d4 (\u05d3\u05de\u05d5), \u05dc\u05d0 \u05e0\u05ea\u05d5\u05df \u05d0\u05de\u05d9\u05ea\u05d9"
     return f"\u05e0\u05ea\u05d5\u05df \u05e2\u05d3\u05db\u05e0\u05d9{age}"
 
 
-def _lot_line(rank: int, lot: dict[str, Any], opt: RankedOption) -> str:
-    status = LotStatus(lot["status"])
-    if lot["source"] == "none":
+def _lot_line(rank: int, lot: RecommendedLotSchema) -> str:
+    availability = lot.availability
+    status = LotStatus(availability.tier.value)
+    if availability.source == "none":
         status = LotStatus.UNKNOWN
     status_text = STATUS_HE[status]
-    if lot["is_stale"] and status is not LotStatus.UNKNOWN:
-        minutes = lot.get("freshness_minutes")
+    if availability.is_stale and status is not LotStatus.UNKNOWN:
+        minutes = availability.freshness_minutes
         age = (
             f"\u05dc\u05e4\u05e0\u05d9 {round(minutes)} \u05d3\u05e7\u05d5\u05ea, "
             if minutes is not None
@@ -174,25 +182,26 @@ def _lot_line(rank: int, lot: dict[str, Any], opt: RankedOption) -> str:
         status_text += (
             f" ({age}\u05e0\u05ea\u05d5\u05df \u05dc\u05d0 \u05e2\u05d3\u05db\u05e0\u05d9)"
         )
+    total = lot.price.total_agorot
     price = (
-        f"₪{lot['tariff_day']:g} \u05dc\u05e9\u05e2\u05d4 (\u05d9\u05d5\u05dd)"
-        if lot.get("tariff_day") is not None
-        else "\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05df \u05ea\u05e2\u05e8\u05d9\u05e3"
+        f"₪{Decimal(total) / 100:.2f}"
+        if lot.price.status == PriceStatus.exact and total is not None
+        else "\u05de\u05d7\u05d9\u05e8 \u05dc\u05d0 \u05d9\u05d3\u05d5\u05e2"
     )
-    note = _freshness_note(lot)
+    note = _freshness_note(availability)
     return (
-        f"{rank}. [\u05d7\u05e0\u05d9\u05d5\u05df \u05e6\u05d9\u05d1\u05d5\u05e8\u05d9] {lot['name']} (id={lot['id']}) | \u05de\u05e8\u05d7\u05e7 {opt.distance_m:.0f} \u05de' | "
+        f"{rank}. [\u05d7\u05e0\u05d9\u05d5\u05df \u05e6\u05d9\u05d1\u05d5\u05e8\u05d9] {lot.name} (id={lot.lot_id}) | \u05de\u05e8\u05d7\u05e7 {lot.distance_m:.0f} \u05de' | "
         f"\u05e1\u05d8\u05d8\u05d5\u05e1: {status_text} | {note + ' | ' if note else ''}\u05ea\u05e2\u05e8\u05d9\u05e3: {price} | "
-        f"\u05e6\u05d9\u05d5\u05df {ranking.score(opt):.2f}"
+        f"\u05e6\u05d9\u05d5\u05df {lot.ranking.score:.2f}"
     )
 
 
-def _listing_line(rank: int, item: dict[str, Any], opt: RankedOption) -> str:
+def _listing_line(rank: int, item: dict[str, Any]) -> str:
     package = PACKAGE_HE.get(item["package_type"], item["package_type"])
     return (
-        f"{rank}. [\u05d7\u05e0\u05d9\u05d4 \u05e4\u05e8\u05d8\u05d9\u05ea] (listing_id={item['id']}) | \u05de\u05e8\u05d7\u05e7 {opt.distance_m:.0f} \u05de' | "
+        f"{rank}. [\u05d7\u05e0\u05d9\u05d4 \u05e4\u05e8\u05d8\u05d9\u05ea] (listing_id={item['id']}) | \u05de\u05e8\u05d7\u05e7 {item['distance_m']:.0f} \u05de' | "
         f"\u05e1\u05d8\u05d8\u05d5\u05e1: \u05d6\u05de\u05d9\u05e0\u05d4 \u05d1\u05d7\u05dc\u05d5\u05df \u05d4\u05d6\u05de\u05df \u05d4\u05de\u05d1\u05d5\u05e7\u05e9 (\u05dc\u05e4\u05d9 \u05d4\u05d6\u05de\u05d9\u05e0\u05d5\u05ea \u05e9\u05d4\u05d1\u05e2\u05dc\u05d9\u05dd \u05e4\u05e8\u05e1\u05dd) | \u05d7\u05d1\u05d9\u05dc\u05d4 {package} | "
-        f"\u05de\u05d7\u05d9\u05e8 \u05db\u05d5\u05dc\u05dc ₪{item['total']} | \u05d2\u05d9\u05e9\u05d4: {item['access_type']} | \u05e6\u05d9\u05d5\u05df {ranking.score(opt):.2f}"
+        f"\u05de\u05d7\u05d9\u05e8 \u05db\u05d5\u05dc\u05dc ₪{item['total']} | \u05d2\u05d9\u05e9\u05d4: {item['access_type']}"
     )
 
 
@@ -207,36 +216,60 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         end_at: str,
         radius_m: int = 800,
         max_price: float | None = None,
+        include_unknown_price_alternatives: bool = False,
     ) -> ToolOutput:
         start, end = _time_range(start_at, end_at)
-        radius_m = max(1, min(radius_m, MAX_RADIUS_M))  # downstream services cap at 5 km
-        # `at` lets the lots service use its forecast when the arrival is well in the future
-        base_params = {"lat": destination_lat, "lon": destination_lon, "radius_m": radius_m}
-        lot_params = {**base_params, "at": start.isoformat()}
+        radius_m = max(50, min(radius_m, MAX_RADIUS_M))
+        budget = Decimal(str(max_price)) if max_price is not None else None
+        if budget is not None and (not budget.is_finite() or budget < 0):
+            return _error("The parking budget must be a non-negative amount in ILS.")
+        try:
+            lot_request = SearchRequestV2(
+                destination=CoordV2(lat=destination_lat, lon=destination_lon),
+                radius_m=radius_m,
+                arrival_at=start,
+                exit_at=end,
+                max_total_agorot=int(budget * 100) if budget is not None else None,
+                include_unknown_price_alternatives=(
+                    budget is not None and include_unknown_price_alternatives
+                ),
+                parking_kind=ParkingKind.public,
+                routing_enabled=False,
+            )
+        except ValidationError:
+            return _error("The parking search destination or time window is invalid.")
         listing_params: dict[str, Any] = {
-            **base_params,
+            "lat": destination_lat,
+            "lon": destination_lon,
+            "radius_m": radius_m,
             "start_at": start.isoformat(),
             "end_at": end.isoformat(),
         }
-        if max_price is not None:
-            listing_params["max_price"] = max_price
+        if budget is not None:
+            listing_params["max_price"] = str(budget)
 
         failures: list[str] = []
-        lots: list[dict[str, Any]] = []
+        lots: list[RecommendedLotSchema] = []
+        alternatives: list[RecommendedLotSchema] = []
         listings: list[dict[str, Any]] = []
         try:
             data = await api.request(
                 "\u05d4\u05d7\u05e0\u05d9\u05d5\u05e0\u05d9\u05dd \u05d4\u05e6\u05d9\u05d1\u05d5\u05e8\u05d9\u05d9\u05dd",
                 lots_url,
-                "GET",
-                "/v1/lots/search",
-                params=lot_params,
+                "POST",
+                "/v1/lots/search/v2",
+                json=lot_request.model_dump(mode="json", exclude_none=True),
             )
-            lots = data["lots"]
+            public_search = SearchResponseV2.model_validate(data)
+            lots = public_search.recommendations
+            if lot_request.include_unknown_price_alternatives:
+                alternatives = public_search.unknown_price_alternatives
         except ToolError as exc:
             failures.append(
                 f"\u05d7\u05e0\u05d9\u05d5\u05e0\u05d9\u05dd \u05e6\u05d9\u05d1\u05d5\u05e8\u05d9\u05d9\u05dd: {exc} (\u05dc\u05d0 \u05d6\u05de\u05d9\u05df, \u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05e2\u05dc\u05d9\u05d4\u05dd)"
             )
+        except ValueError:
+            failures.append("The public parking service returned an invalid search result.")
         try:
             listings = await api.request(
                 "\u05e9\u05d5\u05e7 \u05d4\u05d7\u05e0\u05d9\u05d5\u05ea \u05d4\u05e4\u05e8\u05d8\u05d9\u05d5\u05ea",
@@ -255,63 +288,22 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
                 + " ".join(failures)
             )
 
-        if max_price is not None:
-            # lots search has no price filter; drop only lots whose known tariff exceeds the cap
-            lots = [x for x in lots if x.get("tariff_day") is None or x["tariff_day"] <= max_price]
-
-        max_tariff = max((x["tariff_day"] or 0.0 for x in lots), default=0.0)
-        max_total = max((float(x["total"]) for x in listings), default=0.0)
-        entries: list[tuple[RankedOption, str, dict[str, Any]]] = []
-        for lot in lots:
-            lot_status = LotStatus(lot["status"]) if lot["source"] != "none" else LotStatus.UNKNOWN
-            tariff = lot.get("tariff_day")
-            opt = RankedOption(
-                availability=ranking.availability(lot_status, lot["confidence"], lot["is_stale"]),
-                price_norm=tariff / max_tariff
-                if tariff is not None and max_tariff
-                else NEUTRAL_PRICE_NORM,
-                distance_norm=min((lot["distance_m"] or 0.0) / radius_m, 1.0),
-                preference_fit=ranking.DEFAULT_PREFERENCE_FIT,
-                freshness_minutes=lot["freshness_minutes"]
-                if lot["freshness_minutes"] is not None
-                else 1e6,
-                distance_m=lot["distance_m"] or 0.0,
-                lot_id=lot["id"],
-                kind="public_lot",
-            )
-            entries.append((opt, "lot", lot))
-        for item in listings:
-            # a listing is only returned when its published window covers the request
-            opt = RankedOption(
-                availability=ranking.availability(LotStatus.AVAILABLE, 1.0),
-                price_norm=float(item["total"]) / max_total if max_total else 0.0,
-                distance_norm=min(item["distance_m"] / radius_m, 1.0),
-                preference_fit=ranking.DEFAULT_PREFERENCE_FIT,
-                freshness_minutes=0.0,
-                distance_m=item["distance_m"],
-                lot_id=item["id"],
-                kind="private_listing",
-            )
-            entries.append((opt, "listing", item))
-
-        by_id = {(o.kind, o.lot_id): (k, row) for o, k, row in entries}
-        ranked = ranking.rank([o for o, _, _ in entries])
-        lines: list[str] = []
-        sources: list[str] = []
-        for n, opt in enumerate(ranked, start=1):
-            kind, row = by_id[(opt.kind, opt.lot_id)]
-            if kind == "lot":
-                lines.append(_lot_line(n, row, opt))
-                sources.append(f"lot:{row['id']}")
-            else:
-                lines.append(_listing_line(n, row, opt))
-                sources.append(f"listing:{row['id']}")
-        header = f"\u05ea\u05d5\u05e6\u05d0\u05d5\u05ea \u05d7\u05d9\u05e4\u05d5\u05e9 ({len(ranked)} \u05d0\u05e4\u05e9\u05e8\u05d5\u05d9\u05d5\u05ea, \u05de\u05d4\u05d8\u05d5\u05d1\u05d4 \u05dc\u05e4\u05d7\u05d5\u05ea \u05d8\u05d5\u05d1\u05d4):"
-        if not ranked:
+        lines = [_lot_line(index, lot) for index, lot in enumerate(lots, start=1)]
+        lines.extend(
+            _listing_line(index, item) for index, item in enumerate(listings, start=len(lots) + 1)
+        )
+        sources = [f"lot:{lot.lot_id}" for lot in lots]
+        sources.extend(f"listing:{item['id']}" for item in listings)
+        header = f"\u05ea\u05d5\u05e6\u05d0\u05d5\u05ea \u05d7\u05d9\u05e4\u05d5\u05e9 ({len(lines)} \u05d0\u05e4\u05e9\u05e8\u05d5\u05d9\u05d5\u05ea):"
+        if not lines:
             header = "\u05dc\u05d0 \u05e0\u05de\u05e6\u05d0\u05d5 \u05d0\u05e4\u05e9\u05e8\u05d5\u05d9\u05d5\u05ea \u05d7\u05e0\u05d9\u05d4 \u05d1\u05d8\u05d5\u05d5\u05d7 \u05d4\u05e0\u05ea\u05d5\u05df."
         footer = (["\u05d4\u05e2\u05e8\u05d4: " + " ".join(failures)] if failures else []) + [
             "\u05d6\u05de\u05d9\u05e0\u05d5\u05ea \u05de\u05d5\u05e6\u05d2\u05ea \u05e8\u05e7 \u05db\u05e4\u05d9 \u05e9\u05de\u05d5\u05e4\u05d9\u05e2\u05d4 \u05dc\u05e2\u05d9\u05dc; \u05d0\u05d9\u05df \u05dc\u05e9\u05e2\u05e8 \u05d6\u05de\u05d9\u05e0\u05d5\u05ea \u05e2\u05d1\u05d5\u05e8 '\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05df \u05d6\u05de\u05d9\u05e0\u05d5\u05ea'."
         ]
+        if alternatives:
+            lines.append("Parking alternatives with prices unavailable for budget verification:")
+            lines.extend(_lot_line(index, lot) for index, lot in enumerate(alternatives, start=1))
+            sources.extend(f"lot:{lot.lot_id}" for lot in alternatives)
         return "\n".join([header, *lines, *footer]), {"sources": sources}
 
     async def get_tariff_rules(lot_id: str) -> ToolOutput:
@@ -454,7 +446,8 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
             + places
             + "). "
             "radius_m: \u05e8\u05d3\u05d9\u05d5\u05e1 \u05d1\u05de\u05d8\u05e8\u05d9\u05dd. start_at/end_at: \u05d6\u05de\u05e0\u05d9\u05dd \u05d1-ISO 8601 (\u05e9\u05e2\u05d5\u05df \u05d9\u05e9\u05e8\u05d0\u05dc). "
-            "max_price: \u05ea\u05e7\u05e8\u05ea \u05de\u05d7\u05d9\u05e8 \u05d0\u05d5\u05e4\u05e6\u05d9\u05d5\u05e0\u05dc\u05d9\u05ea.",
+            "include_unknown_price_alternatives: true only if the user explicitly asks to see them. "
+            "max_price is the total stay budget in ILS. max_price: \u05ea\u05e7\u05e8\u05ea \u05de\u05d7\u05d9\u05e8 \u05d0\u05d5\u05e4\u05e6\u05d9\u05d5\u05e0\u05dc\u05d9\u05ea.",
         ),
         (
             get_tariff_rules,

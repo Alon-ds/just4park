@@ -14,6 +14,9 @@ venv/
 .idea/
 .vscode/
 
+# Local agent worktrees
+/.claude/worktrees/
+
 # Test and coverage output
 .pytest_cache/
 .coverage
@@ -28,10 +31,14 @@ build/
 node_modules/
 frontend/dist/
 
+# Temporary and local test files
+tmp/
+
 # cv-edge-service: uploaded/downloaded demo videos and YOLO weights
 data/
 *.pt
 docker-compose.override.yml
 
-# Claude Code worktrees
-.claude/worktrees/
+# Local browser test output
+frontend/test-results/
+frontend/playwright-report/

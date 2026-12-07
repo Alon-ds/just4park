@@ -1,6 +1,9 @@
 # Appeals Bedrock runtime check
 
-Run from the repository root with the existing Compose environment.
+Ticket extraction defaults to manual entry. Set `APPEALS_EXTRACTION_PROVIDER=bedrock`
+in the selected Compose environment file only after approving billable inference.
+Use `anthropic` to explicitly select the Anthropic adapter, or `disabled` for manual
+entry. Run the Bedrock check from the repository root after configuring it.
 
 ```sh
 docker compose up -d --build appeals-service

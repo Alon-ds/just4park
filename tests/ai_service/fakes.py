@@ -3,6 +3,7 @@
 import json
 import uuid
 from collections.abc import Callable, Sequence
+from decimal import Decimal
 from typing import Any
 
 import httpx
@@ -66,7 +67,8 @@ LOTS = {
             "source": "live",
             "freshness_minutes": 2.0,
             "is_stale": False,
-            "tariff_day": 12.0,
+            "tariff_day": 10.0,
+            "verified_total_agorot": 6000,
             "tariff_night": 6.0,
             "confidence": 1.0,
             "distance_m": 150.0,
@@ -150,8 +152,8 @@ class MockServices:
         if any(path.startswith(p) for p in self.failing_prefixes):
             return httpx.Response(503, json={"error": {"code": "INTERNAL", "message": "down"}})
         routes: dict[tuple[str, str], Callable[[], httpx.Response]] = {
-            ("GET", "/v1/lots/search"): lambda: httpx.Response(200, json=self.lots),
-            ("GET", "/v1/listings/search"): lambda: httpx.Response(200, json=LISTINGS),
+            ("POST", "/v1/lots/search/v2"): lambda: self._search_v2(request),
+            ("GET", "/v1/listings/search"): lambda: self._search_listings(request),
             ("GET", "/v1/routines"): lambda: httpx.Response(200, json=ROUTINES),
             ("POST", "/v1/quotes"): lambda: httpx.Response(
                 201,
@@ -174,3 +176,72 @@ class MockServices:
                     return httpx.Response(200, json=lot)
             return httpx.Response(404, json={"error": {"code": "NOT_FOUND", "message": "Lot"}})
         return httpx.Response(404, json={"error": {"code": "NOT_FOUND", "message": "no route"}})
+
+    def _search_v2(self, request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        budget = payload.get("max_total_agorot")
+        recommendations = []
+        alternatives = []
+        for lot in self.lots["lots"]:
+            total = lot.get("verified_total_agorot")
+            bucket = recommendations
+            if budget is not None:
+                if total is not None and total > budget:
+                    continue
+                if total is None:
+                    if not payload.get("include_unknown_price_alternatives"):
+                        continue
+                    bucket = alternatives
+            bucket.append(
+                {
+                    "lot_id": lot["id"],
+                    "name": lot["name"],
+                    "lat": lot["lat"],
+                    "lon": lot["lon"],
+                    "distance_m": lot["distance_m"],
+                    "driving": {"status": "unavailable"},
+                    "walking": {"status": "unavailable"},
+                    "price": {
+                        "status": "unavailable" if total is None else "exact",
+                        "total_agorot": total,
+                    },
+                    "availability": {
+                        "tier": lot["status"],
+                        "source": lot["source"],
+                        "is_stale": lot["is_stale"],
+                        "freshness_minutes": lot["freshness_minutes"],
+                        "confidence": lot["confidence"],
+                    },
+                    "ranking": {
+                        "score": lot["score"],
+                        "availability_score": 0,
+                        "price_score": 0,
+                        "drive_score": 0,
+                        "walk_score": 0,
+                        "distance_score": 0,
+                        "reasons": [],
+                        "missing": [],
+                        "limitations": [],
+                    },
+                }
+            )
+        return httpx.Response(
+            200,
+            json={
+                "recommendations": recommendations,
+                "unknown_price_alternatives": alternatives,
+                "total_candidates": len(self.lots["lots"]),
+                "shortlisted": len(self.lots["lots"]),
+                "routing_active": False,
+                "generated_at": "2030-01-02T06:00:00Z",
+            },
+        )
+
+    def _search_listings(self, request: httpx.Request) -> httpx.Response:
+        budget = request.url.params.get("max_price")
+        listings = (
+            LISTINGS
+            if budget is None
+            else [item for item in LISTINGS if Decimal(item["total"]) <= Decimal(budget)]
+        )
+        return httpx.Response(200, json=listings)
