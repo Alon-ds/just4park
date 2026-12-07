@@ -27,6 +27,8 @@ const forecastResponse = () => ({
     {
       ...lot,
       name: "Zero chance fixture",
+      price: { status: "exact", total_agorot: 2000, billed_hours: 2,
+        capped_by_daily_maximum: false, unavailable_reason: null },
       current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
       arrival_prediction: {
         status: "synthetic_demo", target_arrival_at: "2026-12-08T00:00:00Z",
@@ -40,6 +42,8 @@ const forecastResponse = () => ({
       ...lot,
       lot_id: "e2e-lot-b",
       name: "Other fixture",
+      price: { status: "exact", total_agorot: 4000, billed_hours: 2,
+        capped_by_daily_maximum: false, unavailable_reason: null },
       current_occupancy: { tier: "FULL", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
       arrival_prediction: {
         status: "synthetic_demo", target_arrival_at: "2026-12-08T00:00:00Z",
@@ -118,6 +122,7 @@ test("Search V2 keeps current occupancy separate and compares a zero percent for
   await expect(cards.first()).toContainText(`${he.lot.predictedFull} · 0%`);
   await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
   await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`);
+  await expect(cards.first()).toContainText("20.00");
   await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveAttribute(
     "aria-label", `${he.lot.predictedFull}: 0%`,
   );
@@ -128,4 +133,6 @@ test("Search V2 keeps current occupancy separate and compares a zero percent for
   await expect(comparison).toContainText(`${he.lot.syntheticPrediction}: 0%`);
   await expect(comparison).toContainText(he.status.AVAILABLE);
   await expect(comparison).toContainText(he.status.FULL);
+  await expect(comparison).toContainText("20.00");
+  await expect(comparison).toContainText("40.00");
 });

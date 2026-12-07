@@ -20,6 +20,7 @@ from services.shared.models.public_lot import (
     LotStat,
     LotStatus,
     OccupancySnapshot,
+    ParkingTariff,
     PublicLot,
 )
 from services.shared.models.rag import RagChunk
@@ -41,6 +42,7 @@ __all__ = [
     "LotStat",
     "LotStatus",
     "OccupancySnapshot",
+    "ParkingTariff",
     "PackageType",
     "ParkingOutcome",
     "Payment",

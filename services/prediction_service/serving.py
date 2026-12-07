@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from math import isfinite
+from numbers import Real
 from typing import Any, Literal
 
 from services.shared.config import settings
@@ -149,7 +151,13 @@ def predict_availability_batch(
         ):
             model_version, predictor = validated_models[model_horizon]
             probability = predictor(request)
-            if isinstance(probability, bool) or not 0 <= probability <= 1:
+            valid_probability = (
+                isinstance(probability, Real)
+                and not isinstance(probability, bool)
+                and isfinite(float(probability))
+                and 0 <= float(probability) <= 1
+            )
+            if not valid_probability:
                 usable_probability = None
                 reason = "registered model returned an invalid probability"
                 status = "unavailable"

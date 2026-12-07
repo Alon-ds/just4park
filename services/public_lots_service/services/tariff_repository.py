@@ -1,0 +1,211 @@
+"""Persistent, versioned storage for source-backed parking tariff evidence."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, date, datetime
+from typing import cast
+from urllib.parse import urlsplit
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from services.public_lots_service.services.pricing import CapPolicy, Tariff
+from services.public_lots_service.services.tariff_registry import stay_dates
+from services.shared.models import ParkingTariff, PublicLot
+
+
+def _fingerprint(
+    *,
+    lot_id: str,
+    source_name: str,
+    source_url: str,
+    raw_source_text: str,
+    effective_from: date,
+    effective_until: date | None,
+    verification_status: str,
+    rules: list[dict[str, object]],
+    discount_conditions: list[dict[str, object]],
+) -> str:
+    payload = {
+        "lot_id": lot_id,
+        "source_name": source_name,
+        "source_url": source_url,
+        "raw_source_text": raw_source_text,
+        "effective_from": effective_from.isoformat(),
+        "effective_until": effective_until.isoformat() if effective_until else None,
+        "verification_status": verification_status,
+        "rules": rules,
+        "discount_conditions": discount_conditions,
+    }
+    encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+async def upsert_tariff(
+    session: AsyncSession,
+    *,
+    lot_id: str,
+    source_name: str,
+    source_url: str,
+    effective_from: date,
+    effective_until: date | None,
+    verification_status: str,
+    raw_source_text: str,
+    rules: list[dict[str, object]],
+    discount_conditions: list[dict[str, object]] | None = None,
+    collected_at: datetime | None = None,
+    verified_at: datetime | None = None,
+) -> ParkingTariff:
+    """Insert one evidence version, returning the prior row for identical retries."""
+    if not lot_id.strip() or not source_name.strip() or not raw_source_text.strip():
+        raise ValueError("lot, source name, and raw source text are required")
+    parsed_url = urlsplit(source_url)
+    if parsed_url.scheme != "https" or not parsed_url.hostname:
+        raise ValueError("tariff source URL must use HTTPS")
+    if verification_status not in {"unverified", "verified", "retired"}:
+        raise ValueError("unsupported tariff verification status")
+    if verification_status == "verified" and verified_at is None:
+        raise ValueError("verified tariff requires a verification timestamp")
+    if effective_until is not None and effective_until < effective_from:
+        raise ValueError("tariff effective_until precedes effective_from")
+    collected = collected_at or datetime.now(UTC)
+    if collected.tzinfo is None or collected.utcoffset() is None:
+        raise ValueError("collected_at must be timezone-aware")
+    if verified_at is not None and (verified_at.tzinfo is None or verified_at.utcoffset() is None):
+        raise ValueError("verified_at must be timezone-aware")
+    discounts = discount_conditions or []
+    lot_row = await session.scalar(
+        select(PublicLot.id).where(PublicLot.id == lot_id).with_for_update()
+    )
+    if lot_row is None:
+        raise ValueError("tariff lot_id does not exist")
+    fingerprint = _fingerprint(
+        lot_id=lot_id,
+        source_name=source_name,
+        source_url=source_url,
+        raw_source_text=raw_source_text,
+        effective_from=effective_from,
+        effective_until=effective_until,
+        verification_status=verification_status,
+        rules=rules,
+        discount_conditions=discounts,
+    )
+    existing = await session.scalar(
+        select(ParkingTariff).where(
+            ParkingTariff.lot_id == lot_id,
+            ParkingTariff.source_fingerprint == fingerprint,
+        )
+    )
+    if existing is not None:
+        return existing
+    version = (
+        await session.scalar(
+            select(func.max(ParkingTariff.version)).where(ParkingTariff.lot_id == lot_id)
+        )
+        or 0
+    ) + 1
+    record = ParkingTariff(
+        lot_id=lot_id,
+        version=version,
+        source_fingerprint=fingerprint,
+        source_name=source_name,
+        source_url=source_url,
+        raw_source_text=raw_source_text,
+        collected_at=collected,
+        verified_at=verified_at,
+        effective_from=effective_from,
+        effective_until=effective_until,
+        verification_status=verification_status,
+        rules=rules,
+        discount_conditions=discounts,
+    )
+    session.add(record)
+    await session.flush()
+    return record
+
+
+async def find_current_tariff(
+    session: AsyncSession, lot_id: str, on_date: date
+) -> ParkingTariff | None:
+    """Return the newest verified tariff effective on the requested local date."""
+    return await session.scalar(
+        select(ParkingTariff)
+        .where(
+            ParkingTariff.lot_id == lot_id,
+            ParkingTariff.verification_status == "verified",
+            ParkingTariff.effective_from <= on_date,
+            (ParkingTariff.effective_until.is_(None) | (ParkingTariff.effective_until >= on_date)),
+        )
+        .order_by(ParkingTariff.effective_from.desc(), ParkingTariff.version.desc())
+        .limit(1)
+    )
+
+
+async def resolve_tariff_for_stay(
+    session: AsyncSession, lot_id: str, arrival_at: datetime, exit_at: datetime
+) -> tuple[Tariff, ParkingTariff | None]:
+    """Resolve only verified rules exactly representable by the shared calculator."""
+    first_day, last_day = stay_dates(arrival_at, exit_at)
+    record = await find_current_tariff(session, lot_id, first_day)
+    if record is None:
+        return Tariff(hourly_agorot=None), None
+    if record.effective_until is not None and last_day > record.effective_until:
+        return Tariff(hourly_agorot=None), None
+    next_version = await session.scalar(
+        select(ParkingTariff.id)
+        .where(
+            ParkingTariff.lot_id == lot_id,
+            ParkingTariff.verification_status == "verified",
+            ParkingTariff.effective_from > first_day,
+            ParkingTariff.effective_from <= last_day,
+        )
+        .limit(1)
+    )
+    if next_version is not None or record.discount_conditions:
+        return Tariff(hourly_agorot=None), record
+
+    hourly = [rule for rule in record.rules if rule.get("type") == "hourly"]
+    caps = [rule for rule in record.rules if rule.get("type") == "daily_max"]
+    if len(hourly) != 1 or len(caps) > 1 or len(hourly) + len(caps) != len(record.rules):
+        return Tariff(hourly_agorot=None), record
+    hourly_rule = hourly[0]
+    rate = hourly_rule.get("amount_agorot")
+    increment = hourly_rule.get("increment_minutes")
+    if (
+        set(hourly_rule) != {"type", "amount_agorot", "increment_minutes"}
+        or not isinstance(rate, int)
+        or isinstance(rate, bool)
+        or rate < 0
+        or increment != 60
+    ):
+        return Tariff(hourly_agorot=None), record
+    cap_amount: int | None = None
+    cap_policy: CapPolicy | None = None
+    if caps:
+        amount = caps[0].get("amount_agorot")
+        policy = caps[0].get("cap_policy")
+        if (
+            set(caps[0]) != {"type", "amount_agorot", "cap_policy"}
+            or not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount < 0
+            or policy not in {"entry", "rolling_24_hours"}
+        ):
+            return Tariff(hourly_agorot=None), record
+        cap_amount = amount
+        cap_policy = cast(CapPolicy, policy)
+    return (
+        Tariff(
+            hourly_agorot=rate,
+            daily_max_agorot=cap_amount,
+            verified=True,
+            source=record.source_url,
+            currency="ILS",
+            billing_unit="hour",
+            billing_increment_minutes=60,
+            cap_policy=cap_policy,
+        ),
+        record,
+    )

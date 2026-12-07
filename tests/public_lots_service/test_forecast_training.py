@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from math import exp, log
 
 import pytest
 from sqlalchemy import select
@@ -46,7 +47,41 @@ async def test_training_requires_three_unique_real_observations(db_session: Asyn
     assert await refresh_real_stats(db_session, [lot.id], now) == 1
     stat = (await db_session.scalars(select(LotStat))).one()
     assert stat.sample_count == 3
-    assert stat.avg_occupancy == (0.25 + 0.75 + 1.0) / 3
+    weights = [exp(-log(2) * days / 14) for days in (7, 14, 21)]
+    expected = sum(
+        value * weight for value, weight in zip((0.25, 0.75, 1.0), weights, strict=False)
+    ) / sum(weights)
+    assert stat.avg_occupancy == pytest.approx(expected)
+
+
+async def test_training_weights_recent_data_and_excludes_future_observations(
+    db_session: AsyncSession,
+) -> None:
+    lot = await add_lot(db_session, "recency-weighted", *CENTER)
+    now = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    for days_ago, status in (
+        (7, LotStatus.AVAILABLE),
+        (14, LotStatus.AVAILABLE),
+        (21, LotStatus.FULL),
+        (-7, LotStatus.FULL),
+    ):
+        observed_at = now - timedelta(days=days_ago)
+        db_session.add(
+            OccupancySnapshot(
+                lot_id=lot.id,
+                observed_at=observed_at,
+                fetched_at=now,
+                status=status,
+                confidence=1.0,
+                source="live",
+            )
+        )
+    await db_session.flush()
+
+    assert await refresh_real_stats(db_session, [lot.id], now) == 1
+    stat = (await db_session.scalars(select(LotStat))).one()
+    assert stat.sample_count == 3
+    assert stat.avg_occupancy < 0.5
 
 
 async def test_training_does_not_publish_thin_history(db_session: AsyncSession) -> None:

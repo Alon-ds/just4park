@@ -28,7 +28,7 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
-from services.public_lots_service.services.tariff_registry import resolve_tariff
+from services.public_lots_service.services.tariff_repository import resolve_tariff_for_stay
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -432,7 +432,7 @@ async def search_v2(
                 unavailable_reason="arrival time and parking duration are required",
             )
         else:
-            tariff, _ = resolve_tariff(c.lot_id, lot_arrival, lot_exit)
+            tariff, _ = await resolve_tariff_for_stay(session, c.lot_id, lot_arrival, lot_exit)
             minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
             calc = calculate_price(duration_minutes=minutes, tariff=tariff)
             price = PriceEstimateSchema(

@@ -8,6 +8,7 @@ import pytest
 from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,19 +20,35 @@ import services.shared.models  # noqa: F401  (register all tables on Base.metada
 from services.shared.auth import create_jwt
 from services.shared.database import Base, get_session
 from services.shared.models import User
+from tests.database_safety import validate_database_identity, validate_test_database_url
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://postgres:postgres@localhost:5432/just4park_test",
-)
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 
 
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession]:
+    if not TEST_DATABASE_URL:
+        raise ValueError("TEST_DATABASE_URL must explicitly target the isolated test database")
+    database_url = make_url(TEST_DATABASE_URL)
+    validate_test_database_url(database_url)
     engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:
+        result = await conn.execute(
+            text(
+                "SELECT current_database(), current_user, current_setting('transaction_read_only')"
+            )
+        )
+        actual_database, actual_user, read_only = result.one()
+        validate_database_identity(
+            expected_database=database_url.database or "",
+            expected_user=database_url.username or "",
+            actual_database=actual_database,
+            actual_user=actual_user,
+        )
+        if read_only == "on":
+            raise ValueError("TEST_DATABASE_URL connected to a read-only PostgreSQL session")
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
         await conn.run_sync(Base.metadata.drop_all)

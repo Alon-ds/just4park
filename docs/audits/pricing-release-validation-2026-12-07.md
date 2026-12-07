@@ -1,0 +1,170 @@
+# Pricing and Search V2 Release Validation — 2026-12-07
+
+## Scope and branch state
+
+This review branch starts from `codex/prediction-search-integration` at
+`b2cc7cc4cea50dedda098fa77c023a56b9f79a8c`. It does not modify the canonical,
+Codex source, or Claude source worktrees. No merge or deployment was performed.
+
+The local canonical checkout is `0c43d0f366517f2e88211837727d696239492482`; its
+remote is `0459f37caf16b785daf45246cfc889afe9061e60`. Three local commits are ahead:
+`7ae85648` (booking overlap constraint), `80785990` (local V4 checkpoint), and
+`0c43d0f3` (independent mypy baseline cleanup). The first two are common ancestors
+of the Codex and Claude work. `0c43d0f3` is not in either candidate branch.
+
+| Commit | Change | Reconciliation |
+| --- | --- | --- |
+| `7ae85648` | Prevent overlapping driver reservations | Shared by local canonical, Codex, and Claude; retain once through canonical history. |
+| `80785990` | Record local V4 integration checkpoint | Shared by local canonical, Codex, and Claude; retain once through canonical history. |
+| `0c43d0f3` | Clear independent mypy baseline findings | Local canonical only; include when preparing an integration branch from the latest canonical head. |
+| `b2cc7cc4` | Search V2 candidate-specific arrival prediction integration | Provisional base; keep current occupancy separate from candidate arrival prediction and tariff calculation. |
+| `191027ce` | Claude Phase 0 architecture audit | Retain as review context; it does not add runtime behavior. |
+| `03e67da9` | Allow historical forecast readings into Search V2 ranking | Do not transplant: it routes a current occupancy reading through ranking and overlaps the candidate-arrival forecast contract. |
+| `0e7b6969` | Recency-weighted historical training and sample-count confidence | Preserve weighted training and bounded data-quality confidence. Add a future-observation exclusion absent from the source commit. Confidence remains distinct from availability probability. |
+| `2de7ec93` | Add `GET /{lot_id}/forecast` | Do not transplant: its `availability_probability` is copied from `reading.confidence`, which is not a calibrated probability and is wrong for a live reading with confidence 1.0. It is also a second forecast contract. |
+| `ad51713e` | Frontend fetch and map the separate forecast endpoint | Do not transplant until a single forecast contract is agreed; Search V2 already carries per-candidate predictions. |
+| `4bbc9aab` (PR #82) | Forecast integrity and release-gate diagnostics | Prediction service implementation is already present in the provisional base. The only missing reusable artifact was `test_tournament_input_integrity.py`; it is included in this review branch. |
+
+The two forecast paths are not interchangeable: Search V2 supplies each lot's
+target arrival time to `predict_availability_batch`; Claude's direct endpoint
+reads an occupancy confidence value and labels it as probability. No Claude
+endpoint or frontend mapping was copied.
+
+## PostgreSQL coverage audit
+
+The report CSV is `tariff-coverage-2026-12-07.csv`. It contains all 145 rows read
+from the recovered PostgreSQL database in a transaction verified as
+`transaction_read_only = on`. No writes, migrations, fixture resets, or volume
+operations were performed against that database.
+
+| Measure | Result |
+| --- | ---: |
+| Parking lots | 145 |
+| Numeric daytime rates | 0 |
+| Numeric nighttime rates | 0 |
+| Numeric daily maximums | 0 |
+| Rows with raw tariff text or notes | 145 |
+| Verified calculable rates | 0 |
+| Lots missing a numeric or raw tariff field | 0 |
+| Lots missing a numeric/verified rate for calculation | 145 |
+| `gate_operator_id` populated | 0 |
+| Rows matching a broad tariff-policy complexity keyword heuristic | 141 |
+
+The keyword count is a review flag, not a semantic classification. It must not
+be reported as 141 proven ambiguous tariffs. All 145 remain unresolved for
+calculation because the schema has no verification status, source collection
+time, rule structure, or stable operator identity. Numeric tariff columns are
+empty even when free-form text contains prices.
+
+### Direct source comparison
+
+The municipality GIS layer identifies `code_achoza=21` as Arlozorov Park & Ride;
+the recovered DB row is `tlv_21` with the same source ID and displayed name. The
+live GIS response still reports a one-time ILS 24 price. The Ahuzot HaHof
+operator page for the matching lot reports ILS 36 for 24 hours.
+This is a confirmed source conflict. The operator site also states that the
+entrance sign controls and its web information is non-binding, so neither value
+can be certified as the final on-site price without sign verification. The CSV
+marks this row and includes both source links.
+
+The municipality parking page says Ahuzot tariffs were updated from 2026-08-01.
+The municipality finance minutes dated 2026-10-25 also change the resident
+discount duration to seven continuous days. Those current policy updates make
+the untimestamped GIS text unsuitable as verified pricing input.
+
+## Implementation in this review branch
+
+- Added local-only test database URL checks: loopback host, `_test` database name,
+  and dedicated `j4p_test` role are mandatory. Fixture code checks the connected
+  database and role, and rejects read-only sessions before any reset operation.
+  CI now uses the same dedicated test role.
+- Added `parking_tariffs`, a versioned JSONB tariff/evidence table with stable lot
+  foreign key, source fingerprint, effective dates, source text, collected and
+  verified timestamps, verification state, discount conditions, uniqueness,
+  range checks, and lookup index. The repository deduplicates identical imports
+  and versions changed evidence under a row lock.
+- Search V2 and standalone quotes now use the same persistent tariff resolver.
+  It calculates only verified, flat hourly tariffs with 60-minute billing and
+  explicitly represented entry or rolling-24-hour caps. Unsupported schedules,
+  discounts, and rule shapes fail closed as unavailable; they are not guessed.
+- Historical training uses a 14-day exponential half-life and excludes any
+  observation later than the training issue time. Sample-count confidence is a
+  bounded data-volume quality signal and is never used as availability
+  probability.
+- Invalid model outputs (booleans, nulls, strings, NaN, infinities, and values
+  outside [0, 1]) now abstain as unavailable instead of raising or being served.
+- Updated the AI-service response fake to include the required Search V2
+  prediction field, and added a database-backed 02:00 scenario with separate
+  current occupancy, candidate probabilities, and different verified fixture
+  tariffs. Fixture tariffs are synthetic and isolated to tests.
+
+No real tariffs were inserted. The verified operator page and GIS source
+conflict prevents safe import without manual confirmation of the authoritative
+on-site policy and exact stable ID mapping.
+
+## Integration and release findings
+
+### P0
+
+None identified in this review scope.
+
+### P1
+
+- **Do not release price estimates from existing GIS rows.** The 24-versus-36
+  shekel conflict for the same Ahuzot lot is confirmed, and the DB stores no
+  source timestamp or verification status. All production prices must remain
+  unavailable until rates are verified per stable lot ID.
+- **The pricing engine is intentionally incomplete for production tariffs.** It
+  supports only flat hourly/60-minute rules and explicit daily caps. Published
+  quarter-hour increments, first-hour pricing, fixed entry fees, day/night
+  windows, weekend/holiday rules, discounts, and DST-aware tariff transitions
+  are stored but currently rejected. Production pricing remains fail-closed;
+  exact calculations across those cases are not validated.
+
+### P2
+
+- No persisted parking-operator table or authoritative GIS-to-operator mapping
+  exists. All `gate_operator_id` fields are null, and raw GIS import timestamps
+  are not retained.
+- The tariff rule JSONB shape is flexible; ingestion must validate supported
+  rule schemas before an operator can mark an entry verified. The current engine
+  rejects unsupported keys to prevent silently ignoring terms.
+- Frontend hook lint reports three pre-existing cleanup warnings for stale
+  request serial refs in `SearchPage.tsx`; they are not errors and did not fail
+  the frontend suite.
+
+### P3
+
+- The pricing audit keyword heuristic should be replaced by explicit tariff
+  policy labels once official rule structures are collected.
+- The online Ahuzot tariff pages disclaim that posted content is informational
+  and that entrance signage controls; tariff verification should capture the
+  signage check or an operator confirmation with date.
+
+## Test and check evidence
+
+All database-backed tests were run against an isolated, disposable `pgvector`
+PostgreSQL 16 container with the dedicated `j4p_test` role, bound to loopback,
+and no volume. The recovered database volume was not touched by test code.
+
+The initial full-suite run on the provisional baseline reported 822 passed, 10
+skipped, and 6 failed. All six failures were AI-service tests whose mocked Search
+V2 payload omitted required `arrival_prediction`; the response fake was fixed,
+the AI tool tests passed 28/28, and the final full backend run passed 862 tests
+with 10 skips in 264.43 seconds.
+
+Final checks passed: `ruff check .`, Ruff format check (217 files), mypy (119
+source files), frontend Vitest (231 tests), Playwright Search V2 Chromium (2
+tests), TypeScript production build, Alembic clean upgrade/downgrade/re-upgrade,
+and `alembic check`. ESLint had 0 errors and 3 pre-existing hook warnings in
+`SearchPage.tsx`. No remote CI run exists because this isolated review branch has
+not been pushed.
+
+## Readiness
+
+**REQUEST_CHANGES.** Search V2 forecast integration is suitable as the provisional
+base and remains gated in production, but pricing is not integration-ready for
+real quotes: tariff source values conflict, 0/145 rates are verified, and the
+engine does not yet implement the published complex tariff policies. Merge only
+after authoritative per-lot tariff evidence, supported rule semantics, and a
+clean final full-suite/CI run are available.

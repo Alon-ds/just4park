@@ -205,6 +205,7 @@ class MockServices:
                         "status": "unavailable" if total is None else "exact",
                         "total_agorot": total,
                     },
+                    "arrival_prediction": {},
                     "availability": {
                         "tier": lot["status"],
                         "source": lot["source"],

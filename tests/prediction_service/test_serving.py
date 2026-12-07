@@ -143,6 +143,24 @@ def test_validated_model_is_served_only_after_release_gate(monkeypatch) -> None:
     assert served.model_version == "calibrated-v1"
 
 
+@pytest.mark.parametrize(
+    "invalid_probability", [True, None, "0.8", float("nan"), float("inf"), -0.01, 1.01]
+)
+def test_validated_model_rejects_non_numeric_and_non_finite_probabilities(
+    monkeypatch, invalid_probability
+) -> None:
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "validated_real")
+    monkeypatch.setattr(settings, "PREDICTION_RELEASE_GATE_PASSED", True)
+    issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
+    request = PredictionRequest("lot", issue, issue + timedelta(minutes=60))
+    model = {60: ("bad-output", lambda _request: invalid_probability)}
+
+    result = predict_availability_batch([request], validated_models=model)["lot"]
+
+    assert result.status == "unavailable"
+    assert result.probability_available is None
+
+
 def test_shadow_mode_never_returns_user_facing_probability(monkeypatch) -> None:
     monkeypatch.setattr(settings, "PREDICTION_MODE", "shadow")
     issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
