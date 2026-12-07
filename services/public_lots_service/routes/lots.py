@@ -35,6 +35,11 @@ from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import LotStatus, PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.forecast_contract import (
+    ForecastReliability,
+    ForecastResultSchema,
+    PredictedStatus,
+)
 from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
@@ -177,6 +182,52 @@ async def quote_price(
         lot_or_listing_id=lot_id, arrival_at=arrival_at, exit_at=exit_at
     )
     return await price_quote(request, user, session)
+
+
+@router.get("/{lot_id}/forecast", response_model=ForecastResultSchema)
+async def forecast(
+    lot_id: str,
+    arrival_at: AwareDatetime,
+    _user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ForecastResultSchema:
+    lot = await session.get(PublicLot, lot_id)
+    if lot is None:
+        raise AppError(NOT_FOUND, "Lot not found", 404)
+    now = datetime.now(UTC)
+    reading = await get_occupancy(session, lot.id, arrival_at, now=now)
+
+    factors: list[str] = []
+    if reading.source == "live":
+        factors.append("live_snapshot")
+    elif reading.source == "forecast":
+        factors.append("historical_average")
+    if reading.is_stale:
+        factors.append("stale_data")
+
+    reliability = _reading_reliability(reading)
+    return ForecastResultSchema(
+        lot_id=lot.id,
+        arrival_at=arrival_at,
+        issued_at=now,
+        predicted_status=PredictedStatus(reading.status.value),
+        availability_probability=reading.confidence if reading.source != "none" else None,
+        prediction_interval=None,
+        reliability=reliability,
+        model_version="lotstats-v2-recency",
+        evidence_volume=0,
+        contributing_factors=factors,
+    )
+
+
+def _reading_reliability(reading: OccupancyReading) -> ForecastReliability:
+    if reading.source == "none":
+        return ForecastReliability.insufficient_data
+    if reading.source == "live" and not reading.is_stale:
+        return ForecastReliability.high
+    if reading.confidence >= 0.6:
+        return ForecastReliability.medium
+    return ForecastReliability.low
 
 
 @router.get("/{lot_id}", response_model=LotOut)
