@@ -29,6 +29,7 @@ import type {
   VehicleType,
 } from "../types";
 import { API, http } from "./client";
+import type { ForecastResult } from "../lib/forecast-contract";
 import type { PriceQuote, PriceQuoteRequest } from "../lib/pricing-contract";
 
 export interface SearchParams {
@@ -99,6 +100,26 @@ export const lotsApi = {
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
   quote: (body: PriceQuoteRequest) =>
     http.post<PriceQuote>(`${API.lots}/v1/pricing/quote`, body).then((r) => r.data),
+  forecast: (lotId: string, arrivalAt: string): Promise<ForecastResult> =>
+    http
+      .get(`${API.lots}/v1/lots/${encodeURIComponent(lotId)}/forecast`, {
+        params: { arrival_at: arrivalAt },
+      })
+      .then((r) => {
+        const d = r.data as Record<string, unknown>;
+        return {
+          lotId: d.lot_id as string,
+          arrivalAt: d.arrival_at as string,
+          issuedAt: d.issued_at as string,
+          predictedStatus: d.predicted_status as ForecastResult["predictedStatus"],
+          availabilityProbability: d.availability_probability as number | null,
+          predictionInterval: d.prediction_interval as [number, number] | null,
+          reliability: d.reliability as ForecastResult["reliability"],
+          modelVersion: d.model_version as string,
+          evidenceVolume: d.evidence_volume as number,
+          contributingFactors: d.contributing_factors as string[],
+        };
+      }),
   configureGate: (id: string, body: { capacity: number; occupied: number; cv_enabled?: boolean }) =>
     http
       .put<GateCount>(`${API.lots}/v1/lots/${encodeURIComponent(id)}/gate`, body)
