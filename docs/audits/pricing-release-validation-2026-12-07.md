@@ -23,12 +23,17 @@ of the Codex and Claude work. `0c43d0f3` is not in either candidate branch.
 | `0e7b6969` | Recency-weighted historical training and sample-count confidence | Preserve weighted training and bounded data-quality confidence. Add a future-observation exclusion absent from the source commit. Confidence remains distinct from availability probability. |
 | `2de7ec93` | Add `GET /{lot_id}/forecast` | Do not transplant: its `availability_probability` is copied from `reading.confidence`, which is not a calibrated probability and is wrong for a live reading with confidence 1.0. It is also a second forecast contract. |
 | `ad51713e` | Frontend fetch and map the separate forecast endpoint | Do not transplant until a single forecast contract is agreed; Search V2 already carries per-candidate predictions. |
+| `264eed12` | Separate forecast confidence and probability | Fixes the earlier endpoint defect: probability is now null pending calibration and confidence is separate. Review this newer contract before frontend integration. |
+| `785094b8` | Add empirical baseline, model registry and shadow evaluation | Useful experimental infrastructure, but in-memory, without a live shadow pipeline, and current data does not meet release criteria. Do not activate in production. |
+| `bdaf972c` | Add context-provider verification and Codex handoff | Documents that only the GIS layer is active and other context sources remain disabled. |
 | `4bbc9aab` (PR #82) | Forecast integrity and release-gate diagnostics | Prediction service implementation is already present in the provisional base. The only missing reusable artifact was `test_tournament_input_integrity.py`; it is included in this review branch. |
 
-The two forecast paths are not interchangeable: Search V2 supplies each lot's
-target arrival time to `predict_availability_batch`; Claude's direct endpoint
-reads an occupancy confidence value and labels it as probability. No Claude
-endpoint or frontend mapping was copied.
+The two forecast paths remain distinct: Search V2 supplies each lot's target
+arrival time to `predict_availability_batch`; the direct endpoint reads the
+current lot-stat result. Its original probability defect is fixed by
+`264eed12`, which returns null pending calibration. No Claude endpoint or
+frontend mapping was copied into this review branch. The latest Claude contract
+still requires frontend handling of nullable probability before integration.
 
 ## PostgreSQL coverage audit
 
@@ -132,6 +137,13 @@ None identified in this review scope.
 - Frontend hook lint reports three pre-existing cleanup warnings for stale
   request serial refs in `SearchPage.tsx`; they are not errors and did not fail
   the frontend suite.
+- The latest Claude forecast schema is a breaking API change: probability is
+  null until calibration, with confidence supplied separately. This is safer
+  than the previous mapping, but frontend consumers need coordinated validation.
+- Claude's empirical baseline, model registry, and shadow store are in-memory;
+  there is no persisted model or live shadow-evaluation path. Its handoff reports
+  five distinct observation days, four weekdays, 34.5% hourly coverage, and no
+  calibrated probability model, so it remains experimental.
 
 ### P3
 
@@ -162,9 +174,11 @@ not been pushed.
 
 ## Readiness
 
-**REQUEST_CHANGES.** Search V2 forecast integration is suitable as the provisional
-base and remains gated in production, but pricing is not integration-ready for
-real quotes: tariff source values conflict, 0/145 rates are verified, and the
-engine does not yet implement the published complex tariff policies. Merge only
-after authoritative per-lot tariff evidence, supported rule semantics, and a
-clean final full-suite/CI run are available.
+**REQUEST_CHANGES.** Search V2 forecast integration is suitable as a provisional
+base and remains gated in production. The latest Claude commits fix the
+confidence/probability conflation and add experimental evaluation scaffolding,
+but the data is not production-ready and its new contract needs frontend review.
+Pricing is not integration-ready for real quotes: tariff source values conflict,
+0/145 rates are verified, and the engine does not implement published complex
+tariff policies. Integrate only after authoritative tariff evidence, supported
+rule semantics, forecast API reconciliation, and a clean full-suite/CI run.
