@@ -4,6 +4,7 @@ Every state change after extraction is an explicit user action (FR-17)."""
 
 import uuid
 from copy import deepcopy
+from datetime import date
 from typing import Any
 
 from sqlalchemy import func, select, update
@@ -17,7 +18,7 @@ from services.appeals_service.services import (
     extraction,
     storage,
 )
-from services.appeals_service.services.classification import classify_fine
+from services.appeals_service.services.classification import Classification, classify_fine
 from services.appeals_service.services.procedure import (
     PROCEDURE_VERSION,
     select_procedure,
@@ -294,10 +295,8 @@ def _classify_and_resolve(appeal: Appeal, fields: dict[str, Any]) -> None:
 
 
 def _select_procedure(
-    appeal: Appeal, classification: "Classification", fields: dict[str, Any]
+    appeal: Appeal, classification: Classification, fields: dict[str, Any]
 ) -> None:
-    from services.appeals_service.services.classification import Classification
-
     receipt_raw = (fields.get("receipt_date") or {}).get("value")
     receipt_date: date | None = None
     if receipt_raw:
@@ -305,7 +304,9 @@ def _select_procedure(
             receipt_date = date.fromisoformat(str(receipt_raw))
         except (ValueError, TypeError):
             pass
-    sel = select_procedure(classification, appeal.authority_key, receipt_date, clock.utcnow().date())
+    sel = select_procedure(
+        classification, appeal.authority_key, receipt_date, clock.utcnow().date()
+    )
     if sel.procedure:
         appeal.procedure_rule_id = sel.procedure.rule_id
         appeal.procedure_version = PROCEDURE_VERSION

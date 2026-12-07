@@ -12,18 +12,13 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from services.appeals_service.services.classification import (
-    MUNICIPAL_ENFORCEMENT,
     PARKING,
-    SCOOTER,
     UNKNOWN,
     UNSUPPORTED,
     Classification,
     ClassificationStatus,
 )
-from services.appeals_service.services.legal_sources import (
-    VerificationStatus,
-    get_verified_sources,
-)
+from services.appeals_service.services.legal_sources import VerificationStatus
 
 PROCEDURE_VERSION = "2026-12-08"
 

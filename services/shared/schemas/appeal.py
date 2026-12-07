@@ -120,9 +120,13 @@ class ClassificationOut(BaseModel):
 class ProcedureOut(BaseModel):
     rule_id: str
     version: str
+    procedure_type: str
+    description: str
+    deadline_days: int
+    deadline_basis: str
+    selection_status: str
     source_url: str
-    available_procedures: list[str]
-    source_citations: list[dict[str, str]]
+    alternatives: list[str]
 
 
 class CitationOut(BaseModel):
