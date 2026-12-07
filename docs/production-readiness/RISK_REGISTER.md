@@ -4,7 +4,7 @@ Severity: P0 critical (security/irreversible loss/unauthorized financial action)
 
 | ID | Sev | Risk | Evidence | Remediation status |
 |---|---|---|---|---|
-| RISK-01 (SEC-01) | P1 | Production accepted short/weak `JWT_SECRET` | `config.py` guard only rejected empty/default; new tests failed before the fix (4 red), pass after | **FIXED** in this PR (min 32 chars); full suite 560 passed |
+| RISK-01 (SEC-01) | P1 | Production accepted short/weak `JWT_SECRET` | `config.py` guard only rejected empty/default; new tests failed before the fix (4 red), pass after | **FIXED on `main`** via PR #96 (`check_jwt_secret`, >=32 bytes). Audit's own patch (4 red tests -> green, suite 560 passed) was superseded and removed when resolving the merge conflict |
 | RISK-02 (ARC-09) | P1 | Payments are mocked (`PAYMENT_PROVIDER="mock"`): bookings carry no real charge/refund | `marketplace_service/services/bookings.py:25` | OPEN: blocker for any production with real money; staging OK |
 | RISK-03 (SEC-02) | P1 | Frontend prod deps with high advisories: axios, react-router-dom | `npm audit --omit=dev`: 4 high | OPEN: needs semver-major bumps + vitest run; deliberately not bundled with this audit PR |
 | RISK-04 (CLD-03/04) | P1 (if >1 replica) | In-memory state and local-disk files break horizontal scaling | middleware.py, graph.py, storage.py | OPEN: keep single instance, or add Redis/S3 first |

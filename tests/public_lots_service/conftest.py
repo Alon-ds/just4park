@@ -6,9 +6,18 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.main import app
+from services.public_lots_service.services.routing_policy import routing_policy
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot, User
 
 CENTER = (32.0853, 34.7818)
+
+
+@pytest.fixture(autouse=True)
+def fresh_routing_policy():
+    """Provider limits and the client are process-wide; keep tests independent."""
+    routing_policy.reset()
+    yield
+    routing_policy.reset()
 
 
 @pytest.fixture

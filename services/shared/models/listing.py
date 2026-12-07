@@ -14,6 +14,7 @@ from services.shared.models.user import DEFAULT_CITY
 
 
 class ListingState(enum.StrEnum):
+    DRAFT = "draft"
     ACTIVE = "active"
     PAUSED = "paused"
 
@@ -35,7 +36,7 @@ class Listing(Base):
     access_type: Mapped[str] = mapped_column(String)
     state: Mapped[ListingState] = mapped_column(
         Enum(ListingState, name="listing_state", values_callable=enum_values),
-        default=ListingState.ACTIVE,
+        default=ListingState.DRAFT,
     )
     vehicle_limits: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     parking_right_type: Mapped[str | None] = mapped_column(String, default=None)

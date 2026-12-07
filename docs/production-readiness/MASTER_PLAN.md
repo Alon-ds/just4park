@@ -10,7 +10,7 @@ Statuses: NOT_STARTED / IN_PROGRESS / FAILED / BLOCKED / FIXED / VERIFIED / NOT_
 | T-03 | Frontend build+tests | 1 | - | `npm run build`, vitest | VERIFIED | build OK; 18 files/96 tests pass |
 | T-04 | Static security scan | 1 | - | bandit, pip-audit, npm audit run | VERIFIED | SECURITY_AUDIT.md. Semgrep NOT RUN |
 | T-05 | Auth/IDOR review | 1 | P1 | Every route classified | VERIFIED | OpenAPI dump; no IDOR found |
-| T-06 | JWT secret strength | 1 | P1 | Prod rejects <32-char secret | FIXED (needs peer review) | tests in `test_jwt_secret_guard.py`, `test_production_guard.py` |
+| T-06 | JWT secret strength | 1 | P1 | Prod rejects <32-char secret | FIXED (on main, PR #96; audit patch superseded) | `tests/test_jwt_secret_guard.py`, `tests/test_production_guard.py` on main |
 | T-07 | DB migration round trip | 1 | - | up/down/up and `alembic check` | VERIFIED | DATABASE_AUDIT.md |
 | T-08 | AI agent review | 2 | - | Loops, authz, isolation | VERIFIED (code read); live prompt injection NOT VERIFIED | AI_MODEL_AUDIT.md |
 | T-09 | Cloud gap analysis | 2 | - | Localhost/state/fs listed | VERIFIED (read) | CLOUD_MIGRATION_GAP_ANALYSIS.md |

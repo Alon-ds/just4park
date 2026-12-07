@@ -1,0 +1,73 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from services.public_lots_service.services.pricing import billable_minutes, calculate_price
+from services.public_lots_service.services.tariff_registry import resolve_tariff, stay_dates
+from services.shared.auth import get_current_user
+from services.shared.database import get_session
+from services.shared.errors import NOT_FOUND, AppError
+from services.shared.models import PublicLot, User
+from services.shared.schemas.pricing_contract import (
+    CalculationStatus,
+    PriceLineItemSchema,
+    PriceQuoteRequestSchema,
+    PriceQuoteSchema,
+)
+
+router = APIRouter(prefix="/v1/pricing", tags=["pricing"])
+
+
+@router.post("/quote", response_model=PriceQuoteSchema)
+async def quote(
+    request: PriceQuoteRequestSchema,
+    _user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> PriceQuoteSchema:
+    lot = await session.get(PublicLot, request.lot_or_listing_id)
+    if lot is None:
+        raise AppError(NOT_FOUND, "Parking lot not found", 404)
+
+    tariff, entry = resolve_tariff(lot.id, request.arrival_at, request.exit_at)
+    elapsed = request.exit_at.astimezone(UTC) - request.arrival_at.astimezone(UTC)
+    minutes = billable_minutes(elapsed)
+    calculation = calculate_price(duration_minutes=minutes, tariff=tariff)
+    first_day, last_day = stay_dates(request.arrival_at, request.exit_at)
+    # Weekend in Tel Aviv includes Friday and Saturday.
+    until_weekend = 0 if first_day.weekday() in {4, 5} else (4 - first_day.weekday()) % 7
+    spans_weekend = (last_day - first_day).days >= until_weekend
+    now = datetime.now(UTC)
+    line_items = (
+        [
+            PriceLineItemSchema(
+                label="Parking tariff",
+                amount_agorot=calculation.total_agorot or 0,
+            )
+        ]
+        if calculation.status == "exact"
+        else []
+    )
+    return PriceQuoteSchema(
+        id=str(uuid4()),
+        lot_or_listing_id=lot.id,
+        arrival_at=request.arrival_at,
+        exit_at=request.exit_at,
+        total_agorot=calculation.total_agorot,
+        line_items=line_items,
+        tariff_source=entry.source_description
+        if entry
+        else (lot.tariff_day_text or "municipality GIS tariff"),
+        tariff_source_url=entry.source_url if entry else None,
+        tariff_effective_from=entry.effective_from if entry else None,
+        tariff_effective_until=entry.effective_until if entry else None,
+        duration_minutes=minutes,
+        billing_policy=(tariff.cap_policy or "hourly") if calculation.status == "exact" else None,
+        calculated_at=now,
+        spans_midnight=first_day != last_day,
+        spans_weekend=spans_weekend,
+        calculation_status=CalculationStatus(calculation.status),
+        valid_until=now + timedelta(minutes=5),
+        unavailable_reason=calculation.reason if calculation.status == "unavailable" else None,
+    )

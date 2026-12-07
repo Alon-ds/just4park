@@ -145,7 +145,7 @@ describe("AppealsPage", () => {
     const file = new File(["x"], "ticket.png", { type: "image/png" });
     await userEvent.upload(screen.getByLabelText(t.upload), file);
     await userEvent.click(screen.getByRole("button", { name: t.upload }));
-    expect(api.upload).toHaveBeenCalledWith(file);
+    expect(api.upload).toHaveBeenCalledWith(file, expect.any(Function));
     expect(await screen.findByText(t.stepFields)).toBeInTheDocument();
     // Verify every displayed value immediately after upload, without manual entry.
     for (const [key, field] of Object.entries(extracted.fields)) {

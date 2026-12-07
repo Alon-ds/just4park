@@ -1,5 +1,9 @@
 # Just4Park agent instructions
 
+## Engineering task coordination (Claude Code and Codex)
+
+At the beginning of each engineering session, read `docs/engineering/WORKFLOW.md`, `docs/engineering/BACKLOG.md`, and GitHub issue [#59](https://github.com/Alon-ds/just4park/issues/59). Fetch the current remote versions; if the docs PR is still pending, read the documents from `origin/docs/engineering-task-board` using git show without changing the working tree. Follow the shared claim and checkpoint protocol. Work only on the next unblocked assigned task, check other agents' active claims and overlapping files, and post actual commit, PR, test and CI evidence to the issue. Do not treat a checkpoint as independent review. Keep the existing two-agent review rules, local-first scope and owner approval gates. No camera/CV development, no weather integration, no unvalidated production forecasts, no destructive historical data operations, no new paid resources, no deployment or merge without owner approval. Preserve earlier task IDs and historical trackers; avoid double-counting. Do not replace either agent instructions file with a sprint report.
+
 All source code, tests, configuration, prompts, and documentation must contain English text only. Localized UI strings may use Unicode escapes. Verify this with a repository-wide Hebrew code-point scan.
 
 Use the relevant repository skill before changing these areas:
@@ -31,7 +35,7 @@ proactive AI agent.
 - Frontend: React + Vite (`frontend/`, vitest)
 - AI: LangGraph agent + RAG, Langfuse, Anthropic
 - Infra: Docker Compose, GitHub Actions CI/CD, deploy to EC2
-- Tests: 306 pytest functions. Deploy ships exactly the commit CI
+- Tests: 583 pytest functions + 97 vitest. Deploy ships exactly the commit CI
   tested — never the moving branch tip.
 
 Default runtime environment is **production**: the system refuses to
@@ -136,6 +140,45 @@ From the deep scan of 30.11.2026 (`deep-scan-2026-11-30.md`):
   do not review it.
 - PRs stay small and single-purpose. A PR that touches auth,
   forecasts and search at once gets split before review.
+
+## 6a. Preventing branch divergence
+
+Learned the hard way on 07.12.2026: `integration/canonical-5199`
+reached 148 commits ahead of `main` with 26 pull requests open at
+once, several of them stacked on branches that were themselves
+already superseded. Reconciling that cost more than the features in
+it. These rules exist so it does not happen twice.
+
+- **One release line.** `main` is the only integration target. Do
+  not create a second long-lived integration branch to hold "the
+  good version". If `main` is not the good version, fix `main`.
+- **Rebase or merge `main` into your branch at least daily**, and
+  always before asking for review. A branch that cannot state how
+  many commits it is behind `main` is not ready for review.
+- **A branch lives for one task.** If it is still open after a week,
+  split it or land it. Long-lived branches are what diverge.
+- **Never stack a PR on an unmerged branch** unless the base PR is
+  already approved and only waiting on the merge gate. Stacks on
+  branches that later get superseded are unreviewable, and #67 on
+  #63 and #99 on #98 both ended up in that state.
+- **Check for supersession before opening or reviewing a PR.** Run
+  `git cherry <target> <branch>` and count the `+` lines: zero means
+  the target already contains the whole contribution, so close the
+  PR instead of reviewing it. Commit counts alone are misleading
+  after a rebase; the patch comparison is the honest number.
+- **Close superseded PRs the day they become superseded.** Do not
+  leave them open "for reference" — they get rebased, reviewed and
+  partially merged by someone who did not know.
+- **Never promote an older product over a newer approved baseline.**
+  Recovery and stabilization branches cut from an older `main` must
+  be rebased onto the approved baseline, never merged over it.
+- **Run the pinned dev tools, not your global install.** Install the
+  `dev` extra and run ruff and mypy from it. A global `ruff format`
+  at a different version rewrites files in a way CI rejects, which
+  is what turned a green branch red on 07.12.2026.
+- **A release promotion is reviewed as a diff against the target**,
+  not as a list of features. State explicitly what the target has
+  that the release does not, and confirm it is nothing.
 
 ## 7. Definition of done
 

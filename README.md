@@ -30,6 +30,19 @@ with the dev JWT secret, and `/auth/dev-login` is disabled.
 Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines),
 `host@demo.just4park` (owns 3 listings), `both@demo.just4park` (driver and host, owns 2 listings).
 
+## Integration acceptance
+
+See the [release handoff](docs/engineering/release-readiness-2026-12-04.md) for
+the disposable-stack verification queue, the current integration PR and
+remaining acceptance work.
+
+Host-approved requests, historical forecasts, assistant inference and external
+ticket extraction require explicit configuration. The example environment keeps
+these gates closed. For an approved disposable acceptance stack, enable
+`MARKETPLACE_REQUEST_BOOKING_ENABLED` only when running the host flow. Set
+`VITE_REQUEST_BOOKING_ENABLED=true` on the frontend dev server or build to expose
+the request option in that stack. Paid inference requires the corresponding assistant or extraction provider opt-in.
+
 ## Gate camera demo (cv-edge-service)
 
 A camera at a lot's gate counts cars crossing a virtual line with YOLO: a car entering takes a
@@ -54,8 +67,8 @@ Tests: `.venv/bin/pytest -q` (needs Postgres at `TEST_DATABASE_URL`, default
 
 ## Parking-ticket appeals
 
-`/appeals` in the app: upload a photo or PDF of a ticket, review the fields the vision model read
-(uncertain ones are marked), pick a ground and describe what happened, then edit and approve the
+`/appeals` in the app: upload a photo or PDF of a ticket, enter or review the ticket fields
+(uncertain extracted fields are marked), pick a ground and describe what happened, then edit and approve the
 letter. **Just4Park never submits for you.** After approval you download an autofill file and run,
 on your own computer:
 

@@ -4,7 +4,11 @@ import pytest
 
 from services.shared.config import DEV_JWT_SECRET, Settings, check_production_settings
 
-_GOOD = {"ENV": "prod", "JWT_SECRET": "a" * 64, "INTERNAL_API_KEY": "k"}
+_GOOD = {
+    "ENV": "prod",
+    "JWT_SECRET": "example-unit-test-signing-secret-with-32-bytes",
+    "INTERNAL_API_KEY": "k",
+}
 
 
 def _s(**over: str) -> Settings:
@@ -19,15 +23,16 @@ def test_prod_with_real_secrets_ok() -> None:
     check_production_settings(_s())
 
 
-@pytest.mark.parametrize("secret", ["", DEV_JWT_SECRET, "short-secret", "x" * 31])
+@pytest.mark.parametrize("secret", ["", DEV_JWT_SECRET, "change-me", "s" * 31, " " * 32])
 def test_prod_rejects_unsafe_jwt_secret(secret: str) -> None:
     with pytest.raises(RuntimeError, match="JWT_SECRET"):
         check_production_settings(_s(JWT_SECRET=secret))
 
 
-def test_prod_rejects_empty_internal_key() -> None:
+@pytest.mark.parametrize("key", ["", " ", "CHANGE_ME", "change-me"])
+def test_prod_rejects_default_internal_key(key: str) -> None:
     with pytest.raises(RuntimeError, match="INTERNAL_API_KEY"):
-        check_production_settings(_s(INTERNAL_API_KEY=""))
+        check_production_settings(_s(INTERNAL_API_KEY=key))
 
 
 @pytest.mark.parametrize(
@@ -37,6 +42,8 @@ def test_prod_rejects_empty_internal_key() -> None:
         "services.public_lots_service.main",
         "services.marketplace_service.main",
         "services.ai_service.main",
+        "services.appeals_service.main",
+        "services.cv_edge_service.main",
     ],
 )
 def test_every_service_refuses_to_start_unsafe(

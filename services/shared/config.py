@@ -2,12 +2,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-change-me"
-MIN_JWT_SECRET_LENGTH = 32  # HS256 key; deploy/env.example generates 64 hex chars
-
-
-def is_unsafe_jwt_secret(secret: str) -> bool:
-    """True for an empty, default or too-short signing secret (never acceptable outside dev)."""
-    return secret == DEV_JWT_SECRET or len(secret) < MIN_JWT_SECRET_LENGTH
+MIN_JWT_SECRET_BYTES = 32
 
 
 class Settings(BaseSettings):
@@ -20,12 +15,15 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8001/auth/google/callback"
     ANTHROPIC_API_KEY: str = ""
+    ASSISTANT_PROVIDER: str = "disabled"
+    ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)
     LANGFUSE_PUBLIC_KEY: str = ""
     LANGFUSE_SECRET_KEY: str = ""
     INTERNAL_API_KEY: str = ""
     USER_SERVICE_URL: str = "http://localhost:8001"
     PUBLIC_LOTS_SERVICE_URL: str = "http://localhost:8002"
     MARKETPLACE_SERVICE_URL: str = "http://localhost:8003"
+    MARKETPLACE_REQUEST_BOOKING_ENABLED: bool = False
     # cv-edge-service (gate camera demo)
     CV_MODEL: str = "yolov8n.pt"  # ultralytics downloads it on first use if not on disk
     YOLO_CONFIDENCE: float = Field(default=0.45, ge=0.0, le=1.0, allow_inf_nan=False)
@@ -36,16 +34,24 @@ class Settings(BaseSettings):
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     AWS_REGION: str = "us-east-1"
+    # Provider calls are fail-closed until explicitly enabled by server policy.
+    SEARCH_V2_ROUTING_ENABLED: bool = False
+    SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)
+    SEARCH_V2_ROUTE_TIMEOUT_SECONDS: float = Field(default=8.0, gt=0, le=30)
+    # Per process, not shared between replicas. One search uses up to 20 calls.
+    SEARCH_V2_ROUTE_CALLS_PER_USER_PER_MINUTE: int = Field(default=100, ge=1)
+    SEARCH_V2_ROUTE_CALLS_PER_DAY: int = Field(default=2000, ge=0)
     BEDROCK_MODEL: str = "us.anthropic.claude-sonnet-5-5"
+    APPEALS_EXTRACTION_PROVIDER: str = "disabled"
     # Fernet key (urlsafe base64, 32 bytes) for ticket files at rest. Required when ENV != 'dev'.
     # Generate with:
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-    APPEALS_EXTRACTION_PROVIDER: str = ""
     APPEALS_FILE_KEY: str = ""
     APPEALS_SERVICE_URL: str = "http://localhost:8005"
     # Public URL of the demo appeal form (served by appeals-service), opened by the local autofill
     # script. Production: https://<domain>/api/appeals/v1/appeals/demo-form
     APPEALS_DEMO_FORM_URL: str = "http://localhost:5173/api/appeals/v1/appeals/demo-form"
+    PUBLIC_LOT_FORECASTS_ENABLED: bool = False
     GIS_LAYER_970_URL: str = (
         "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query"
     )
@@ -57,15 +63,23 @@ settings = Settings()
 _DEV_HINT = " (ENV defaults to 'prod'; for local development set ENV=dev in .env)"
 
 
+def check_jwt_secret(s: Settings) -> None:
+    if s.ENV != "dev" and (
+        s.JWT_SECRET == DEV_JWT_SECRET or len(s.JWT_SECRET.strip().encode()) < MIN_JWT_SECRET_BYTES
+    ):
+        raise RuntimeError(
+            f"JWT_SECRET must contain at least {MIN_JWT_SECRET_BYTES} bytes when ENV != 'dev'"
+            + _DEV_HINT
+        )
+
+
 def check_production_settings(s: Settings | None = None) -> None:
     """Refuse to start with unsafe settings when ENV != 'dev'."""
     s = s or settings
     if s.ENV == "dev":
         return
-    if is_unsafe_jwt_secret(s.JWT_SECRET):
+    check_jwt_secret(s)
+    if s.INTERNAL_API_KEY.strip().lower() in {"", "change_me", "change-me"}:
         raise RuntimeError(
-            "JWT_SECRET must be a non-default value of at least "
-            f"{MIN_JWT_SECRET_LENGTH} characters when ENV != 'dev'" + _DEV_HINT
+            "INTERNAL_API_KEY must be set to a non-default value when ENV != 'dev'" + _DEV_HINT
         )
-    if not s.INTERNAL_API_KEY:
-        raise RuntimeError("INTERNAL_API_KEY must be set when ENV != 'dev'" + _DEV_HINT)

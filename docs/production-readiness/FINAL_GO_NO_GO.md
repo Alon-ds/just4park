@@ -7,11 +7,11 @@ Score: 61/100 (PRODUCTION_READINESS_SCORECARD.md).
 ## Why staging is reasonable
 - Verified on this commit: ruff/format/mypy clean, 560 pytest passed (10 skipped, real Postgres 16 + pgvector), 96 vitest passed, frontend build OK, migrations round-trip with no model drift.
 - No P0 found. Authorization on all business routes, double-booking prevention, idempotency, and the agent's no-autonomous-booking rule are sound by code reading and tests.
-- One P1 (weak JWT secrets accepted) was fixed in this PR.
+- One P1 (weak JWT secrets accepted on the audited base) is fixed on `main` by PR #96; this PR is now documentation-only.
 
 ## Conditions before staging
 1. Peer review of this PR by the non-author agent (repo rule) and a fresh CI run on the branch tip.
-2. Confirm the staging `JWT_SECRET` is at least 32 characters (the new guard will refuse to boot otherwise; `deploy/env.example` already recommends 64 hex).
+2. Confirm the staging `JWT_SECRET` is at least 32 characters (the guard on `main` refuses to boot otherwise; `deploy/env.example` already recommends 64 hex).
 3. Run a single instance per service (RISK-04).
 
 ## Conditions before production

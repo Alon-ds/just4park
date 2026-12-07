@@ -1,36 +1,53 @@
+import { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
-import { AppealsPage } from "./pages/AppealsPage";
-import { AuthCallbackPage } from "./pages/AuthCallbackPage";
-import { BookingPage } from "./pages/BookingPage";
-import { ChatPage } from "./pages/ChatPage";
-import { GateCameraPage } from "./pages/GateCameraPage";
-import { HostPage } from "./pages/HostPage";
+import { he } from "./i18n/he";
 import { LoginPage } from "./pages/LoginPage";
-import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { SearchPage } from "./pages/SearchPage";
+
+const AppealsPage = lazy(() => import("./pages/AppealsPage").then((m) => ({ default: m.AppealsPage })));
+const AuthCallbackPage = lazy(() => import("./pages/AuthCallbackPage").then((m) => ({ default: m.AuthCallbackPage })));
+const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
+const ChatPage = lazy(() => import("./pages/ChatPage").then((m) => ({ default: m.ChatPage })));
+const GateCameraPage = lazy(() => import("./pages/GateCameraPage").then((m) => ({ default: m.GateCameraPage })));
+const HostPage = lazy(() => import("./pages/HostPage").then((m) => ({ default: m.HostPage })));
+const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
+const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
+const RoutinesPage = lazy(() => import("./pages/RoutinesPage").then((m) => ({ default: m.RoutinesPage })));
 
 export function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/auth/callback" element={<AuthCallbackPage />} />
-      <Route
-        element={
-          <ProtectedRoute>
-            <Layout />
-          </ProtectedRoute>
-        }
-      >
-        <Route path="/" element={<SearchPage />} />
-        <Route path="/book" element={<BookingPage />} />
-        <Route path="/bookings" element={<MyBookingsPage />} />
-        <Route path="/host" element={<HostPage />} />
-        <Route path="/host/camera" element={<GateCameraPage />} />
-        <Route path="/chat" element={<ChatPage />} />
-        <Route path="/appeals" element={<AppealsPage />} />
-      </Route>
-    </Routes>
+    <ErrorBoundary>
+    <Suspense fallback={
+      <div className="route-loading" role="status">
+        <span className="spinner" aria-hidden="true" />
+        {he.common.loading}
+      </div>
+    }>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route
+          element={
+            <ProtectedRoute>
+              <Layout />
+            </ProtectedRoute>
+          }
+        >
+          <Route path="/" element={<SearchPage />} />
+          <Route path="/book" element={<BookingPage />} />
+          <Route path="/bookings" element={<MyBookingsPage />} />
+          <Route path="/routines" element={<RoutinesPage />} />
+          <Route path="/host" element={<HostPage />} />
+          <Route path="/host/camera" element={<GateCameraPage />} />
+          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/appeals" element={<AppealsPage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+        </Route>
+      </Routes>
+    </Suspense>
+    </ErrorBoundary>
   );
 }

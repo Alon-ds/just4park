@@ -36,6 +36,7 @@ MAX_THREADS = 500  # conversations kept in memory; least recently used are evict
 # One process-wide in-memory checkpointer: conversation_id -> LangGraph thread (lost on restart).
 _checkpointer = InMemorySaver()
 _threads: OrderedDict[str, None] = OrderedDict()  # LRU order of thread ids
+_thread_locks: dict[str, asyncio.Lock] = {}  # per-conversation concurrency guard
 
 
 def _touch_thread(thread_id: str) -> None:
@@ -44,6 +45,15 @@ def _touch_thread(thread_id: str) -> None:
     while len(_threads) > MAX_THREADS:
         evicted, _ = _threads.popitem(last=False)
         _checkpointer.delete_thread(evicted)
+        _thread_locks.pop(evicted, None)
+
+
+def _thread_lock(thread_id: str) -> asyncio.Lock:
+    lock = _thread_locks.get(thread_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _thread_locks[thread_id] = lock
+    return lock
 
 
 def trim_messages_window(messages: list[BaseMessage]) -> list[BaseMessage]:
@@ -103,6 +113,7 @@ def build_llm() -> BaseChatModel:
         api_key=settings.ANTHROPIC_API_KEY,  # type: ignore[arg-type]
         timeout=LLM_TIMEOUT_S,
         max_retries=1,
+        max_tokens=1024,
     )
 
 
@@ -273,19 +284,20 @@ async def run_agent(
     # sources/tool_calls accumulate in the checkpointed thread; report only this turn's share
     thread_id = config["configurable"]["thread_id"]
     _touch_thread(thread_id)
-    prior = (await graph.aget_state(config)).values
-    seen_sources, seen_calls = len(prior.get("sources", [])), len(prior.get("tool_calls", []))
-    repairs = _dangling_tool_replies(prior.get("messages", []))
-    state = await graph.ainvoke(
-        {
-            "messages": [*repairs, HumanMessage(message)],
-            "sources": [],
-            "tool_calls": [],
-            "pending_action": None,
-            "consecutive_errors": 0,
-        },
-        config,
-    )
+    async with _thread_lock(thread_id):
+        prior = (await graph.aget_state(config)).values
+        seen_sources, seen_calls = len(prior.get("sources", [])), len(prior.get("tool_calls", []))
+        repairs = _dangling_tool_replies(prior.get("messages", []))
+        state = await graph.ainvoke(
+            {
+                "messages": [*repairs, HumanMessage(message)],
+                "sources": [],
+                "tool_calls": [],
+                "pending_action": None,
+                "consecutive_errors": 0,
+            },
+            config,
+        )
     return AgentResult(
         response=_text(state["messages"][-1]),
         sources=list(dict.fromkeys(state["sources"][seen_sources:])),

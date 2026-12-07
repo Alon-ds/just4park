@@ -1,39 +1,148 @@
 """Amazon Location Routes v2 boundary for traffic aware driving estimates."""
 
-import asyncio
-from datetime import UTC, datetime, timedelta
+import logging
+import uuid
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import (
+    BotoCoreError,
+    ClientError,
+    ConnectTimeoutError,
+    CredentialRetrievalError,
+    NoCredentialsError,
+    PartialCredentialsError,
+    ReadTimeoutError,
+)
 
+from services.shared.config import settings
 from services.shared.errors import AppError
+
+logger = logging.getLogger(__name__)
 
 
 class RoutesClient(Protocol):
     def calculate_routes(self, **kwargs: Any) -> dict[str, Any]: ...
 
 
-async def driving_eta(
+def _provider_failure(exc: Exception) -> AppError:
+    correlation_id = uuid.uuid4().hex
+    status = 502
+    code = "ROUTES_UNAVAILABLE"
+    diagnostic_code = "AWS_PROVIDER_ERROR"
+
+    if isinstance(exc, NoCredentialsError | PartialCredentialsError | CredentialRetrievalError):
+        diagnostic_code = "AWS_CREDENTIALS_MISSING"
+    elif isinstance(exc, ClientError):
+        aws_code = exc.response.get("Error", {}).get("Code")
+        if aws_code in {"ExpiredToken", "ExpiredTokenException"}:
+            diagnostic_code = "AWS_CREDENTIALS_EXPIRED"
+        elif aws_code == "InvalidClientTokenId":
+            diagnostic_code = "AWS_CREDENTIALS_INVALID"
+        elif aws_code in {"AccessDenied", "AccessDeniedException"}:
+            diagnostic_code = "AWS_ACCESS_DENIED"
+        elif aws_code in {
+            "BadRequestException",
+            "InvalidParameterException",
+            "InvalidRequestException",
+            "ValidationException",
+        }:
+            diagnostic_code = "AWS_INVALID_REQUEST"
+    elif isinstance(exc, ConnectTimeoutError | ReadTimeoutError | TimeoutError):
+        code = "ROUTES_TIMEOUT"
+        status = 504
+        diagnostic_code = "AWS_PROVIDER_TIMEOUT"
+    elif isinstance(exc, ValueError | KeyError | IndexError | TypeError):
+        diagnostic_code = "AWS_INVALID_RESPONSE"
+    elif isinstance(exc, BotoCoreError):
+        diagnostic_code = "AWS_SDK_ERROR"
+
+    provider_request_id: str | None = None
+    if isinstance(exc, ClientError):
+        request_id = exc.response.get("ResponseMetadata", {}).get("RequestId")
+        if isinstance(request_id, str) and request_id.isascii() and len(request_id) <= 128:
+            provider_request_id = request_id
+
+    logger.warning(
+        "route_provider_failure correlation_id=%s diagnostic_code=%s provider_request_id=%s",
+        correlation_id,
+        diagnostic_code,
+        provider_request_id or "unavailable",
+    )
+    details = (
+        {"diagnostic_code": diagnostic_code, "correlation_id": correlation_id}
+        if settings.ENV == "dev"
+        else None
+    )
+    message = (
+        "Route estimate timed out" if code == "ROUTES_TIMEOUT" else "Route estimate is unavailable"
+    )
+    return AppError(code, message, status, details=details)
+
+
+def driving_seconds(
     client: RoutesClient,
     origin: tuple[float, float],
     destination: tuple[float, float],
     departure: datetime,
-) -> tuple[int, datetime]:
-    """Return AWS route duration and UTC arrival, without inventing a fallback."""
-    departure_utc = departure.astimezone(UTC)
+) -> int:
+    """Blocking AWS driving duration with traffic, without inventing a fallback.
+
+    Call through ``routing_policy``, which enforces limits and runs it off the event loop.
+    """
     try:
-        result = await asyncio.to_thread(
-            client.calculate_routes,
+        result = client.calculate_routes(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
-            DepartureTime=departure_utc.isoformat().replace("+00:00", "Z"),
+            DepartureTime=departure.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            LegAdditionalFeatures=["Summary"],
             TravelMode="Car",
             Traffic={"Usage": "UseTrafficData"},
         )
         seconds = result["Routes"][0]["Summary"]["Duration"]
-        if type(seconds) not in (int, float) or not 0 < seconds <= 86400:
+        if type(seconds) is not int or not 0 < seconds <= 86400:
             raise ValueError("Invalid route duration")
-    except (BotoCoreError, ClientError, ValueError, KeyError, IndexError, TypeError) as exc:
-        raise AppError("ROUTES_UNAVAILABLE", "Route estimate is unavailable", 502) from exc
-    duration_seconds = round(seconds)
-    return duration_seconds, departure_utc + timedelta(seconds=duration_seconds)
+    except (
+        BotoCoreError,
+        ClientError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ) as exc:
+        raise _provider_failure(exc) from exc
+    return round(seconds)
+
+
+def walking_seconds(
+    client: RoutesClient,
+    origin: tuple[float, float],
+    destination: tuple[float, float],
+) -> int:
+    """Blocking pedestrian duration from lot to destination.
+
+    Raises AppError("ROUTES_UNAVAILABLE") - never derives a duration from straight-line
+    distance.
+    """
+    try:
+        result = client.calculate_routes(
+            Origin=[origin[1], origin[0]],
+            Destination=[destination[1], destination[0]],
+            LegAdditionalFeatures=["Summary"],
+            TravelMode="Pedestrian",
+        )
+        seconds = result["Routes"][0]["Summary"]["Duration"]
+        if type(seconds) is not int or not 0 < seconds <= 7200:
+            raise ValueError("Invalid walking duration")
+    except (
+        BotoCoreError,
+        ClientError,
+        TimeoutError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+    ) as exc:
+        raise _provider_failure(exc) from exc
+    return round(seconds)

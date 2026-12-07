@@ -1,26 +1,33 @@
 export interface PriceQuoteRequest {
-  lotOrListingId: string;
-  arrivalAt: string; // ISO-8601 UTC
-  exitAt: string; // ISO-8601 UTC
-  tariffVersion?: string;
+  lot_or_listing_id: string;
+  arrival_at: string;
+  exit_at: string;
+  tariff_version?: string;
 }
 
 export interface PriceLineItem {
   label: string;
-  amountAgorot: number; // integer minor units (agorot = 1/100 shekel)
+  amount_agorot: number;
 }
 
 export interface PriceQuote {
   id: string;
-  lotOrListingId: string;
-  arrivalAt: string;
-  exitAt: string;
-  totalAgorot: number;
+  lot_or_listing_id: string;
+  arrival_at: string;
+  exit_at: string;
+  total_agorot: number | null;
   currency: "ILS";
-  lineItems: PriceLineItem[];
-  tariffSource: string;
-  spansMidnight: boolean;
-  spansWeekend: boolean;
-  calculationStatus: "exact" | "estimated" | "unavailable";
-  validUntil: string;
+  line_items: PriceLineItem[];
+  tariff_source: string;
+  tariff_source_url: string | null;
+  tariff_effective_from: string | null;
+  tariff_effective_until: string | null;
+  duration_minutes: number | null;
+  billing_policy: "hourly" | "rolling_24_hours" | "entry" | null;
+  calculated_at: string | null;
+  spans_midnight: boolean;
+  spans_weekend: boolean;
+  calculation_status: "exact" | "estimated" | "unavailable";
+  valid_until: string;
+  unavailable_reason: string | null;
 }

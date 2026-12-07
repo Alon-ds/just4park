@@ -155,6 +155,33 @@ bash /opt/just4park/scripts/deploy.sh    # picks up the certificate and enables 
 Renewal runs from certbot's systemd timer; nginx keeps serving the webroot, and the
 deploy hook reloads nginx with the new certificate.
 
+## Rollback
+
+If a deployment causes issues, roll back to the previous commit:
+
+```bash
+# Find the previous commit from the deploy history
+tail -5 /var/lib/just4park/deploy-history
+
+# Roll back (skips database migrations to avoid accidental downgrades)
+bash /opt/just4park/scripts/rollback.sh <previous-commit-sha>
+```
+
+The rollback script restores the previous frontend build from the backup kept by deploy.sh.
+If the previous build is not available, it rebuilds from the rolled-back commit.
+
+Database migrations are intentionally skipped during rollback. If the rolled-back code
+requires an older schema, handle the migration manually after verifying compatibility.
+
+## Deployment history
+
+Each deploy and rollback appends a line to `/var/lib/just4park/deploy-history`:
+
+```
+2026-12-06T15:30:00Z  <deployed-sha>  <previous-sha>
+2026-12-06T16:00:00Z  <rolled-back-sha>  ROLLBACK
+```
+
 ## Operations
 
 ```bash
@@ -163,3 +190,59 @@ systemctl status just4park-user
 sudo nginx -t && sudo systemctl reload nginx
 curl -s http://127.0.0.1:8001/health
 ```
+
+## Cloud options for owner review
+
+These designs describe proposed infrastructure. Pricing remains unverified.
+The read-only AWS Price List request in `us-east-1` returned an expired-session
+error. Use the selected region, expected traffic and storage with the
+[AWS Pricing Calculator](https://calculator.aws/) after AWS access is restored.
+No resources were created.
+
+```mermaid
+flowchart LR
+    Client[Driver or host]
+    Client --> MVP[Public nginx on one EC2 instance]
+    MVP --> Local[FastAPI and PostgreSQL on encrypted EBS]
+
+    Client --> Baseline[Public ALB and TLS]
+    Baseline --> EC2[Private EC2 application instances]
+    EC2 --> RDS[Private RDS PostgreSQL]
+
+    Client --> CDN[CloudFront]
+    CDN --> Static[Private S3 frontend bucket]
+    CDN --> ALB[Public ALB and TLS]
+    ALB --> ECS[Private ECS Fargate services]
+    ECS --> DB[Private Multi-AZ RDS PostgreSQL]
+    ECS -. Shared admission controls if needed .-> Cache[Private ElastiCache]
+```
+
+| Option | Boundary and deployment | Recovery and scaling | Monthly cost inputs |
+| --- | --- | --- | --- |
+| Low-cost MVP | nginx terminates TLS on one EC2 instance. Backend ports and PostgreSQL stay on loopback. Use the existing exact-commit systemd workflow. Store encrypted backups off-instance. | One failure domain. Replace the host from a documented image and restore data into an isolated database first. Validate memory under builds and CV stays at the edge. | EC2 instance hours, encrypted EBS and snapshot GB, public IPv4 hours, storage requests, egress, and logs. |
+| Production baseline | ALB accepts HTTPS only. EC2 services and RDS sit in private subnets. Security groups restrict database ingress to the application. Separate deployment and runtime IAM roles, managed secrets and scrubbed CloudWatch logs. | Maintain a deployment target across failure domains and use RDS backups. Check PostgreSQL extensions and migration behavior before cutover. Scale EC2 only after measuring per-host workload. | EC2 instance hours across instances, RDS hours and storage, ALB hours and LCUs, IPv4, network egress, backup storage, CloudWatch and Secrets Manager. |
+| Scalable | CloudFront serves frontend assets from private S3. ALB routes API requests to ECS Fargate services. RDS remains private. Provider admission uses a shared store if multi-instance verification warrants it. Keep raw CCTV at the edge. | Autoscale API services after measuring saturation. Isolate jobs that poll GIS and expire requests so worker retries and rolling deploys preserve idempotency. Restore PostgreSQL in a separate environment and check readiness before traffic changes. | Fargate vCPU and memory hours, Multi-AZ RDS and storage, ALB hours and LCUs, CloudFront requests and egress, S3, optional ElastiCache, networking, logs, backup storage and managed secrets. |
+
+For a comparable estimate, use 730 hours per month and separate fixed resources
+from requests, stored GB and transfer. Record the CPU architecture, number of
+always-on replicas and expected workload. Account discounts, taxes, optional
+inference and provider-specific costs require separate evidence and approval.
+
+## Backup and restore acceptance
+
+- Back up PostgreSQL with encryption and an off-instance copy in the MVP.
+  A managed tier should use automated backups and point-in-time restore.
+- Version encrypted object storage holding approved artifacts. Deletion and
+  lifecycle rules must preserve ticket and occupancy retention policy.
+- Keep the appeal document encryption key recoverable through an approved
+  secret rotation and backup procedure. A database restore alone cannot
+  decrypt past uploads after a key is lost.
+- Verify restores in a separate database. Confirm the migration head,
+  extensions, booking overlap constraint and user separation. Compare
+  counts and exercise representative search, bookings and appeals reads.
+- Proposed acceptance targets are one hour of data loss and four hours to
+  restore the MVP. A production baseline should validate fifteen minutes of
+  data loss and two hours to restore before accepting those commitments.
+- Use the last compatible, successfully tested release for rollback. Verify
+  that the deployed version can read any new booking states before moving
+  traffic back. Measure recovery time and retain the restore evidence.

@@ -1,0 +1,111 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { he } from "../i18n/he";
+import type { RecommendedLot } from "../api/services";
+import { RecommendedLotCard } from "./RecommendedLotCard";
+
+function makeLot(overrides: Partial<RecommendedLot> = {}): RecommendedLot {
+  return {
+    lot_id: "lot1",
+    name: "\u05d7\u05e0\u05d9\u05d5\u05df \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3",
+    lat: 32.07,
+    lon: 34.77,
+    address: "\u05e8\u05d7\u05d5\u05d1 \u05d4\u05e8\u05e6\u05dc 10",
+    parking_arrival_at: "2026-12-03T09:30:00+02:00",
+    destination_arrival_at: "2026-12-03T09:40:00+02:00",
+    driving: { duration_seconds: 300, status: "exact", provider: "aws" },
+    walking: { duration_seconds: 600, status: "exact", provider: "aws" },
+    price: { total_agorot: 1550, status: "exact", billed_hours: 2, capped_by_daily_maximum: false, unavailable_reason: null },
+    availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 0.9 },
+    distance_m: 450,
+    ranking: { score: 85, availability_score: 90, price_score: 80, drive_score: 70, walk_score: 60, distance_score: 75, reasons: [], missing: [], limitations: [] },
+    ...overrides,
+  };
+}
+
+describe("RecommendedLotCard", () => {
+  it("renders lot name, rank and price", () => {
+    render(<RecommendedLotCard lot={makeLot()} rank={1} />);
+    expect(screen.getByRole("heading", { name: /\u05d7\u05e0\u05d9\u05d5\u05df/ })).toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
+    expect(screen.getByText(`${he.common.shekel}15.50`)).toBeInTheDocument();
+  });
+
+  it("shows free cost for zero agorot", () => {
+    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: 0, status: "exact", billed_hours: 0, capped_by_daily_maximum: false, unavailable_reason: null } })} rank={1} />);
+    expect(screen.getByText(he.lot.freeCost)).toBeInTheDocument();
+  });
+
+  it("shows unknown cost when status is unavailable", () => {
+    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: null, status: "unavailable", billed_hours: null, capped_by_daily_maximum: false, unavailable_reason: "no tariff" } })} rank={1} />);
+    expect(screen.getByText(he.lot.unknownCost)).toBeInTheDocument();
+  });
+
+  it("shows route unavailable for unavailable driving", () => {
+    render(<RecommendedLotCard lot={makeLot({ driving: { duration_seconds: null, status: "unavailable", provider: null } })} rank={1} />);
+    const dds = screen.getAllByText(he.lot.routeUnavailable);
+    expect(dds.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("shows stale warning when availability is stale", () => {
+    render(<RecommendedLotCard lot={makeLot({ availability: { tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 15, confidence: 0.5 } })} rank={1} />);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(screen.getByText(/⚠/)).toBeInTheDocument();
+  });
+
+  it("shows forecast note for forecast source", () => {
+    render(<RecommendedLotCard lot={makeLot({ availability: { tier: "LIMITED", source: "forecast", is_stale: false, freshness_minutes: null, confidence: 0.7 } })} rank={1} />);
+    expect(screen.getByText((_content, el) => el?.tagName === "P" && !!el.textContent?.includes(he.lot.forecastDetail))).toBeInTheDocument();
+  });
+
+  it("shows sample badge for sample source", () => {
+    render(<RecommendedLotCard lot={makeLot({ availability: { tier: "AVAILABLE", source: "sample", is_stale: false, freshness_minutes: null, confidence: 0.6 } })} rank={1} />);
+    expect(screen.getByText(he.lot.sampleDetail)).toBeInTheDocument();
+  });
+
+  it("shows unknown source note", () => {
+    render(<RecommendedLotCard lot={makeLot({ availability: { tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0 } })} rank={1} />);
+    expect(screen.getByText(he.lot.unknownSource)).toBeInTheDocument();
+  });
+
+  it("renders ranking reasons and limitations", () => {
+    const lot = makeLot({ ranking: { score: 50, availability_score: 50, price_score: 50, drive_score: 50, walk_score: 50, distance_score: 50, reasons: ["\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc"], missing: [], limitations: ["\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1"] } });
+    render(<RecommendedLotCard lot={lot} rank={2} />);
+    expect(screen.getByText("\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc")).toBeInTheDocument();
+    expect(screen.getByText("\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1")).toBeInTheDocument();
+  });
+
+  it("toggles tariff details on click", async () => {
+    const user = userEvent.setup();
+    render(<RecommendedLotCard lot={makeLot()} rank={1} />);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
+    expect(screen.getByRole("note")).toBeInTheDocument();
+  });
+
+  it("fires compare toggle callback", async () => {
+    const toggle = vi.fn();
+    const user = userEvent.setup();
+    render(<RecommendedLotCard lot={makeLot()} rank={1} onToggleCompare={toggle} />);
+    await user.click(screen.getByRole("button", { name: he.lot.addToCompare }));
+    expect(toggle).toHaveBeenCalledOnce();
+  });
+
+  it("shows remove from compare when comparing", () => {
+    render(<RecommendedLotCard lot={makeLot()} rank={1} comparing onToggleCompare={() => {}} />);
+    expect(screen.getByRole("button", { name: he.lot.removeFromCompare })).toBeInTheDocument();
+  });
+
+  it("renders navigation link with correct coordinates", () => {
+    render(<RecommendedLotCard lot={makeLot()} rank={1} />);
+    const link = screen.getByRole("link", { name: he.lot.navigateLot });
+    expect(link).toHaveAttribute("href", expect.stringContaining("32.07"));
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("hides address when null", () => {
+    render(<RecommendedLotCard lot={makeLot({ address: null })} rank={1} />);
+    expect(screen.queryByText(he.lot.address)).not.toBeInTheDocument();
+  });
+});

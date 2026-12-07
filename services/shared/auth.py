@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import ExpiredSignatureError, JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.shared.config import MIN_JWT_SECRET_LENGTH, is_unsafe_jwt_secret, settings
+from services.shared.config import check_jwt_secret, settings
 from services.shared.database import get_session
 from services.shared.errors import FORBIDDEN, AppError
 from services.shared.models import User
@@ -23,11 +23,7 @@ _WWW_AUTH = {"WWW-Authenticate": "Bearer"}
 
 
 def _secret() -> str:
-    if settings.ENV != "dev" and is_unsafe_jwt_secret(settings.JWT_SECRET):
-        raise RuntimeError(
-            f"JWT_SECRET must be a non-default value of at least {MIN_JWT_SECRET_LENGTH} "
-            "characters when ENV != 'dev'"
-        )
+    check_jwt_secret(settings)
     return settings.JWT_SECRET
 
 

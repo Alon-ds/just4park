@@ -4,7 +4,7 @@ Each category is scored 0-100 by the auditor from the evidence cited; scores are
 
 | Category | Weight | Score | Weighted | Basis |
 |---|---|---|---|---|
-| Security | 20% | 68 | 13.60 | Strong authz/idempotency design, no P0; weak-secret P1 fixed; prod frontend advisories open, token model basic |
+| Security | 20% | 68 | 13.60 | Strong authz/idempotency design, no P0; weak-secret P1 fixed on main (PR #96); prod frontend advisories open, token model basic |
 | Functional completeness | 15% | 65 | 9.75 | 560 backend + 96 frontend tests pass; payments mocked; CV not deployed; live external integrations NOT VERIFIED |
 | Cloud readiness | 15% | 45 | 6.75 | Single-host assumptions, in-memory state, local files, root containers |
 | Database | 10% | 82 | 8.20 | Exclusion constraint, Numeric money, timestamptz, clean migration round trip; no erasure path, perf NOT VERIFIED |

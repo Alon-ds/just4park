@@ -54,9 +54,9 @@ Fields: `precipitation_probability`, `precipitation`, `temperature_2m`, `apparen
 ## Configurable Thresholds (initial product values)
 
 ```python
-RAIN_PROBABILITY_THRESHOLD = 0.50   # 50 %
-HIGH_APPARENT_TEMP_C        = 32.0  # °C
-EXTREME_APPARENT_TEMP_C     = 38.0  # °C
+RAIN_PROBABILITY_THRESHOLD = 0.50  # 50 %
+HIGH_APPARENT_TEMP_C = 32.0  # °C
+EXTREME_APPARENT_TEMP_C = 38.0  # °C
 ```
 
 These are starting points for product tuning, not safety thresholds.
@@ -67,10 +67,10 @@ These are starting points for product tuning, not safety thresholds.
 
 | Condition | Message trigger |
 |-----------|----------------|
-| Rain during walk | גשם צפוי בזמן ההליכה |
-| Heavy rain | גשם כבד צפוי |
-| High apparent temperature | חום גבוה צפוי |
-| Extreme heat | חום קיצוני — מומלץ חניה קרובה |
+| Rain during walk | \u05d2\u05e9\u05dd \u05e6\u05e4\u05d5\u05d9 \u05d1\u05d6\u05de\u05df \u05d4\u05d4\u05dc\u05d9\u05db\u05d4 |
+| Heavy rain | \u05d2\u05e9\u05dd \u05db\u05d1\u05d3 \u05e6\u05e4\u05d5\u05d9 |
+| High apparent temperature | \u05d7\u05d5\u05dd \u05d2\u05d1\u05d5\u05d4 \u05e6\u05e4\u05d5\u05d9 |
+| Extreme heat | \u05d7\u05d5\u05dd \u05e7\u05d9\u05e6\u05d5\u05e0\u05d9 — \u05de\u05d5\u05de\u05dc\u05e5 \u05d7\u05e0\u05d9\u05d4 \u05e7\u05e8\u05d5\u05d1\u05d4 |
 
 ---
 

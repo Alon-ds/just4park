@@ -1,33 +1,46 @@
+from datetime import timedelta
+from typing import cast
+
+import pytest
+
 from services.public_lots_service.services.pricing import (
     Tariff,
+    billable_minutes,
     calculate_price,
 )
 
+# Minimal provenance required for an exact calculation.
+VERIFIED = dict(
+    verified=True,
+    source="test-source",
+    currency="ILS",
+    billing_unit="hour",
+    billing_increment_minutes=60,
+)
+
+
+# ---------------------------------------------------------------------------
+# PRICE-005 — tariff provenance
+# ---------------------------------------------------------------------------
+
 
 def test_missing_hourly_tariff_is_unavailable_not_free() -> None:
+    # With verified=False (default), provenance check fires before the hourly check.
     quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=None))
 
     assert quote.status == "unavailable"
     assert quote.total_agorot is None
-    assert quote.reason == "hourly tariff is unavailable"
 
 
-def test_duration_rounds_up_to_a_billed_hour() -> None:
-    quote = calculate_price(duration_minutes=61, tariff=Tariff(hourly_agorot=600))
-
-    assert quote.status == "exact"
-    assert quote.total_agorot == 1200
-    assert quote.billed_hours == 2
-
-
-def test_daily_maximum_caps_the_verified_hourly_total() -> None:
+def test_missing_hourly_tariff_with_provenance_is_unavailable() -> None:
+    # Even with full provenance, a None hourly rate is explicitly unavailable.
     quote = calculate_price(
-        duration_minutes=8 * 60,
-        tariff=Tariff(hourly_agorot=700, daily_max_agorot=3000),
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=None, **VERIFIED),
     )
 
-    assert quote.total_agorot == 3000
-    assert quote.capped_by_daily_maximum is True
+    assert quote.status == "unavailable"
+    assert quote.reason == "hourly tariff is unavailable"
 
 
 def test_unverified_tariff_cannot_produce_exact_price() -> None:
@@ -41,8 +54,197 @@ def test_unverified_tariff_cannot_produce_exact_price() -> None:
     assert quote.reason == "tariff provenance is not verified"
 
 
-def test_non_positive_duration_is_rejected() -> None:
-    quote = calculate_price(duration_minutes=0, tariff=Tariff(hourly_agorot=600))
+def test_default_tariff_is_unverified() -> None:
+    # Tariff.verified defaults to False — constructing one without explicit
+    # provenance fields must never produce an exact price.
+    quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=600))
+
+    assert quote.status == "unavailable"
+    assert quote.reason == "tariff provenance is not verified"
+
+
+def test_partial_provenance_is_still_unverified() -> None:
+    # verified=True but missing billing fields → not exact.
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=600, verified=True, source="gis"),
+    )
+
+    assert quote.status == "unavailable"
+
+
+# ---------------------------------------------------------------------------
+# PRICE-010 — billing duration precision
+# ---------------------------------------------------------------------------
+
+
+def test_duration_rounds_up_to_a_billed_hour() -> None:
+    quote = calculate_price(duration_minutes=61, tariff=Tariff(hourly_agorot=600, **VERIFIED))
+
+    assert quote.status == "exact"
+    assert quote.total_agorot == 1200
+    assert quote.billed_hours == 2
+
+
+def test_exactly_one_hour_bills_one_hour() -> None:
+    quote = calculate_price(duration_minutes=60, tariff=Tariff(hourly_agorot=600, **VERIFIED))
+
+    assert quote.total_agorot == 600
+    assert quote.billed_hours == 1
+
+
+def test_one_minute_bills_one_hour() -> None:
+    quote = calculate_price(duration_minutes=1, tariff=Tariff(hourly_agorot=600, **VERIFIED))
+
+    assert quote.billed_hours == 1
+
+
+def test_59_minutes_bills_one_hour() -> None:
+    quote = calculate_price(duration_minutes=59, tariff=Tariff(hourly_agorot=600, **VERIFIED))
+
+    assert quote.billed_hours == 1
+
+
+def test_60_minutes_1_second_bills_two_hours() -> None:
+    quote = calculate_price(
+        duration_minutes=billable_minutes(timedelta(hours=1, seconds=1)),
+        tariff=Tariff(hourly_agorot=600, **VERIFIED),
+    )
+
+    assert quote.billed_hours == 2
+    assert quote.total_agorot == 1200
+
+
+def test_zero_duration_is_rejected() -> None:
+    quote = calculate_price(duration_minutes=0, tariff=Tariff(hourly_agorot=600, **VERIFIED))
 
     assert quote.status == "unavailable"
     assert quote.reason == "duration must be positive"
+
+
+def test_negative_duration_is_rejected() -> None:
+    quote = calculate_price(duration_minutes=-1, tariff=Tariff(hourly_agorot=600, **VERIFIED))
+
+    assert quote.status == "unavailable"
+
+
+def test_very_long_stay_bills_correctly() -> None:
+    # 25 hours → 25 billed hours at 600 agorot each.
+    quote = calculate_price(
+        duration_minutes=25 * 60,
+        tariff=Tariff(hourly_agorot=600, **VERIFIED),
+    )
+
+    assert quote.billed_hours == 25
+    assert quote.total_agorot == 25 * 600
+
+
+# ---------------------------------------------------------------------------
+# PRICE-012 — daily maximum
+# ---------------------------------------------------------------------------
+
+
+def test_daily_maximum_caps_the_verified_hourly_total() -> None:
+    quote = calculate_price(
+        duration_minutes=8 * 60,
+        tariff=Tariff(
+            hourly_agorot=700, daily_max_agorot=3000, cap_policy="rolling_24_hours", **VERIFIED
+        ),
+    )
+
+    assert quote.total_agorot == 3000
+    assert quote.capped_by_daily_maximum is True
+
+
+def test_stay_below_daily_max_is_not_capped() -> None:
+    quote = calculate_price(
+        duration_minutes=2 * 60,
+        tariff=Tariff(
+            hourly_agorot=700, daily_max_agorot=3000, cap_policy="rolling_24_hours", **VERIFIED
+        ),
+    )
+
+    assert quote.total_agorot == 1400
+    assert quote.capped_by_daily_maximum is False
+
+
+def test_negative_daily_max_is_rejected() -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=600, daily_max_agorot=-1, **VERIFIED),
+    )
+
+    assert quote.status == "unavailable"
+    assert quote.reason == "daily maximum is invalid"
+
+
+# ---------------------------------------------------------------------------
+# PRICE-011 — negative/zero tariff values
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("invalid_rate", [True, 1.5, float("nan"), float("inf")])
+def test_non_integer_hourly_tariff_is_unavailable(invalid_rate: float | bool) -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=cast(int, invalid_rate), **VERIFIED),
+    )
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
+@pytest.mark.parametrize("invalid_cap", [True, 1.5, float("nan"), float("inf")])
+def test_non_integer_daily_cap_is_unavailable(invalid_cap: float | bool) -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(
+            hourly_agorot=600,
+            daily_max_agorot=cast(int, invalid_cap),
+            cap_policy="entry",
+            **VERIFIED,
+        ),
+    )
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
+def test_negative_hourly_tariff_is_unavailable() -> None:
+    quote = calculate_price(
+        duration_minutes=60,
+        tariff=Tariff(hourly_agorot=-1, **VERIFIED),
+    )
+
+    assert quote.status == "unavailable"
+    assert quote.reason == "hourly tariff is unavailable"
+
+
+@pytest.mark.parametrize(
+    ("hours", "total"), [(23, 3000), (24, 3000), (25, 3700), (48, 6000), (72, 9000)]
+)
+def test_verified_rolling_cap_applies_to_each_24_hour_period(hours: int, total: int) -> None:
+    quote = calculate_price(
+        duration_minutes=hours * 60,
+        tariff=Tariff(
+            hourly_agorot=700, daily_max_agorot=3000, cap_policy="rolling_24_hours", **VERIFIED
+        ),
+    )
+    assert quote.status == "exact"
+    assert quote.total_agorot == total
+
+
+def test_verified_entry_cap_applies_once() -> None:
+    quote = calculate_price(
+        duration_minutes=48 * 60,
+        tariff=Tariff(hourly_agorot=700, daily_max_agorot=3000, cap_policy="entry", **VERIFIED),
+    )
+    assert quote.total_agorot == 3000
+
+
+@pytest.mark.parametrize("hours", [8, 24, 25, 48, 72])
+def test_unknown_daily_cap_policy_cannot_produce_an_exact_price(hours: int) -> None:
+    quote = calculate_price(
+        duration_minutes=hours * 60,
+        tariff=Tariff(hourly_agorot=700, daily_max_agorot=3000, **VERIFIED),
+    )
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None

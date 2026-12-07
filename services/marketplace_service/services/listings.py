@@ -5,14 +5,23 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.marketplace_service.services import clock
 from services.marketplace_service.services.quotes import (
     covering_window,
     overlapping_bookings_stmt,
     price_for,
 )
+from services.shared.config import settings
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.geo import EARTH_RADIUS_M, haversine_m
-from services.shared.models import AvailabilityWindow, Listing, ListingState, PackageType
+from services.shared.models import (
+    AvailabilityWindow,
+    Booking,
+    BookingStatus,
+    Listing,
+    ListingState,
+    PackageType,
+)
 from services.shared.schemas.listing import (
     AvailabilityWindowCreate,
     AvailabilityWindowOut,
@@ -26,6 +35,13 @@ LISTING_NOT_ELIGIBLE = "LISTING_NOT_ELIGIBLE"
 BLOCKED_PARKING_RIGHTS = {"shared", "restricted"}
 ELIGIBLE_RENTAL = "permitted"
 METERS_PER_DEGREE = EARTH_RADIUS_M * 3.141592653589793 / 180
+
+
+def is_rentable(parking_right_type: str | None, rental_eligibility: str | None) -> bool:
+    """The approved eligibility policy: own parking with permitted rental."""
+    return (
+        parking_right_type not in BLOCKED_PARKING_RIGHTS and rental_eligibility == ELIGIBLE_RENTAL
+    )
 
 
 def _windows(
@@ -71,9 +87,11 @@ async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
 
 
 async def create_listing(
-    session: AsyncSession, host_id: uuid.UUID, data: ListingCreate
+    session: AsyncSession, host_id: uuid.UUID, data: ListingCreate, *, draft: bool = True
 ) -> ListingOut:
-    if (
+    if not draft and settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Public listing creation requires verification and review", 403)
+    if not draft and (
         data.parking_right_type in BLOCKED_PARKING_RIGHTS
         or data.rental_eligibility != ELIGIBLE_RENTAL
     ):
@@ -91,6 +109,7 @@ async def create_listing(
         vehicle_limits=data.vehicle_limits,
         parking_right_type=data.parking_right_type,
         rental_eligibility=data.rental_eligibility,
+        state=ListingState.DRAFT if draft else ListingState.ACTIVE,
     )
     session.add(listing)
     await session.flush()
@@ -99,9 +118,13 @@ async def create_listing(
     return await _out(session, listing)
 
 
-async def get_listing(session: AsyncSession, listing_id: uuid.UUID) -> ListingOut:
+async def get_listing(
+    session: AsyncSession, listing_id: uuid.UUID, user_id: uuid.UUID
+) -> ListingOut:
     listing = await session.get(Listing, listing_id)
     if listing is None:
+        raise AppError(NOT_FOUND, "Listing not found", 404)
+    if listing.state is ListingState.DRAFT and listing.host_id != user_id:
         raise AppError(NOT_FOUND, "Listing not found", 404)
     return await _out(session, listing)
 
@@ -116,11 +139,18 @@ async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOu
 async def update_listing(
     session: AsyncSession, host_id: uuid.UUID, listing_id: uuid.UUID, data: ListingUpdate
 ) -> ListingOut:
-    listing = await session.get(Listing, listing_id)
+    listing = (
+        await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
+    ).scalar_one_or_none()
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
     if listing.host_id != host_id:
         raise AppError(FORBIDDEN, "Not your listing", 403)
+    if data.state is not None and (
+        (listing.state is ListingState.DRAFT and data.state is not ListingState.DRAFT)
+        or (listing.state is not ListingState.DRAFT and data.state is ListingState.DRAFT)
+    ):
+        raise AppError(FORBIDDEN, "Draft publication requires verification and review", 403)
     if data.access_type is not None:
         listing.access_type = data.access_type
     if data.state is not None:
@@ -128,6 +158,28 @@ async def update_listing(
     if "vehicle_limits" in data.model_fields_set:
         listing.vehicle_limits = data.vehicle_limits
     if data.availability_windows is not None:
+        proposed = data.availability_windows
+        reservations = (
+            await session.execute(
+                select(Booking)
+                .where(
+                    Booking.listing_id == listing_id,
+                    Booking.status.in_((BookingStatus.CONFIRMED, BookingStatus.IN_USE)),
+                    Booking.end_at > clock.utcnow(),
+                )
+                .with_for_update()
+            )
+        ).scalars()
+        if any(
+            covering_window(proposed, booking.start_at, booking.end_at) is None
+            for booking in reservations
+        ):
+            await session.rollback()
+            raise AppError(
+                "AVAILABILITY_CONFLICT",
+                "Availability changes must preserve confirmed reservations",
+                409,
+            )
         old = await session.execute(
             select(AvailabilityWindow).where(AvailabilityWindow.listing_id == listing_id)
         )

@@ -17,6 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Reject unresolved merge conflict markers
+        run: |
+          if rg -n --hidden --glob '!.git/**' --glob '!node_modules/**' --glob '!*.lock' '^(<<<<<<<|=======|>>>>>>>)' .; then
+            echo 'Unresolved merge conflict markers found.'
+            exit 1
+          fi
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -140,3 +147,23 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  frontend-e2e:
+    name: Frontend Search V2 E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run deterministic Search V2 browser test
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:4173
+        run: npm run test:e2e -- e2e/search-v2.spec.ts --project=chromium

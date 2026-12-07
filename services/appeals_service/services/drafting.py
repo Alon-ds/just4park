@@ -183,16 +183,20 @@ def build_draft(
         else "\u05dc\u05e8\u05db\u05d1\u05d9"
     )
     where = f" \u05d1{location}" if location else ""
-    time_text = f" בשעה {violation_time}" if violation_time else ""
-    code_text = f', לפי "{violation_code}"' if violation_code else ""
-    note_text = f' הערת הפקח בדוח: "{inspector_note}".' if inspector_note else ""
+    time_text = f" \u05d1\u05e9\u05e2\u05d4 {violation_time}" if violation_time else ""
+    code_text = f', \u05dc\u05e4\u05d9 "{violation_code}"' if violation_code else ""
+    note_text = (
+        f' \u05d4\u05e2\u05e8\u05ea \u05d4\u05e4\u05e7\u05d7 \u05d1\u05d3\u05d5\u05d7: "{inspector_note}".'
+        if inspector_note
+        else ""
+    )
     lines = [
         "\u05dc\u05db\u05d1\u05d5\u05d3",
         f"\u05d4\u05ea\u05d5\u05d1\u05e2 \u05d4\u05e2\u05d9\u05e8\u05d5\u05e0\u05d9, {authority_name}",
         "",
         f"\u05d4\u05e0\u05d3\u05d5\u05df: \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc \u05d3\u05d5\u05d7 \u05d7\u05e0\u05d9\u05d4 \u05de\u05e1\u05e4\u05e8 {ticket}",
         "",
-        f'1. ביום {vdate:%d/%m/%Y}{time_text} נרשם {vehicle} דוח מספר {ticket}{where}, בגין "{reason}"{code_text}.{note_text}',
+        f'1. \u05d1\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}{time_text} \u05e0\u05e8\u05e9\u05dd {vehicle} \u05d3\u05d5\u05d7 \u05de\u05e1\u05e4\u05e8 {ticket}{where}, \u05d1\u05d2\u05d9\u05df "{reason}"{code_text}.{note_text}',
         f"2. \u05d0\u05e0\u05d9 \u05de\u05d1\u05e7\u05e9/\u05ea \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7 \u05de\u05d4\u05e0\u05d9\u05de\u05d5\u05e7 \u05d4\u05d1\u05d0: {g.label}.",
         f"3. \u05d4\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea: {user_facts.strip()}",
     ]

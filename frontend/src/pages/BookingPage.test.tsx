@@ -1,16 +1,18 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
 import type { Booking } from "../types";
 import { BookingPage } from "./BookingPage";
 
 const confirmBooking = vi.fn();
+const requestBooking = vi.fn();
 const getQuote = vi.fn();
 vi.mock("../api/services", () => ({
   marketplaceApi: {
     createQuote: vi.fn(),
+    requestBooking: (...args: unknown[]) => requestBooking(...args),
     getQuote: (...args: unknown[]) => getQuote(...args),
     confirmBooking: (...args: unknown[]) => confirmBooking(...args),
     cancelBooking: vi.fn(),
@@ -32,6 +34,8 @@ const booking: Booking = {
 describe("BookingPage", () => {
   beforeEach(() => {
     confirmBooking.mockReset();
+    requestBooking.mockReset();
+    sessionStorage.clear();
     getQuote.mockReset();
     getQuote.mockResolvedValue({
       id: "q-1",
@@ -43,6 +47,33 @@ describe("BookingPage", () => {
     });
     let n = 0;
     vi.spyOn(crypto, "randomUUID").mockImplementation(() => `key-${++n}` as `${string}-${string}-${string}-${string}-${string}`);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps the request option hidden by default", async () => {
+    vi.stubEnv("VITE_REQUEST_BOOKING_ENABLED", "false");
+    render(
+      <MemoryRouter initialEntries={["/book?quote=q-1"]}>
+        <BookingPage />
+      </MemoryRouter>,
+    );
+    await screen.findByRole("button", { name: he.booking.confirm });
+    expect(screen.queryByRole("button", { name: he.booking.requestApproval })).not.toBeInTheDocument();
+  });
+
+  it("uses the request endpoint and displays the pending state only when enabled", async () => {
+    vi.stubEnv("VITE_REQUEST_BOOKING_ENABLED", "true");
+    requestBooking.mockResolvedValueOnce({ ...booking, status: "pending", payment_status: "pending" });
+    render(
+      <MemoryRouter initialEntries={["/book?quote=q-1"]}>
+        <BookingPage />
+      </MemoryRouter>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: he.booking.requestApproval }));
+    expect(await screen.findByRole("heading", { name: he.booking.statusValues.pending })).toBeVisible();
+    expect(requestBooking).toHaveBeenCalledWith("q-1", "key-1");
+    expect(confirmBooking).not.toHaveBeenCalled();
   });
 
   it("reuses the same idempotency key when a failed confirm is retried", async () => {

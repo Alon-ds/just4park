@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from services.ai_service.agent.context import AgentContext
@@ -39,25 +41,50 @@ async def test_search_parking_includes_private_listings_with_ids(ctx: AgentConte
     assert "\u05d7\u05e0\u05d9\u05d4 \u05e4\u05e8\u05d8\u05d9\u05ea" in out
 
 
-async def test_search_parking_uses_shared_ranking_best_first(ctx: AgentContext) -> None:
+async def test_search_parking_preserves_the_public_api_ranking(ctx: AgentContext) -> None:
     out = await build_tools(ctx)["search_parking"].ainvoke(SEARCH)
     lines = [line for line in out.splitlines() if line[:2].strip().rstrip(".").isdigit()]
-    assert "lot-near" in lines[0]  # live AVAILABLE, closest, cheapest
-    assert "lot-unknown" in "".join(lines[-2:])
+    assert "lot-near" in lines[0]
+    assert "lot-unknown" in lines[1]
+    assert "lot-stale" in lines[2]
+    assert LISTING_ID in lines[3]
 
 
-async def test_search_parking_max_price_filters(
+async def test_search_parking_sends_a_strict_total_budget_for_the_full_stay(
     ctx: AgentContext, mock_services: MockServices
 ) -> None:
-    out = await build_tools(ctx)["search_parking"].ainvoke({**SEARCH, "max_price": 11})
-    assert "lot-near" not in out  # 12/h tariff above the cap
-    assert "lot-unknown" in out
-    assert (
-        "max_price"
-        in next(
-            r for r in mock_services.requests if r.url.path == "/v1/listings/search"
-        ).url.query.decode()
+    out = await build_tools(ctx)["search_parking"].ainvoke(
+        {**SEARCH, "end_at": "2030-01-02T16:00:00+02:00", "max_price": 25}
     )
+    assert "lot-near" not in out  # 60 ILS verified total across the requested stay.
+    assert "lot-unknown" not in out
+    assert LISTING_ID not in out
+    req = next(r for r in mock_services.requests if r.url.path == "/v1/lots/search/v2")
+    assert json.loads(req.content)["max_total_agorot"] == 2500
+    assert json.loads(req.content)["exit_at"] == "2030-01-02T16:00:00+02:00"
+    listing_req = next(r for r in mock_services.requests if r.url.path == "/v1/listings/search")
+    assert float(listing_req.url.params["max_price"]) == 25
+
+
+async def test_search_parking_displays_only_the_verified_total_for_a_budget_match(
+    ctx: AgentContext,
+) -> None:
+    out = await build_tools(ctx)["search_parking"].ainvoke({**SEARCH, "max_price": 60})
+    assert "lot-near" in out
+    assert "lot-unknown" not in out
+    assert "60.00" in out
+
+
+async def test_search_parking_keeps_opted_in_unknown_prices_distinct_from_budget_matches(
+    ctx: AgentContext,
+) -> None:
+    out = await build_tools(ctx)["search_parking"].ainvoke(
+        {**SEARCH, "max_price": 25, "include_unknown_price_alternatives": True}
+    )
+    section = "Parking alternatives with prices unavailable for budget verification:"
+    assert "lot-unknown" in out.split(section)[1]
+    assert "lot-unknown" not in out.split(section)[0]
+    assert "lot-near" not in out
 
 
 async def test_search_parking_partial_failure_still_reports_the_rest(
@@ -105,9 +132,9 @@ async def test_tariff_rules_for_unknown_lot_is_not_found_message(ctx: AgentConte
     )
 
 
-async def test_tariff_rules_includes_rag_text(ctx: AgentContext) -> None:
+async def test_tariff_rules_includes_the_reported_gis_rate(ctx: AgentContext) -> None:
     out = await build_tools(ctx)["get_tariff_rules"].ainvoke({"lot_id": "lot-near"})
-    assert "12" in out and "Live public-lots API record" in out
+    assert "day tariff: ₪10" in out and "Live public-lots API record" in out
 
 
 async def test_tariff_rules_does_not_use_rag(ctx: AgentContext) -> None:
@@ -116,7 +143,7 @@ async def test_tariff_rules_does_not_use_rag(ctx: AgentContext) -> None:
 
     ctx.retriever = broken
     out = await build_tools(ctx)["get_tariff_rules"].ainvoke({"lot_id": "lot-near"})
-    assert "12" in out and "Live public-lots API record" in out
+    assert "day tariff: ₪10" in out and "Live public-lots API record" in out
 
 
 async def test_legal_guidance_returns_sources_and_evidence_limits(ctx: AgentContext) -> None:
@@ -218,12 +245,16 @@ async def test_stale_lot_status_is_not_plain_available(ctx: AgentContext) -> Non
     assert "\u05e1\u05d8\u05d8\u05d5\u05e1: \u05e4\u05e0\u05d5\u05d9 |" in near_line
 
 
-async def test_search_parking_passes_start_time_as_at(
+async def test_search_parking_passes_explicit_arrival_and_keeps_routing_disabled(
     ctx: AgentContext, mock_services: MockServices
 ) -> None:
     await build_tools(ctx)["search_parking"].ainvoke(SEARCH)
-    req = next(r for r in mock_services.requests if r.url.path == "/v1/lots/search")
-    assert req.url.params["at"] == "2030-01-02T10:00:00+02:00"
+    req = next(r for r in mock_services.requests if r.url.path == "/v1/lots/search/v2")
+    body = json.loads(req.content)
+    assert body["arrival_at"] == START
+    assert body["exit_at"] == END
+    assert body["routing_enabled"] is False
+    assert body.get("departure_at") is None
 
 
 async def test_search_parking_labels_sample_data(

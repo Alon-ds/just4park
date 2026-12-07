@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
+import pytest
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +13,12 @@ from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
 from tests.public_lots_service.conftest import CENTER, add_lot, add_snapshot
 
 SEARCH = "/v1/lots/search"
+PRICE = "/v1/lots/{lot_id}/price"
+
+
+@pytest.fixture(autouse=True)
+def enable_forecast_for_historical_tests(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "PUBLIC_LOT_FORECASTS_ENABLED", True)
 
 
 async def test_search_returns_lots_within_radius(authed_client: httpx.AsyncClient, seeded_lots):
@@ -101,6 +108,35 @@ async def test_get_lot(authed_client: httpx.AsyncClient, seeded_lots):
     missing = await authed_client.get("/v1/lots/nope")
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "NOT_FOUND"
+
+
+async def test_price_endpoint_matches_verified_quote_policy(
+    authed_client: httpx.AsyncClient, seeded_lots
+):
+    params = {"arrival_at": "2026-12-05T10:00:00Z", "exit_at": "2026-12-05T11:01:00Z"}
+    response = await authed_client.get(PRICE.format(lot_id="near"), params=params)
+    post = await authed_client.post(
+        "/v1/pricing/quote", json={"lot_or_listing_id": "near", **params}
+    )
+    assert response.status_code == post.status_code == 200
+    assert response.json()["calculation_status"] == "unavailable"
+    assert response.json()["total_agorot"] is None
+    assert response.json()["unavailable_reason"] == post.json()["unavailable_reason"]
+
+
+async def test_price_endpoint_returns_unavailable_when_tariff_missing(
+    authed_client: httpx.AsyncClient, db_session: AsyncSession
+):
+    await add_lot(db_session, "no-price", CENTER[0], CENTER[1], tariff_day=None)
+    await db_session.commit()
+    response = await authed_client.get(
+        PRICE.format(lot_id="no-price"),
+        params={"arrival_at": "2026-12-05T10:00:00Z", "exit_at": "2026-12-05T11:00:00Z"},
+    )
+    assert response.status_code == 200
+    assert response.json()["calculation_status"] == "unavailable"
+    assert response.json()["total_agorot"] is None
+    assert response.json()["line_items"] == []
 
 
 async def test_ingest_requires_internal_key(anon_client: httpx.AsyncClient, monkeypatch):

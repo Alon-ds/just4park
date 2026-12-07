@@ -50,3 +50,7 @@ class BookingOut(BaseModel):
     nav_lat: float
     nav_lon: float
     total: Decimal
+
+
+class BookingRequestCreate(BookingCreate):
+    pass

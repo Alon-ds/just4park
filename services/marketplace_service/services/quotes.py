@@ -1,7 +1,8 @@
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, overload
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,7 @@ from services.shared.models import (
     PackageType,
     Quote,
 )
+from services.shared.schemas.listing import AvailabilityWindowCreate
 
 NOT_AVAILABLE = "NOT_AVAILABLE"
 QUOTE_TTL = timedelta(minutes=15)
@@ -42,9 +44,23 @@ def price_for(window: AvailabilityWindow, start_at: datetime, end_at: datetime) 
     return total.quantize(CENT)
 
 
+@overload
 def covering_window(
-    windows: list[AvailabilityWindow], start_at: datetime, end_at: datetime
-) -> AvailabilityWindow | None:
+    windows: Sequence[AvailabilityWindow], start_at: datetime, end_at: datetime
+) -> AvailabilityWindow | None: ...
+
+
+@overload
+def covering_window(
+    windows: Sequence[AvailabilityWindowCreate], start_at: datetime, end_at: datetime
+) -> AvailabilityWindowCreate | None: ...
+
+
+def covering_window(
+    windows: Sequence[AvailabilityWindow | AvailabilityWindowCreate],
+    start_at: datetime,
+    end_at: datetime,
+) -> AvailabilityWindow | AvailabilityWindowCreate | None:
     """The first single window containing [start_at, end_at)."""
     for window in sorted(windows, key=lambda w: w.start_at):
         if window.start_at <= start_at and end_at <= window.end_at:

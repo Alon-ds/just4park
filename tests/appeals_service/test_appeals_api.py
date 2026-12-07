@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import html
 from datetime import timedelta
 
@@ -89,14 +90,19 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     stored = await db_session.get(Appeal, aid)
     assert stored is not None
     assert set(stored.fields) == expected_names
-    assert stored.fields["violation_code"]["value"] == "סעיף 122 א. (ב)"
+    assert (
+        stored.fields["violation_code"]["value"] == "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)"
+    )
     assert stored.fields["payment_deadline"]["value"] == "2027-01-31"
 
     fetched = await client.get(f"/v1/appeals/{aid}")
     assert fetched.status_code == 200
     assert fetched.json()["fields"] == body["fields"]
 
-    corrected = {**FIELDS_BODY, "inspector_note": "הערת פקח שאושרה על ידי המשתמש"}
+    corrected = {
+        **FIELDS_BODY,
+        "inspector_note": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9",
+    }
     confirmed = await client.put(f"/v1/appeals/{aid}/fields", json=corrected)
     assert confirmed.status_code == 200, confirmed.text
     confirmed_fields = confirmed.json()["fields"]
@@ -107,7 +113,10 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     assert confirmed_fields["payment_deadline"]["source"] == "extracted"
 
     await db_session.refresh(stored)
-    assert stored.fields["inspector_note"]["value"] == "הערת פקח שאושרה על ידי המשתמש"
+    assert (
+        stored.fields["inspector_note"]["value"]
+        == "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+    )
     assert stored.fields["inspector_note"]["source"] == "user"
 
     answers = await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)
@@ -116,8 +125,11 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     assert drafted.status_code == 201, drafted.text
     draft_body = drafted.json()["draft"]["body"]
     assert "17:28" in draft_body
-    assert "סעיף 122 א. (ב)" in draft_body
-    assert "הערת פקח שאושרה על ידי המשתמש" in draft_body
+    assert "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)" in draft_body
+    assert (
+        "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+        in draft_body
+    )
 
 
 async def test_pdf_upload_supported(
@@ -126,6 +138,16 @@ async def test_pdf_upload_supported(
     resp = await upload(client, PDF, "application/pdf")
     assert resp.status_code == 201
     assert fake_extractor.calls[0][0] == "application/pdf"
+
+
+async def test_webp_upload_checks_container_before_extraction(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    webp = base64.b64decode("UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==")
+    assert (await upload(client, webp, "image/webp")).status_code == 201
+    assert (await upload(client, webp[:8] + b"WAVE" + webp[12:], "image/webp")).status_code == 415
+    assert (await upload(client, webp[:-2], "image/webp")).status_code == 415
+    assert fake_extractor.calls == [("image/webp", webp)]
 
 
 async def test_rejects_bad_files(client: httpx.AsyncClient, fake_extractor: FakeExtractor) -> None:
