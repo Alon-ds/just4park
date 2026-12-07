@@ -106,28 +106,37 @@ class AnthropicExtractor:
 class BedrockExtractor:
     """Extract ticket fields directly from the original image using Claude Vision on AWS Bedrock."""
 
+    _EXPIRED_CODES = frozenset(
+        {
+            "ExpiredToken",
+            "ExpiredTokenException",
+            "RequestExpired",
+        }
+    )
+
     def __init__(self, model: str | None = None) -> None:
         import boto3
 
-        self._client = boto3.client(
-            "bedrock-runtime",
-            region_name=settings.AWS_REGION,
-        )
+        self._boto3 = boto3
+        self._client = self._make_client()
         self._model = model or settings.BEDROCK_MODEL
+
+    def _make_client(self) -> Any:
+        return self._boto3.client("bedrock-runtime", region_name=settings.AWS_REGION)
 
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
         import asyncio
-        import json
+
+        from botocore.exceptions import ClientError
 
         if content_type == "application/pdf":
-            document_block = {
+            media_block: dict[str, Any] = {
                 "document": {
                     "format": "pdf",
                     "name": "parking-ticket",
                     "source": {"bytes": data},
                 }
             }
-            media_block = document_block
         else:
             image_format = {
                 "image/jpeg": "jpeg",
@@ -171,51 +180,62 @@ Required fields:
 
 Rules:
 - Preserve Hebrew text in Hebrew.
-- ticket_number must contain only the number printed on the ticket.
+- ticket_number must contain only the number printed on the ticket, preserving leading zeros.
 - violation_date must use YYYY-MM-DD format.
-- amount must contain only the fine amount.
+- amount must contain only the numeric fine amount in shekels.
 - If a value is missing or cannot be read reliably, use null.
 - confidence must be between 0.0 and 1.0.
 - violation_time must use HH:MM format.
-- violation_code must contain the offense/code/section printed on the ticket; do not infer a legal section.
-- inspector_note must contain only text actually written or printed as an inspector/officer note.
+- violation_code must contain the offense/code/section printed on the ticket; do not infer.
+- inspector_note must contain only text actually written or printed as an inspector note.
 - payment_deadline must use YYYY-MM-DD format.
-- Never calculate payment_deadline yourself. Return null unless a deadline is explicitly printed on the ticket.
+- Never calculate payment_deadline yourself. Return null unless explicitly printed.
+- authority must be the Hebrew name of the issuing municipality or authority as printed.
 
 """
 
         def call_bedrock() -> dict[str, Any]:
-            response = self._client.converse(
-                modelId=self._model,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            media_block,
-                            {"text": prompt},
-                        ],
-                    }
-                ],
-                inferenceConfig={
-                    "maxTokens": 3000,
-                },
-            )
-
-            content = response["output"]["message"]["content"]
-
-            text = next(item["text"] for item in content if "text" in item)
-
-            # Strip markdown code fences the model may wrap around JSON.
-            stripped = text.strip()
-            if stripped.startswith("```"):
-                stripped = stripped.split("\n", 1)[1] if "\n" in stripped else stripped[3:]
-                if stripped.endswith("```"):
-                    stripped = stripped[:-3]
-                stripped = stripped.strip()
-
-            return json.loads(stripped)
+            try:
+                return self._invoke(media_block, prompt)
+            except ClientError as exc:
+                aws_code = exc.response.get("Error", {}).get("Code", "")
+                if aws_code in self._EXPIRED_CODES:
+                    logger.warning("bedrock_credentials_expired, refreshing client")
+                    self._client = self._make_client()
+                    return self._invoke(media_block, prompt)
+                raise
 
         return await asyncio.to_thread(call_bedrock)
+
+    def _invoke(self, media_block: dict[str, Any], prompt: str) -> dict[str, Any]:
+        import json
+
+        response = self._client.converse(
+            modelId=self._model,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [media_block, {"text": prompt}],
+                }
+            ],
+            inferenceConfig={"maxTokens": 3000},
+        )
+
+        content = response["output"]["message"]["content"]
+        text = next(item["text"] for item in content if "text" in item)
+
+        stripped = text.strip()
+        if stripped.startswith("```"):
+            stripped = stripped.split("\n", 1)[1] if "\n" in stripped else stripped[3:]
+            if stripped.endswith("```"):
+                stripped = stripped[:-3]
+            stripped = stripped.strip()
+
+        try:
+            return json.loads(stripped)
+        except json.JSONDecodeError:
+            logger.warning("bedrock_malformed_json length=%d", len(stripped))
+            return {}
 
 
 _extractor: Extractor | None = None
@@ -342,7 +362,22 @@ async def extract_fields(content_type: str, data: bytes) -> tuple[FieldMap, bool
             exc_module,
             exc_type,
         )
-        return empty_fields(), False
+        problem = "extraction_failed"
+        from botocore.exceptions import ClientError, NoCredentialsError
+
+        if isinstance(exc, NoCredentialsError):
+            problem = "credentials_missing"
+        elif isinstance(exc, ClientError):
+            code = exc.response.get("Error", {}).get("Code", "")
+            if "Expired" in code:
+                problem = "credentials_expired"
+            elif "AccessDenied" in code:
+                problem = "access_denied"
+            elif "Throttl" in code:
+                problem = "rate_limited"
+        elif isinstance(exc, TimeoutError):
+            problem = "provider_timeout"
+        return empty_fields(problem), False
     if not raw:
         logger.warning("Extraction returned empty response")
         return empty_fields(), False
