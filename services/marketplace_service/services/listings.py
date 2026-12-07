@@ -171,7 +171,10 @@ async def update_listing(
             )
         ).scalars()
         if any(
-            covering_window(proposed, booking.start_at, booking.end_at) is None
+            not any(
+                window.start_at <= booking.start_at and booking.end_at <= window.end_at
+                for window in proposed
+            )
             for booking in reservations
         ):
             await session.rollback()
