@@ -1,5 +1,6 @@
 """Build coarse parking forecasts from unique real provider observations."""
 
+import math
 from collections import defaultdict
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -12,6 +13,7 @@ from services.shared.models import LotStat, LotStatus, OccupancySnapshot
 
 LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
 HISTORY_WINDOW = timedelta(days=90)
+RECENCY_HALF_LIFE = timedelta(days=14)
 MIN_SAMPLES = 3
 OCCUPANCY_VALUE = {
     LotStatus.AVAILABLE: 0.25,
@@ -88,10 +90,13 @@ async def refresh_real_stats(
         )
     ).all()
 
-    bins: dict[tuple[str, int, int], list[float]] = defaultdict(list)
+    bins: dict[tuple[str, int, int], list[tuple[float, float]]] = defaultdict(list)
+    half_life_secs = RECENCY_HALF_LIFE.total_seconds()
     for lot_id, observed_at, status in rows:
         local = observed_at.astimezone(LOCAL_TZ)
-        bins[(lot_id, local.weekday(), local.hour)].append(OCCUPANCY_VALUE[status])
+        age_secs = max((now - observed_at).total_seconds(), 0.0)
+        weight = math.exp(-math.log(2) * age_secs / half_life_secs)
+        bins[(lot_id, local.weekday(), local.hour)].append((OCCUPANCY_VALUE[status], weight))
 
     await session.execute(delete(LotStat).where(LotStat.lot_id.in_(lot_ids)))
     stats = [
@@ -99,11 +104,11 @@ async def refresh_real_stats(
             lot_id=lot_id,
             day_of_week=day,
             hour=hour,
-            avg_occupancy=sum(values) / len(values),
-            sample_count=len(values),
+            avg_occupancy=sum(v * w for v, w in pairs) / sum(w for _, w in pairs),
+            sample_count=len(pairs),
         )
-        for (lot_id, day, hour), values in bins.items()
-        if len(values) >= MIN_SAMPLES
+        for (lot_id, day, hour), pairs in bins.items()
+        if len(pairs) >= MIN_SAMPLES
     ]
     session.add_all(stats)
     return len(stats)
