@@ -39,6 +39,7 @@ from services.shared.schemas.forecast_contract import (
     ForecastReliability,
     ForecastResultSchema,
     PredictedStatus,
+    ServingMode,
 )
 from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
@@ -211,12 +212,15 @@ async def forecast(
         arrival_at=arrival_at,
         issued_at=now,
         predicted_status=PredictedStatus(reading.status.value),
-        availability_probability=reading.confidence if reading.source != "none" else None,
+        availability_probability=None,
         prediction_interval=None,
+        confidence=reading.confidence if reading.source != "none" else None,
         reliability=reliability,
         model_version="lotstats-v2-recency",
         evidence_volume=0,
         contributing_factors=factors,
+        limitations=["no_calibrated_probability_model"],
+        serving_mode=ServingMode.experimental,
     )
 
 
