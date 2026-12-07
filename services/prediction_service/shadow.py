@@ -81,13 +81,15 @@ class ShadowStore:
         result.correct_status = correct
         result.accuracy = correct / len(matched) if matched else None
 
+        POSITIVE = {"AVAILABLE", "LIMITED"}
+        EVALUABLE = {"AVAILABLE", "LIMITED", "FULL"}
         probs = [
             p
             for p in matched
-            if p.predicted_probability is not None and p.actual_status in ("AVAILABLE", "LIMITED")
+            if p.predicted_probability is not None and p.actual_status in EVALUABLE
         ]
         if probs:
-            actual = [1.0 if p.actual_status in ("AVAILABLE", "LIMITED") else 0.0 for p in probs]
+            actual = [1.0 if p.actual_status in POSITIVE else 0.0 for p in probs]
             predicted = [p.predicted_probability for p in probs]
             result.brier_score = sum(
                 (a - pr) ** 2

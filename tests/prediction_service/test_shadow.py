@@ -72,3 +72,71 @@ class TestShadowStore:
         store.evaluate()
         preds = [p for p in store._predictions if p.actual_status is not None]
         assert len(preds) == 0
+
+
+class TestBrierScoreCorrectness:
+    """Task 131: Brier score must include both positive and negative outcomes."""
+
+    def test_predicted_100_actual_full_brier_1(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=1.0, status="AVAILABLE"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "FULL")
+        result = store.evaluate()
+        assert result.brier_score is not None
+        assert abs(result.brier_score - 1.0) < 1e-9
+
+    def test_predicted_0_actual_full_brier_0(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=0.0, status="FULL"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "FULL")
+        result = store.evaluate()
+        assert result.brier_score is not None
+        assert abs(result.brier_score - 0.0) < 1e-9
+
+    def test_predicted_100_actual_available_brier_0(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=1.0, status="AVAILABLE"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "AVAILABLE")
+        result = store.evaluate()
+        assert result.brier_score is not None
+        assert abs(result.brier_score - 0.0) < 1e-9
+
+    def test_predicted_0_actual_available_brier_1(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=0.0, status="FULL"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "AVAILABLE")
+        result = store.evaluate()
+        assert result.brier_score is not None
+        assert abs(result.brier_score - 1.0) < 1e-9
+
+    def test_mixed_outcomes(self):
+        store = ShadowStore()
+        store.record(_prediction(lot_id="a", prob=0.9, status="AVAILABLE"))
+        store.record(_prediction(lot_id="b", prob=0.1, status="FULL"))
+        store.match_outcome("a", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "AVAILABLE")
+        store.match_outcome("b", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "FULL")
+        result = store.evaluate()
+        assert result.brier_score is not None
+        expected = ((1.0 - 0.9) ** 2 + (0.0 - 0.1) ** 2) / 2
+        assert abs(result.brier_score - expected) < 1e-9
+
+    def test_unknown_outcome_excluded_from_brier(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=0.5, status="AVAILABLE"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "UNKNOWN")
+        result = store.evaluate()
+        assert result.brier_score is None
+
+    def test_closed_outcome_excluded_from_brier(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=0.5, status="AVAILABLE"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "CLOSED")
+        result = store.evaluate()
+        assert result.brier_score is None
+
+    def test_null_probability_excluded_from_brier(self):
+        store = ShadowStore()
+        store.record(_prediction(prob=None, status="UNKNOWN"))
+        store.match_outcome("lot-1", datetime(2026, 12, 7, 14, 0, tzinfo=UTC), "AVAILABLE")
+        result = store.evaluate()
+        assert result.brier_score is None

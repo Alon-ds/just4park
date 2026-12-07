@@ -131,7 +131,8 @@ def train_baseline(observations: list[Observation], cutoff: datetime) -> Baselin
         aw = sum(o.weight for o in slot_obs if o.available)
         raw_rate = aw / tw if tw > 0 else None
         n = len(slot_obs)
-        ess = tw
+        sum_w2 = sum(o.weight**2 for o in slot_obs)
+        ess = (tw**2 / sum_w2) if sum_w2 > 0 else 0.0
         days = len({o.observed_at.astimezone(LOCAL_TZ).date() for o in slot_obs})
 
         lot_rate = model.lot_rates.get(lot_id, model.global_rate)

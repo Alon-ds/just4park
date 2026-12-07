@@ -128,6 +128,61 @@ class TestTrainBaseline:
             assert est.is_smoothed
 
 
+class TestKishESS:
+    """Task 132: effective sample size must use Kish formula."""
+
+    def test_equal_weights_ess_equals_n(self):
+        cutoff = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+        obs = [
+            Observation(
+                lot_id="lot-1",
+                observed_at=cutoff - timedelta(minutes=i + 1),
+                available=True,
+                weight=1.0,
+            )
+            for i in range(10)
+        ]
+        model = train_baseline(obs, cutoff)
+        total_n = sum(est.sample_count for est in model.slot_estimates.values())
+        assert total_n == 10
+        for est in model.slot_estimates.values():
+            assert abs(est.effective_sample_size - est.sample_count) < 0.1
+
+    def test_unequal_weights_ess_less_than_n(self):
+        cutoff = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+        obs = [
+            Observation(
+                lot_id="lot-1",
+                observed_at=cutoff - timedelta(minutes=1),
+                available=True,
+                weight=10.0,
+            ),
+            Observation(
+                lot_id="lot-1",
+                observed_at=cutoff - timedelta(minutes=2),
+                available=True,
+                weight=0.1,
+            ),
+        ]
+        model = train_baseline(obs, cutoff)
+        for est in model.slot_estimates.values():
+            assert est.effective_sample_size < 2.0
+
+    def test_single_observation_ess_is_one(self):
+        cutoff = datetime(2026, 12, 7, 12, 0, tzinfo=UTC)
+        obs = [
+            Observation(
+                lot_id="lot-1",
+                observed_at=cutoff - timedelta(minutes=1),
+                available=True,
+                weight=5.0,
+            ),
+        ]
+        model = train_baseline(obs, cutoff)
+        for est in model.slot_estimates.values():
+            assert abs(est.effective_sample_size - 1.0) < 1e-9
+
+
 class TestPredict:
     def test_no_data_returns_unknown(self):
         model = BaselineModel()

@@ -78,7 +78,36 @@ class ModelRegistry:
         }
         if to_status not in allowed.get(record.status, set()):
             return False
+        if to_status == ModelStatus.production:
+            if not self._validate_production_evidence(record):
+                return False
         record.status = to_status
+        return True
+
+    @staticmethod
+    def _validate_production_evidence(record: ModelRecord) -> bool:
+        ev = record.evaluation_results
+        cal = record.calibration_metadata
+        if not ev or not cal:
+            return False
+        if ev.get("training_days_covered", 0) < 28:
+            return False
+        if ev.get("weekday_types_covered", 0) < 7:
+            return False
+        if ev.get("hourly_coverage_fraction", 0) < 0.70:
+            return False
+        if not ev.get("chronological_holdout"):
+            return False
+        if not cal.get("calibration_verified"):
+            return False
+        if not ev.get("independent_review"):
+            return False
+        if not record.supported_lots:
+            return False
+        if not record.supported_horizons:
+            return False
+        if not record.artifact_checksum:
+            return False
         return True
 
     def list_by_status(self, status: ModelStatus) -> list[ModelRecord]:

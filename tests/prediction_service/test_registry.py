@@ -37,7 +37,18 @@ class TestModelRegistry:
 
     def test_promotion_lifecycle(self):
         reg = ModelRegistry()
-        reg.register(_make_record())
+        reg.register(
+            _make_record(
+                evaluation_results={
+                    "training_days_covered": 30,
+                    "weekday_types_covered": 7,
+                    "hourly_coverage_fraction": 0.75,
+                    "chronological_holdout": True,
+                    "independent_review": True,
+                },
+                calibration_metadata={"calibration_verified": True},
+            )
+        )
         assert reg.promote("test-model-1", ModelStatus.trained)
         assert reg.promote("test-model-1", ModelStatus.shadow)
         assert reg.promote("test-model-1", ModelStatus.eligible)
@@ -69,3 +80,41 @@ class TestModelRegistry:
         reg.promote("m1", ModelStatus.trained)
         assert len(reg.list_by_status(ModelStatus.experimental)) == 1
         assert len(reg.list_by_status(ModelStatus.trained)) == 1
+
+    def test_production_requires_evidence(self):
+        reg = ModelRegistry()
+        reg.register(_make_record())
+        reg.promote("test-model-1", ModelStatus.trained)
+        reg.promote("test-model-1", ModelStatus.shadow)
+        reg.promote("test-model-1", ModelStatus.eligible)
+        reg.promote("test-model-1", ModelStatus.approved)
+        assert not reg.promote("test-model-1", ModelStatus.production)
+
+    def test_production_with_full_evidence(self):
+        reg = ModelRegistry()
+        record = _make_record(
+            evaluation_results={
+                "training_days_covered": 30,
+                "weekday_types_covered": 7,
+                "hourly_coverage_fraction": 0.75,
+                "chronological_holdout": True,
+                "independent_review": True,
+            },
+            calibration_metadata={"calibration_verified": True},
+        )
+        reg.register(record)
+        reg.promote("test-model-1", ModelStatus.trained)
+        reg.promote("test-model-1", ModelStatus.shadow)
+        reg.promote("test-model-1", ModelStatus.eligible)
+        reg.promote("test-model-1", ModelStatus.approved)
+        assert reg.promote("test-model-1", ModelStatus.production)
+
+    def test_sequential_promotion_without_evidence_blocked(self):
+        reg = ModelRegistry()
+        reg.register(_make_record(evaluation_results={}, calibration_metadata={}))
+        reg.promote("test-model-1", ModelStatus.trained)
+        reg.promote("test-model-1", ModelStatus.shadow)
+        reg.promote("test-model-1", ModelStatus.eligible)
+        reg.promote("test-model-1", ModelStatus.approved)
+        assert not reg.promote("test-model-1", ModelStatus.production)
+        assert reg.production_model() is None
