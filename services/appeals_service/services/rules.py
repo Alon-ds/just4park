@@ -28,6 +28,14 @@ class Authority:
     aliases: tuple[str, ...]
 
 
+@dataclass(frozen=True)
+class AuthoritySupport:
+    """Whether and how an authority's appeal procedure is supported."""
+
+    supported: bool
+    channels: tuple[str, ...] = ()
+
+
 AUTHORITIES: dict[str, Authority] = {
     a.key: a
     for a in (
@@ -38,9 +46,20 @@ AUTHORITIES: dict[str, Authority] = {
             (
                 "\u05ea\u05dc \u05d0\u05d1\u05d9\u05d1",
                 "\u05ea\u05dc-\u05d0\u05d1\u05d9\u05d1",
+                "\u05ea\u05dc \u05d0\u05d1\u05d9\u05d1 \u05d9\u05e4\u05d5",
+                "\u05ea\u05dc \u05d0\u05d1\u05d9\u05d1-\u05d9\u05e4\u05d5",
                 '\u05ea"\u05d0',
+                "\u05ea\u05d0",
+                '\u05ea"\u05d0-\u05d9\u05e4\u05d5',
+                "\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea \u05ea\u05dc-\u05d0\u05d1\u05d9\u05d1",
+                "\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea \u05ea\u05dc \u05d0\u05d1\u05d9\u05d1",
+                "\u05e2\u05d9\u05e8\u05d9\u05ea \u05ea\u05dc \u05d0\u05d1\u05d9\u05d1",
                 "tel aviv",
                 "tel-aviv",
+                "tel aviv-yafo",
+                "tel-aviv-yafo",
+                "tel aviv yafo",
+                "tel aviv jaffa",
                 "tlv",
             ),
         ),
@@ -63,6 +82,13 @@ AUTHORITIES: dict[str, Authority] = {
             ("\u05e8\u05de\u05ea \u05d2\u05df", "\u05e8\u05de\u05ea-\u05d2\u05df", "ramat gan"),
         ),
     )
+}
+
+AUTHORITY_SUPPORT: dict[str, AuthoritySupport] = {
+    "tel_aviv": AuthoritySupport(supported=True, channels=("web",)),
+    "jerusalem": AuthoritySupport(supported=False),
+    "haifa": AuthoritySupport(supported=False),
+    "ramat_gan": AuthoritySupport(supported=False),
 }
 
 
