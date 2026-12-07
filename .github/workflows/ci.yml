@@ -46,18 +46,18 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: j4p_test
+          POSTGRES_PASSWORD: j4p_test
           POSTGRES_DB: just4park_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d just4park_test"
+          --health-cmd "pg_isready -U j4p_test -d just4park_test"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/just4park_test
+      TEST_DATABASE_URL: postgresql+asyncpg://j4p_test:j4p_test@localhost:5432/just4park_test
     steps:
       - uses: actions/checkout@v4
 
@@ -72,7 +72,7 @@ jobs:
 
       - name: Migrations are applied and match the models
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/just4park_test
+          DATABASE_URL: postgresql+asyncpg://j4p_test:j4p_test@localhost:5432/just4park_test
         run: |
           alembic upgrade head
           alembic check
