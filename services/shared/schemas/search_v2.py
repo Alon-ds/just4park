@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from math import isfinite
+from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -153,12 +154,20 @@ class AvailabilityEvidenceSchema(BaseModel):
 
 
 class ArrivalPredictionSchema(BaseModel):
-    status: str | None = None
+    predicted_status: Literal["AVAILABLE", "LIMITED", "FULL", "UNKNOWN"] = "UNKNOWN"
     target_arrival_at: datetime | None = None
     issued_at: datetime | None = None
     horizon_minutes: int | None = None
     model_horizon_minutes: int | None = None
-    probability_available: float | None = Field(default=None, ge=0.0, le=1.0)
+    availability_probability: float | None = Field(default=None, ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    reliability: Literal["high", "medium", "low", "insufficient_data"] = "insufficient_data"
+    serving_mode: Literal["production", "shadow", "experimental", "synthetic", "unavailable"] = (
+        "unavailable"
+    )
+    evidence_volume: int = Field(default=0, ge=0)
+    effective_sample_size: float | None = Field(default=None, ge=0.0)
+    contributing_factors: list[str] = Field(default_factory=list)
     model_version: str | None = None
     source: str | None = None
     limitations: list[str] = Field(default_factory=list)

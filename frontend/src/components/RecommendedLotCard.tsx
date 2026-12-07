@@ -52,9 +52,9 @@ interface Props {
 export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const prediction = lot.arrival_prediction;
-  const probability = prediction?.probability_available;
+  const probability = prediction?.availability_probability;
   const showProbability = probability !== null && probability !== undefined && (
-    prediction?.validated_for_production || prediction?.status === "synthetic_demo"
+    prediction?.validated_for_production || prediction?.serving_mode === "synthetic"
   );
   const forecastLabel = showProbability
     ? probability === 0
@@ -100,8 +100,35 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         <div className="forecast-scale-labels" aria-hidden="true">
           <span>0%</span><span>50%</span><span>100%</span>
         </div>
-        {prediction?.status === "synthetic_demo" && (
+        {prediction?.serving_mode === "synthetic" && (
           <p className="note small">{he.lot.syntheticPrediction}</p>
+        )}
+        {prediction?.predicted_status !== undefined && prediction.predicted_status !== "UNKNOWN" && (
+          <p className="muted small">
+            {he.lot.predictedStatus}: {statusLabel(prediction.predicted_status)}
+          </p>
+        )}
+        {prediction && (
+          <p className="muted small">
+            {he.lot.forecastReliability}: {he.lot.reliability[prediction.reliability]}
+          </p>
+        )}
+        {prediction?.confidence !== null && prediction?.confidence !== undefined && (
+          <p className="muted small">
+            {he.lot.predictionConfidence}: {Math.round(prediction.confidence * 100)}%
+          </p>
+        )}
+        {prediction?.model_version && (
+          <p className="muted small">{he.lot.modelVersion}: {prediction.model_version}</p>
+        )}
+        {prediction?.unavailable_reason && (
+          <p className="muted small">{he.lot.predictionReason}: {prediction.unavailable_reason}</p>
+        )}
+        {prediction && prediction.limitations.length > 0 && (
+          <div className="warning-text small">
+            <strong>{he.lot.predictionLimitations}</strong>
+            <ul>{prediction.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+          </div>
         )}
       </section>
 
@@ -142,18 +169,18 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
             <dd>{lot.address}</dd>
           </>
         )}
-        <dt>{he.lot.drivingDuration}</dt>
-        <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
-        <dt>{he.lot.walkingDuration}</dt>
-        <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.parkingArrival}</dt>
         <dd dir="ltr">{formatTime(lot.parking_arrival_at)}</dd>
-        <dt>{he.lot.destArrival}</dt>
-        <dd dir="ltr">{formatTime(lot.destination_arrival_at)}</dd>
         <dt>{he.lot.totalCost}</dt>
         <dd className="price">{formatPrice(lot.price.total_agorot, lot.price.status)}</dd>
+        <dt>{he.lot.walkingDuration}</dt>
+        <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.distance}</dt>
         <dd dir="ltr">{Math.round(lot.distance_m)} {he.common.meters}</dd>
+        <dt>{he.lot.drivingDuration}</dt>
+        <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
+        <dt>{he.lot.destArrival}</dt>
+        <dd dir="ltr">{formatTime(lot.destination_arrival_at)}</dd>
       </dl>
 
       {lot.ranking.reasons.length > 0 && (

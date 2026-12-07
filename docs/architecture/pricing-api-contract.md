@@ -82,8 +82,8 @@ change a tariff or price.
 
 ## Supported verified rule shapes
 
-- Flat hourly rates with explicit 15-, 30-, or 60-minute increments when the
-  per-increment amount is an exact whole number of agorot.
+- Flat hourly rates with explicit increments that divide an hour and price to
+  an exact whole number of agorot (including per-minute and quarter-hour rates).
 - Explicit entry fees with a validity window.
 - An explicit free-stay threshold, with the free rule applied only when the
   complete stay is within that threshold.

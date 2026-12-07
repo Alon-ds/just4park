@@ -59,8 +59,46 @@ describe("LotComparePanel", () => {
 
   it("shows unavailable when prediction probability is missing", () => {
     render(<LotComparePanel lots={[baseLot, lot2]} onClose={vi.fn()} />);
-    expect(screen.getAllByText(he.lot.predictionUnavailable)).toHaveLength(2);
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    expect(forecastRow?.textContent).toContain(he.lot.predictionUnavailable);
     expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
+  });
+
+  it("compares availability probability separately from model confidence", () => {
+    const prediction = {
+      predicted_status: "LIMITED" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: 0,
+      confidence: 0.4,
+      reliability: "low" as const,
+      serving_mode: "experimental" as const,
+      evidence_volume: 12,
+      effective_sample_size: 8.5,
+      contributing_factors: [],
+      model_version: "fixture-v2",
+      source: "fixture",
+      limitations: ["test only"],
+      unavailable_reason: null,
+      validated_for_production: false,
+    };
+    render(<LotComparePanel lots={[
+      { ...baseLot, arrival_prediction: prediction },
+      { ...lot2, arrival_prediction: prediction },
+    ]} onClose={vi.fn()} />);
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    const confidenceRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.forecastReliability),
+    );
+    expect(forecastRow?.textContent).toMatch(/0%/);
+    expect(confidenceRow?.textContent).toMatch(/40%/);
+    expect(screen.getAllByText("fixture-v2")).toHaveLength(2);
   });
 
   it("calls onClose when clear button is clicked", async () => {

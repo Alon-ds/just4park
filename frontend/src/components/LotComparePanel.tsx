@@ -34,10 +34,37 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
     label: he.lot.futureAvailability,
     get: (lot) => {
       const prediction = lot.arrival_prediction;
-      if (!prediction || prediction.probability_available === null) return he.lot.predictionUnavailable;
-      const value = `${Math.round(prediction.probability_available * 100)}%`;
+      if (!prediction || prediction.availability_probability === null) return he.lot.predictionUnavailable;
+      const value = `${Math.round(prediction.availability_probability * 100)}%`;
       return prediction.validated_for_production ? value : `${he.lot.syntheticPrediction}: ${value}`;
     },
+  },
+  {
+    label: he.lot.predictedStatus,
+    get: (lot) => statusLabel(lot.arrival_prediction?.predicted_status ?? "UNKNOWN"),
+  },
+  {
+    label: he.lot.forecastReliability,
+    get: (lot) => {
+      const prediction = lot.arrival_prediction;
+      if (!prediction) return he.lot.reliability.insufficient_data;
+      const reliability = he.lot.reliability[prediction.reliability];
+      return prediction.confidence === null
+        ? reliability
+        : `${reliability} · ${he.lot.predictionConfidence} ${Math.round(prediction.confidence * 100)}%`;
+    },
+  },
+  {
+    label: he.lot.modelVersion,
+    get: (lot) => lot.arrival_prediction?.model_version ?? he.lot.predictionUnavailable,
+  },
+  {
+    label: he.lot.parkingArrival,
+    get: (lot) => lot.parking_arrival_at ? new Intl.DateTimeFormat("he-IL", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jerusalem",
+    }).format(new Date(lot.parking_arrival_at)) : "—",
   },
   {
     label: he.lot.currentOccupancy,

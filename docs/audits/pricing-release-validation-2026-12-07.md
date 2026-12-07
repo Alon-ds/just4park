@@ -10,25 +10,48 @@ The local canonical checkout is `0c43d0f366517f2e88211837727d696239492482`; its
 remote is `0459f37caf16b785daf45246cfc889afe9061e60`. Three local commits are ahead:
 `7ae85648` (booking overlap constraint), `80785990` (local V4 checkpoint), and
 `0c43d0f3` (independent mypy baseline cleanup). The first two are common ancestors
-of the Codex and Claude work. `0c43d0f3` is not in either candidate branch.
+of the original Codex and Claude work. The original pricing branch does not
+contain `0c43d0f3`; latest PR #104 at `06b38e17` does.
+
+At final inspection the path named `just4park-canonical-5199` was checked out on
+`claude/appeals-procedure-engine` at `d29ac03a`; it was not checked out on the
+canonical branch. The `integration/canonical-5199` ref remains at `0c43d0f3`.
+The latest search integration PR is #104 at `06b38e17`, based on remote
+canonical `0459f37c` and containing the three local canonical commits through
+`0c43d0f3`. GitHub reported no checks for that current PR head at review time.
+The latest Claude prediction branch is `fa5584ce`; its handoff table's
+`a57e2578` Claude head and `d29ac03a` canonical checkout label are stale or
+misidentified. Exact reconciliation is recorded in
+`docs/coordination/codex-integration-response.md`.
+
+The pricing branch now includes commit `a7fc07264e5a24302e4c4228dd09353ee78c49f2`
+(`feat: Add ParkingOperator model and integrate into pricing system`). This
+review's forecast-contract/UI changes are follow-up work on top of that exact
+head.
 
 | Commit | Change | Reconciliation |
 | --- | --- | --- |
 | `7ae85648` | Prevent overlapping driver reservations | Shared by local canonical, Codex, and Claude; retain once through canonical history. |
 | `80785990` | Record local V4 integration checkpoint | Shared by local canonical, Codex, and Claude; retain once through canonical history. |
-| `0c43d0f3` | Clear independent mypy baseline findings | Local canonical only; include when preparing an integration branch from the latest canonical head. |
+| `0c43d0f3` | Clear independent mypy baseline findings | Local canonical and latest PR #104; retain once through the candidate base. |
 | `b2cc7cc4` | Search V2 candidate-specific arrival prediction integration | Provisional base; keep current occupancy separate from candidate arrival prediction and tariff calculation. |
 | `191027ce` | Claude Phase 0 architecture audit | Retain as review context; it does not add runtime behavior. |
 | `03e67da9` | Allow historical forecast readings into Search V2 ranking | Do not transplant: it routes a current occupancy reading through ranking and overlaps the candidate-arrival forecast contract. |
 | `0e7b6969` | Recency-weighted historical training and sample-count confidence | Preserve weighted training and bounded data-quality confidence. Add a future-observation exclusion absent from the source commit. Confidence remains distinct from availability probability. |
 | `2de7ec93` | Add `GET /{lot_id}/forecast` | Do not transplant: its `availability_probability` is copied from `reading.confidence`, which is not a calibrated probability and is wrong for a live reading with confidence 1.0. It is also a second forecast contract. |
 | `ad51713e` | Frontend fetch and map the separate forecast endpoint | Do not transplant until a single forecast contract is agreed; Search V2 already carries per-candidate predictions. |
+| `264eed12` | Separate forecast confidence and probability | Fixes the earlier endpoint defect: probability is now null pending calibration and confidence is separate. Review this newer contract before frontend integration. |
+| `785094b8` | Add empirical baseline, model registry and shadow evaluation | Useful experimental infrastructure, but in-memory, without a live shadow pipeline, and current data does not meet release criteria. Do not activate in production. |
+| `bdaf972c` | Add context-provider verification and Codex handoff | Documents that only the GIS layer is active and other context sources remain disabled. |
 | `4bbc9aab` (PR #82) | Forecast integrity and release-gate diagnostics | Prediction service implementation is already present in the provisional base. The only missing reusable artifact was `test_tournament_input_integrity.py`; it is included in this review branch. |
 
-The two forecast paths are not interchangeable: Search V2 supplies each lot's
-target arrival time to `predict_availability_batch`; Claude's direct endpoint
-reads an occupancy confidence value and labels it as probability. No Claude
-endpoint or frontend mapping was copied.
+The two forecast paths remain distinct: Search V2 supplies each lot's target
+arrival time to `predict_availability_batch`; the direct endpoint reads the
+current lot-stat result. Its original probability defect is fixed by
+`264eed12`, which returns null pending calibration. No Claude endpoint or
+frontend mapping was copied from Claude's direct endpoint. The Search V2 response
+and frontend were reconciled to the latest nullable `availability_probability`
+contract in the supplemental work below.
 
 ## PostgreSQL coverage audit
 
@@ -115,23 +138,34 @@ None identified in this review scope.
   source timestamp or verification status. All production prices must remain
   unavailable until rates are verified per stable lot ID.
 - **The pricing engine is intentionally incomplete for production tariffs.** It
-  supports only flat hourly/60-minute rules and explicit daily caps. Published
-  quarter-hour increments, first-hour pricing, fixed entry fees, day/night
-  windows, weekend/holiday rules, discounts, and DST-aware tariff transitions
-  are stored but currently rejected. Production pricing remains fail-closed;
-  exact calculations across those cases are not validated.
+  supports flat hourly rates with explicit increments that divide an hour and
+  resolve to whole agorot, fixed entry fees with validity windows, explicit
+  free-stay thresholds, and entry or rolling-24-hour caps. It does not support
+  first-hour/additional-hour schedules, tiered charges, day/night transitions,
+  weekend/holiday rules, calendar-day caps, eligibility discounts, or tariff
+  changes during a stay. Production pricing remains fail-closed; these cases
+  must remain unavailable until their rules and DST behavior are implemented
+  and tested.
 
 ### P2
 
-- No persisted parking-operator table or authoritative GIS-to-operator mapping
-  exists. All `gate_operator_id` fields are null, and raw GIS import timestamps
-  are not retained.
+- The review branch adds a parking-operator table, but it has no populated,
+  independently verified GIS-to-operator mapping. All existing `gate_operator_id`
+  fields are null, and raw GIS import timestamps are not retained.
 - The tariff rule JSONB shape is flexible; ingestion must validate supported
   rule schemas before an operator can mark an entry verified. The current engine
   rejects unsupported keys to prevent silently ignoring terms.
 - Frontend hook lint reports three pre-existing cleanup warnings for stale
   request serial refs in `SearchPage.tsx`; they are not errors and did not fail
   the frontend suite.
+- The latest Claude forecast schema changes the Search V2 response. This branch
+  reconciles the frontend and response types to nullable
+  `availability_probability`, with confidence separately represented; the
+  assembled canonical candidate still needs contract review and exact-head CI.
+- Claude's empirical baseline, model registry, and shadow store are in-memory;
+  there is no persisted model or live shadow-evaluation path. Its handoff reports
+  five distinct observation days, four weekdays, 34.5% hourly coverage, and no
+  calibrated probability model, so it remains experimental.
 
 ### P3
 
@@ -160,11 +194,46 @@ and `alembic check`. ESLint had 0 errors and 3 pre-existing hook warnings in
 `SearchPage.tsx`. No remote CI run exists because this isolated review branch has
 not been pushed.
 
+### Latest review snapshot
+
+The latest backend suite, including the Search V2 forecast-contract change,
+passed **872 tests**, skipped **2** because optional `playwright.sync_api` and
+`ultralytics` packages are absent, and deselected **2** live Bedrock tests by
+the explicit filter. The focused pricing/tariff/Search V2 group passed **71**.
+The latest frontend Vitest run passed **233 tests** across 33 files; the focused
+search-card/compare/page group passed **52**. Search V2 Chromium Playwright
+passed **2 tests**. Ruff lint, Ruff format check for 217 files, and mypy for 119
+source files passed. TypeScript/Vite build passed. ESLint reported **0 errors
+and 3 existing SearchPage ref-cleanup warnings**. Alembic fresh upgrade, check,
+one-revision downgrade, re-upgrade and check passed against the disposable
+database. No historical database or volume was touched.
+
+The latest PR #104 head is `06b38e1795384c002f43028ec3b9ee738b5ed5e5`; GitHub
+reported no checks for it at review time. The pricing branch has not been pushed
+since these local review changes, so no remote CI run validates them. The
+repository-wide Hebrew scan found source, test, config, prompt and review-doc
+text clean; only the historical `docs/audits/final-release-report.md` contains
+Hebrew. Draft PR #100 preserves that original and adds an English report, but
+remains unmerged.
+
+The post-migration live-lots check was run only against the disposable local
+database. It began with 0 lots and 0 live snapshots, imported 94 lots and 94
+snapshots on the first GIS poll, and retained 94 lots while adding 94 snapshots
+on the second poll (188 total). The authenticated API response matched the
+selected row and the provider's `observed_at`; `fetched_at` remained the later
+transport time. Both poll responses reported 0 forecast bins. No live runtime
+or historical database was changed.
+
 ## Readiness
 
-**REQUEST_CHANGES.** Search V2 forecast integration is suitable as the provisional
-base and remains gated in production, but pricing is not integration-ready for
-real quotes: tariff source values conflict, 0/145 rates are verified, and the
-engine does not yet implement the published complex tariff policies. Merge only
-after authoritative per-lot tariff evidence, supported rule semantics, and a
-clean final full-suite/CI run are available.
+**REQUEST_CHANGES.** Search V2 forecast integration remains gated in production.
+The Search V2/Claude contract and frontend now preserve nullable probability,
+zero, separate confidence, reliability, serving mode and limitations. No
+validated production model exists, and the shadow/registry scaffolding is not
+durable. Pricing remains unavailable for real lots: **0/145** rates are verified
+and calculable, published sources conflict, and the deterministic engine does
+not yet support the full published day/night, weekend/holiday, tiered, discount
+or tariff-transition rules. Keep an integration candidate local until the
+current canonical history is reconciled, independent review and exact-head CI
+are complete, and owner approval is given. Do not claim a real parking-price
+example or live forecast path from synthetic fixtures.
