@@ -81,7 +81,14 @@ async def services_up(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Service
         app.dependency_overrides[get_session] = per_request_session
     clients = [_client(app) for app in apps]
     try:
-        yield Services(*clients, session_factory=factory, ai_transport=DispatchTransport())
+        yield Services(
+            user=clients[0],
+            lots=clients[1],
+            marketplace=clients[2],
+            ai=clients[3],
+            session_factory=factory,
+            ai_transport=DispatchTransport(),
+        )
     finally:
         for client in clients:
             await client.aclose()

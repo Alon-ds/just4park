@@ -45,8 +45,9 @@ async def request_booking(client: httpx.AsyncClient, quote_id: str, key: str) ->
 
 async def test_direct_booking_service_is_disabled_in_production(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ENV", "prod")
-    with pytest.raises(AppError) as error:
-        await booking_svc.create_booking(None, uuid.uuid4(), uuid.uuid4(), "new-booking")
+    async with AsyncSession() as session:
+        with pytest.raises(AppError) as error:
+            await booking_svc.create_booking(session, uuid.uuid4(), uuid.uuid4(), "new-booking")
     assert error.value.status == 403
 
 

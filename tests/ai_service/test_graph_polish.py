@@ -29,6 +29,7 @@ def _unanswered_tool_calls(messages: list[BaseMessage]) -> set[str]:
         for m in messages
         if isinstance(m, AIMessage)
         for call in m.tool_calls
+        if call["id"] is not None
         if call["id"] not in answered
     }
 

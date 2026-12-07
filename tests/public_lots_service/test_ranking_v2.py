@@ -1,5 +1,7 @@
 """Unit tests for the V2 smart ranking engine — RANK-017 through RANK-020."""
 
+from typing import TypedDict
+
 from services.public_lots_service.services.ranking_v2 import (
     CandidateV2,
     apply_hard_constraints,
@@ -12,16 +14,56 @@ from services.shared.models import LotStatus
 # Helpers
 # ---------------------------------------------------------------------------
 
-AVAILABLE = dict(status=LotStatus.AVAILABLE, confidence=1.0, is_stale=False, source="live")
-LIMITED = dict(status=LotStatus.LIMITED, confidence=1.0, is_stale=False, source="live")
-FULL = dict(status=LotStatus.FULL, confidence=1.0, is_stale=False, source="live")
-CLOSED = dict(status=LotStatus.CLOSED, confidence=1.0, is_stale=False, source="live")
-UNKNOWN = dict(status=LotStatus.UNKNOWN, confidence=0.5, is_stale=False, source="live")
+
+class CandidateStatusOptions(TypedDict):
+    status: LotStatus
+    confidence: float
+    is_stale: bool
+    source: str
 
 
-def make(lot_id: str = "l1", distance_m: float = 500.0, **kwargs: object) -> CandidateV2:
-    merged = {**AVAILABLE, **kwargs}
-    return CandidateV2(lot_id=lot_id, freshness_minutes=5.0, distance_m=distance_m, **merged)  # type: ignore[arg-type]
+AVAILABLE: CandidateStatusOptions = dict(
+    status=LotStatus.AVAILABLE, confidence=1.0, is_stale=False, source="live"
+)
+LIMITED: CandidateStatusOptions = dict(
+    status=LotStatus.LIMITED, confidence=1.0, is_stale=False, source="live"
+)
+FULL: CandidateStatusOptions = dict(
+    status=LotStatus.FULL, confidence=1.0, is_stale=False, source="live"
+)
+CLOSED: CandidateStatusOptions = dict(
+    status=LotStatus.CLOSED, confidence=1.0, is_stale=False, source="live"
+)
+UNKNOWN: CandidateStatusOptions = dict(
+    status=LotStatus.UNKNOWN, confidence=0.5, is_stale=False, source="live"
+)
+
+
+def make(
+    lot_id: str = "l1",
+    distance_m: float = 500.0,
+    status: LotStatus = LotStatus.AVAILABLE,
+    confidence: float = 1.0,
+    is_stale: bool = False,
+    source: str = "live",
+    drive_seconds: int | None = None,
+    walk_seconds: int | None = None,
+    total_cost_agorot: int | None = None,
+    cost_status: str = "unavailable",
+) -> CandidateV2:
+    return CandidateV2(
+        lot_id=lot_id,
+        freshness_minutes=5.0,
+        distance_m=distance_m,
+        status=status,
+        confidence=confidence,
+        is_stale=is_stale,
+        source=source,
+        drive_seconds=drive_seconds,
+        walk_seconds=walk_seconds,
+        total_cost_agorot=total_cost_agorot,
+        cost_status=cost_status,
+    )
 
 
 # ---------------------------------------------------------------------------

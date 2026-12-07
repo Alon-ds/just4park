@@ -26,7 +26,7 @@ def env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_posts_with_internal_key_and_returns_result(
-    mod: ModuleType, caplog: pytest.LogCaptureFixture
+    mod: ModuleType, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[httpx.Request] = []
 
@@ -34,7 +34,7 @@ def test_posts_with_internal_key_and_returns_result(
         seen.append(request)
         return httpx.Response(200, json={"lots": 12, "snapshots": 12})
 
-    mod.TRANSPORT = httpx.MockTransport(respond)
+    monkeypatch.setattr(mod, "TRANSPORT", httpx.MockTransport(respond), raising=False)
     with caplog.at_level("INFO"):
         result = mod.handler({}, None)
     assert result == {"lots": 12, "snapshots": 12}
@@ -43,17 +43,22 @@ def test_posts_with_internal_key_and_returns_result(
     assert '"lots": 12' in caplog.text
 
 
-def test_non_2xx_raises(mod: ModuleType) -> None:
-    mod.TRANSPORT = httpx.MockTransport(lambda r: httpx.Response(401, json={"error": "no"}))
+def test_non_2xx_raises(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        mod,
+        "TRANSPORT",
+        httpx.MockTransport(lambda r: httpx.Response(401, json={"error": "no"})),
+        raising=False,
+    )
     with pytest.raises(httpx.HTTPStatusError):
         mod.handler({}, None)
 
 
-def test_network_error_raises(mod: ModuleType) -> None:
+def test_network_error_raises(mod: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectTimeout("timed out", request=request)
 
-    mod.TRANSPORT = httpx.MockTransport(boom)
+    monkeypatch.setattr(mod, "TRANSPORT", httpx.MockTransport(boom), raising=False)
     with pytest.raises(httpx.ConnectTimeout):
         mod.handler({}, None)
 

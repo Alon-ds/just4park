@@ -12,11 +12,11 @@ _GOOD = {
 
 
 def _s(**over: str) -> Settings:
-    return Settings(_env_file=None, **{**_GOOD, **over})  # type: ignore[call-arg]
+    return Settings.model_validate({**_GOOD, **over})
 
 
 def test_dev_allows_defaults() -> None:
-    check_production_settings(Settings(_env_file=None, ENV="dev", INTERNAL_API_KEY=""))  # type: ignore[call-arg]
+    check_production_settings(Settings(_env_file=None, ENV="dev", INTERNAL_API_KEY=""))
 
 
 def test_prod_with_real_secrets_ok() -> None:
