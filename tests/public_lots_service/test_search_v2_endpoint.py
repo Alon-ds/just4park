@@ -2,15 +2,19 @@
 
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service import serving as prediction_serving
+from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services import tariff_registry
 from services.public_lots_service.services.routing_policy import routing_policy
 from services.public_lots_service.services.tariff_registry import RegistryEntry, TariffRules
 from services.shared.config import settings
+from services.shared.models import LotStatus
 from tests.public_lots_service.conftest import CENTER, add_lot
 
 ARRIVAL = datetime(2030, 1, 1, 8, 0, tzinfo=UTC)
@@ -165,6 +169,159 @@ async def test_exhausted_route_budget_degrades_the_search(
     (found,) = body["recommendations"]
     assert found["driving"]["status"] == "unavailable"
     assert any("budget" in message for message in body["degradation_messages"])
+
+
+async def test_candidate_eta_forecast_is_separate_from_current_occupancy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            frozen = ARRIVAL
+            return frozen.astimezone(tz) if tz else frozen.replace(tzinfo=None)
+
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    lot = SimpleNamespace(id="a", name="Fixture lot", lat=CENTER[0], lon=CENTER[1], address=None)
+
+    class Result:
+        def all(self):
+            return [(lot, 100.0)]
+
+    class FakeSession:
+        async def execute(self, _query):
+            return Result()
+
+    observed_at = ARRIVAL - timedelta(minutes=2)
+
+    async def current_occupancies(_session, lot_ids, _at, now=None):
+        assert lot_ids == [lot.id]
+        assert now == ARRIVAL
+        return {
+            lot.id: OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=2,
+                observed_at=observed_at,
+                fetched_at=observed_at,
+            )
+        }
+
+    async def drive(_user_id, _origin, _destination, _departure):
+        return 900
+
+    async def walk(_user_id, _origin, _destination):
+        return 300
+
+    monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
+    monkeypatch.setattr(routing_policy, "drive", drive)
+    monkeypatch.setattr(routing_policy, "walk", walk)
+    original = lots_routes.predict_availability_batch
+    captured: list[prediction_serving.PredictionRequest] = []
+
+    def capture(requests):
+        captured.extend(requests)
+        return original(requests)
+
+    monkeypatch.setattr(lots_routes, "predict_availability_batch", capture)
+    result = await lots_routes.search_v2(
+        SearchRequestV2(
+            destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+            origin=CoordV2(lat=CENTER[0] - 0.01, lon=CENTER[1]),
+            departure_at=ARRIVAL,
+            duration_minutes=60,
+        ),
+        user=SimpleNamespace(id="candidate-eta-test-user"),
+        session=FakeSession(),
+    )
+
+    found = result.recommendations[0]
+    assert captured[0].lot_id == "a"
+    assert captured[0].target_arrival_time == ARRIVAL + timedelta(minutes=15)
+    assert captured[0].forecast_issue_time == ARRIVAL
+    assert found.parking_arrival_at == captured[0].target_arrival_time
+    assert found.current_occupancy.status.value == "AVAILABLE"
+    assert found.arrival_prediction.probability_available == 0.56
+    assert found.arrival_prediction.validated_for_production is False
+
+
+async def test_synthetic_0200_forecast_zero_is_preserved_without_current_override(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            frozen = datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
+            return frozen.astimezone(tz) if tz else frozen.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")
+    monkeypatch.setattr(prediction_serving, "_synthetic_probability", lambda _lot_id: 0.0)
+    observed_at = datetime(2026, 12, 7, 21, 58, tzinfo=UTC)
+    lot = SimpleNamespace(
+        id="synthetic-candidate-b",
+        name="Fixture lot",
+        lat=CENTER[0],
+        lon=CENTER[1],
+        address=None,
+    )
+
+    class Result:
+        def all(self):
+            return [(lot, 100.0)]
+
+    class FakeSession:
+        async def execute(self, _query):
+            return Result()
+
+    async def current_occupancies(_session, lot_ids, _at, now=None):
+        assert lot_ids == [lot.id]
+        assert now == datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
+        return {
+            lot.id: OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=2,
+                observed_at=observed_at,
+                fetched_at=observed_at,
+            )
+        }
+
+    monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
+    target = datetime(2026, 12, 8, 2, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    result = await lots_routes.search_v2(
+        SearchRequestV2(
+            destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+            departure_at=datetime(2026, 12, 8, 0, 0, tzinfo=ZoneInfo("Asia/Jerusalem")),
+            arrival_at=target,
+            duration_minutes=60,
+        ),
+        user=SimpleNamespace(id="synthetic-test-user"),
+        session=FakeSession(),
+    )
+    found = result.recommendations[0]
+    assert found.parking_arrival_at == target
+    assert found.arrival_prediction.probability_available == 0.0
+    assert found.arrival_prediction.issued_at == datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
+    assert found.current_occupancy.status.value == "AVAILABLE"
+    assert found.arrival_prediction.validated_for_production is False
 
 
 @pytest.mark.parametrize(

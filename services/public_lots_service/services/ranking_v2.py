@@ -79,6 +79,8 @@ class CandidateV2:
     # Total parking cost — None means tariff unverified.
     total_cost_agorot: int | None = None
     cost_status: str = "unavailable"  # "exact" | "unavailable"
+    # Only a release-gate-approved model probability may override the live status score.
+    availability_probability: float | None = None
 
 
 @dataclass
@@ -138,6 +140,8 @@ def apply_hard_constraints(
 
 
 def _availability_score(c: CandidateV2) -> float:
+    if c.availability_probability is not None:
+        return min(1.0, max(0.0, c.availability_probability))
     base = STATUS_AVAILABILITY[c.status]
     conf = c.confidence
     if c.is_stale:

@@ -93,6 +93,20 @@ export interface AvailabilityEvidence {
   confidence: number;
 }
 
+export interface ArrivalPrediction {
+  status: string | null;
+  target_arrival_at: string | null;
+  issued_at: string | null;
+  horizon_minutes: number | null;
+  model_horizon_minutes: number | null;
+  probability_available: number | null;
+  model_version: string | null;
+  source: string | null;
+  limitations: string[];
+  unavailable_reason: string | null;
+  validated_for_production: boolean;
+}
+
 export interface RankingExplanation {
   score: number;
   availability_score: number;
@@ -117,6 +131,8 @@ export interface RecommendedLot {
   walking: JourneyLeg;
   price: PriceEstimate;
   availability: AvailabilityEvidence;
+  current_occupancy?: AvailabilityEvidence | null;
+  arrival_prediction?: ArrivalPrediction | null;
   distance_m: number;
   ranking: RankingExplanation;
 }

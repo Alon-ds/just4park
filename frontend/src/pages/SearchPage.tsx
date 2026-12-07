@@ -94,12 +94,21 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "price" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "price" | "walking" | "driving";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
   const sorted = [...lots];
   sorted.sort((a, b) => {
+    if (key === "availability") {
+      const ap = a.arrival_prediction?.validated_for_production
+        ? a.arrival_prediction.probability_available ?? -1
+        : -1;
+      const bp = b.arrival_prediction?.validated_for_production
+        ? b.arrival_prediction.probability_available ?? -1
+        : -1;
+      return bp - ap;
+    }
     if (key === "price") {
       const ap = a.price.total_agorot ?? Infinity;
       const bp = b.price.total_agorot ?? Infinity;
@@ -134,7 +143,7 @@ export function SearchPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllLots, setShowAllLots] = useState(false);
-  const [sortBy, setSortBy] = useState<"recommended" | "price" | "walking" | "driving">("recommended");
+  const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
@@ -943,6 +952,7 @@ export function SearchPage() {
                         style={{ minHeight: "36px", fontSize: "var(--text-label)" }}
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
+                        <option value="availability">{he.search.sortAvailability}</option>
                         <option value="price">{he.search.sortPrice}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>

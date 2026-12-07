@@ -40,6 +40,18 @@ interface Props {
 
 export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
+  const prediction = lot.arrival_prediction;
+  const probability = prediction?.probability_available;
+  const showProbability = probability !== null && probability !== undefined && (
+    prediction?.validated_for_production || prediction?.status === "synthetic_demo"
+  );
+  const forecastLabel = showProbability
+    ? probability === 0
+      ? he.lot.predictedFull
+      : probability === 1
+        ? he.lot.predictedAvailable
+        : he.lot.availabilityChance
+    : he.lot.predictionUnavailable;
 
   return (
     <article
@@ -51,10 +63,41 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
       <header className="card-head">
         {rank !== undefined && <span className="rank-badge">{rank}</span>}
         <h3>{lot.name}</h3>
-        <span className={`badge status-${lot.availability.tier}`}>
-          {statusLabel(lot.availability.tier)}
+        <span className={`badge status-${lot.current_occupancy?.tier ?? lot.availability.tier}`}>
+          {statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier)}
         </span>
       </header>
+
+      <section className="forecast-primary" aria-label={he.lot.futureAvailability}>
+        <div className="forecast-primary-head">
+          <strong>{he.lot.futureAvailability}</strong>
+          <span className="forecast-value">
+            {showProbability ? `${forecastLabel} · ${Math.round((probability ?? 0) * 100)}%` : forecastLabel}
+          </span>
+        </div>
+        <div
+          className={`forecast-scale ${showProbability ? "has-probability" : "is-unavailable"}`}
+          role="img"
+          aria-label={showProbability ? `${forecastLabel}: ${Math.round((probability ?? 0) * 100)}%` : forecastLabel}
+          data-testid="forecast-availability-scale"
+        >
+          <span className="forecast-gradient" />
+          {showProbability && (
+            <span className="forecast-marker" style={{ left: `${(probability ?? 0) * 100}%` }} />
+          )}
+        </div>
+        <div className="forecast-scale-labels" aria-hidden="true">
+          <span>0%</span><span>50%</span><span>100%</span>
+        </div>
+        {prediction?.status === "synthetic_demo" && (
+          <p className="note small">{he.lot.syntheticPrediction}</p>
+        )}
+      </section>
+
+      <p className="muted small current-occupancy">
+        {he.lot.currentOccupancy}: {statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier)}
+        {lot.current_occupancy?.is_stale && ` · ${he.lot.stale}`}
+      </p>
 
       {lot.availability.is_stale && (
         <p className="warning" role="alert">

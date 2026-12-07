@@ -21,6 +21,37 @@ const response = (name: string) => ({
   generated_at: new Date().toISOString(), constraint_messages: [], degradation_messages: [],
 });
 
+const forecastResponse = () => ({
+  ...response("Zero chance fixture"),
+  recommendations: [
+    {
+      ...lot,
+      name: "Zero chance fixture",
+      current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
+      arrival_prediction: {
+        status: "synthetic_demo", target_arrival_at: "2026-12-08T00:00:00Z",
+        issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
+        probability_available: 0, model_version: "fixture-v1", source: "synthetic_fixture",
+        limitations: ["synthetic fixture only"], unavailable_reason: null,
+        validated_for_production: false,
+      },
+    },
+    {
+      ...lot,
+      lot_id: "e2e-lot-b",
+      name: "Other fixture",
+      current_occupancy: { tier: "FULL", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
+      arrival_prediction: {
+        status: "synthetic_demo", target_arrival_at: "2026-12-08T00:00:00Z",
+        issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
+        probability_available: 0.9, model_version: "fixture-v1", source: "synthetic_fixture",
+        limitations: ["synthetic fixture only"], unavailable_reason: null,
+        validated_for_production: false,
+      },
+    },
+  ],
+});
+
 test("Search V2 Hebrew autocomplete and stale-response protection", async ({ page }) => {
   let release!: () => void;
   const delayed = new Promise<void>((resolve) => { release = resolve; });
@@ -66,4 +97,35 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect(page.getByTestId("recommended-lot-card")).toContainText("Fresh E2E lot");
   await expect(page.getByText("Stale E2E lot")).toHaveCount(0);
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
+});
+
+test("Search V2 keeps current occupancy separate and compares a zero percent forecast", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
+  }));
+  await page.route("**/api/users/v1/routines", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/marketplace/v1/listings/search**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: forecastResponse() }));
+  await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
+  await page.goto("/");
+  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
+  await destination.fill("\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1");
+  await page.getByRole("option").first().click();
+  await page.locator("form button[type='submit']").click();
+
+  const cards = page.getByTestId("recommended-lot-card");
+  await expect(cards.first()).toContainText(`${he.lot.predictedFull} · 0%`);
+  await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
+  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`);
+  await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveAttribute(
+    "aria-label", `${he.lot.predictedFull}: 0%`,
+  );
+  await expect(cards.nth(1)).toContainText("90%");
+  await cards.nth(0).getByRole("button", { name: he.lot.addToCompare }).click();
+  await cards.nth(1).getByRole("button", { name: he.lot.addToCompare }).click();
+  const comparison = page.getByRole("region", { name: he.lot.compareSelected });
+  await expect(comparison).toContainText(`${he.lot.syntheticPrediction}: 0%`);
+  await expect(comparison).toContainText(he.status.AVAILABLE);
+  await expect(comparison).toContainText(he.status.FULL);
 });
