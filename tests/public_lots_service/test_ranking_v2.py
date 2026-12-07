@@ -50,6 +50,7 @@ def make(
     walk_seconds: int | None = None,
     total_cost_agorot: int | None = None,
     cost_status: str = "unavailable",
+    availability_probability: float | None = None,
 ) -> CandidateV2:
     return CandidateV2(
         lot_id=lot_id,
@@ -63,6 +64,7 @@ def make(
         walk_seconds=walk_seconds,
         total_cost_agorot=total_cost_agorot,
         cost_status=cost_status,
+        availability_probability=availability_probability,
     )
 
 
