@@ -252,24 +252,27 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
             raise RuntimeError("prediction service unavailable")
         return prediction_serving.predict_availability_batch(requests)
 
-    async def resolve(_session, _lot_id, arrival_at, exit_at):
-        price_windows.append((arrival_at, exit_at))
+    async def resolve(_session, windows):
+        price_windows.extend(windows.values())
         if failure == "pricing":
             raise RuntimeError("tariff database unavailable")
-        return (
-            Tariff(
-                hourly_agorot=1000,
-                verified=True,
-                source="synthetic-test-source",
-                currency="ILS",
-                billing_unit="hour",
-                billing_increment_minutes=60,
-            ),
-            None,
-        )
+        return {
+            lot_id: (
+                Tariff(
+                    hourly_agorot=1000,
+                    verified=True,
+                    source="synthetic-test-source",
+                    currency="ILS",
+                    billing_unit="hour",
+                    billing_increment_minutes=60,
+                ),
+                None,
+            )
+            for lot_id in windows
+        }
 
     monkeypatch.setattr(lots_routes, "predict_availability_batch", capture)
-    monkeypatch.setattr(lots_routes, "resolve_tariff_for_stay", resolve)
+    monkeypatch.setattr(lots_routes, "resolve_tariffs_for_stays", resolve)
     result = await lots_routes.search_v2(
         SearchRequestV2(
             destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),

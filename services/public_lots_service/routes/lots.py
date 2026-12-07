@@ -32,7 +32,7 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
-from services.public_lots_service.services.tariff_repository import resolve_tariff_for_stay
+from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -429,6 +429,20 @@ async def search_v2(
     priced: list[_CandidateV2] = []
     prices: dict[str, PriceEstimateSchema] = {}
     arrival_times: dict[str, datetime | None] = {}
+    quote_windows: dict[str, tuple[datetime, datetime]] = {}
+    for candidate in routed:
+        arrival = candidate_arrivals[candidate.lot_id]
+        exit_at = body.exit_at
+        if arrival is not None and exit_at is None and body.duration_minutes is not None:
+            exit_at = arrival + _td(minutes=body.duration_minutes)
+        if arrival is not None and exit_at is not None:
+            quote_windows[candidate.lot_id] = (arrival, exit_at)
+    try:
+        batch_tariffs = await resolve_tariffs_for_stays(session, quote_windows)
+    except Exception:
+        batch_tariffs = {}
+        degradation_messages.append("verified tariff quote unavailable")
+
     for c in routed:
         lot_arrival = candidate_arrivals[c.lot_id]
         arrival_times[c.lot_id] = lot_arrival
@@ -443,9 +457,7 @@ async def search_v2(
             )
         else:
             try:
-                tariff, tariff_record = await resolve_tariff_for_stay(
-                    session, c.lot_id, lot_arrival, lot_exit
-                )
+                tariff, tariff_record = batch_tariffs[c.lot_id]
                 minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
                 calc = calculate_price(duration_minutes=minutes, tariff=tariff)
             except Exception:

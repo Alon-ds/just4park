@@ -35,6 +35,30 @@ function makeLot(overrides: Partial<RecommendedLot> = {}): RecommendedLot {
   };
 }
 
+function makePrediction(
+  availability_probability: number | null,
+): NonNullable<RecommendedLot["arrival_prediction"]> {
+  return {
+    predicted_status: "AVAILABLE",
+    target_arrival_at: "2026-12-08T00:00:00Z",
+    issued_at: "2026-12-07T22:00:00Z",
+    horizon_minutes: 120,
+    model_horizon_minutes: 120,
+    availability_probability,
+    confidence: null,
+    reliability: "medium",
+    serving_mode: "synthetic",
+    evidence_volume: 10,
+    effective_sample_size: 5,
+    contributing_factors: [],
+    model_version: "fixture-v1",
+    source: "synthetic_fixture",
+    limitations: ["synthetic fixture only"],
+    unavailable_reason: null,
+    validated_for_production: false,
+  };
+}
+
 describe("RecommendedLotCard", () => {
   it("renders lot name, rank and price", () => {
     render(<RecommendedLotCard lot={makeLot()} rank={1} />);
@@ -114,6 +138,25 @@ describe("RecommendedLotCard", () => {
       "aria-label",
       `${he.lot.predictedFull}: 0%`,
     );
+  });
+
+  it.each([
+    [0.1, 10],
+    [0.25, 25],
+    [0.5, 50],
+    [0.75, 75],
+    [1, 100],
+  ])("renders a %s future probability on the card", (probability, percentage) => {
+    render(<RecommendedLotCard lot={makeLot({
+      arrival_prediction: makePrediction(probability),
+    })} />);
+
+    const label = probability === 1 ? he.lot.predictedAvailable : he.lot.availabilityChance;
+    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
+      "aria-label",
+      `${label}: ${percentage}%`,
+    );
+    expect(screen.getByText(`${label} · ${percentage}%`)).toBeInTheDocument();
   });
 
   it("never renders null forecast probability as zero percent", () => {

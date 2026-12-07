@@ -1,12 +1,14 @@
 from datetime import UTC, date, datetime
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.exc import IntegrityError
 
 from services.public_lots_service.services.pricing import calculate_price
 from services.public_lots_service.services.tariff_repository import (
     find_current_tariff,
     resolve_tariff_for_stay,
+    resolve_tariffs_for_stays,
     upsert_operator,
     upsert_tariff,
 )
@@ -120,6 +122,69 @@ async def test_tariff_ingestion_is_idempotent_and_versions_changed_evidence(db_s
         datetime(2026, 12, 7, 9, tzinfo=UTC),
     )
     assert calculate_price(duration_minutes=60, tariff=unsupported_tariff).status == "unavailable"
+
+
+@pytest.mark.asyncio
+async def test_search_tariff_batch_uses_one_database_read_for_multiple_lots(db_session) -> None:
+    lots = [
+        PublicLot(
+            id=f"batch-tariff-lot-{index}",
+            source_id=f"batch-tariff-source-{index}",
+            name=f"Batch tariff lot {index}",
+            lat=32.0 + index * 0.001,
+            lon=34.0,
+            status=LotStatus.UNKNOWN,
+            city="tel_aviv",
+        )
+        for index in (1, 2)
+    ]
+    db_session.add_all(lots)
+    await db_session.flush()
+    for index, lot in enumerate(lots, start=1):
+        await upsert_tariff(
+            db_session,
+            lot_id=lot.id,
+            source_name=f"Batch test source {index}",
+            source_url=f"https://example.org/tariff-{index}",
+            effective_from=date(2026, 1, 1),
+            effective_until=None,
+            verification_status="verified",
+            verified_at=datetime(2026, 12, 7, tzinfo=UTC),
+            raw_source_text=f"Hourly rate: ILS {index * 10}",
+            rules=[
+                {
+                    "type": "hourly",
+                    "amount_agorot": index * 1000,
+                    "increment_minutes": 60,
+                }
+            ],
+        )
+    await db_session.flush()
+
+    tariff_reads = 0
+
+    def count_tariff_reads(_connection, _cursor, statement, _parameters, _context, _many):
+        nonlocal tariff_reads
+        if "from parking_tariffs" in statement.lower():
+            tariff_reads += 1
+
+    engine = db_session.get_bind()
+    event.listen(engine, "before_cursor_execute", count_tariff_reads)
+    try:
+        start = datetime(2026, 12, 7, 8, tzinfo=UTC)
+        resolved = await resolve_tariffs_for_stays(
+            db_session,
+            {lot.id: (start, start.replace(hour=9)) for lot in lots},
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", count_tariff_reads)
+
+    assert tariff_reads == 1
+    assert len(resolved) == 2
+    for index, lot in enumerate(lots, start=1):
+        tariff, record = resolved[lot.id]
+        assert record is not None
+        assert calculate_price(duration_minutes=60, tariff=tariff).total_agorot == index * 1000
 
 
 @pytest.mark.asyncio

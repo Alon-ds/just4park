@@ -186,6 +186,22 @@ async def find_current_tariff(
             )
         ).all()
     )
+    return _select_current_tariff(records, on_date)
+
+
+def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> ParkingTariff | None:
+    records = sorted(
+        (
+            record
+            for record in records
+            if record.verification_status == "verified"
+            and record.effective_from is not None
+            and record.effective_from <= on_date
+            and (record.effective_until is None or record.effective_until >= on_date)
+        ),
+        key=lambda record: (record.version, record.effective_from or date.min),
+        reverse=True,
+    )
     if not records:
         return None
 
@@ -216,27 +232,42 @@ async def resolve_tariff_for_stay(
     arrival_at: datetime,
     exit_at: datetime,
     tariff_version: int | None = None,
+    *,
+    _records: list[ParkingTariff] | None = None,
 ) -> tuple[Tariff, ParkingTariff | None]:
     """Resolve only verified rules exactly representable by the shared calculator."""
     first_day, last_day = stay_dates(arrival_at, exit_at)
-    record = await find_current_tariff(session, lot_id, first_day)
+    if _records is None:
+        _records = list(
+            (
+                await session.scalars(
+                    select(ParkingTariff).where(
+                        ParkingTariff.lot_id == lot_id,
+                        ParkingTariff.verification_status == "verified",
+                        ParkingTariff.effective_from <= last_day,
+                        (
+                            ParkingTariff.effective_until.is_(None)
+                            | (ParkingTariff.effective_until >= first_day)
+                        ),
+                    )
+                )
+            ).all()
+        )
+    record = _select_current_tariff(_records, first_day)
     if record is None:
         return Tariff(hourly_agorot=None), None
     if tariff_version is not None and record.version != tariff_version:
         return Tariff(hourly_agorot=None), None
     if record.effective_until is not None and last_day > record.effective_until:
         return Tariff(hourly_agorot=None), None
-    next_version = await session.scalar(
-        select(ParkingTariff.id)
-        .where(
-            ParkingTariff.lot_id == lot_id,
-            ParkingTariff.verification_status == "verified",
-            ParkingTariff.effective_from > first_day,
-            ParkingTariff.effective_from <= last_day,
-        )
-        .limit(1)
+    next_version = any(
+        tariff.lot_id == lot_id
+        and tariff.verification_status == "verified"
+        and tariff.effective_from is not None
+        and first_day < tariff.effective_from <= last_day
+        for tariff in _records
     )
-    if next_version is not None or record.discount_conditions:
+    if next_version or record.discount_conditions:
         return Tariff(hourly_agorot=None), record
 
     hourly = [rule for rule in record.rules if rule.get("type") == "hourly"]
@@ -351,3 +382,43 @@ async def resolve_tariff_for_stay(
         ),
         record,
     )
+
+
+async def resolve_tariffs_for_stays(
+    session: AsyncSession,
+    stays: dict[str, tuple[datetime, datetime]],
+) -> dict[str, tuple[Tariff, ParkingTariff | None]]:
+    """Resolve all lot tariffs with one evidence query for a Search V2 batch."""
+    if not stays:
+        return {}
+    day_ranges = {lot_id: stay_dates(*stay) for lot_id, stay in stays.items()}
+    first_day = min(start for start, _ in day_ranges.values())
+    last_day = max(end for _, end in day_ranges.values())
+    records = list(
+        (
+            await session.scalars(
+                select(ParkingTariff).where(
+                    ParkingTariff.lot_id.in_(tuple(stays)),
+                    ParkingTariff.verification_status == "verified",
+                    ParkingTariff.effective_from <= last_day,
+                    (
+                        ParkingTariff.effective_until.is_(None)
+                        | (ParkingTariff.effective_until >= first_day)
+                    ),
+                )
+            )
+        ).all()
+    )
+    records_by_lot: dict[str, list[ParkingTariff]] = {}
+    for record in records:
+        records_by_lot.setdefault(record.lot_id, []).append(record)
+    return {
+        lot_id: await resolve_tariff_for_stay(
+            session,
+            lot_id,
+            arrival_at,
+            exit_at,
+            _records=records_by_lot.get(lot_id, []),
+        )
+        for lot_id, (arrival_at, exit_at) in stays.items()
+    }

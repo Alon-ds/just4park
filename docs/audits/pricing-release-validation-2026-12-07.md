@@ -2,9 +2,12 @@
 
 ## Scope and branch state
 
-This review branch starts from `codex/prediction-search-integration` at
-`b2cc7cc4cea50dedda098fa77c023a56b9f79a8c`. It does not modify the canonical,
-Codex source, or Claude source worktrees. No merge or deployment was performed.
+The local release candidate starts from PR #104's canonical-reconciled code at
+`06b38e1795384c002f43028ec3b9ee738b5ed5e5`; it also includes the later
+report-only PR head `565314276a957701dbd239202da8ab87822379ea`. Pricing
+persistence, the forecast-contract/UI reconciliation, and the database batch
+read fix were applied selectively. The candidate does not modify the canonical
+or Claude source worktrees. No push, merge, or deployment was performed.
 
 The local canonical checkout is `0c43d0f366517f2e88211837727d696239492482`; its
 remote is `0459f37caf16b785daf45246cfc889afe9061e60`. Three local commits are ahead:
@@ -24,10 +27,10 @@ The latest Claude prediction branch is `fa5584ce`; its handoff table's
 misidentified. Exact reconciliation is recorded in
 `docs/coordination/codex-integration-response.md`.
 
-The pricing branch now includes commit `a7fc07264e5a24302e4c4228dd09353ee78c49f2`
-(`feat: Add ParkingOperator model and integrate into pricing system`). This
-review's forecast-contract/UI changes are follow-up work on top of that exact
-head.
+The pricing source advanced from reported `562b9c72` to
+`a7fc07264e5a24302e4c4228dd09353ee78c49f2` before this review. Contract/UI
+reconciliation is in `63a437e06473d838545309d7862ccb9365bf8da9`; the local
+candidate also includes the final batch tariff resolver change described below.
 
 | Commit | Change | Reconciliation |
 | --- | --- | --- |
@@ -107,9 +110,14 @@ the untimestamped GIS text unsuitable as verified pricing input.
   range checks, and lookup index. The repository deduplicates identical imports
   and versions changed evidence under a row lock.
 - Search V2 and standalone quotes now use the same persistent tariff resolver.
-  It calculates only verified, flat hourly tariffs with 60-minute billing and
-  explicitly represented entry or rolling-24-hour caps. Unsupported schedules,
-  discounts, and rule shapes fail closed as unavailable; they are not guessed.
+  It calculates verified flat hourly tariffs with increments that divide an
+  hour and resolve to whole agorot, fixed entry fees, explicit free-stay
+  thresholds, and supported entry or rolling-24-hour caps. Unsupported
+  schedules, discounts, and rule shapes fail closed as unavailable.
+- Search V2 gathers candidate stay windows and resolves all tariff records in
+  one batched query. The pricing repository test verifies one `parking_tariffs`
+  table read for two lot quotes; standalone quotes still use the shared single-
+  lot resolver.
 - Historical training uses a 14-day exponential half-life and excludes any
   observation later than the training issue time. Sample-count confidence is a
   bounded data-volume quality signal and is never used as availability
@@ -187,30 +195,33 @@ V2 payload omitted required `arrival_prediction`; the response fake was fixed,
 the AI tool tests passed 28/28, and the final full backend run passed 862 tests
 with 10 skips in 264.43 seconds.
 
-Final checks passed: `ruff check .`, Ruff format check (217 files), mypy (119
-source files), frontend Vitest (231 tests), Playwright Search V2 Chromium (2
-tests), TypeScript production build, Alembic clean upgrade/downgrade/re-upgrade,
-and `alembic check`. ESLint had 0 errors and 3 pre-existing hook warnings in
-`SearchPage.tsx`. No remote CI run exists because this isolated review branch has
-not been pushed.
+On the assembled candidate, final checks passed: `ruff check .`, Ruff format
+check (218 files), mypy (119 source files), frontend Vitest (243 tests),
+Playwright Search V2 (2 Chromium and 2 Mobile Safari tests), TypeScript
+production build, and Alembic clean upgrade/downgrade/re-upgrade with
+`alembic check`. ESLint had 0 errors and 3 pre-existing hook warnings in
+`SearchPage.tsx`. The latest PR #104 head has passing exact-head CI; this
+assembled candidate has not been pushed and has no remote CI run.
 
 ### Latest review snapshot
 
-The latest backend suite, including the Search V2 forecast-contract change,
-passed **872 tests**, skipped **2** because optional `playwright.sync_api` and
+The assembled candidate backend suite, including the batch tariff resolver,
+passed **879 tests**, skipped **2** because optional `playwright.sync_api` and
 `ultralytics` packages are absent, and deselected **2** live Bedrock tests by
-the explicit filter. The focused pricing/tariff/Search V2 group passed **71**.
-The latest frontend Vitest run passed **233 tests** across 33 files; the focused
-search-card/compare/page group passed **52**. Search V2 Chromium Playwright
-passed **2 tests**. Ruff lint, Ruff format check for 217 files, and mypy for 119
+the explicit filter. The focused pricing/tariff/Search V2/AI group passed **61**.
+The latest frontend Vitest run passed **243 tests** across 33 files, including
+the 10/25/50/75/100% forecast display cases. The focused search-card/compare/page
+group now has 62 passing tests. Search V2 Playwright passed **2 Chromium and 2
+Mobile Safari tests**. Ruff lint, Ruff format check for 218 files, and mypy for 119
 source files passed. TypeScript/Vite build passed. ESLint reported **0 errors
 and 3 existing SearchPage ref-cleanup warnings**. Alembic fresh upgrade, check,
 one-revision downgrade, re-upgrade and check passed against the disposable
 database. No historical database or volume was touched.
 
-The latest PR #104 head is `06b38e1795384c002f43028ec3b9ee738b5ed5e5`; GitHub
-reported no checks for it at review time. The pricing branch has not been pushed
-since these local review changes, so no remote CI run validates them. The
+PR #104's current remote head is `565314276a957701dbd239202da8ab87822379ea`;
+exact-head CI run `47876344003` passed all five jobs. No independent review is
+recorded. The pricing and integration candidate has not been pushed, so no
+remote CI run validates the assembled candidate. The
 repository-wide Hebrew scan found source, test, config, prompt and review-doc
 text clean; only the historical `docs/audits/final-release-report.md` contains
 Hebrew. Draft PR #100 preserves that original and adds an English report, but
@@ -229,8 +240,10 @@ or historical database was changed.
 **REQUEST_CHANGES.** Search V2 forecast integration remains gated in production.
 The Search V2/Claude contract and frontend now preserve nullable probability,
 zero, separate confidence, reliability, serving mode and limitations. No
-validated production model exists, and the shadow/registry scaffolding is not
-durable. Pricing remains unavailable for real lots: **0/145** rates are verified
+validated production model exists. The candidate has an inherited shadow schema
+and ledger helper but no verified runtime recording/matching path; Claude's new
+baseline, registry and shadow modules remain unintegrated. Pricing remains
+unavailable for real lots: **0/145** rates are verified
 and calculable, published sources conflict, and the deterministic engine does
 not yet support the full published day/night, weekend/holiday, tiered, discount
 or tariff-transition rules. Keep an integration candidate local until the

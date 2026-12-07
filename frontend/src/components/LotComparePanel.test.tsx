@@ -101,6 +101,47 @@ describe("LotComparePanel", () => {
     expect(screen.getAllByText("fixture-v2")).toHaveLength(2);
   });
 
+  it.each([
+    [0.1, 10],
+    [0.25, 25],
+    [0.5, 50],
+    [0.75, 75],
+    [1, 100],
+  ])("compares a %s future probability without converting it to confidence", (probability, percentage) => {
+    const prediction = {
+      predicted_status: "AVAILABLE" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: probability,
+      confidence: 0.35,
+      reliability: "medium" as const,
+      serving_mode: "synthetic" as const,
+      evidence_volume: 10,
+      effective_sample_size: 5,
+      contributing_factors: [],
+      model_version: "fixture-v1",
+      source: "synthetic_fixture",
+      limitations: [],
+      unavailable_reason: null,
+      validated_for_production: false,
+    };
+    render(<LotComparePanel lots={[
+      { ...baseLot, arrival_prediction: prediction },
+      { ...lot2, arrival_prediction: prediction },
+    ]} onClose={vi.fn()} />);
+
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    const confidenceRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.forecastReliability),
+    );
+    expect(forecastRow?.textContent).toContain(`${percentage}%`);
+    expect(confidenceRow?.textContent).toContain("35%");
+  });
+
   it("calls onClose when clear button is clicked", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
