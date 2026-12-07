@@ -83,6 +83,11 @@ export interface PriceEstimate {
   billed_hours: number | null;
   capped_by_daily_maximum: boolean;
   unavailable_reason: string | null;
+  tariff_source: string | null;
+  tariff_source_url: string | null;
+  tariff_verified_at: string | null;
+  applied_tariff_rules: string[];
+  limitations: string[];
 }
 
 export interface AvailabilityEvidence {

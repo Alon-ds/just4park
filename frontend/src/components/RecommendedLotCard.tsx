@@ -22,6 +22,17 @@ function formatTime(iso: string | null): string {
   }
 }
 
+function formatVerifiedAt(iso: string | null): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return null;
+  return new Intl.DateTimeFormat("he-IL", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Jerusalem",
+  }).format(date);
+}
+
 function formatPrice(total_agorot: number | null, status: string): string {
   if (status !== "exact" || total_agorot === null) return he.lot.unknownCost;
   if (total_agorot === 0) return he.lot.freeCost;
@@ -191,9 +202,36 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
       </div>
 
       {showTariffs && (
-        <p className="note muted small" role="note">
-          {he.lot.noTariff}
-        </p>
+        <div className="note muted small" role="note">
+          {lot.price.tariff_source ? (
+            <>
+              <strong>{he.lot.tariffSource}: </strong>
+              {lot.price.tariff_source_url ? (
+                <a href={lot.price.tariff_source_url} target="_blank" rel="noreferrer">
+                  {lot.price.tariff_source}
+                </a>
+              ) : lot.price.tariff_source}
+              {formatVerifiedAt(lot.price.tariff_verified_at) && (
+                <span> · {he.lot.tariffVerifiedAt} {formatVerifiedAt(lot.price.tariff_verified_at)}</span>
+              )}
+            </>
+          ) : (
+            he.lot.noTariff
+          )}
+          {lot.price.applied_tariff_rules.length > 0 && (
+            <>
+              <strong> · {he.lot.appliedTariffRules}</strong>
+              <ul>{lot.price.applied_tariff_rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+            </>
+          )}
+          {lot.price.limitations.length > 0 && (
+            <>
+              <strong>{he.lot.priceLimitations}</strong>
+              <ul>{lot.price.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+            </>
+          )}
+          {lot.price.unavailable_reason && <span>{lot.price.unavailable_reason}</span>}
+        </div>
       )}
     </article>
   );

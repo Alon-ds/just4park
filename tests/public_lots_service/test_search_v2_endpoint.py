@@ -182,12 +182,14 @@ async def test_exhausted_route_budget_degrades_the_search(
     assert any("budget" in message for message in body["degradation_messages"])
 
 
-async def test_candidate_eta_forecast_is_separate_from_current_occupancy(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("failure", [None, "prediction", "pricing"])
+async def test_candidate_eta_prediction_and_price_failures_are_isolated(
+    monkeypatch: pytest.MonkeyPatch, failure: str | None
 ) -> None:
     from types import SimpleNamespace
 
     from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.public_lots_service.services.pricing import Tariff
     from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
 
     class FrozenDateTime(datetime):
@@ -239,14 +241,33 @@ async def test_candidate_eta_forecast_is_separate_from_current_occupancy(
     monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
     monkeypatch.setattr(routing_policy, "drive", drive)
     monkeypatch.setattr(routing_policy, "walk", walk)
-    original = lots_routes.predict_availability_batch
     captured: list[prediction_serving.PredictionRequest] = []
+    price_windows: list[tuple[datetime, datetime]] = []
 
     def capture(requests):
         captured.extend(requests)
-        return original(requests)
+        if failure == "prediction":
+            raise RuntimeError("prediction service unavailable")
+        return prediction_serving.predict_availability_batch(requests)
+
+    async def resolve(_session, _lot_id, arrival_at, exit_at):
+        price_windows.append((arrival_at, exit_at))
+        if failure == "pricing":
+            raise RuntimeError("tariff database unavailable")
+        return (
+            Tariff(
+                hourly_agorot=1000,
+                verified=True,
+                source="synthetic-test-source",
+                currency="ILS",
+                billing_unit="hour",
+                billing_increment_minutes=60,
+            ),
+            None,
+        )
 
     monkeypatch.setattr(lots_routes, "predict_availability_batch", capture)
+    monkeypatch.setattr(lots_routes, "resolve_tariff_for_stay", resolve)
     result = await lots_routes.search_v2(
         SearchRequestV2(
             destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
@@ -263,9 +284,16 @@ async def test_candidate_eta_forecast_is_separate_from_current_occupancy(
     assert captured[0].target_arrival_time == ARRIVAL + timedelta(minutes=15)
     assert captured[0].forecast_issue_time == ARRIVAL
     assert found.parking_arrival_at == captured[0].target_arrival_time
+    assert price_windows == [(ARRIVAL + timedelta(minutes=15), ARRIVAL + timedelta(minutes=75))]
     assert found.current_occupancy.status.value == "AVAILABLE"
-    assert found.arrival_prediction.probability_available == 0.56
+    assert found.price.total_agorot == (None if failure == "pricing" else 1000)
+    assert found.arrival_prediction.probability_available == (
+        None if failure == "prediction" else 0.56
+    )
     assert found.arrival_prediction.validated_for_production is False
+    assert found.arrival_prediction.status == (
+        "unavailable" if failure == "prediction" else "synthetic_demo"
+    )
 
 
 async def test_synthetic_0200_forecast_zero_is_preserved_without_current_override(
@@ -443,18 +471,45 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     quote = await authed_client.post(
         "/v1/pricing/quote", json={"lot_or_listing_id": "a", **interval}
     )
+    selected_version_quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={"lot_or_listing_id": "a", "tariff_version": 1, **interval},
+    )
+    unavailable_version_quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={"lot_or_listing_id": "a", "tariff_version": 99, **interval},
+    )
     matches = await search(**interval, max_total_agorot=agorot)
 
-    assert quote.status_code == matches.status_code == 200
+    assert (
+        quote.status_code
+        == selected_version_quote.status_code
+        == unavailable_version_quote.status_code
+        == matches.status_code
+        == 200
+    )
     body = quote.json()
     assert body["duration_minutes"] == minutes
     assert body["total_agorot"] == agorot
     assert body["billing_policy"] == "hourly"
     assert body["tariff_source_url"] == "https://example.com/synthetic-rates"
+    assert body["tariff_verified_at"] == "2026-12-07T00:00:00Z"
+    assert body["applied_tariff_rules"]
+    assert body["limitations"] == [
+        "No user-specific discount is included.",
+        "Tax treatment is not stated in the source.",
+    ]
+    assert selected_version_quote.json()["total_agorot"] == agorot
+    assert unavailable_version_quote.json()["total_agorot"] is None
+    assert unavailable_version_quote.json()["calculation_status"] == "unavailable"
     assert body["spans_midnight"] is midnight
     assert body["spans_weekend"] is weekend
     (match,) = matches.json()["recommendations"]
     assert match["price"]["total_agorot"] == agorot
+    assert match["price"]["tariff_source"] == "Synthetic rate sheet"
+    assert match["price"]["tariff_source_url"] == "https://example.com/synthetic-rates"
+    assert match["price"]["tariff_verified_at"] == "2026-12-07T00:00:00Z"
+    assert match["price"]["applied_tariff_rules"]
     too_expensive = await search(**interval, max_total_agorot=agorot - 1)
     assert too_expensive.json()["recommendations"] == []
 

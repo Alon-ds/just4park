@@ -81,6 +81,11 @@ function makeRecommendedLot(id: string, overrides: Partial<RecommendedLot> = {})
       billed_hours: null,
       capped_by_daily_maximum: false,
       unavailable_reason: "not verified",
+      tariff_source: null,
+      tariff_source_url: null,
+      tariff_verified_at: null,
+      applied_tariff_rules: [],
+      limitations: ["not verified"],
     },
     availability: {
       tier: "AVAILABLE",

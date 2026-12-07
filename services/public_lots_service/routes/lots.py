@@ -21,7 +21,11 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancies,
     get_occupancy,
 )
-from services.public_lots_service.services.pricing import billable_minutes, calculate_price
+from services.public_lots_service.services.pricing import (
+    applied_tariff_rules,
+    billable_minutes,
+    calculate_price,
+)
 from services.public_lots_service.services.ranking_v2 import CandidateV2 as _CandidateV2
 from services.public_lots_service.services.routing_policy import (
     ROUTES_BUDGET_EXHAUSTED,
@@ -357,7 +361,13 @@ async def search_v2(
         for lot_id, target in candidate_arrivals.items()
         if target is not None
     ]
-    predictions = predict_availability_batch(prediction_requests)
+    prediction_failed = False
+    try:
+        predictions = predict_availability_batch(prediction_requests)
+    except Exception:
+        predictions = {}
+        prediction_failed = True
+        degradation_messages.append("arrival prediction unavailable")
     current_by_lot = {lot_id: current_readings[lot_id] for lot_id in candidate_arrivals}
     trusted_probabilities = {
         lot_id: result.probability_available
@@ -432,15 +442,44 @@ async def search_v2(
                 unavailable_reason="arrival time and parking duration are required",
             )
         else:
-            tariff, _ = await resolve_tariff_for_stay(session, c.lot_id, lot_arrival, lot_exit)
-            minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
-            calc = calculate_price(duration_minutes=minutes, tariff=tariff)
-            price = PriceEstimateSchema(
-                status=PriceStatus(calc.status),
-                total_agorot=calc.total_agorot,
-                billed_hours=calc.billed_hours if calc.status == "exact" else None,
-                capped_by_daily_maximum=calc.capped_by_daily_maximum,
-                unavailable_reason=calc.reason,
+            try:
+                tariff, tariff_record = await resolve_tariff_for_stay(
+                    session, c.lot_id, lot_arrival, lot_exit
+                )
+                minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
+                calc = calculate_price(duration_minutes=minutes, tariff=tariff)
+            except Exception:
+                calc = None
+                degradation_messages.append("verified tariff quote unavailable")
+            price = (
+                PriceEstimateSchema(
+                    status=PriceStatus(calc.status),
+                    total_agorot=calc.total_agorot,
+                    billed_hours=calc.billed_hours if calc.status == "exact" else None,
+                    capped_by_daily_maximum=calc.capped_by_daily_maximum,
+                    unavailable_reason=calc.reason,
+                    tariff_source=tariff_record.source_name if tariff_record else None,
+                    tariff_source_url=tariff_record.source_url if tariff_record else None,
+                    tariff_verified_at=tariff_record.verified_at if tariff_record else None,
+                    applied_tariff_rules=applied_tariff_rules(
+                        duration_minutes=minutes,
+                        tariff=tariff,
+                        calculation=calc,
+                    ),
+                    limitations=(
+                        [
+                            "No user-specific discount is included.",
+                            "Tax treatment is not stated in the source.",
+                        ]
+                        if calc.status == "exact"
+                        else [calc.reason or "No verified tariff rule set is available."]
+                    ),
+                )
+                if calc is not None
+                else PriceEstimateSchema(
+                    status=PriceStatus.unavailable,
+                    unavailable_reason="verified tariff lookup unavailable",
+                )
             )
         prices[c.lot_id] = price
         priced.append(
@@ -495,7 +534,11 @@ async def search_v2(
             unavailable_reason=(
                 prediction.unavailable_reason
                 if prediction
-                else "candidate parking arrival is unknown"
+                else (
+                    "prediction provider unavailable"
+                    if prediction_failed
+                    else "candidate parking arrival is unknown"
+                )
             ),
             validated_for_production=bool(
                 prediction
