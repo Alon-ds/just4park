@@ -20,6 +20,7 @@ from services.shared.schemas.appeal import (
     AppealSummary,
     ApproveRequest,
     AutofillRequest,
+    ClassificationOut,
     DeadlineOut,
     DocumentOut,
     DraftEdit,
@@ -56,6 +57,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
                 deadline=rv.deadline.deadline,
                 days_left=rv.deadline.days_left,
                 status=rv.deadline.status,  # type: ignore[arg-type]
+                basis=rv.deadline.basis,
+                source=rv.deadline.source,
             )
             if rv.deadline
             else None,
@@ -64,6 +67,25 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
             questions=[QuestionOut(**q.__dict__) for q in rv.questions],
             warnings=rv.warnings,
             can_draft=rv.can_draft,
+            classification=(
+                ClassificationOut(
+                    fine_type=appeal.fine_type,
+                    status=appeal.classification_status,
+                    method=appeal.classification_method,
+                    evidence=appeal.classification_evidence or [],
+                    conflicts=appeal.classification_conflicts or [],
+                    requires_confirmation=appeal.classification_status != "classified",
+                )
+                if appeal.fine_type
+                and appeal.classification_status
+                and appeal.classification_method
+                else None
+            ),
+            authority_key=appeal.authority_key,
+            authority_resolution_status=appeal.authority_resolution_status,
+            procedure=None,
+            legal_source_version=appeal.legal_source_version,
+            processing_status=appeal.processing_status,
         ),
         draft=DraftOut(
             id=draft.id,
