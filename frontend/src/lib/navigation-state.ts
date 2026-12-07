@@ -7,6 +7,7 @@ export type NavigationStatus =
   | "stale"
   | "manual_override"
   | "provider_unavailable"
+  | "provider_timeout"
   | "rate_limited"
   | "budget_exhausted"
   | "authentication_failure"
@@ -23,7 +24,7 @@ export interface NavigationResult {
 }
 
 interface BackendErrorBody {
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string; details?: unknown };
 }
 
 export function classifyNavigationError(err: unknown): NavigationStatus {
@@ -32,13 +33,30 @@ export function classifyNavigationError(err: unknown): NavigationStatus {
   if (code === "ROUTES_BUDGET_EXHAUSTED") return "budget_exhausted";
   if (code === "ROUTES_RATE_LIMITED") return "rate_limited";
   if (code === "ROUTES_DISABLED") return "provider_unavailable";
-  if (code === "ROUTES_TIMEOUT") return "provider_unavailable";
+  if (code === "ROUTES_TIMEOUT") return "provider_timeout";
   if (code === "ROUTES_UNAVAILABLE") return "provider_unavailable";
   const status = axErr?.response?.status;
   if (status === 401 || status === 403) return "authentication_failure";
   if (status === 422) return "invalid_input";
   if (status === 429) return "rate_limited";
   return "provider_unavailable";
+}
+
+export function getNavigationDiagnostic(err: unknown): string | null {
+  if (!import.meta.env.DEV) return null;
+  const axErr = err as AxiosError<BackendErrorBody> | undefined;
+  const details = axErr?.response?.data?.error?.details;
+  if (!details || typeof details !== "object") return null;
+  const { diagnostic_code, correlation_id } = details as Record<string, unknown>;
+  if (
+    typeof diagnostic_code !== "string" ||
+    !/^[A-Z0-9_]{1,64}$/.test(diagnostic_code) ||
+    typeof correlation_id !== "string" ||
+    !/^[a-f0-9]{32}$/.test(correlation_id)
+  ) {
+    return null;
+  }
+  return `${diagnostic_code} · ${correlation_id}`;
 }
 
 export function etaRequestKey(

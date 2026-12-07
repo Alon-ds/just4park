@@ -517,6 +517,30 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchListings).not.toHaveBeenCalled();
   });
 
+  it("shows sanitized route diagnostics in development", async () => {
+    const { user } = await ready();
+    drivingEta.mockRejectedValueOnce({
+      response: {
+        status: 502,
+        data: {
+          error: {
+            code: "ROUTES_UNAVAILABLE",
+            details: {
+              diagnostic_code: "AWS_CREDENTIALS_MISSING",
+              correlation_id: "0123456789abcdef0123456789abcdef",
+            },
+          },
+        },
+      },
+    });
+
+    await click(user, he.search.calculateArrival);
+
+    expect(await screen.findByTestId("route-diagnostic")).toHaveTextContent(
+      "AWS_CREDENTIALS_MISSING · 0123456789abcdef0123456789abcdef",
+    );
+  });
+
   it("discards a pending search after the budget changes", async () => {
     let resolveSearch!: (value: unknown) => void;
     searchV2Spy.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));

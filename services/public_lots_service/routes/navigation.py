@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from services.public_lots_service.routes.lots import require_internal_key
 from services.public_lots_service.services.routing_policy import routing_policy
@@ -15,14 +15,20 @@ router = APIRouter(prefix="/v1/navigation", tags=["navigation"])
 
 
 class Coordinate(BaseModel):
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
 
 
 class RouteRequest(BaseModel):
     origin: Coordinate
     destination: Coordinate
     departure_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def reject_identical_points(self) -> "RouteRequest":
+        if self.origin == self.destination:
+            raise ValueError("origin and destination must differ")
+        return self
 
 
 class RouteEstimate(BaseModel):

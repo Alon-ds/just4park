@@ -20,6 +20,7 @@ import type { NavigationResult, NavigationStatus } from "../lib/navigation-state
 import {
   classifyNavigationError,
   etaRequestKey,
+  getNavigationDiagnostic,
   getInflight,
   removeInflight,
   setInflight,
@@ -76,6 +77,8 @@ function navigationStatusMessage(status: NavigationStatus): string {
     case "budget_exhausted": return he.search.routeBudgetExhausted;
     case "rate_limited": return he.search.routeRateLimited;
     case "authentication_failure": return he.search.routeAuthFailure;
+    case "provider_timeout": return he.search.routeTimeout;
+    case "invalid_input": return he.search.routeInvalidInput;
     default: return he.search.routeUnavailable;
   }
 }
@@ -137,6 +140,7 @@ export function SearchPage() {
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
+  const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(null);
   // Stale-request guard: only the most recent search can update state.
   const searchSerialRef = useRef(0);
   // Stale-request guard for ETA calculations.
@@ -269,6 +273,8 @@ export function SearchPage() {
     const existing = getInflight(key);
     if (existing && !existing.aborted) {
       setRouteBusy(true);
+      setRouteError(null);
+      setRouteDiagnostic(null);
       setNavStatus("calculating");
       try {
         const result = existing.promise;
@@ -286,6 +292,7 @@ export function SearchPage() {
 
     setRouteBusy(true);
     setRouteError(null);
+    setRouteDiagnostic(null);
     setNavStatus("calculating");
 
     const promise = lotsApi.drivingEta(loc, dest, localInputToUtcIso(departureLocal)).then(
@@ -324,6 +331,7 @@ export function SearchPage() {
     setEta(nav);
     setNavStatus("success");
     setRouteError(null);
+    setRouteDiagnostic(null);
     setForm((current) => {
       if (current.arrivalIsManual) return current;
       return {
@@ -345,6 +353,7 @@ export function SearchPage() {
     setEta(null);
     setForm(resetAutoArrival);
     setRouteError(navigationStatusMessage(errorStatus));
+    setRouteDiagnostic(getNavigationDiagnostic(err));
   }
 
   async function calculateArrival() {
@@ -731,6 +740,9 @@ export function SearchPage() {
             </button>
           </div>
           {routeError && <p className="error" role="status">{routeError}</p>}
+          {import.meta.env.DEV && routeDiagnostic && (
+            <small data-testid="route-diagnostic">{routeDiagnostic}</small>
+          )}
           {/* Departure/Arrival/Exit */}
           <ArrivalTimeField
             departureAt={form.departureAt}

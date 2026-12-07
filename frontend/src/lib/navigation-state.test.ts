@@ -3,6 +3,7 @@ import {
   classifyNavigationError,
   etaRequestKey,
   getInflight,
+  getNavigationDiagnostic,
   removeInflight,
   setInflight,
 } from "./navigation-state";
@@ -38,7 +39,7 @@ describe("classifyNavigationError", () => {
   });
 
   it("classifies timeout", () => {
-    expect(classifyNavigationError(mockAxiosError("ROUTES_TIMEOUT", 504))).toBe("provider_unavailable");
+    expect(classifyNavigationError(mockAxiosError("ROUTES_TIMEOUT", 504))).toBe("provider_timeout");
   });
 
   it("classifies 401 as authentication failure", () => {
@@ -51,6 +52,24 @@ describe("classifyNavigationError", () => {
 
   it("falls back to provider_unavailable for unknown errors", () => {
     expect(classifyNavigationError(new Error("network"))).toBe("provider_unavailable");
+  });
+
+  it("exposes only sanitized development diagnostics", () => {
+    expect(getNavigationDiagnostic({
+      response: {
+        data: {
+          error: {
+            details: {
+              diagnostic_code: "AWS_CREDENTIALS_EXPIRED",
+              correlation_id: "0123456789abcdef0123456789abcdef",
+            },
+          },
+        },
+      },
+    })).toBe("AWS_CREDENTIALS_EXPIRED · 0123456789abcdef0123456789abcdef");
+    expect(getNavigationDiagnostic({
+      response: { data: { error: { details: { diagnostic_code: "secret value", correlation_id: "bad" } } } },
+    })).toBeNull();
   });
 });
 
