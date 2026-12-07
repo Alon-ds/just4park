@@ -1,5 +1,8 @@
 # cv-edge-service: YOLO (ultralytics) on CPU. Separate image so the other services stay slim.
 FROM python:3.12-slim
+ARG SOURCE_REVISION=unknown
+LABEL org.opencontainers.image.source="https://github.com/Alon-ds/just4park" \
+      org.opencontainers.image.revision="${SOURCE_REVISION}"
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*

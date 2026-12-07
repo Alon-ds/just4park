@@ -17,7 +17,10 @@ services:
       retries: 10
 
   user-service:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: uvicorn services.user_service.main:app --host 0.0.0.0 --port 8001
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -30,7 +33,10 @@ services:
         condition: service_healthy
 
   public-lots-service:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: uvicorn services.public_lots_service.main:app --host 0.0.0.0 --port 8002
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -43,7 +49,10 @@ services:
         condition: service_healthy
 
   gis-poller:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: python -m scripts.poll_gis
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -55,7 +64,10 @@ services:
         condition: service_started
 
   marketplace-service:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: uvicorn services.marketplace_service.main:app --host 0.0.0.0 --port 8003
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -69,7 +81,10 @@ services:
         condition: service_healthy
 
   ai-service:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: uvicorn services.ai_service.main:app --host 0.0.0.0 --port 8004
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -87,7 +102,10 @@ services:
         condition: service_completed_successfully
 
   rag-indexer:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: python -m services.ai_service.rag.indexer docs/rag
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -99,7 +117,10 @@ services:
     restart: "no"
 
   appeals-service:
-    build: .
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     command: uvicorn services.appeals_service.main:app --host 0.0.0.0 --port 8005
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -114,6 +135,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.cv
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
       ENV: dev  # local compose only
