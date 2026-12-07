@@ -1,9 +1,6 @@
 """APP-213: Tests for fine classification (APP-207)."""
 
-import pytest
-
 from services.appeals_service.services.classification import (
-    ClassificationResult,
     FineType,
     LegalNoticeType,
     classify_fine,

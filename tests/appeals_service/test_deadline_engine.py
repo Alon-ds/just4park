@@ -2,9 +2,7 @@
 
 from datetime import date
 
-import pytest
-
-from services.appeals_service.services.rules import DeadlineCheck, check_deadline
+from services.appeals_service.services.rules import check_deadline
 
 
 class TestBasicDeadline:

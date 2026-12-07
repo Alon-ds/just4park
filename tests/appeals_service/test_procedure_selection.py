@@ -2,12 +2,9 @@
 
 from datetime import date
 
-import pytest
-
 from services.appeals_service.services.classification import (
     ClassificationResult,
     FineType,
-    LegalNoticeType,
     classify_fine,
 )
 from services.appeals_service.services.procedure import (
@@ -15,7 +12,6 @@ from services.appeals_service.services.procedure import (
     select_procedure,
 )
 from services.appeals_service.services.questionnaire import (
-    DynamicQuestion,
     generate_questions,
 )
 
@@ -211,7 +207,6 @@ class TestDynamicQuestionnaire:
         assert evidence_q[0].blocking is False
 
     def test_receipt_date_asked_when_needed(self) -> None:
-        from services.appeals_service.services.procedure import ProcedureSelection
         from services.appeals_service.services.rules import DeadlineCheck
 
         proc = ProcedureSelection(

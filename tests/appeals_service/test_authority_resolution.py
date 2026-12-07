@@ -1,9 +1,6 @@
 """APP-213: Tests for authority resolution (APP-208)."""
 
-import pytest
-
 from services.appeals_service.services.rules import (
-    AuthorityMatch,
     normalize_authority,
     resolve_authority,
 )

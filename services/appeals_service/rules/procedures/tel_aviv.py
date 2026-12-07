@@ -15,7 +15,7 @@ The administrative traffic violations reform introduced phased changes:
 Exact scope and exceptions require independent legal verification per fine type.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
 
 

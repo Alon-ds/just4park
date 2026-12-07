@@ -4,7 +4,6 @@ Questions adapt based on fine type, authority, procedure and already-known infor
 Blocking questions must be answered before draft generation; optional questions improve quality."""
 
 from dataclasses import dataclass
-from datetime import date
 from typing import Any
 
 from services.appeals_service.services.classification import (
@@ -12,7 +11,7 @@ from services.appeals_service.services.classification import (
     FineType,
     LegalNoticeType,
 )
-from services.appeals_service.services.procedure import MissingInfo, ProcedureSelection
+from services.appeals_service.services.procedure import ProcedureSelection
 
 
 @dataclass(frozen=True)

@@ -3,9 +3,8 @@
 Deterministic engine that selects the appropriate appeal procedure based on
 authority, classification, notice type, dates and applicable rules."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import date
-from typing import Any
 
 from services.appeals_service.rules.procedures.tel_aviv import (
     TEL_AVIV_PROCEDURES,
@@ -13,11 +12,9 @@ from services.appeals_service.rules.procedures.tel_aviv import (
 )
 from services.appeals_service.services.classification import (
     ClassificationResult,
-    FineType,
     LegalNoticeType,
 )
 from services.appeals_service.services.rules import (
-    AUTHORITIES,
     DeadlineCheck,
     check_deadline,
     resolve_authority,
