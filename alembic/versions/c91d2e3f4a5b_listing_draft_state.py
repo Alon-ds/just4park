@@ -7,7 +7,7 @@ be removed safely while rows may use them, so downgrade preserves this value.
 from alembic import op
 
 revision = "c91d2e3f4a5b"
-down_revision = "db032c178e4d"
+down_revision = "b8d7e4f90123"
 branch_labels = None
 depends_on = None
 
