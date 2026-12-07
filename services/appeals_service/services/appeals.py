@@ -18,6 +18,10 @@ from services.appeals_service.services import (
     storage,
 )
 from services.appeals_service.services.classification import classify_fine
+from services.appeals_service.services.procedure import (
+    PROCEDURE_VERSION,
+    select_procedure,
+)
 from services.appeals_service.services.rules import GROUNDS, normalize_authority
 from services.shared.errors import CONFLICT, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
@@ -286,6 +290,28 @@ def _classify_and_resolve(appeal: Appeal, fields: dict[str, Any]) -> None:
     appeal.processing_status = (
         "needs_confirmation" if result.requires_confirmation else "classified"
     )
+    _select_procedure(appeal, result, fields)
+
+
+def _select_procedure(
+    appeal: Appeal, classification: "Classification", fields: dict[str, Any]
+) -> None:
+    from services.appeals_service.services.classification import Classification
+
+    receipt_raw = (fields.get("receipt_date") or {}).get("value")
+    receipt_date: date | None = None
+    if receipt_raw:
+        try:
+            receipt_date = date.fromisoformat(str(receipt_raw))
+        except (ValueError, TypeError):
+            pass
+    sel = select_procedure(classification, appeal.authority_key, receipt_date, clock.utcnow().date())
+    if sel.procedure:
+        appeal.procedure_rule_id = sel.procedure.rule_id
+        appeal.procedure_version = PROCEDURE_VERSION
+    else:
+        appeal.procedure_rule_id = None
+        appeal.procedure_version = None
 
 
 async def _invalidate_drafts(session: AsyncSession, appeal_id: uuid.UUID) -> None:
