@@ -1,9 +1,11 @@
 import os
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
+from pathlib import Path
 
 import httpx
 import pytest
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
@@ -17,6 +19,8 @@ import services.shared.models  # noqa: F401  (register all tables on Base.metada
 from services.shared.auth import create_jwt
 from services.shared.database import Base, get_session
 from services.shared.models import User
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
 TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
