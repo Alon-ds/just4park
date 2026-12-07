@@ -212,6 +212,7 @@ class MockServices:
                         "freshness_minutes": lot["freshness_minutes"],
                         "confidence": lot["confidence"],
                     },
+                    "arrival_prediction": {"validated_for_production": False},
                     "ranking": {
                         "score": lot["score"],
                         "availability_score": 0,
