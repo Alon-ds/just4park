@@ -272,6 +272,29 @@ def test_walking_rejects_zero_nested_duration() -> None:
     assert error.value.code == "ROUTES_UNAVAILABLE"
 
 
+@pytest.mark.parametrize("duration", [420.5, True, 0, 7201])
+@pytest.mark.parametrize("summary_shape", ["nested", "top_level"])
+def test_walking_rejects_invalid_duration_values(
+    duration: int | float | bool, summary_shape: str
+) -> None:
+    response: dict[str, object]
+    if summary_shape == "nested":
+        response = {
+            "Routes": [
+                {
+                    "Legs": [
+                        {"PedestrianLegDetails": {"Summary": {"Overview": {"Duration": duration}}}}
+                    ]
+                }
+            ]
+        }
+    else:
+        response = {"Routes": [{"Summary": {"Duration": duration}}]}
+    with pytest.raises(AppError) as error:
+        walking_seconds(RoutesClient(response), (32.1, 34.8), (32.2, 34.9))
+    assert error.value.code == "ROUTES_UNAVAILABLE"
+
+
 # ---------------------------------------------------------------------------
 # API key client wrapper
 # ---------------------------------------------------------------------------
@@ -279,10 +302,39 @@ def test_walking_rejects_zero_nested_duration() -> None:
 
 def test_api_key_client_injects_key_parameter() -> None:
     inner = RoutesClient()
-    wrapper = _ApiKeyRoutesClient(inner, "test-key-123")
+    wrapper = _ApiKeyRoutesClient(inner, lambda: "test-key-123")
     wrapper.calculate_routes(Origin=[34.8, 32.1], Destination=[34.9, 32.2], TravelMode="Car")
+    assert inner.request is not None
     assert inner.request["Key"] == "test-key-123"
     assert inner.request["TravelMode"] == "Car"
+
+
+def test_api_key_client_fails_closed_when_configured_key_is_unavailable() -> None:
+    inner = RoutesClient()
+    wrapper = _ApiKeyRoutesClient(inner, lambda: None)
+    with pytest.raises(NoCredentialsError):
+        wrapper.calculate_routes(TravelMode="Car")
+    assert inner.request is None
+
+
+def test_api_key_client_uses_rotated_key_without_rebuilding(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    invalidate_api_key_cache()
+    key_file = tmp_path / "key"
+    key_file.write_text("first-key")
+    monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", str(key_file))
+    inner = RoutesClient()
+    wrapper = _ApiKeyRoutesClient(inner, _read_api_key)
+
+    wrapper.calculate_routes(TravelMode="Car")
+    assert inner.request is not None
+    assert inner.request["Key"] == "first-key"
+
+    key_file.write_text("rotated-key")
+    wrapper.calculate_routes(TravelMode="Car")
+    assert inner.request is not None
+    assert inner.request["Key"] == "rotated-key"
 
 
 def test_read_api_key_returns_none_when_unconfigured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -308,13 +360,11 @@ def test_read_api_key_loads_from_file(monkeypatch: pytest.MonkeyPatch, tmp_path)
     assert _read_api_key() == "my-secret-key"
 
 
-def test_read_api_key_caches_after_first_read(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+def test_read_api_key_detects_file_rotation(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     invalidate_api_key_cache()
     key_file = tmp_path / "key"
     key_file.write_text("cached-key")
     monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", str(key_file))
     assert _read_api_key() == "cached-key"
     key_file.write_text("updated-key")
-    assert _read_api_key() == "cached-key"
-    invalidate_api_key_cache()
     assert _read_api_key() == "updated-key"

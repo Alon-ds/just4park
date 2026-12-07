@@ -126,14 +126,14 @@ def _extract_pedestrian_duration(result: dict[str, Any]) -> int:
     When a top-level Summary exists (future API changes), it is preferred.
     """
     route = result["Routes"][0]
-    # Prefer top-level summary if present (matches car-route structure).
-    top = route.get("Summary", {}).get("Duration")
-    if isinstance(top, int) and 0 < top <= 7200:
-        return top
-    # Nested pedestrian leg details.
-    leg = route["Legs"][0]
-    ped = leg["PedestrianLegDetails"]["Summary"]["Overview"]
-    return int(ped["Duration"])
+    if "Summary" in route:
+        duration = route["Summary"]["Duration"]
+    else:
+        leg = route["Legs"][0]
+        duration = leg["PedestrianLegDetails"]["Summary"]["Overview"]["Duration"]
+    if type(duration) is not int or not 0 < duration <= 7200:
+        raise ValueError("Invalid walking duration")
+    return duration
 
 
 def walking_seconds(

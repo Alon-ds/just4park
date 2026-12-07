@@ -52,44 +52,56 @@ Point = tuple[float, float]
 # ---------------------------------------------------------------------------
 
 _api_key_cache: str | None = None
+_api_key_cache_signature: tuple[str, int, int, int] | None = None
 
 
 def _read_api_key() -> str | None:
-    """Read the API key from the configured file, caching it in memory.
+    """Read the API key from the configured file, refreshing when the file changes.
 
-    Returns ``None`` when no key file is configured or the file is missing,
-    which makes the caller fall back to IAM/STS credential signing.
+    Returns ``None`` when no key file is configured or the file is unavailable.
+    A missing configured key is handled as a routing error; IAM signing is selected
+    only when no API-key file path is configured.
 
     The key is never logged, printed or included in error responses.
     """
-    global _api_key_cache  # noqa: PLW0603
-    if _api_key_cache is not None:
-        return _api_key_cache
+    global _api_key_cache, _api_key_cache_signature  # noqa: PLW0603
     key_path = settings.AWS_LOCATION_API_KEY_FILE.strip()
     if not key_path:
+        _api_key_cache = None
+        _api_key_cache_signature = None
         return None
     try:
-        raw = Path(key_path).read_text().strip()
+        path = Path(key_path)
+        stat = path.stat()
+        signature = (key_path, stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        if signature == _api_key_cache_signature and _api_key_cache is not None:
+            return _api_key_cache
+        raw = path.read_text().strip()
         if not raw:
             logger.warning("api_key_file_empty path=%s", key_path)
+            _api_key_cache = None
+            _api_key_cache_signature = signature
             return None
         _api_key_cache = raw
+        _api_key_cache_signature = signature
         logger.info("api_key_loaded path=%s length=%d", key_path, len(raw))
         return _api_key_cache
     except OSError:
         logger.warning("api_key_file_unreadable path=%s", key_path)
+        _api_key_cache = None
+        _api_key_cache_signature = None
         return None
 
 
 def invalidate_api_key_cache() -> None:
     """Force re-reading the key file on next call (supports key rotation)."""
-    global _api_key_cache  # noqa: PLW0603
+    global _api_key_cache, _api_key_cache_signature  # noqa: PLW0603
     _api_key_cache = None
+    _api_key_cache_signature = None
 
 
 def make_routes_client() -> RoutesClient:
-    api_key = _read_api_key()
-    if api_key is not None:
+    if settings.AWS_LOCATION_API_KEY_FILE.strip():
         # API-key auth: unsigned requests with Key parameter injected per call.
         return _ApiKeyRoutesClient(
             boto3.client(
@@ -102,7 +114,7 @@ def make_routes_client() -> RoutesClient:
                     retries={"total_max_attempts": 1},
                 ),
             ),
-            api_key,
+            _read_api_key,
         )
     # Fallback: IAM/STS credential signing (for cloud deployment or local STS sessions).
     return boto3.client(
@@ -115,12 +127,17 @@ def make_routes_client() -> RoutesClient:
 class _ApiKeyRoutesClient:
     """Wraps a boto3 geo-routes client, injecting the ``Key`` parameter."""
 
-    def __init__(self, inner: RoutesClient, api_key: str) -> None:
+    def __init__(self, inner: RoutesClient, api_key_provider: Callable[[], str | None]) -> None:
         self._inner = inner
-        self._api_key = api_key
+        self._api_key_provider = api_key_provider
 
     def calculate_routes(self, **kwargs: object) -> dict:
-        kwargs["Key"] = self._api_key
+        api_key = self._api_key_provider()
+        if not api_key:
+            from botocore.exceptions import NoCredentialsError
+
+            raise NoCredentialsError()
+        kwargs["Key"] = api_key
         return self._inner.calculate_routes(**kwargs)
 
 
