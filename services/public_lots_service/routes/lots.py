@@ -272,12 +272,19 @@ async def search_v2(
         candidates.append(
             _CandidateV2(
                 lot_id=lot.id,
-                # Forecast/sample evidence is not validated for production ranking.
-                status=reading.status if reading.source == "live" else LotStatus.UNKNOWN,
-                confidence=reading.confidence if reading.source == "live" else 0.0,
+                # Sample data is never trusted.  Forecast readings are allowed
+                # only when the forecasts feature flag is on; the occupancy
+                # provider already respects the flag, so a forecast source here
+                # means the operator opted in.
+                status=(
+                    reading.status if reading.source in ("live", "forecast") else LotStatus.UNKNOWN
+                ),
+                confidence=(reading.confidence if reading.source in ("live", "forecast") else 0.0),
                 is_stale=reading.is_stale,
-                source=reading.source if reading.source == "live" else "none",
-                freshness_minutes=reading.freshness_minutes if reading.source == "live" else None,
+                source=(reading.source if reading.source in ("live", "forecast") else "none"),
+                freshness_minutes=(
+                    reading.freshness_minutes if reading.source in ("live", "forecast") else None
+                ),
                 distance_m=dist,
             )
         )
