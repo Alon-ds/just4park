@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     AWS_REGION: str = "us-east-1"
+    # Path to a file containing an Amazon Location API key.  When set the routing
+    # provider uses key-based auth (unsigned requests) instead of IAM/STS credentials.
+    # The key is never logged, committed or exposed to the frontend.
+    AWS_LOCATION_API_KEY_FILE: str = ""
     # Provider calls are fail-closed until explicitly enabled by server policy.
     SEARCH_V2_ROUTING_ENABLED: bool = False
     SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)

@@ -11,6 +11,7 @@ one call. Storing provider results requires a review of the provider terms first
 """
 
 import asyncio
+import logging
 import time
 import uuid
 from collections import Counter, deque
@@ -19,8 +20,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
+from pathlib import Path
 
 import boto3
+from botocore import UNSIGNED
 from botocore.config import Config
 
 from services.public_lots_service.services.navigation_provider import (
@@ -30,6 +33,8 @@ from services.public_lots_service.services.navigation_provider import (
 )
 from services.shared.config import settings
 from services.shared.errors import AppError
+
+logger = logging.getLogger(__name__)
 
 ROUTES_DISABLED = "ROUTES_DISABLED"
 ROUTES_RATE_LIMITED = "ROUTES_RATE_LIMITED"
@@ -42,14 +47,81 @@ BUDGET_WINDOW_SECONDS = 86_400.0
 
 Point = tuple[float, float]
 
+# ---------------------------------------------------------------------------
+# API key management
+# ---------------------------------------------------------------------------
+
+_api_key_cache: str | None = None
+
+
+def _read_api_key() -> str | None:
+    """Read the API key from the configured file, caching it in memory.
+
+    Returns ``None`` when no key file is configured or the file is missing,
+    which makes the caller fall back to IAM/STS credential signing.
+
+    The key is never logged, printed or included in error responses.
+    """
+    global _api_key_cache  # noqa: PLW0603
+    if _api_key_cache is not None:
+        return _api_key_cache
+    key_path = settings.AWS_LOCATION_API_KEY_FILE.strip()
+    if not key_path:
+        return None
+    try:
+        raw = Path(key_path).read_text().strip()
+        if not raw:
+            logger.warning("api_key_file_empty path=%s", key_path)
+            return None
+        _api_key_cache = raw
+        logger.info("api_key_loaded path=%s length=%d", key_path, len(raw))
+        return _api_key_cache
+    except OSError:
+        logger.warning("api_key_file_unreadable path=%s", key_path)
+        return None
+
+
+def invalidate_api_key_cache() -> None:
+    """Force re-reading the key file on next call (supports key rotation)."""
+    global _api_key_cache  # noqa: PLW0603
+    _api_key_cache = None
+
 
 def make_routes_client() -> RoutesClient:
+    api_key = _read_api_key()
+    if api_key is not None:
+        # API-key auth: unsigned requests with Key parameter injected per call.
+        return _ApiKeyRoutesClient(
+            boto3.client(
+                "geo-routes",
+                region_name=settings.AWS_REGION,
+                config=Config(
+                    signature_version=UNSIGNED,
+                    connect_timeout=3,
+                    read_timeout=5,
+                    retries={"total_max_attempts": 1},
+                ),
+            ),
+            api_key,
+        )
+    # Fallback: IAM/STS credential signing (for cloud deployment or local STS sessions).
     return boto3.client(
         "geo-routes",
         region_name=settings.AWS_REGION,
-        # total_max_attempts counts the first try: no retries, so one admission is one call.
         config=Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 1}),
     )
+
+
+class _ApiKeyRoutesClient:
+    """Wraps a boto3 geo-routes client, injecting the ``Key`` parameter."""
+
+    def __init__(self, inner: RoutesClient, api_key: str) -> None:
+        self._inner = inner
+        self._api_key = api_key
+
+    def calculate_routes(self, **kwargs: object) -> dict:
+        kwargs["Key"] = self._api_key
+        return self._inner.calculate_routes(**kwargs)
 
 
 @dataclass

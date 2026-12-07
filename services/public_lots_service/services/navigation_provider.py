@@ -115,6 +115,27 @@ def driving_seconds(
     return round(seconds)
 
 
+def _extract_pedestrian_duration(result: dict[str, Any]) -> int:
+    """Extract duration from a pedestrian route response.
+
+    Amazon Location Routes v2 nests the pedestrian summary differently from car
+    routes:
+      Car:        Routes[0].Summary.Duration
+      Pedestrian: Routes[0].Legs[0].PedestrianLegDetails.Summary.Overview.Duration
+
+    When a top-level Summary exists (future API changes), it is preferred.
+    """
+    route = result["Routes"][0]
+    # Prefer top-level summary if present (matches car-route structure).
+    top = route.get("Summary", {}).get("Duration")
+    if isinstance(top, int) and 0 < top <= 7200:
+        return top
+    # Nested pedestrian leg details.
+    leg = route["Legs"][0]
+    ped = leg["PedestrianLegDetails"]["Summary"]["Overview"]
+    return int(ped["Duration"])
+
+
 def walking_seconds(
     client: RoutesClient,
     origin: tuple[float, float],
@@ -129,11 +150,10 @@ def walking_seconds(
         result = client.calculate_routes(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
-            LegAdditionalFeatures=["Summary"],
             TravelMode="Pedestrian",
         )
-        seconds = result["Routes"][0]["Summary"]["Duration"]
-        if type(seconds) is not int or not 0 < seconds <= 7200:
+        seconds = _extract_pedestrian_duration(result)
+        if not 0 < seconds <= 7200:
             raise ValueError("Invalid walking duration")
     except (
         BotoCoreError,
