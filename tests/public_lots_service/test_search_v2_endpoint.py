@@ -10,11 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.prediction_service import serving as prediction_serving
 from services.public_lots_service.routes import lots as lots_routes
-from services.public_lots_service.services import tariff_registry
 from services.public_lots_service.services.routing_policy import routing_policy
-from services.public_lots_service.services.tariff_registry import RegistryEntry, TariffRules
+from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.config import settings
-from services.shared.models import LotStatus
+from services.shared.models import LotStatus, OccupancySnapshot
 from tests.public_lots_service.conftest import CENTER, add_lot
 
 ARRIVAL = datetime(2030, 1, 1, 8, 0, tzinfo=UTC)
@@ -31,18 +30,26 @@ def search(authed_client: httpx.AsyncClient) -> Search:
 
 
 @pytest.fixture
-def verified_tariffs(monkeypatch: pytest.MonkeyPatch) -> Callable[[int], None]:
-    def register(hourly_agorot: int) -> None:
-        entry = RegistryEntry(
+def verified_tariffs() -> Callable[[AsyncSession, int], Awaitable[None]]:
+    async def register(session: AsyncSession, hourly_agorot: int) -> None:
+        await upsert_tariff(
+            session,
             lot_id="a",
-            operator="Synthetic operator",
-            source_description="Synthetic rate sheet",
+            source_name="Synthetic rate sheet",
             source_url="https://example.com/synthetic-rates",
             effective_from=date(2030, 1, 1),
             effective_until=date(2030, 12, 31),
-            rules=TariffRules(billing_unit_minutes=60, hourly_rate_agorot=hourly_agorot),
+            verification_status="verified",
+            verified_at=datetime(2026, 12, 7, tzinfo=UTC),
+            raw_source_text=f"Synthetic verified hourly rate: {hourly_agorot} agorot",
+            rules=[
+                {
+                    "type": "hourly",
+                    "amount_agorot": hourly_agorot,
+                    "increment_minutes": 60,
+                }
+            ],
         )
-        monkeypatch.setattr(tariff_registry, "_INDEX", {entry.lot_id: [entry]})
 
     return register
 
@@ -76,10 +83,12 @@ async def test_without_a_budget_an_unknown_price_stays_unknown(
 
 
 async def test_verified_free_parking_satisfies_a_zero_budget(
-    search: Search, db_session: AsyncSession, verified_tariffs: Callable[[int], None]
+    search: Search,
+    db_session: AsyncSession,
+    verified_tariffs: Callable[[AsyncSession, int], Awaitable[None]],
 ) -> None:
-    verified_tariffs(0)
     await lot(db_session, 0.0)
+    await verified_tariffs(db_session, 0)
     (found,) = (await search(**stay(), max_total_agorot=0)).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("exact", 0)
 
@@ -88,12 +97,12 @@ async def test_verified_free_parking_satisfies_a_zero_budget(
 async def test_exact_price_is_compared_with_the_budget_to_the_agora(
     search: Search,
     db_session: AsyncSession,
-    verified_tariffs: Callable[[int], None],
+    verified_tariffs: Callable[[AsyncSession, int], Awaitable[None]],
     budget: int,
     count: int,
 ) -> None:
-    verified_tariffs(2000)
     await lot(db_session, 20.0)
+    await verified_tariffs(db_session, 2000)
     body = (await search(**stay(), max_total_agorot=budget)).json()
     assert len(body["recommendations"]) == count
 
@@ -107,10 +116,12 @@ async def test_negative_tariff_and_negative_budget_are_not_accepted(
 
 
 async def test_missing_route_and_arrival_means_no_price_and_no_invented_arrival(
-    search: Search, db_session: AsyncSession, verified_tariffs: Callable[[int], None]
+    search: Search,
+    db_session: AsyncSession,
+    verified_tariffs: Callable[[AsyncSession, int], Awaitable[None]],
 ) -> None:
-    verified_tariffs(2000)
     await lot(db_session, 20.0)
+    await verified_tariffs(db_session, 2000)
     request = {"departure_at": ARRIVAL.isoformat(), "duration_minutes": 60}
     (found,) = (await search(**request)).json()["recommendations"]
     assert found["parking_arrival_at"] is None
@@ -198,6 +209,9 @@ async def test_candidate_eta_forecast_is_separate_from_current_occupancy(
     class FakeSession:
         async def execute(self, _query):
             return Result()
+
+        async def scalar(self, _query):
+            return None
 
     observed_at = ARRIVAL - timedelta(minutes=2)
 
@@ -289,6 +303,9 @@ async def test_synthetic_0200_forecast_zero_is_preserved_without_current_overrid
         async def execute(self, _query):
             return Result()
 
+        async def scalar(self, _query):
+            return None
+
     async def current_occupancies(_session, lot_ids, _at, now=None):
         assert lot_ids == [lot.id]
         assert now == datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
@@ -324,6 +341,79 @@ async def test_synthetic_0200_forecast_zero_is_preserved_without_current_overrid
     assert found.arrival_prediction.validated_for_production is False
 
 
+async def test_0200_search_uses_candidate_predictions_and_verified_database_tariffs(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    issue = datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
+    arrival = issue + timedelta(hours=2)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return issue.astimezone(tz) if tz else issue.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")
+    monkeypatch.setattr(
+        prediction_serving,
+        "_synthetic_probability",
+        lambda lot_id: 0.0 if lot_id == "lot-a" else 0.9,
+    )
+    for lot_id, status, rate in (
+        ("lot-a", LotStatus.AVAILABLE, 1000),
+        ("lot-b", LotStatus.FULL, 2000),
+    ):
+        await add_lot(db_session, lot_id, *CENTER)
+        observed_at = issue - timedelta(minutes=2)
+        db_session.add(
+            OccupancySnapshot(
+                lot_id=lot_id,
+                observed_at=observed_at,
+                fetched_at=observed_at,
+                status=status,
+                confidence=1.0,
+                source="live",
+            )
+        )
+        await upsert_tariff(
+            db_session,
+            lot_id=lot_id,
+            source_name="Synthetic verified test tariff",
+            source_url="https://example.com/test-tariffs",
+            effective_from=date(2026, 12, 7),
+            effective_until=date(2026, 12, 31),
+            verification_status="verified",
+            verified_at=issue,
+            raw_source_text=f"Synthetic test rate: {rate} agorot per hour",
+            rules=[{"type": "hourly", "amount_agorot": rate, "increment_minutes": 60}],
+        )
+    await db_session.flush()
+
+    result = await lots_routes.search_v2(
+        SearchRequestV2(
+            destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+            arrival_at=arrival,
+            duration_minutes=120,
+            routing_enabled=False,
+        ),
+        user=SimpleNamespace(id="0200-test-user"),
+        session=db_session,
+    )
+
+    by_id = {candidate.lot_id: candidate for candidate in result.recommendations}
+    assert by_id["lot-a"].current_occupancy.status == "AVAILABLE"
+    assert by_id["lot-a"].arrival_prediction.probability_available == 0.0
+    assert by_id["lot-a"].price.total_agorot == 2000
+    assert by_id["lot-b"].current_occupancy.status == "FULL"
+    assert by_id["lot-b"].arrival_prediction.probability_available == 0.9
+    assert by_id["lot-b"].price.total_agorot == 4000
+
+
 @pytest.mark.parametrize(
     ("arrival", "exit_at", "minutes", "agorot", "midnight", "weekend"),
     [
@@ -338,7 +428,7 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     authed_client: httpx.AsyncClient,
     search: Search,
     db_session: AsyncSession,
-    verified_tariffs: Callable[[int], None],
+    verified_tariffs: Callable[[AsyncSession, int], Awaitable[None]],
     arrival: str,
     exit_at: str,
     minutes: int,
@@ -346,8 +436,8 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     midnight: bool,
     weekend: bool,
 ) -> None:
-    verified_tariffs(700)
     await lot(db_session, 10.0)
+    await verified_tariffs(db_session, 700)
     interval = {"arrival_at": arrival, "exit_at": exit_at}
 
     quote = await authed_client.post(
@@ -393,10 +483,10 @@ async def test_price_quote_treats_placeholder_tariffs_as_unavailable(
 async def test_unknown_price_alternatives_require_opt_in_and_do_not_include_over_budget(
     search: Search,
     db_session: AsyncSession,
-    verified_tariffs: Callable[[int], None],
+    verified_tariffs: Callable[[AsyncSession, int], Awaitable[None]],
 ) -> None:
-    verified_tariffs(2000)
     await lot(db_session, 20.0)
+    await verified_tariffs(db_session, 2000)
     await add_lot(db_session, "unknown-price", CENTER[0], CENTER[1], tariff_day=0.0)
     await db_session.commit()
 

@@ -1,9 +1,23 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, func
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from services.shared.database import Base
@@ -49,6 +63,50 @@ class PublicLot(Base):
     tariff_day_text: Mapped[str | None] = mapped_column(Text, default=None)
     tariff_night_text: Mapped[str | None] = mapped_column(Text, default=None)
     tariff_daily_text: Mapped[str | None] = mapped_column(Text, default=None)
+
+
+class ParkingTariff(Base):
+    """Immutable, source-backed tariff version associated with one stable lot ID."""
+
+    __tablename__ = "parking_tariffs"
+    __table_args__ = (
+        UniqueConstraint("lot_id", "version"),
+        UniqueConstraint("lot_id", "source_fingerprint"),
+        CheckConstraint(
+            "effective_until IS NULL OR effective_until >= effective_from",
+            name="ck_parking_tariffs_effective_range",
+        ),
+        CheckConstraint(
+            "verification_status IN ('unverified', 'verified', 'retired')",
+            name="ck_parking_tariffs_verification_status",
+        ),
+        Index(
+            "ix_parking_tariffs_lookup",
+            "lot_id",
+            "verification_status",
+            "effective_from",
+            "effective_until",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    lot_id: Mapped[str] = mapped_column(
+        ForeignKey("public_lots.id", ondelete="CASCADE"), nullable=False
+    )
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    raw_source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_until: Mapped[date | None] = mapped_column(Date)
+    verification_status: Mapped[str] = mapped_column(String(16), nullable=False)
+    rules: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
+    discount_conditions: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB, nullable=False, default=list
+    )
 
 
 class OccupancySnapshot(Base):

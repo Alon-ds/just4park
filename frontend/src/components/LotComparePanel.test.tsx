@@ -43,6 +43,12 @@ describe("LotComparePanel", () => {
     expect(screen.getByText(he.lot.totalCost)).toBeInTheDocument();
   });
 
+  it("shows unavailable when prediction probability is missing", () => {
+    render(<LotComparePanel lots={[baseLot, lot2]} onClose={vi.fn()} />);
+    expect(screen.getAllByText(he.lot.predictionUnavailable)).toHaveLength(2);
+    expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
+  });
+
   it("calls onClose when clear button is clicked", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();

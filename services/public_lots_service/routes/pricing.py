@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.services.pricing import billable_minutes, calculate_price
-from services.public_lots_service.services.tariff_registry import resolve_tariff, stay_dates
+from services.public_lots_service.services.tariff_registry import stay_dates
+from services.public_lots_service.services.tariff_repository import resolve_tariff_for_stay
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, AppError
@@ -30,7 +31,9 @@ async def quote(
     if lot is None:
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
-    tariff, entry = resolve_tariff(lot.id, request.arrival_at, request.exit_at)
+    tariff, entry = await resolve_tariff_for_stay(
+        session, lot.id, request.arrival_at, request.exit_at
+    )
     elapsed = request.exit_at.astimezone(UTC) - request.arrival_at.astimezone(UTC)
     minutes = billable_minutes(elapsed)
     calculation = calculate_price(duration_minutes=minutes, tariff=tariff)
@@ -56,9 +59,7 @@ async def quote(
         exit_at=request.exit_at,
         total_agorot=calculation.total_agorot,
         line_items=line_items,
-        tariff_source=entry.source_description
-        if entry
-        else (lot.tariff_day_text or "municipality GIS tariff"),
+        tariff_source=entry.source_name if entry else "No verified tariff source",
         tariff_source_url=entry.source_url if entry else None,
         tariff_effective_from=entry.effective_from if entry else None,
         tariff_effective_until=entry.effective_until if entry else None,
