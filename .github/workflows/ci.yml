@@ -57,7 +57,8 @@ jobs:
           --health-timeout 3s
           --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/just4park_test
+      TEST_DATABASE_URL: postgresql+asyncpg://just4park_test_runner:test_runner_password@localhost:5432/just4park_test
+      JUST4PARK_ALLOW_DESTRUCTIVE_TESTS: just4park_test
     steps:
       - uses: actions/checkout@v4
 
@@ -70,9 +71,20 @@ jobs:
       - name: Install dev dependencies
         run: pip install -e ".[dev]"
 
+      - name: Prepare isolated non-superuser test database
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d just4park_test -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE just4park_test_runner LOGIN PASSWORD 'test_runner_password'"
+          psql -h localhost -U postgres -d just4park_test -v ON_ERROR_STOP=1 \
+            -c "ALTER DATABASE just4park_test OWNER TO just4park_test_runner"
+          psql -h localhost -U postgres -d just4park_test -v ON_ERROR_STOP=1 \
+            -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS btree_gist"
+
       - name: Migrations are applied and match the models
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/just4park_test
+          DATABASE_URL: postgresql+asyncpg://just4park_test_runner:test_runner_password@localhost:5432/just4park_test
         run: |
           alembic upgrade head
           alembic check

@@ -6,7 +6,6 @@ from dataclasses import dataclass
 import httpx
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -21,7 +20,7 @@ from services.public_lots_service.main import app as lots_app
 from services.shared.config import settings
 from services.shared.database import Base, get_session
 from services.user_service.main import app as user_app
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, assert_disposable_test_database
 
 INTERNAL_KEY = "integration-internal-key"
 # Default service URLs from Settings -> the app that serves them.
@@ -66,8 +65,7 @@ async def services_up(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Service
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", INTERNAL_KEY)
     engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS btree_gist"))
+        await assert_disposable_test_database(conn)
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -95,6 +93,7 @@ async def services_up(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Service
         for app in apps:
             app.dependency_overrides.clear()
         async with engine.begin() as conn:
+            await assert_disposable_test_database(conn)
             await conn.run_sync(Base.metadata.drop_all)
         await engine.dispose()
 
