@@ -102,10 +102,10 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   sorted.sort((a, b) => {
     if (key === "availability") {
       const ap = a.arrival_prediction?.validated_for_production
-        ? a.arrival_prediction.probability_available ?? -1
+        ? a.arrival_prediction.availability_probability ?? -1
         : -1;
       const bp = b.arrival_prediction?.validated_for_production
-        ? b.arrival_prediction.probability_available ?? -1
+        ? b.arrival_prediction.availability_probability ?? -1
         : -1;
       return bp - ap;
     }

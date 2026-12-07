@@ -83,12 +83,18 @@ describe("RecommendedLotCard", () => {
   it("renders a zero percent future forecast separately from current occupancy", () => {
     render(<RecommendedLotCard lot={makeLot({
       arrival_prediction: {
-        status: "synthetic_demo",
+        predicted_status: "FULL",
         target_arrival_at: "2026-12-08T00:00:00Z",
         issued_at: "2026-12-07T22:00:00Z",
         horizon_minutes: 120,
         model_horizon_minutes: 120,
-        probability_available: 0,
+        availability_probability: 0,
+        confidence: 0.35,
+        reliability: "low",
+        serving_mode: "synthetic",
+        evidence_volume: 0,
+        effective_sample_size: null,
+        contributing_factors: ["fixture factor"],
         model_version: "fixture-v1",
         source: "synthetic_fixture",
         limitations: ["synthetic fixture only"],
@@ -100,6 +106,9 @@ describe("RecommendedLotCard", () => {
 
     expect(screen.getByText(`${he.lot.predictedFull} · 0%`)).toBeInTheDocument();
     expect(screen.getByText(he.lot.syntheticPrediction)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.predictionConfidence}: 35%`)).toBeInTheDocument();
+    expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
     expect(screen.getByText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`)).toBeInTheDocument();
     expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
       "aria-label",
@@ -110,12 +119,18 @@ describe("RecommendedLotCard", () => {
   it("never renders null forecast probability as zero percent", () => {
     render(<RecommendedLotCard lot={makeLot({
       arrival_prediction: {
-        status: "unavailable",
+        predicted_status: "UNKNOWN",
         target_arrival_at: null,
         issued_at: null,
         horizon_minutes: null,
         model_horizon_minutes: null,
-        probability_available: null,
+        availability_probability: null,
+        confidence: null,
+        reliability: "insufficient_data",
+        serving_mode: "unavailable",
+        evidence_volume: 0,
+        effective_sample_size: null,
+        contributing_factors: [],
         model_version: null,
         source: null,
         limitations: [],
@@ -127,6 +142,7 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByText("0%", { selector: ".forecast-value" })).not.toBeInTheDocument();
     expect(screen.getByTestId("forecast-availability-scale")).toHaveClass("is-unavailable");
     expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.predictionReason}: no validated model`)).toBeInTheDocument();
   });
 
   it("renders ranking reasons and limitations", () => {

@@ -99,12 +99,18 @@ export interface AvailabilityEvidence {
 }
 
 export interface ArrivalPrediction {
-  status: string | null;
+  predicted_status: "AVAILABLE" | "LIMITED" | "FULL" | "UNKNOWN";
   target_arrival_at: string | null;
   issued_at: string | null;
   horizon_minutes: number | null;
   model_horizon_minutes: number | null;
-  probability_available: number | null;
+  availability_probability: number | null;
+  confidence: number | null;
+  reliability: "high" | "medium" | "low" | "insufficient_data";
+  serving_mode: "production" | "shadow" | "experimental" | "synthetic" | "unavailable";
+  evidence_volume: number;
+  effective_sample_size: number | null;
+  contributing_factors: string[];
   model_version: string | null;
   source: string | null;
   limitations: string[];

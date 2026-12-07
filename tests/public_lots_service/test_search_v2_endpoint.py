@@ -182,7 +182,7 @@ async def test_exhausted_route_budget_degrades_the_search(
     assert any("budget" in message for message in body["degradation_messages"])
 
 
-@pytest.mark.parametrize("failure", [None, "prediction", "pricing"])
+@pytest.mark.parametrize("failure", [None, "prediction", "pricing", "shadow"])
 async def test_candidate_eta_prediction_and_price_failures_are_isolated(
     monkeypatch: pytest.MonkeyPatch, failure: str | None
 ) -> None:
@@ -199,7 +199,9 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
             return frozen.astimezone(tz) if tz else frozen.replace(tzinfo=None)
 
     monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
-    monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")
+    monkeypatch.setattr(
+        settings, "PREDICTION_MODE", "shadow" if failure == "shadow" else "synthetic_demo"
+    )
     monkeypatch.setattr(settings, "ENV", "dev")
     monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
     lot = SimpleNamespace(id="a", name="Fixture lot", lat=CENTER[0], lon=CENTER[1], address=None)
@@ -287,12 +289,16 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
     assert price_windows == [(ARRIVAL + timedelta(minutes=15), ARRIVAL + timedelta(minutes=75))]
     assert found.current_occupancy.status.value == "AVAILABLE"
     assert found.price.total_agorot == (None if failure == "pricing" else 1000)
-    assert found.arrival_prediction.probability_available == (
-        None if failure == "prediction" else 0.56
+    assert found.arrival_prediction.availability_probability == (
+        None if failure in {"prediction", "shadow"} else 0.56
     )
     assert found.arrival_prediction.validated_for_production is False
-    assert found.arrival_prediction.status == (
-        "unavailable" if failure == "prediction" else "synthetic_demo"
+    assert found.arrival_prediction.serving_mode == (
+        "shadow"
+        if failure == "shadow"
+        else "unavailable"
+        if failure == "prediction"
+        else "synthetic"
     )
 
 
@@ -363,7 +369,7 @@ async def test_synthetic_0200_forecast_zero_is_preserved_without_current_overrid
     )
     found = result.recommendations[0]
     assert found.parking_arrival_at == target
-    assert found.arrival_prediction.probability_available == 0.0
+    assert found.arrival_prediction.availability_probability == 0.0
     assert found.arrival_prediction.issued_at == datetime(2026, 12, 7, 22, 0, tzinfo=UTC)
     assert found.current_occupancy.status.value == "AVAILABLE"
     assert found.arrival_prediction.validated_for_production is False
@@ -435,10 +441,10 @@ async def test_0200_search_uses_candidate_predictions_and_verified_database_tari
 
     by_id = {candidate.lot_id: candidate for candidate in result.recommendations}
     assert by_id["lot-a"].current_occupancy.status == "AVAILABLE"
-    assert by_id["lot-a"].arrival_prediction.probability_available == 0.0
+    assert by_id["lot-a"].arrival_prediction.availability_probability == 0.0
     assert by_id["lot-a"].price.total_agorot == 2000
     assert by_id["lot-b"].current_occupancy.status == "FULL"
-    assert by_id["lot-b"].arrival_prediction.probability_available == 0.9
+    assert by_id["lot-b"].arrival_prediction.availability_probability == 0.9
     assert by_id["lot-b"].price.total_agorot == 4000
 
 

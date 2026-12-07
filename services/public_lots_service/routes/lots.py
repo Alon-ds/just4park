@@ -521,13 +521,39 @@ async def search_v2(
             is_stale=current.is_stale,
             confidence=current.confidence,
         )
+        prediction_mode = (
+            "production"
+            if prediction
+            and prediction.status == "validated_real"
+            and settings.PREDICTION_MODE == "validated_real"
+            and settings.PREDICTION_RELEASE_GATE_PASSED
+            else "synthetic"
+            if prediction and prediction.status == "synthetic_demo"
+            else "shadow"
+            if prediction and prediction.status.startswith("shadow")
+            else "unavailable"
+        )
+        production_probability_is_allowed = (
+            prediction_mode == "production" and prediction and prediction.status == "validated_real"
+        )
         arrival_prediction = ArrivalPredictionSchema(
-            status=prediction.status if prediction else "unavailable",
+            predicted_status=getattr(prediction, "predicted_status", "UNKNOWN"),
             target_arrival_at=prediction.target_arrival_time if prediction else None,
             issued_at=prediction.issued_at if prediction else now,
             horizon_minutes=prediction.horizon_minutes if prediction else None,
             model_horizon_minutes=prediction.model_horizon_minutes if prediction else None,
-            probability_available=prediction.probability_available if prediction else None,
+            availability_probability=(
+                prediction.probability_available
+                if prediction
+                and (prediction_mode == "synthetic" or production_probability_is_allowed)
+                else None
+            ),
+            confidence=getattr(prediction, "confidence", None),
+            reliability=getattr(prediction, "reliability", "insufficient_data"),
+            serving_mode=prediction_mode,
+            evidence_volume=getattr(prediction, "evidence_volume", 0),
+            effective_sample_size=getattr(prediction, "effective_sample_size", None),
+            contributing_factors=list(getattr(prediction, "contributing_factors", ())),
             model_version=prediction.model_version if prediction else None,
             source=prediction.source if prediction else None,
             limitations=list(prediction.limitations) if prediction else [],
