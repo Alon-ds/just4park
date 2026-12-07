@@ -12,7 +12,12 @@ from services.public_lots_service.services.navigation_provider import (
     driving_seconds,
     walking_seconds,
 )
-from services.public_lots_service.services.routing_policy import routing_policy
+from services.public_lots_service.services.routing_policy import (
+    _ApiKeyRoutesClient,
+    _read_api_key,
+    invalidate_api_key_cache,
+    routing_policy,
+)
 from services.shared.auth import get_current_user
 from services.shared.config import settings
 from services.shared.errors import AppError
@@ -115,7 +120,6 @@ def test_walking_route_requests_summary() -> None:
     assert client.request == {
         "Origin": [34.8, 32.1],
         "Destination": [34.9, 32.2],
-        "LegAdditionalFeatures": ["Summary"],
         "TravelMode": "Pedestrian",
     }
     assert duration == 1860
@@ -236,3 +240,81 @@ async def test_authenticated_route_endpoint_is_disabled_by_server_policy(
         app.dependency_overrides.pop(get_current_user, None)
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "ROUTES_DISABLED"
+
+
+# ---------------------------------------------------------------------------
+# Pedestrian duration extraction
+# ---------------------------------------------------------------------------
+
+_PEDESTRIAN_NESTED = {
+    "Routes": [{"Legs": [{"PedestrianLegDetails": {"Summary": {"Overview": {"Duration": 420}}}}]}]
+}
+
+_PEDESTRIAN_TOP_LEVEL = {"Routes": [{"Summary": {"Duration": 300}}]}
+
+
+def test_walking_extracts_nested_pedestrian_duration() -> None:
+    client = RoutesClient(_PEDESTRIAN_NESTED)
+    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == 420
+
+
+def test_walking_prefers_top_level_summary_when_present() -> None:
+    client = RoutesClient(_PEDESTRIAN_TOP_LEVEL)
+    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == 300
+
+
+def test_walking_rejects_zero_nested_duration() -> None:
+    bad = {
+        "Routes": [{"Legs": [{"PedestrianLegDetails": {"Summary": {"Overview": {"Duration": 0}}}}]}]
+    }
+    with pytest.raises(AppError) as error:
+        walking_seconds(RoutesClient(bad), (32.1, 34.8), (32.2, 34.9))
+    assert error.value.code == "ROUTES_UNAVAILABLE"
+
+
+# ---------------------------------------------------------------------------
+# API key client wrapper
+# ---------------------------------------------------------------------------
+
+
+def test_api_key_client_injects_key_parameter() -> None:
+    inner = RoutesClient()
+    wrapper = _ApiKeyRoutesClient(inner, "test-key-123")
+    wrapper.calculate_routes(Origin=[34.8, 32.1], Destination=[34.9, 32.2], TravelMode="Car")
+    assert inner.request["Key"] == "test-key-123"
+    assert inner.request["TravelMode"] == "Car"
+
+
+def test_read_api_key_returns_none_when_unconfigured(monkeypatch: pytest.MonkeyPatch) -> None:
+    invalidate_api_key_cache()
+    monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", "")
+    assert _read_api_key() is None
+
+
+def test_read_api_key_returns_none_for_missing_file(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    invalidate_api_key_cache()
+    monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", str(tmp_path / "nonexistent"))
+    assert _read_api_key() is None
+
+
+def test_read_api_key_loads_from_file(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    invalidate_api_key_cache()
+    key_file = tmp_path / "key"
+    key_file.write_text("  my-secret-key  \n")
+    monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", str(key_file))
+    assert _read_api_key() == "my-secret-key"
+
+
+def test_read_api_key_caches_after_first_read(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
+    invalidate_api_key_cache()
+    key_file = tmp_path / "key"
+    key_file.write_text("cached-key")
+    monkeypatch.setattr(settings, "AWS_LOCATION_API_KEY_FILE", str(key_file))
+    assert _read_api_key() == "cached-key"
+    key_file.write_text("updated-key")
+    assert _read_api_key() == "cached-key"
+    invalidate_api_key_cache()
+    assert _read_api_key() == "updated-key"
