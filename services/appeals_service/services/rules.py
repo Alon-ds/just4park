@@ -8,7 +8,9 @@ from functools import cache
 from pathlib import Path
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
-DEADLINE_DAYS = 90
+CANCEL_DEADLINE_DAYS = 30
+TRIAL_DEADLINE_DAYS = 90
+REJECTION_TRIAL_DAYS = 30
 DEADLINE_SOON_DAYS = 14
 
 
@@ -197,36 +199,102 @@ def load_rules() -> dict[str, Rule]:
 
 
 def normalize_authority(raw: str | None) -> str | None:
-    """Map free text (from the ticket or the user) to a known authority key, or None."""
+    """Map free text (from the ticket or the user) to a known authority key, or None.
+
+    Matching requires the alias to equal the full normalized input, not merely be a
+    substring. This prevents a street address containing a city name from being
+    mistaken for the issuing authority.
+    """
     if not raw:
         return None
     value = raw.strip().lower()
     if value in AUTHORITIES:
         return value
     for a in AUTHORITIES.values():
-        if a.name.lower() in value or any(alias in value for alias in a.aliases):
+        if a.name.lower() == value or value in a.aliases:
             return a.key
+    for prefix in ("עיריית ", "עירית "):
+        if value.startswith(prefix):
+            stripped = value[len(prefix) :]
+            for a in AUTHORITIES.values():
+                if stripped in a.aliases or a.name.lower() == stripped:
+                    return a.key
     return None
 
 
 @dataclass(frozen=True)
 class DeadlineCheck:
+    procedure: str  # "cancel" | "trial"
     deadline: date
     days_left: int
-    status: str  # "ok" | "soon" | "passed"
-    rule_id: str = "gen-deadline"
+    status: str  # "ok" | "soon" | "passed" | "unknown"
+    rule_id: str
+    basis: str  # what date the deadline was computed from
+    missing: tuple[str, ...] = ()
+
+
+def check_deadlines(
+    violation_date: date | None,
+    receipt_date: date | None,
+    today: date,
+) -> list[DeadlineCheck]:
+    """Compute cancellation and trial deadlines.
+
+    Uses receipt_date when available (legally correct basis), falls back to
+    violation_date with a warning, or returns unknown if neither is available.
+    """
+    results: list[DeadlineCheck] = []
+    base = receipt_date or violation_date
+    missing: tuple[str, ...] = ()
+    basis = "receipt_date"
+    if receipt_date is None:
+        if violation_date is None:
+            return [
+                DeadlineCheck(
+                    "cancel",
+                    today,
+                    0,
+                    "unknown",
+                    "tlv-cancel-deadline",
+                    "no date available",
+                    ("violation_date", "receipt_date"),
+                ),
+                DeadlineCheck(
+                    "trial",
+                    today,
+                    0,
+                    "unknown",
+                    "tlv-trial-deadline",
+                    "no date available",
+                    ("violation_date", "receipt_date"),
+                ),
+            ]
+        basis = "violation_date (receipt_date missing)"
+        missing = ("receipt_date",)
+
+    assert base is not None
+    for procedure, days, rule_id in (
+        ("cancel", CANCEL_DEADLINE_DAYS, "tlv-cancel-deadline"),
+        ("trial", TRIAL_DEADLINE_DAYS, "tlv-trial-deadline"),
+    ):
+        deadline = base + timedelta(days=days)
+        days_left = (deadline - today).days
+        if days_left < 0:
+            status = "passed"
+        elif days_left <= DEADLINE_SOON_DAYS:
+            status = "soon"
+        else:
+            status = "ok"
+        results.append(
+            DeadlineCheck(procedure, deadline, days_left, status, rule_id, basis, missing)
+        )
+    return results
 
 
 def check_deadline(violation_date: date, today: date) -> DeadlineCheck:
-    deadline = violation_date + timedelta(days=DEADLINE_DAYS)
-    days_left = (deadline - today).days
-    if days_left < 0:
-        status = "passed"
-    elif days_left <= DEADLINE_SOON_DAYS:
-        status = "soon"
-    else:
-        status = "ok"
-    return DeadlineCheck(deadline, days_left, status)
+    """Backward-compatible wrapper: returns the cancellation deadline check."""
+    results = check_deadlines(violation_date=violation_date, receipt_date=None, today=today)
+    return next(r for r in results if r.procedure == "cancel")
 
 
 def relevant_rules(authority: str | None, reason: str | None, ground: str | None) -> list[Rule]:

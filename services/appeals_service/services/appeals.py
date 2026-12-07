@@ -10,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import autofill, clock, drafting, extraction, storage
+from services.appeals_service.services.classification import classify_fine
 from services.appeals_service.services.rules import GROUNDS, normalize_authority
 from services.shared.errors import CONFLICT, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
@@ -102,11 +103,24 @@ async def create_from_upload(
         raise _duplicate(existing_id)
 
     fields, ok = await extraction.extract_fields(content_type, data)
+    cls = classify_fine(fields) if ok else None
+    authority_raw = (fields.get("authority") or {}).get("value") or (
+        fields.get("issuing_body") or {}
+    ).get("value")
+    authority_key = normalize_authority(authority_raw) if authority_raw else None
     appeal = Appeal(
         user_id=user_id,
         status=AppealStatus.EXTRACTED if ok else AppealStatus.UPLOADED,
         fields=fields,
         extraction_ok=ok,
+        fine_type=cls.fine_type if cls else None,
+        classification_status=cls.status.value if cls else None,
+        classification_method=cls.method if cls else None,
+        classification_evidence=cls.evidence if cls else None,
+        classification_conflicts=cls.conflicts if cls else None,
+        authority_key=authority_key,
+        authority_resolution_status="resolved" if authority_key else "unresolved",
+        classified_at=clock.utcnow() if cls else None,
     )
     session.add(appeal)
     await session.flush()

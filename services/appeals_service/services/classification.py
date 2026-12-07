@@ -7,8 +7,9 @@ fields do not contain enough information, the result is ``unknown``.
 
 from __future__ import annotations
 
+import enum
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -24,20 +25,37 @@ UNKNOWN = "unknown"
 FINE_TYPE_LABELS: dict[str, str] = {
     PARKING: "חנייה",
     SCOOTER: "קורקינט/אופניים",
-    MUNICIPAL_ENFORCEMENT: "אכיפת עיריית",
+    MUNICIPAL_ENFORCEMENT: "אכיפת עירית",
     UNSUPPORTED: "סוג לא נתמך",
     UNKNOWN: "לא ידוע",
 }
+
+
+class ClassificationStatus(enum.StrEnum):
+    CLASSIFIED = "classified"
+    AMBIGUOUS = "ambiguous"
+    UNKNOWN = "unknown"
+    UNSUPPORTED = "unsupported"
+    REQUIRES_CONFIRMATION = "requires_confirmation"
+
 
 # ---------------------------------------------------------------------------
 # Classification rules — violation code patterns
 # ---------------------------------------------------------------------------
 
-# Israeli parking violation codes are typically section 72 of the municipal
-# bylaws.  Scooter/e-bike violations fall under different sections.
+# [UNVERIFIED] These code patterns are commonly associated with specific
+# violation types but have not been independently verified against official
+# municipal regulations. The legal source for sections 72, 55-57, 228-231
+# needs confirmation.
 _PARKING_CODE_RE = re.compile(r"^72\b", re.IGNORECASE)
 _SCOOTER_CODE_RE = re.compile(r"^(55|56|57)\b", re.IGNORECASE)
 _MUNICIPAL_CODE_RE = re.compile(r"^(228|229|230|231)\b", re.IGNORECASE)
+
+_CODE_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (_PARKING_CODE_RE, PARKING),
+    (_SCOOTER_CODE_RE, SCOOTER),
+    (_MUNICIPAL_CODE_RE, MUNICIPAL_ENFORCEMENT),
+]
 
 # Keyword patterns in violation reason (Hebrew)
 _PARKING_KEYWORDS = (
@@ -68,12 +86,21 @@ _MUNICIPAL_KEYWORDS = (
     "גיזום",
 )
 
+_KEYWORD_GROUPS: list[tuple[tuple[str, ...], str]] = [
+    (_SCOOTER_KEYWORDS, SCOOTER),
+    (_PARKING_KEYWORDS, PARKING),
+    (_MUNICIPAL_KEYWORDS, MUNICIPAL_ENFORCEMENT),
+]
+
 
 @dataclass(frozen=True)
 class Classification:
     fine_type: str
-    confidence: float
-    evidence: str
+    status: ClassificationStatus
+    method: str  # "code" | "keyword" | "none"
+    evidence: list[str] = field(default_factory=list)
+    conflicts: list[str] = field(default_factory=list)
+    requires_confirmation: bool = False
 
 
 def classify_fine(fields: dict[str, Any]) -> Classification:
@@ -84,32 +111,70 @@ def classify_fine(fields: dict[str, Any]) -> Classification:
     code = _field_value(fields, "violation_code")
     reason = _field_value(fields, "violation_reason")
 
-    # 1. Try violation code (highest confidence).
+    code_type = _classify_by_code(code)
+    keyword_type = _classify_by_keyword(reason)
+
+    # Detect conflicts between code-based and keyword-based classification.
+    if code_type and keyword_type and code_type != keyword_type:
+        return Classification(
+            fine_type=code_type,
+            status=ClassificationStatus.AMBIGUOUS,
+            method="code",
+            evidence=[f"violation_code={code}", f"keyword_match={keyword_type}"],
+            conflicts=[f"Code suggests {code_type} but description suggests {keyword_type}"],
+            requires_confirmation=True,
+        )
+
+    if code_type:
+        return Classification(
+            fine_type=code_type,
+            status=ClassificationStatus.CLASSIFIED,
+            method="code",
+            evidence=[f"violation_code={code}"],
+        )
+
+    if keyword_type:
+        return Classification(
+            fine_type=keyword_type,
+            status=ClassificationStatus.REQUIRES_CONFIRMATION,
+            method="keyword",
+            evidence=["keyword_match in violation_reason"],
+            requires_confirmation=True,
+        )
+
     if code:
-        if _PARKING_CODE_RE.search(code):
-            return Classification(PARKING, 0.95, f"violation_code={code}")
-        if _SCOOTER_CODE_RE.search(code):
-            return Classification(SCOOTER, 0.95, f"violation_code={code}")
-        if _MUNICIPAL_CODE_RE.search(code):
-            return Classification(MUNICIPAL_ENFORCEMENT, 0.90, f"violation_code={code}")
+        return Classification(
+            fine_type=UNSUPPORTED,
+            status=ClassificationStatus.UNSUPPORTED,
+            method="code",
+            evidence=[f"unrecognized violation_code={code}"],
+        )
 
-    # 2. Try violation reason keywords.
-    if reason:
-        lower = reason.lower()
-        if any(k in lower for k in _SCOOTER_KEYWORDS):
-            return Classification(SCOOTER, 0.80, "violation_reason contains scooter keyword")
-        if any(k in lower for k in _PARKING_KEYWORDS):
-            return Classification(PARKING, 0.80, "violation_reason contains parking keyword")
-        if any(k in lower for k in _MUNICIPAL_KEYWORDS):
-            return Classification(
-                MUNICIPAL_ENFORCEMENT, 0.70, "violation_reason contains municipal keyword"
-            )
+    return Classification(
+        fine_type=UNKNOWN,
+        status=ClassificationStatus.UNKNOWN,
+        method="none",
+        evidence=["insufficient evidence"],
+    )
 
-    # 3. If we have a code that didn't match any pattern, it's unsupported.
-    if code:
-        return Classification(UNSUPPORTED, 0.60, f"unrecognized violation_code={code}")
 
-    return Classification(UNKNOWN, 0.0, "insufficient evidence")
+def _classify_by_code(code: str | None) -> str | None:
+    if not code:
+        return None
+    for pattern, fine_type in _CODE_PATTERNS:
+        if pattern.search(code):
+            return fine_type
+    return None
+
+
+def _classify_by_keyword(reason: str | None) -> str | None:
+    if not reason:
+        return None
+    lower = reason.lower()
+    for keywords, fine_type in _KEYWORD_GROUPS:
+        if any(k in lower for k in keywords):
+            return fine_type
+    return None
 
 
 def _field_value(fields: dict[str, Any], name: str) -> str | None:
