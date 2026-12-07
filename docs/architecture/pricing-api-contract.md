@@ -25,11 +25,17 @@ not-effective version returns an unavailable quote.
 
 The response contains the requested lot and time window, nullable
 `total_agorot`, `currency`, line items, tariff source and URL, effective dates,
-verification timestamp, applied tariff rules, explicit limitations, duration,
-billing policy, midnight/weekend flags, calculation status, expiry, and an
-optional unavailable reason. `calculation_status` is `exact`,
-`estimated`, or `unavailable`. Unknown, unverified, stale-effective, conflicting,
-or unsupported tariffs return `total_agorot: null` and no price line items.
+verification timestamp, observation timestamp, applied tariff rules, explicit
+limitations, duration, billing policy, midnight/weekend flags, calculation
+status, tariff confidence, expiry, and an optional unavailable reason.
+`calculation_status` describes the result (`exact`, `estimated`, or
+`unavailable`); `tariff_confidence` describes the evidence (`verified`,
+`published_estimate`, `partial`, or `unknown`). The two fields are independent.
+Only an exact result backed by a verified, effective, unambiguous tariff is
+eligible for hard budget filtering. Unknown, unverified, stale-effective,
+conflicting, or unsupported tariffs return `total_agorot: null` and no price
+line items. `published_estimate` is reserved for a source-backed tariff with
+sufficient calculation terms; it is not currently emitted by the service.
 Concurrently effective verified records from independent sources must agree on
 rules and discounts. The resolver preserves each source record and abstains on
 disagreement; a newer observation supersedes an older version only within the
@@ -71,7 +77,8 @@ and timestamps are illustrative.
 resolved exit time (`exit_at`, or arrival plus `duration_minutes`). It returns a
 separate `price` object per recommendation with nullable `total_agorot`, status,
 billed hours, cap information, source provenance, applied rules, limitations,
-and an unavailable reason. A request-level
+observation timestamp, tariff confidence, and an unavailable reason. A
+request-level
 arrival time is shared only when the caller supplied one; route-derived arrival
 times remain candidate-specific.
 

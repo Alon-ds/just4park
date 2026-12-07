@@ -6,6 +6,7 @@ from services.shared.schemas.pricing_contract import (
     CalculationStatus,
     PriceQuoteRequestSchema,
     PriceQuoteSchema,
+    TariffConfidence,
 )
 
 
@@ -55,3 +56,12 @@ def test_spans_weekend_friday_to_saturday():
         valid_until=_utc("2026-12-04T21:00:00"),
     )
     assert quote.spans_weekend is True
+
+
+def test_tariff_confidence_is_separate_from_calculation_status():
+    assert {value.value for value in TariffConfidence} == {
+        "verified",
+        "published_estimate",
+        "partial",
+        "unknown",
+    }
