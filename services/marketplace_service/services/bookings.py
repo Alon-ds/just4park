@@ -77,6 +77,13 @@ async def _driver_has_overlap(
     return conflict is not None
 
 
+async def _lock_driver_booking_changes(session: AsyncSession, driver_id: uuid.UUID) -> None:
+    """Serialize interval-changing writes for one driver before locking listing/booking rows."""
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"booking-driver:{driver_id}", 0)))
+    )
+
+
 async def _booking_out(session: AsyncSession, booking: Booking) -> BookingOut:
     listing = await session.get(Listing, booking.listing_id)
     payment = (
@@ -173,6 +180,7 @@ async def create_booking(
     """Returns ``(booking, created)``; ``created`` is False for an idempotent replay."""
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
+    await _lock_driver_booking_changes(session, driver_id)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)
@@ -259,6 +267,7 @@ async def create_booking_request(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
     """Create a host-approved request without reserving or charging the interval."""
+    await _lock_driver_booking_changes(session, driver_id)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)
@@ -355,6 +364,10 @@ async def approve_booking_request(
     # This implementation records a simulated payment, not a verified provider charge.
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Booking confirmation requires verified payment", 403)
+    driver_id = await session.scalar(select(Booking.driver_id).where(Booking.id == booking_id))
+    if driver_id is None:
+        raise AppError(NOT_FOUND, "Booking request not found", 404)
+    await _lock_driver_booking_changes(session, driver_id)
     booking, listing = await _get_host_booking(session, host_id, booking_id)
     if booking.status is BookingStatus.EXPIRED:
         await session.rollback()
@@ -455,6 +468,7 @@ async def expire_stale_requests(session: AsyncSession) -> int:
 async def cancel_booking(
     session: AsyncSession, user_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    await _lock_driver_booking_changes(session, user_id)
     booking = (
         await session.execute(select(Booking).where(Booking.id == booking_id).with_for_update())
     ).scalar_one_or_none()
