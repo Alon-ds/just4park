@@ -20,6 +20,7 @@ from services.shared.schemas.pricing_contract import (
     PriceLineItemSchema,
     PriceQuoteRequestSchema,
     PriceQuoteSchema,
+    TariffConfidence,
 )
 
 router = APIRouter(prefix="/v1/pricing", tags=["pricing"])
@@ -93,6 +94,16 @@ async def quote(
         spans_midnight=first_day != last_day,
         spans_weekend=spans_weekend,
         calculation_status=CalculationStatus(calculation.status),
+        tariff_confidence=(
+            TariffConfidence.verified
+            if calculation.status == "exact"
+            else TariffConfidence.published_estimate
+            if calculation.status == "estimated"
+            else TariffConfidence.partial
+            if entry is not None
+            else TariffConfidence.unknown
+        ),
+        tariff_observed_at=entry.collected_at if entry else None,
         valid_until=now + timedelta(minutes=5),
         unavailable_reason=(
             "requested tariff version is not the effective, unambiguous version for this stay"

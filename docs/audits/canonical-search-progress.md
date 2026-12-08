@@ -1,6 +1,18 @@
 # Canonical Search V2 progress
 
-Updated: 2026-12-07
+Updated: 2026-12-08
+
+## CODEX-003 checkpoint — 2026-12-08
+
+- Canonical target remains `integration/canonical-5199`. After fetching remote refs, `origin/integration/canonical-5199` is `46e03328ae439169754f54f9fe245f93c7495fde`. The dedicated local canonical worktree is clean at `bb52f26fe8033f14f31b210f9c0a9bf5258c1daa`, one commit ahead; `bb52f26` is preserved and has not been pushed, reset, or rewritten. New pricing-contract work is isolated on `codex/pricing-confidence-contract-20261208`, based directly on remote `46e03328`.
+- Port 5199 remains untouched. Its listener is still Node PID 27901; no restart or deployment was performed. The independent `claude/appeals-sprint4-integration` worktree also remains untouched.
+- Added tariff confidence to both standalone quote and Search V2 price contracts, separate from calculation status, with the values `verified`, `published_estimate`, `partial`, and `unknown`; included the tariff observation timestamp. Current service behavior emits `verified`, `partial` for a retained but unsupported verified record, or `unknown`. `published_estimate` is reserved in the contract but is not emitted until source rules support a safe, clearly non-guaranteed calculation. Unknown and unsupported prices stay null and cannot satisfy a hard budget.
+- Review PR [#106](https://github.com/Alon-ds/just4park/pull/106) targets `integration/canonical-5199`; implementation commit `1a94f28faff123272bf4d2f4f26d6eb8fcab0520`. Latest CI-verified implementation head is `c7e9b0a309b2ca13fed07c656bc749ee127cea2f`; later commits only update this audit. Exact-head CI run [47946091673](https://github.com/Alon-ds/just4park/actions/runs/47946091673) passed on `c7e9b0a`: backend 880 passed/10 skipped, frontend lint/tests/build passed, Ruff passed, mypy passed, and Search V2 Playwright 2 passed. The 10 skips are missing optional Anthropic/AWS credentials or optional Playwright/Ultralytics packages. Independent review remains pending.
+- Pricing contract docs updated for Claude's frontend implementation. Frontend code was not changed because current CODEX-003 assigns frontend ownership to Claude. The UI needs to add the confidence and observation fields before displaying them.
+- Disposable DB test run used a fresh PostgreSQL 16/pgvector container `just4park-pricing-test-20261208`, loopback-only port 55461, tmpfs storage, no mounted volumes, exact approved database `just4park_pricing_test`, owned by non-superuser `codex_test_runner`. Pricing/Search V2 focused tests: 52 passed. Ruff check and format check passed on all changed Python files. Initial attempts against the default local database were rejected by authentication; no existing database was altered.
+- Current recovered read-only DB inventory check found 145 rows in `public_lots`; that DB is at Alembic revision `a4c2e1d8f907` and has no `parking_tariffs` table, so tariff counts cannot be inferred from it. The latest source-backed candidate audit remains 0 verified, 9 unverified Ahuzot observations, and 145 lots without verified tariffs; one observation has an address-number mismatch and the Arlozorov sources conflict (ILS 24 vs ILS 36 per 24 hours). No rates were promoted or invented.
+- PR #104 targeted the correct canonical branch but its code patches are already present in the fetched canonical target (`git cherry` returned no `+` patches); it was closed as superseded with an explanatory comment. PR #82 still has unique commits requiring selective review. PRs #98/#101 remain database-change proposals requiring independent review. PR #102 still targets `main`, contrary to this task's canonical target; it was not retargeted or merged.
+- Production prediction release gates remain closed. No model activation, live tariff write, migration on the canonical runtime, merge, or deployment was performed.
 
 ## Canonical reconciliation
 
@@ -60,14 +72,15 @@ Updated: 2026-12-07
 
 | Workstream | Status | Evidence / remaining |
 |---|---|---|
-| Canonical reconciliation and prediction PR | Review requested | PR #104; exact-head CI passed, independent review pending |
-| Candidate ETA, current-vs-future availability, UI scale | Implemented | Focused API, Vitest, build, Playwright results above |
+| Canonical reconciliation and prediction PR | Candidate integrated; local/remote reconciliation pending | Remote target is `46e03328`; local canonical retains `bb52f26` as one unreconciled commit; PR #104 closed as superseded |
+| Candidate ETA, current-vs-future availability, UI scale | Implemented and tested on candidate | Focused API, Vitest, build, Playwright evidence above; port 5199 was not activated or changed |
 | 02:00 / 0% forecast integration case | Implemented and verified locally | 0% retained separately from current AVAILABLE status |
-| Disposable PostgreSQL isolation and database suite | Verified | 801 passed, 10 skipped; isolated migration round-trip clean |
-| CODEX-002 tariff infrastructure and contract | Implemented on isolated pricing branch | Commit `8d663f29`; exact-head CI passed; no competing PR until canonical baseline is reconciled |
+| Disposable PostgreSQL isolation and database suite | Verified in candidate CI | Exact-head run 47946091673: 880 passed, 10 skipped; migration safety step passed |
+| CODEX-002 tariff infrastructure and contract | Implemented on candidate; integration incomplete | Candidate pricing branch exists; PR #106 adds confidence fields; 145 lots, 0 verified tariffs, 9 unverified Ahuzot observations |
+| CODEX-003 tariff confidence API | Implemented and tested on isolated branch | Confidence separated from calculation status; 52 focused tests passed on disposable PostgreSQL; UI type/display handoff pending Claude |
 | Verified operator tariff collection | Blocked on authoritative reconciliation | 0 verified, 145 unknown; official sources conflict and effective terms/signage are unresolved |
 | Independent QA and model release gates | Gates intact | Production forecast remains disabled; real-model validation and independent review pending |
-| Pricing/prediction failure isolation and end-to-end suite | Pricing failure case verified; prediction case covered in prediction branch | Full cross-branch exact-head CI pending |
+| Pricing/prediction failure isolation and end-to-end suite | Candidate CI verified; production runtime unverified | Exact-head CI 47946091673 passed; 5199 remains untouched and no live search flow was run |
 
 ## Remaining blockers
 

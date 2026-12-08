@@ -79,6 +79,7 @@ async def test_without_a_budget_an_unknown_price_stays_unknown(
     await lot(db_session, None)
     (found,) = (await search(**stay())).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("unavailable", None)
+    assert found["price"]["tariff_confidence"] == "unknown"
     assert found["availability"]["tier"] == "UNKNOWN"
 
 
@@ -91,6 +92,8 @@ async def test_verified_free_parking_satisfies_a_zero_budget(
     await verified_tariffs(db_session, 0)
     (found,) = (await search(**stay(), max_total_agorot=0)).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("exact", 0)
+    assert found["price"]["tariff_confidence"] == "verified"
+    assert found["price"]["tariff_observed_at"] is not None
 
 
 @pytest.mark.parametrize(("budget", "count"), [(3999, 0), (4000, 1)])
@@ -503,6 +506,8 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     assert body["billing_policy"] == "hourly"
     assert body["tariff_source_url"] == "https://example.com/synthetic-rates"
     assert body["tariff_verified_at"] == "2026-12-07T00:00:00Z"
+    assert body["tariff_confidence"] == "verified"
+    assert body["tariff_observed_at"] is not None
     assert body["applied_tariff_rules"]
     assert body["limitations"] == [
         "No user-specific discount is included.",
@@ -511,6 +516,7 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     assert selected_version_quote.json()["total_agorot"] == agorot
     assert unavailable_version_quote.json()["total_agorot"] is None
     assert unavailable_version_quote.json()["calculation_status"] == "unavailable"
+    assert unavailable_version_quote.json()["tariff_confidence"] == "unknown"
     assert body["spans_midnight"] is midnight
     assert body["spans_weekend"] is weekend
     (match,) = matches.json()["recommendations"]
@@ -518,6 +524,8 @@ async def test_price_quote_agrees_with_search_on_elapsed_time_and_budget(
     assert match["price"]["tariff_source"] == "Synthetic rate sheet"
     assert match["price"]["tariff_source_url"] == "https://example.com/synthetic-rates"
     assert match["price"]["tariff_verified_at"] == "2026-12-07T00:00:00Z"
+    assert match["price"]["tariff_confidence"] == "verified"
+    assert match["price"]["tariff_observed_at"] is not None
     assert match["price"]["applied_tariff_rules"]
     too_expensive = await search(**interval, max_total_agorot=agorot - 1)
     assert too_expensive.json()["recommendations"] == []

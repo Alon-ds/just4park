@@ -58,6 +58,7 @@ from services.shared.schemas.search_v2 import (
     RouteStatus,
     SearchRequestV2,
     SearchResponseV2,
+    TariffConfidence,
 )
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
@@ -466,6 +467,15 @@ async def search_v2(
             price = (
                 PriceEstimateSchema(
                     status=PriceStatus(calc.status),
+                    tariff_confidence=(
+                        TariffConfidence.verified
+                        if calc.status == "exact"
+                        else TariffConfidence.published_estimate
+                        if calc.status == "estimated"
+                        else TariffConfidence.partial
+                        if tariff_record is not None
+                        else TariffConfidence.unknown
+                    ),
                     total_agorot=calc.total_agorot,
                     billed_hours=calc.billed_hours if calc.status == "exact" else None,
                     capped_by_daily_maximum=calc.capped_by_daily_maximum,
@@ -473,6 +483,7 @@ async def search_v2(
                     tariff_source=tariff_record.source_name if tariff_record else None,
                     tariff_source_url=tariff_record.source_url if tariff_record else None,
                     tariff_verified_at=tariff_record.verified_at if tariff_record else None,
+                    tariff_observed_at=tariff_record.collected_at if tariff_record else None,
                     applied_tariff_rules=applied_tariff_rules(
                         duration_minutes=minutes,
                         tariff=tariff,
