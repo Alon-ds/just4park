@@ -28,16 +28,39 @@ us can perform from here.
 | tlv_66 Sheraton | Ahuzot HaHof | hourly | 2400 ag/hr, per-minute | - | unverified |
 | tlv_19 Solalim | (GIS only) | hourly | 2000 ag/hr, 60-min inc | - | unverified |
 
-## Classification bucket counts
+## Classification bucket counts (mutually exclusive, sum = 145)
 
-| Bucket | Count |
+Each lot falls into **exactly one** primary bucket. Secondary attributes
+(entry vs hourly, operator) are tracked separately below.
+
+| Bucket | Count | Lot IDs |
+|---|---|---|
+| Verified calculable | 0 | — |
+| Published calculable estimate | 8 | tlv_13, tlv_19, tlv_21, tlv_22, tlv_42, tlv_48, tlv_66, tlv_170 |
+| Conflicting | 1 | tlv_11 (Tel Nordau: operator 24 ILS/hr vs GIS 16 ILS/hr) |
+| Published incomplete | 0 | — |
+| Expired | 0 | — |
+| Missing | 136 | — |
+| **Total** | **145** | — |
+
+tlv_11 is placed in **Conflicting** and **not** in Published calculable, so the
+primary buckets no longer double-count it. The previous report counted both.
+
+### Secondary attributes (not a separate bucket)
+
+| Attribute | Count |
 |---|---|
-| Verified calculable | 0 |
-| Qualified published estimate (entry) | 2 (tlv_21, tlv_22) |
-| Qualified published estimate (hourly) | 7 |
-| Conflicting published estimate (operator ≠ GIS) | 1 (tlv_11) |
-| Missing evidence | 136 |
-| Expired evidence | 0 |
+| Entry-fee shape among Published calculable | 2 (tlv_21, tlv_22) |
+| Hourly shape among Published calculable | 6 (tlv_13, tlv_19, tlv_42, tlv_48, tlv_66, tlv_170) |
+| Operator-page sourced | 7 (all Ahuzot HaHof except tlv_19) |
+| GIS-only sourced | 1 (tlv_19 Solalim) |
+| Operator-page lots carrying the entrance-signage disclaimer | 7 |
+
+### Evidence coverage vs quote coverage
+
+- **Evidence coverage** (lots with any stored source observation): 9 / 145 = 6.2%.
+- **Quote coverage** (lots that would currently return an exact or qualified-estimate quote): 0 / 145 (verified) + 8 / 145 (qualified published estimate once that pathway lands) = at most 5.5%.
+- Difference between the two: the Conflicting lot (tlv_11) has evidence but cannot produce a safe quote until the conflict is resolved.
 
 ## Conflict log
 
