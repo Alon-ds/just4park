@@ -175,7 +175,7 @@ export const he = {
     book: "\u05d4\u05d6\u05de\u05df",
     total: '\u05e1\u05d4"\u05db',
     distance: "\u05de\u05e8\u05d7\u05e7",
-    package: { hourly: "\u05dc\u05e4\u05d9 \u05e9\u05e2\u05d4", daily: "\u05d9\u05d5\u05de\u05d9", nightly: "\u05dc\u05d9\u05dc\u05d9" } satisfies Record<PackageType, string>,
+    package: { hourly: "\u05dc\u05e4\u05d9 \u05e9\u05e2\u05d4", daily: "\u05d9\u05d5\u05de\u05d9", nightly: "\u05dc\u05d9\u05dc\u05d9", monthly: "\u05d7\u05d5\u05d3\u05e9\u05d9" } satisfies Record<PackageType, string>,
   },
   search: {
     useLocation: "\u05d4\u05e9\u05ea\u05de\u05e9 \u05d1\u05de\u05d9\u05e7\u05d5\u05dd \u05d4\u05e0\u05d5\u05db\u05d7\u05d9",

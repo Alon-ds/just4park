@@ -1,11 +1,14 @@
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
 
 from services.shared.models import Listing, ListingState, PackageType
 from tests.marketplace_service.conftest import at, book, iso, quote
+
+JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 
 async def test_create_quote_calculates_total(
@@ -47,6 +50,55 @@ async def test_pricing_by_package(
     resp = await quote(authed_client, lst.id, s, e)
     assert resp.status_code == 201, resp.text
     assert resp.json()["total"] == total
+
+
+async def test_monthly_quote_is_fixed_price_for_thirty_local_calendar_days(
+    authed_client: httpx.AsyncClient,
+    make_listing: Callable[..., Awaitable[Listing]],
+) -> None:
+    start = datetime(2030, 1, 1, 10, 0, tzinfo=JERUSALEM)
+    end = datetime(2030, 1, 31, 10, 0, tzinfo=JERUSALEM)
+    lst = await make_listing(
+        package=PackageType.MONTHLY,
+        price="1100.00",
+        start_at=start,
+        end_at=end,
+    )
+
+    resp = await quote(authed_client, lst.id, start, end)
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["total"] == "1100.00"
+    assert datetime.fromisoformat(resp.json()["end_at"].replace("Z", "+00:00")) == end.astimezone(
+        UTC
+    )
+
+
+async def test_monthly_quote_rejects_shorter_than_thirty_calendar_days(
+    authed_client: httpx.AsyncClient,
+    make_listing: Callable[..., Awaitable[Listing]],
+) -> None:
+    start = datetime(2030, 1, 1, 10, 0, tzinfo=JERUSALEM)
+    end = datetime(2030, 1, 30, 10, 0, tzinfo=JERUSALEM)
+    lst = await make_listing(
+        package=PackageType.MONTHLY,
+        price="1100.00",
+        start_at=start,
+        end_at=datetime(2030, 1, 31, 10, 0, tzinfo=JERUSALEM),
+    )
+
+    resp = await quote(authed_client, lst.id, start, end)
+
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "VALIDATION"
+
+
+def test_monthly_end_uses_jerusalem_calendar_days_across_daylight_saving() -> None:
+    from services.marketplace_service.services.quotes import monthly_end
+
+    start = datetime(2027, 3, 20, 10, 0, tzinfo=JERUSALEM)
+
+    assert monthly_end(start) == datetime(2027, 4, 19, 10, 0, tzinfo=JERUSALEM).astimezone(UTC)
 
 
 async def test_quote_outside_window_not_available(

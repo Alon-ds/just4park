@@ -330,4 +330,4 @@ async def test_search_radius_validated(authed_client: httpx.AsyncClient) -> None
 
 
 async def test_package_type_enum_exposed() -> None:
-    assert {p.value for p in PackageType} == {"hourly", "daily", "nightly"}
+    assert {p.value for p in PackageType} == {"hourly", "daily", "nightly", "monthly"}

@@ -2,7 +2,7 @@
 // datetimes are ISO-8601 strings.
 
 export type LotStatus = "AVAILABLE" | "LIMITED" | "FULL" | "CLOSED" | "UNKNOWN";
-export type PackageType = "hourly" | "daily" | "nightly";
+export type PackageType = "hourly" | "daily" | "nightly" | "monthly";
 export type ListingState = "draft" | "active" | "paused";
 
 export interface User {

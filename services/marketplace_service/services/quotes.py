@@ -1,8 +1,9 @@
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, overload
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,27 @@ PAST_START_GRACE = timedelta(minutes=5)
 RATE_VERSION = "v1"
 ACTIVE_BOOKING_STATUSES = (BookingStatus.HELD, BookingStatus.CONFIRMED, BookingStatus.IN_USE)
 CENT = Decimal("0.01")
+JERUSALEM = ZoneInfo("Asia/Jerusalem")
+
+
+def monthly_end(start_at: datetime) -> datetime:
+    """Return the UTC end of a 30-local-calendar-day rental in Jerusalem."""
+    if start_at.tzinfo is None or start_at.utcoffset() is None:
+        raise ValueError("start_at must be timezone-aware")
+    local_start = start_at.astimezone(JERUSALEM)
+    return (local_start + timedelta(days=30)).astimezone(UTC)
+
+
+def package_interval_is_valid(
+    package_type: PackageType, start_at: datetime, end_at: datetime
+) -> bool:
+    """Monthly packages cover exactly 30 consecutive Jerusalem calendar days."""
+    if package_type is not PackageType.MONTHLY:
+        return True
+    try:
+        return end_at.astimezone(UTC) == monthly_end(start_at)
+    except ValueError:
+        return False
 
 
 def _units(duration: timedelta, unit: timedelta) -> int:
@@ -39,6 +61,8 @@ def price_for(window: AvailabilityWindow, start_at: datetime, end_at: datetime) 
         total = window.price * _units(duration, timedelta(hours=1))
     elif window.package_type is PackageType.DAILY:
         total = window.price * _units(duration, timedelta(days=1))
+    elif window.package_type is PackageType.MONTHLY:
+        total = window.price
     else:  # nightly: flat price per window
         total = window.price
     return total.quantize(CENT)
@@ -62,10 +86,20 @@ def covering_window(
     end_at: datetime,
 ) -> AvailabilityWindow | AvailabilityWindowCreate | None:
     """The first single window containing [start_at, end_at)."""
-    for window in sorted(windows, key=lambda w: w.start_at):
-        if window.start_at <= start_at and end_at <= window.end_at:
-            return window
-    return None
+    covering = [
+        window for window in windows if window.start_at <= start_at and end_at <= window.end_at
+    ]
+    valid_monthly = [
+        window
+        for window in covering
+        if window.package_type is PackageType.MONTHLY
+        and package_interval_is_valid(PackageType.MONTHLY, start_at, end_at)
+    ]
+    valid_non_monthly = [
+        window for window in covering if window.package_type is not PackageType.MONTHLY
+    ]
+    candidates = valid_monthly or valid_non_monthly or covering
+    return min(candidates, key=lambda window: window.start_at, default=None)
 
 
 def overlapping_bookings_stmt(
@@ -106,6 +140,8 @@ async def create_quote(
     window = covering_window(windows, start_at, end_at)
     if window is None:
         raise AppError(NOT_AVAILABLE, "Requested time is outside the listing's availability", 422)
+    if not package_interval_is_valid(window.package_type, start_at, end_at):
+        raise AppError(VALIDATION, "Monthly rentals must cover exactly 30 local calendar days", 422)
     conflict = await session.execute(overlapping_bookings_stmt([listing_id], start_at, end_at))
     if conflict.first() is not None:
         raise AppError(CONFLICT, "Requested time is already booked", 409)

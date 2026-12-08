@@ -12,6 +12,7 @@ from services.marketplace_service.services.quotes import (
     NOT_AVAILABLE,
     covering_window,
     overlapping_bookings_stmt,
+    package_interval_is_valid,
 )
 from services.shared.config import settings
 from services.shared.errors import CONFLICT, EXPIRED, FORBIDDEN, NOT_FOUND, AppError
@@ -218,7 +219,10 @@ async def create_booking(
         .scalars()
         .all()
     )
-    if covering_window(windows, quote.start_at, quote.end_at) is None:
+    window = covering_window(windows, quote.start_at, quote.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, quote.start_at, quote.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
@@ -308,7 +312,10 @@ async def create_booking_request(
         .scalars()
         .all()
     )
-    if covering_window(windows, quote.start_at, quote.end_at) is None:
+    window = covering_window(windows, quote.start_at, quote.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, quote.start_at, quote.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
@@ -400,7 +407,10 @@ async def approve_booking_request(
         .scalars()
         .all()
     )
-    if covering_window(windows, booking.start_at, booking.end_at) is None:
+    window = covering_window(windows, booking.start_at, booking.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, booking.start_at, booking.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
