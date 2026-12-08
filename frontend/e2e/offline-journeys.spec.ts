@@ -25,6 +25,7 @@ const publicLot = {
   price: {
     status: "unavailable", total_agorot: null, billed_hours: null,
     capped_by_daily_maximum: false, unavailable_reason: "Unverified fixture price",
+    tariff_confidence: "unknown", tariff_observed_at: null,
   },
   availability: {
     tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0,
@@ -413,6 +414,8 @@ test("lot card displays known price in shekels", async ({ page }) => {
       billed_hours: 2,
       capped_by_daily_maximum: false,
       unavailable_reason: null,
+      tariff_confidence: "verified",
+      tariff_observed_at: "2026-12-06T00:00:00Z",
     },
   };
   await page.route("**/api/lots/v1/lots/search/v2", (route) =>

@@ -9,6 +9,7 @@ const lot = {
   price: { status: "unavailable", total_agorot: null, billed_hours: null,
     capped_by_daily_maximum: false, unavailable_reason: "Unverified tariff",
     tariff_source: null, tariff_source_url: null, tariff_verified_at: null,
+    tariff_confidence: "unknown", tariff_observed_at: null,
     applied_tariff_rules: [], limitations: ["Unverified tariff"] },
   availability: { tier: "UNKNOWN", source: "none", is_stale: false,
     freshness_minutes: null, confidence: 0 },
@@ -40,7 +41,8 @@ const forecastResponse = () => ({
       price: { status: "exact", total_agorot: 2000, billed_hours: 2,
         capped_by_daily_maximum: false, unavailable_reason: null,
         tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
-        tariff_verified_at: "2026-12-07T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
+        tariff_verified_at: "2026-12-07T00:00:00Z", tariff_confidence: "verified",
+        tariff_observed_at: "2026-12-06T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
       current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
       arrival_prediction: {
         predicted_status: "FULL", target_arrival_at: "2026-12-08T00:00:00Z",
@@ -59,7 +61,8 @@ const forecastResponse = () => ({
       price: { status: "exact", total_agorot: 4000, billed_hours: 2,
         capped_by_daily_maximum: false, unavailable_reason: null,
         tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
-        tariff_verified_at: "2026-12-07T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
+        tariff_verified_at: "2026-12-07T00:00:00Z", tariff_confidence: "verified",
+        tariff_observed_at: "2026-12-06T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
       current_occupancy: { tier: "FULL", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
       arrival_prediction: {
         predicted_status: "AVAILABLE", target_arrival_at: "2026-12-08T00:00:00Z",
