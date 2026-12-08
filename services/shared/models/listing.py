@@ -23,7 +23,6 @@ class PackageType(enum.StrEnum):
     HOURLY = "hourly"
     DAILY = "daily"
     NIGHTLY = "nightly"
-    MONTHLY = "monthly"
 
 
 class Listing(Base):

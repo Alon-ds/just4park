@@ -9,7 +9,6 @@ from services.marketplace_service.services import clock
 from services.marketplace_service.services.quotes import (
     covering_window,
     overlapping_bookings_stmt,
-    package_interval_is_valid,
     price_for,
 )
 from services.shared.config import settings
@@ -247,7 +246,7 @@ async def search_listings(
         window = covering_window(
             [w for w in windows if w.listing_id == listing.id], start_at, end_at
         )
-        if window is None or not package_interval_is_valid(window.package_type, start_at, end_at):
+        if window is None:
             continue
         total = price_for(window, start_at, end_at)
         if max_price is not None and total > max_price:

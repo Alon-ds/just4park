@@ -7,71 +7,18 @@ const lot = {
   driving: { duration_seconds: null, status: "unavailable", provider: null },
   walking: { duration_seconds: null, status: "unavailable", provider: null },
   price: { status: "unavailable", total_agorot: null, billed_hours: null,
-    capped_by_daily_maximum: false, unavailable_reason: "Unverified tariff",
-    tariff_source: null, tariff_source_url: null, tariff_verified_at: null,
-    applied_tariff_rules: [], limitations: ["Unverified tariff"] },
+    capped_by_daily_maximum: false, unavailable_reason: "Unverified tariff" },
   availability: { tier: "UNKNOWN", source: "none", is_stale: false,
     freshness_minutes: null, confidence: 0 },
   distance_m: 100,
   ranking: { score: 0.5, availability_score: 0.5, price_score: 0.5,
     drive_score: 0.5, walk_score: 0.5, distance_score: 0.5,
     reasons: [], missing: [], limitations: [] },
-  arrival_prediction: {
-    predicted_status: "UNKNOWN", target_arrival_at: null, issued_at: null,
-    horizon_minutes: null, model_horizon_minutes: null, availability_probability: null,
-    confidence: null, reliability: "insufficient_data", serving_mode: "unavailable",
-    evidence_volume: 0, effective_sample_size: null, contributing_factors: [],
-    model_version: null, source: null, limitations: [], unavailable_reason: "disabled",
-    validated_for_production: false,
-  },
 };
 const response = (name: string) => ({
   recommendations: [{ ...lot, name }], unknown_price_alternatives: [],
   total_candidates: 1, shortlisted: 1, routing_active: false,
   generated_at: new Date().toISOString(), constraint_messages: [], degradation_messages: [],
-});
-
-const forecastResponse = () => ({
-  ...response("Zero chance fixture"),
-  recommendations: [
-    {
-      ...lot,
-      name: "Zero chance fixture",
-      price: { status: "exact", total_agorot: 2000, billed_hours: 2,
-        capped_by_daily_maximum: false, unavailable_reason: null,
-        tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
-        tariff_verified_at: "2026-12-07T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
-      current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
-      arrival_prediction: {
-        predicted_status: "FULL", target_arrival_at: "2026-12-08T00:00:00Z",
-        issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
-        availability_probability: 0, confidence: null, reliability: "insufficient_data",
-        serving_mode: "synthetic", evidence_volume: 0, effective_sample_size: null,
-        contributing_factors: [], model_version: "fixture-v1", source: "synthetic_fixture",
-        limitations: ["synthetic fixture only"], unavailable_reason: null,
-        validated_for_production: false,
-      },
-    },
-    {
-      ...lot,
-      lot_id: "e2e-lot-b",
-      name: "Other fixture",
-      price: { status: "exact", total_agorot: 4000, billed_hours: 2,
-        capped_by_daily_maximum: false, unavailable_reason: null,
-        tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
-        tariff_verified_at: "2026-12-07T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
-      current_occupancy: { tier: "FULL", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
-      arrival_prediction: {
-        predicted_status: "AVAILABLE", target_arrival_at: "2026-12-08T00:00:00Z",
-        issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
-        availability_probability: 0.9, confidence: null, reliability: "insufficient_data",
-        serving_mode: "synthetic", evidence_volume: 0, effective_sample_size: null,
-        contributing_factors: [], model_version: "fixture-v1", source: "synthetic_fixture",
-        limitations: ["synthetic fixture only"], unavailable_reason: null,
-        validated_for_production: false,
-      },
-    },
-  ],
 });
 
 test("Search V2 Hebrew autocomplete and stale-response protection", async ({ page }) => {
@@ -119,38 +66,4 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect(page.getByTestId("recommended-lot-card")).toContainText("Fresh E2E lot");
   await expect(page.getByText("Stale E2E lot")).toHaveCount(0);
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
-});
-
-test("Search V2 keeps current occupancy separate and compares a zero percent forecast", async ({ page }) => {
-  await page.route("**/api/users/auth/me", (route) => route.fulfill({
-    json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
-  }));
-  await page.route("**/api/users/v1/routines", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/marketplace/v1/listings/search**", (route) => route.fulfill({ json: [] }));
-  await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: forecastResponse() }));
-  await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
-  await page.goto("/");
-  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
-  await destination.fill("\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1");
-  await page.getByRole("option").first().click();
-  await page.locator("form button[type='submit']").click();
-
-  const cards = page.getByTestId("recommended-lot-card");
-  await expect(cards.first()).toContainText(`${he.lot.predictedFull} · 0%`);
-  await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
-  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`);
-  await expect(cards.first()).toContainText("20.00");
-  await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveAttribute(
-    "aria-label", `${he.lot.predictedFull}: 0%`,
-  );
-  await expect(cards.nth(1)).toContainText("90%");
-  await cards.nth(0).getByRole("button", { name: he.lot.addToCompare }).click();
-  await cards.nth(1).getByRole("button", { name: he.lot.addToCompare }).click();
-  const comparison = page.getByRole("region", { name: he.lot.compareSelected });
-  await expect(comparison).toContainText(`${he.lot.syntheticPrediction}: 0%`);
-  await expect(comparison).toContainText(he.status.AVAILABLE);
-  await expect(comparison).toContainText(he.status.FULL);
-  await expect(comparison).toContainText("20.00");
-  await expect(comparison).toContainText("40.00");
 });

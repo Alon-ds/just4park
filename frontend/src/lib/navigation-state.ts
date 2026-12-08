@@ -17,7 +17,6 @@ export interface NavigationResult {
   status: NavigationStatus;
   key: string;
   arrivalAt: string;
-  departureAt?: string;
   durationSeconds: number;
   source: string;
   computedAt: string;

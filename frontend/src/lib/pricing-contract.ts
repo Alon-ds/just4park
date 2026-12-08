@@ -2,7 +2,7 @@ export interface PriceQuoteRequest {
   lot_or_listing_id: string;
   arrival_at: string;
   exit_at: string;
-  tariff_version?: number;
+  tariff_version?: string;
 }
 
 export interface PriceLineItem {
@@ -22,9 +22,6 @@ export interface PriceQuote {
   tariff_source_url: string | null;
   tariff_effective_from: string | null;
   tariff_effective_until: string | null;
-  tariff_verified_at: string | null;
-  applied_tariff_rules: string[];
-  limitations: string[];
   duration_minutes: number | null;
   billing_policy: "hourly" | "rolling_24_hours" | "entry" | null;
   calculated_at: string | null;

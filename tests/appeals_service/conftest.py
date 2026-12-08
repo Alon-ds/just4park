@@ -39,6 +39,7 @@ GOOD_RAW: dict[str, Any] = {
         "confidence": 0.7,
     },
     "payment_deadline": {"value": "2027-01-31", "confidence": 0.9},
+    "receipt_date": {"value": None, "confidence": 0.0},
 }
 
 
@@ -114,6 +115,7 @@ FIELDS_BODY = {
     "amount": "250",
     "inspector_note": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05dc\u05d3\u05d5\u05d2\u05de\u05d4",
     "payment_deadline": "2027-01-31",
+    "receipt_date": "2026-11-20",
 }
 
 ANSWERS_BODY = {

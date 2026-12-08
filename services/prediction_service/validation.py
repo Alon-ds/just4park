@@ -27,43 +27,25 @@ def _count_at_least(value: object, minimum: int) -> bool:
     return type(value) is int and isinstance(value, int) and value >= minimum
 
 
-def release_gate_failures(report: dict) -> list[str]:
-    """Explain every failed report check, without changing release thresholds.
-
-    These checks validate report fields, not the authenticity of the data or
-    model artifact. Callers must use a trusted, independently reviewed report.
-    """
-    checks = (
-        ("real_data_required", report.get("synthetic_only") is False),
-        ("chronological_holdout_required", report.get("chronological_holdout") is True),
-        ("independent_review_required", report.get("independent_review") is True),
-        (
-            "baseline_improvement_below_threshold_or_invalid",
-            _number_in_range(report.get("baseline_improvement"), 0.15, 1.0),
-        ),
-        ("calibration_review_required", report.get("calibration_verified") is True),
-        (
-            "all_seven_training_weekdays_required",
-            _count_at_least(report.get("training_weekdays_covered"), MIN_WEEKDAY_TYPES)
-            and report.get("training_weekdays_covered") == 7,
-        ),
-        (
-            "insufficient_training_days",
-            _count_at_least(report.get("training_days_covered"), MIN_TRAINING_DAYS),
-        ),
-        (
-            "insufficient_or_invalid_hourly_coverage",
-            _number_in_range(
-                report.get("hourly_coverage_fraction"), MIN_HOURLY_COVERAGE_FRACTION, 1.0
-            ),
-        ),
-    )
-    return [reason for reason, passed in checks if not passed]
-
-
 def release_gate(report: dict) -> bool:
-    """Return True only when ALL report checks pass; fail closed otherwise."""
-    return not release_gate_failures(report)
+    """Return True only when ALL conditions for production activation are met.
+
+    Fails closed: any missing or False condition blocks production use.
+    Synthetic-only results are permanently blocked.
+    """
+    return (
+        report.get("synthetic_only") is False
+        and report.get("chronological_holdout") is True
+        and report.get("independent_review") is True
+        and _number_in_range(report.get("baseline_improvement"), 0.15, 1.0)
+        and report.get("calibration_verified") is True
+        and _count_at_least(report.get("training_weekdays_covered"), MIN_WEEKDAY_TYPES)
+        and report.get("training_weekdays_covered") == 7
+        and _count_at_least(report.get("training_days_covered"), MIN_TRAINING_DAYS)
+        and _number_in_range(
+            report.get("hourly_coverage_fraction"), MIN_HOURLY_COVERAGE_FRACTION, 1.0
+        )
+    )
 
 
 def local_response(report: dict) -> dict:

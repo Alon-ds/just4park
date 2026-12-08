@@ -53,9 +53,8 @@ function computeExitAt(arrivalAt: string, durationMinutes: number): string {
 }
 
 function initialFormState(): SearchFormState {
-  const now = new Date();
-  const departureAt = toLocalInput(now);
-  const exitAt = toLocalInput(new Date(now.getTime() + DEFAULT_DURATION_MINUTES * 60_000));
+  const departureAt = toLocalInput(new Date(Date.now() + 30 * 60_000));
+  const exitAt = toLocalInput(new Date(Date.now() + 30 * 60_000 + DEFAULT_DURATION_MINUTES * 60_000));
   return {
     destinationLabel: "",
     destinationLat: null,
@@ -95,21 +94,12 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "price" | "walking" | "driving";
+type LotSortKey = "recommended" | "price" | "walking" | "driving";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
   const sorted = [...lots];
   sorted.sort((a, b) => {
-    if (key === "availability") {
-      const ap = a.arrival_prediction?.validated_for_production
-        ? a.arrival_prediction.availability_probability ?? -1
-        : -1;
-      const bp = b.arrival_prediction?.validated_for_production
-        ? b.arrival_prediction.availability_probability ?? -1
-        : -1;
-      return bp - ap;
-    }
     if (key === "price") {
       const ap = a.price.total_agorot ?? Infinity;
       const bp = b.price.total_agorot ?? Infinity;
@@ -130,7 +120,6 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
 export function SearchPage() {
   const { user } = useAuth();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
-  const [departNow, setDepartNow] = useState(true);
   const [origin, setOriginRaw] = useState<OriginCoords | null>(null);
   const setOrigin = (o: OriginCoords | null) => {
     invalidatePendingRoute();
@@ -145,7 +134,7 @@ export function SearchPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllLots, setShowAllLots] = useState(false);
-  const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
+  const [sortBy, setSortBy] = useState<"recommended" | "price" | "walking" | "driving">("recommended");
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
@@ -166,14 +155,11 @@ export function SearchPage() {
 
   useEffect(() => {
     mountedRef.current = true;
-    const searchSerial = searchSerialRef;
-    const etaSerial = etaSerialRef;
-    const gpsSerial = gpsSerialRef;
     return () => {
       mountedRef.current = false;
-      searchSerial.current++;
-      etaSerial.current++;
-      gpsSerial.current++;
+      searchSerialRef.current++;
+      etaSerialRef.current++;
+      gpsSerialRef.current++;
     };
   }, []);
 
@@ -231,8 +217,7 @@ export function SearchPage() {
     return null;
   }, [form.destinationLat, form.destinationLon]);
 
-  const routeDeparture = departNow ? "now" : form.departureAt;
-  const currentEtaKey = origin && confirmedDest ? etaRequestKey(origin, confirmedDest, routeDeparture) : "";
+  const currentEtaKey = origin && confirmedDest ? etaRequestKey(origin, confirmedDest, form.departureAt) : "";
   const latestEtaKeyRef = useRef(currentEtaKey);
   latestEtaKeyRef.current = currentEtaKey;
   const arrivalConfirmed =
@@ -298,7 +283,7 @@ export function SearchPage() {
         applyEtaResult(nav);
       } catch (err) {
         if (isStale()) return;
-        handleEtaError(err);
+        handleEtaError(err, key);
       } finally {
         if (etaSerialRef.current === serial) setRouteBusy(false);
       }
@@ -310,14 +295,11 @@ export function SearchPage() {
     setRouteDiagnostic(null);
     setNavStatus("calculating");
 
-    const requestedNow = departureLocal === "now";
-    const requestStartedAt = new Date();
-    const promise = lotsApi.drivingEta(loc, dest, requestedNow ? undefined : localInputToUtcIso(departureLocal)).then(
+    const promise = lotsApi.drivingEta(loc, dest, localInputToUtcIso(departureLocal)).then(
       (route): NavigationResult => ({
         status: "success",
         key,
         arrivalAt: toLocalInput(new Date(route.arrival_at)),
-        departureAt: requestedNow ? toLocalInput(new Date(route.departure_at ?? requestStartedAt.toISOString())) : undefined,
         durationSeconds: route.duration_seconds,
         source: (route as Record<string, unknown>).source as string ?? "unknown",
         computedAt: (route as Record<string, unknown>).computed_at as string ?? new Date().toISOString(),
@@ -333,7 +315,7 @@ export function SearchPage() {
       applyEtaResult(nav);
     } catch (err) {
       if (isStale()) return;
-      handleEtaError(err);
+      handleEtaError(err, key);
     } finally {
       removeInflight(key, entry);
       if (etaSerialRef.current === serial) setRouteBusy(false);
@@ -351,18 +333,22 @@ export function SearchPage() {
     setRouteError(null);
     setRouteDiagnostic(null);
     setForm((current) => {
-      if (current.arrivalIsManual) return { ...current, departureAt: nav.departureAt ?? current.departureAt };
+      if (current.arrivalIsManual) return current;
       return {
         ...current,
-        departureAt: nav.departureAt ?? current.departureAt,
         arrivalAt: nav.arrivalAt,
         exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(nav.arrivalAt, current.durationMinutes),
       };
     });
   }
 
-  function handleEtaError(err: unknown) {
+  function handleEtaError(err: unknown, requestKey: string) {
     const errorStatus = classifyNavigationError(err);
+    // Don't clear a valid ETA for the current inputs if a duplicate/stale request failed
+    if (eta && eta.key === requestKey && eta.status === "success") {
+      setNavStatus("success");
+      return;
+    }
     setNavStatus(errorStatus);
     setEta(null);
     setForm(resetAutoArrival);
@@ -372,6 +358,8 @@ export function SearchPage() {
 
   async function calculateArrival() {
     if (routeBusy) return;
+    // Skip if we already have a valid ETA for the current inputs
+    if (eta?.key === currentEtaKey && eta.status === "success" && !form.arrivalIsManual) return;
     if (form.destinationLabel.trim() && confirmedDest === null) {
       setRouteError(he.search.chooseSuggestedDestination);
       return;
@@ -379,7 +367,7 @@ export function SearchPage() {
     // Use existing origin coords (from GPS, map pin, or saved location) if available
     const loc = origin ? { lat: origin.lat, lon: origin.lon } : null;
     if (loc && confirmedDest) {
-      return fetchEta(loc, confirmedDest, routeDeparture);
+      return fetchEta(loc, confirmedDest, form.departureAt);
     }
     // Fall back to GPS via shared geolocation module
     const gpsSerial = ++gpsSerialRef.current;
@@ -402,7 +390,7 @@ export function SearchPage() {
       invalidatePendingSearch();
       setOriginRaw({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
-        await fetchEta(gps, confirmedDest, routeDeparture);
+        await fetchEta(gps, confirmedDest, form.departureAt);
       } else {
         setRouteBusy(false);
       }
@@ -433,7 +421,7 @@ export function SearchPage() {
     // Skip if we already have a valid result for these exact inputs
     if (arrivalConfirmedRef.current) return;
     const timer = setTimeout(() => {
-      if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, routeDeparture);
+      if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, form.departureAt);
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -487,12 +475,12 @@ export function SearchPage() {
     }
     invalidatePendingRoute();
     invalidatePendingSearch();
-    const arrivalAt = departNow ? toLocalInput(new Date()) : form.departureAt;
+    const arrivalAt = form.departureAt;
     const exitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(arrivalAt, form.durationMinutes);
-    setForm((f) => ({ ...f, departureAt: arrivalAt, arrivalAt, arrivalIsManual: true, exitAt }));
+    setForm((f) => ({ ...f, arrivalAt, arrivalIsManual: true, exitAt }));
     void runSearch(
       confirmedDest,
-      arrivalAt,
+      form.departureAt,
       arrivalAt,
       exitAt,
       form.parkingKind,
@@ -521,7 +509,6 @@ export function SearchPage() {
       durationMs = Math.max(currentExitMs - currentArrivalMs, 60 * 60_000);
     }
 
-    setDepartNow(false); // An explicitly chosen routine is a scheduled trip.
     const departureWhen = suggestion.when;
     const arrivalWhen = departureWhen; // placeholder until ETA is resolved
     const exitAt = toLocalInput(new Date(new Date(localInputToUtcIso(arrivalWhen)).getTime() + durationMs));
@@ -603,7 +590,7 @@ export function SearchPage() {
         ? lotsApi.searchV2({
             destination: { lat: target.lat, lon: target.lon },
             origin: originAtSearch ?? undefined,
-            departure_at: departNow ? undefined : departureAt,
+            departure_at: departureAt,
             arrival_at: manualArrival ? startAt : undefined,
             exit_at: exitTimeFixed ? endAt : undefined,
             duration_minutes: exitTimeFixed ? undefined : durationMinutes,
@@ -759,15 +746,6 @@ export function SearchPage() {
           {/* Departure/Arrival/Exit */}
           <ArrivalTimeField
             departureAt={form.departureAt}
-            departNow={departNow}
-            onDepartNow={() => {
-              invalidatePendingRoute();
-              invalidatePendingSearch();
-              setDepartNow(true);
-              const now = toLocalInput(new Date());
-              setForm((f) => ({ ...f, departureAt: now, arrivalAt: f.arrivalIsManual ? f.arrivalAt : now,
-                exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : now, f.durationMinutes) }));
-            }}
             arrivalAt={form.arrivalAt}
             arrivalIsManual={form.arrivalIsManual}
             exitTimeFixed={form.exitTimeFixed}
@@ -777,7 +755,6 @@ export function SearchPage() {
             etaSource={eta?.key === currentEtaKey ? eta.source : undefined}
             navStatus={navStatus}
             onDepartureChange={(v) => {
-              setDepartNow(false);
               invalidatePendingRoute();
               invalidatePendingSearch();
               setForm((f) => ({
@@ -966,7 +943,6 @@ export function SearchPage() {
                         style={{ minHeight: "36px", fontSize: "var(--text-label)" }}
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
-                        <option value="availability">{he.search.sortAvailability}</option>
                         <option value="price">{he.search.sortPrice}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>

@@ -2,7 +2,7 @@
 // datetimes are ISO-8601 strings.
 
 export type LotStatus = "AVAILABLE" | "LIMITED" | "FULL" | "CLOSED" | "UNKNOWN";
-export type PackageType = "hourly" | "daily" | "nightly" | "monthly";
+export type PackageType = "hourly" | "daily" | "nightly";
 export type ListingState = "draft" | "active" | "paused";
 
 export interface User {
@@ -83,11 +83,6 @@ export interface PriceEstimate {
   billed_hours: number | null;
   capped_by_daily_maximum: boolean;
   unavailable_reason: string | null;
-  tariff_source: string | null;
-  tariff_source_url: string | null;
-  tariff_verified_at: string | null;
-  applied_tariff_rules: string[];
-  limitations: string[];
 }
 
 export interface AvailabilityEvidence {
@@ -96,26 +91,6 @@ export interface AvailabilityEvidence {
   is_stale: boolean;
   freshness_minutes: number | null;
   confidence: number;
-}
-
-export interface ArrivalPrediction {
-  predicted_status: "AVAILABLE" | "LIMITED" | "FULL" | "UNKNOWN";
-  target_arrival_at: string | null;
-  issued_at: string | null;
-  horizon_minutes: number | null;
-  model_horizon_minutes: number | null;
-  availability_probability: number | null;
-  confidence: number | null;
-  reliability: "high" | "medium" | "low" | "insufficient_data";
-  serving_mode: "production" | "shadow" | "experimental" | "synthetic" | "unavailable";
-  evidence_volume: number;
-  effective_sample_size: number | null;
-  contributing_factors: string[];
-  model_version: string | null;
-  source: string | null;
-  limitations: string[];
-  unavailable_reason: string | null;
-  validated_for_production: boolean;
 }
 
 export interface RankingExplanation {
@@ -142,8 +117,6 @@ export interface RecommendedLot {
   walking: JourneyLeg;
   price: PriceEstimate;
   availability: AvailabilityEvidence;
-  current_occupancy?: AvailabilityEvidence | null;
-  arrival_prediction?: ArrivalPrediction | null;
   distance_m: number;
   ranking: RankingExplanation;
 }
@@ -355,12 +328,37 @@ export interface Appeal {
   facts: string | null;
   evidence: string | null;
   review: {
-    deadline: { deadline: string; days_left: number; status: "ok" | "soon" | "passed" } | null;
+    deadline: {
+      deadline: string | null;
+      days_left: number | null;
+      status: "ok" | "soon" | "passed" | "unknown";
+      basis?: string | null;
+      source?: string | null;
+    } | null;
     route: AppealRule | null;
     rules: AppealRule[];
     questions: AppealQuestion[];
     warnings: string[];
     can_draft: boolean;
+    classification: {
+      fine_type: string;
+      status: string;
+      method: string;
+      evidence: string[];
+      conflicts: string[];
+      requires_confirmation: boolean;
+    } | null;
+    authority_key: string | null;
+    authority_resolution_status: string | null;
+    procedure: {
+      rule_id: string;
+      version: string;
+      source_url: string;
+      available_procedures: string[];
+      source_citations: Record<string, string>[];
+    } | null;
+    legal_source_version: string | null;
+    processing_status: string | null;
   };
   draft: AppealDraft | null;
   document: {
@@ -407,6 +405,7 @@ export interface AppealFieldsUpdate {
   amount?: string | null;
   inspector_note?: string | null;
   payment_deadline?: string | null;
+  receipt_date?: string | null;
 }
 
 export interface AutofillPackage {

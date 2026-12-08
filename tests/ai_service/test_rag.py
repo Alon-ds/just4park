@@ -182,7 +182,6 @@ async def test_reindexing_does_not_duplicate(db_session: AsyncSession) -> None:
     first = await index_documents(str(CORPUS), session=db_session)
     second = await index_documents(str(CORPUS), session=db_session)
     count = await db_session.scalar(select(func.count()).select_from(RagChunk))
-    assert count is not None
     assert first == second == count > 0
 
 

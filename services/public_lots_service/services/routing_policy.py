@@ -171,10 +171,10 @@ class RoutingPolicy:
         self._running_past_deadline: set[Future[int]] = set()
 
     async def drive(
-        self, user_id: uuid.UUID, origin: Point, destination: Point, departure: datetime | None
+        self, user_id: uuid.UUID, origin: Point, destination: Point, departure: datetime
     ) -> int:
-        """Traffic-aware duration; None requests departure now from AWS."""
-        exact_departure = departure.astimezone(UTC) if departure is not None else None
+        """Driving duration in seconds with traffic for ``departure``."""
+        exact_departure = departure.astimezone(UTC)
         return await self._run(
             user_id,
             ("car", origin, destination, exact_departure),

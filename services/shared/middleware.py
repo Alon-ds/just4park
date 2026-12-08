@@ -86,8 +86,7 @@ async def check_db() -> bool:
         async for session in get_session():
             await session.execute(text("SELECT 1"))
             return True
-    except Exception as exc:
-        logger.warning("Database health check failed (exception_type=%s)", type(exc).__name__)
+    except Exception:
         return False
     return False
 

@@ -3,13 +3,26 @@ autofill in the user's browser → the user presses "send" and reports the confi
 Every state change after extraction is an explicit user action (FR-17)."""
 
 import uuid
+from copy import deepcopy
+from datetime import date
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.appeals_service.services import autofill, clock, drafting, extraction, storage
+from services.appeals_service.services import (
+    autofill,
+    clock,
+    drafting,
+    extraction,
+    storage,
+)
+from services.appeals_service.services.classification import Classification, classify_fine
+from services.appeals_service.services.procedure import (
+    PROCEDURE_VERSION,
+    select_procedure,
+)
 from services.appeals_service.services.rules import GROUNDS, normalize_authority
 from services.shared.errors import CONFLICT, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
@@ -70,6 +83,7 @@ async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDr
     rows = await session.execute(
         select(AppealDraft)
         .where(AppealDraft.appeal_id == appeal_id)
+        .where(AppealDraft.is_obsolete.is_(False))
         .order_by(AppealDraft.version.desc())
         .limit(1)
     )
@@ -107,7 +121,11 @@ async def create_from_upload(
         status=AppealStatus.EXTRACTED if ok else AppealStatus.UPLOADED,
         fields=fields,
         extraction_ok=ok,
+        original_fields=deepcopy(fields) if ok else None,
+        processing_status="extraction_failed" if not ok else "classification_pending",
     )
+    if ok:
+        _classify_and_resolve(appeal, fields)
     session.add(appeal)
     await session.flush()
     doc.appeal_id = appeal.id
@@ -131,6 +149,7 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         "amount": (body.amount or "").strip() or None,
         "inspector_note": (body.inspector_note or "").strip() or None,
         "payment_deadline": (body.payment_deadline.isoformat() if body.payment_deadline else None),
+        "receipt_date": body.receipt_date.isoformat() if body.receipt_date else None,
     }
     if body.violation_date > clock.utcnow().date():
         raise AppError(VALIDATION, "violation_date is in the future", 422)
@@ -165,6 +184,21 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
     appeal.authority = authority
     appeal.violation_date = body.violation_date
     appeal.violation_reason = values["violation_reason"]
+    _classify_and_resolve(appeal, new_fields)
+    appeal.user_confirmed_at = clock.utcnow()
+    corrections = dict(appeal.user_corrections or {})
+    for name, value in values.items():
+        previous = (old.get(name) or {}).get("value")
+        if previous != value:
+            corrections[name] = {
+                "original_value": previous,
+                "corrected_value": value,
+                "corrected_at": clock.utcnow().isoformat(),
+            }
+    appeal.user_corrections = corrections
+    appeal.procedure_rule_id = None
+    appeal.procedure_version = None
+    await _invalidate_drafts(session, appeal.id)
     # Any approval was for a letter built from the old facts.
     appeal.status = AppealStatus.CONFIRMED
     try:
@@ -188,6 +222,16 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
     appeal.fields = fields
     appeal.extraction_ok = ok
     appeal.status = AppealStatus.EXTRACTED if ok else AppealStatus.UPLOADED
+    appeal.original_fields = deepcopy(fields) if ok else None
+    appeal.processing_status = "extraction_failed" if not ok else "classification_pending"
+    appeal.user_corrections = appeal.user_corrections or {}
+    appeal.procedure_rule_id = None
+    appeal.procedure_version = None
+    if ok:
+        _classify_and_resolve(appeal, fields)
+    else:
+        _clear_classification(appeal)
+    await _invalidate_drafts(session, appeal.id)
     await session.commit()
     await session.refresh(appeal)
     return appeal
@@ -200,6 +244,9 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
     appeal.ground = body.ground
     appeal.user_facts = body.facts.strip() or None
     appeal.answers = {"evidence": body.evidence.strip()}
+    appeal.procedure_rule_id = None
+    appeal.procedure_version = None
+    await _invalidate_drafts(session, appeal.id)
     if appeal.status in (AppealStatus.DRAFTED, AppealStatus.APPROVED):
         appeal.status = AppealStatus.CONFIRMED
     await session.commit()
@@ -213,6 +260,64 @@ def review_for(appeal: Appeal) -> drafting.Review:
         appeal.user_facts,
         appeal.answers or {},
         clock.utcnow().date(),
+    )
+
+
+def _clear_classification(appeal: Appeal) -> None:
+    appeal.fine_type = None
+    appeal.classification_status = None
+    appeal.classification_method = None
+    appeal.classification_evidence = None
+    appeal.classification_conflicts = None
+    appeal.authority_key = None
+    appeal.authority_resolution_status = None
+    appeal.classified_at = None
+    appeal.knowledge_base_version = None
+
+
+def _classify_and_resolve(appeal: Appeal, fields: dict[str, Any]) -> None:
+    result = classify_fine(fields)
+    appeal.fine_type = result.fine_type
+    appeal.classification_status = result.status.value
+    appeal.classification_method = result.method
+    appeal.classification_evidence = result.evidence
+    appeal.classification_conflicts = result.conflicts
+    authority_value = (fields.get("authority") or {}).get("value")
+    appeal.authority_key = normalize_authority(str(authority_value) if authority_value else None)
+    appeal.authority_resolution_status = "resolved" if appeal.authority_key else "unresolved"
+    appeal.classified_at = clock.utcnow()
+    appeal.knowledge_base_version = "2026-12-07"
+    appeal.legal_source_version = "2026-12-07"
+    appeal.processing_status = (
+        "needs_confirmation" if result.requires_confirmation else "classified"
+    )
+    _select_procedure(appeal, result, fields)
+
+
+def _select_procedure(
+    appeal: Appeal, classification: Classification, fields: dict[str, Any]
+) -> None:
+    receipt_raw = (fields.get("receipt_date") or {}).get("value")
+    receipt_date: date | None = None
+    if receipt_raw:
+        try:
+            receipt_date = date.fromisoformat(str(receipt_raw))
+        except (ValueError, TypeError):
+            pass
+    sel = select_procedure(
+        classification, appeal.authority_key, receipt_date, clock.utcnow().date()
+    )
+    if sel.procedure:
+        appeal.procedure_rule_id = sel.procedure.rule_id
+        appeal.procedure_version = PROCEDURE_VERSION
+    else:
+        appeal.procedure_rule_id = None
+        appeal.procedure_version = None
+
+
+async def _invalidate_drafts(session: AsyncSession, appeal_id: uuid.UUID) -> None:
+    await session.execute(
+        update(AppealDraft).where(AppealDraft.appeal_id == appeal_id).values(is_obsolete=True)
     )
 
 

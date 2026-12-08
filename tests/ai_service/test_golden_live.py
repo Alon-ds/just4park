@@ -9,7 +9,7 @@ from services.ai_service.agent.context import AgentContext
 from services.ai_service.agent.graph import build_llm, run_agent
 from tests.ai_service.conftest import fake_retriever
 from tests.ai_service.fakes import LISTING_ID, QUOTE_ID, MockServices
-from tests.ai_service.test_tool_routing import END, GOLDEN_CASES, START, GoldenCase
+from tests.ai_service.test_tool_routing import END, GOLDEN_CASES, START
 
 pytestmark = [
     pytest.mark.live,
@@ -27,7 +27,7 @@ def _ctx(services: MockServices) -> AgentContext:
 
 
 @pytest.mark.parametrize("case", GOLDEN_CASES, ids=[c["expected_tools"][0] for c in GOLDEN_CASES])
-async def test_live_tool_routing(case: GoldenCase, mock_services: MockServices) -> None:
+async def test_live_tool_routing(case: dict, mock_services: MockServices) -> None:
     message = case["input"]
     booking = "get_quote" in case["expected_tools"]
     if booking:
