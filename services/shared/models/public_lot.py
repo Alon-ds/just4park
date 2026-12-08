@@ -1,23 +1,9 @@
 import enum
 import uuid
-from datetime import date, datetime
+from datetime import datetime
 
-from sqlalchemy import (
-    Boolean,
-    CheckConstraint,
-    Date,
-    DateTime,
-    Enum,
-    Float,
-    ForeignKey,
-    Index,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
-)
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy import Boolean, DateTime, Enum, Float, ForeignKey, Integer, String, Text, func
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from services.shared.database import Base
@@ -63,66 +49,6 @@ class PublicLot(Base):
     tariff_day_text: Mapped[str | None] = mapped_column(Text, default=None)
     tariff_night_text: Mapped[str | None] = mapped_column(Text, default=None)
     tariff_daily_text: Mapped[str | None] = mapped_column(Text, default=None)
-
-
-class ParkingOperator(Base):
-    """Stable identity for a parking operator whose tariffs are recorded."""
-
-    __tablename__ = "parking_operators"
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    website_url: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
-    )
-
-
-class ParkingTariff(Base):
-    """Immutable, source-backed tariff version associated with one stable lot ID."""
-
-    __tablename__ = "parking_tariffs"
-    __table_args__ = (
-        UniqueConstraint("lot_id", "version"),
-        UniqueConstraint("lot_id", "source_fingerprint"),
-        CheckConstraint(
-            "effective_until IS NULL OR effective_from IS NULL OR effective_until >= effective_from",
-            name="ck_parking_tariffs_effective_range",
-        ),
-        CheckConstraint(
-            "verification_status IN ('unverified', 'verified', 'retired')",
-            name="ck_parking_tariffs_verification_status",
-        ),
-        Index(
-            "ix_parking_tariffs_lookup",
-            "lot_id",
-            "verification_status",
-            "effective_from",
-            "effective_until",
-        ),
-    )
-
-    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    lot_id: Mapped[str] = mapped_column(
-        ForeignKey("public_lots.id", ondelete="RESTRICT"), nullable=False
-    )
-    operator_id: Mapped[str | None] = mapped_column(
-        ForeignKey("parking_operators.id", ondelete="RESTRICT")
-    )
-    version: Mapped[int] = mapped_column(Integer, nullable=False)
-    source_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
-    source_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    source_url: Mapped[str] = mapped_column(Text, nullable=False)
-    raw_source_text: Mapped[str] = mapped_column(Text, nullable=False)
-    collected_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    effective_from: Mapped[date | None] = mapped_column(Date)
-    effective_until: Mapped[date | None] = mapped_column(Date)
-    verification_status: Mapped[str] = mapped_column(String(16), nullable=False)
-    rules: Mapped[list[dict[str, object]]] = mapped_column(JSONB, nullable=False)
-    discount_conditions: Mapped[list[dict[str, object]]] = mapped_column(
-        JSONB, nullable=False, default=list
-    )
 
 
 class OccupancySnapshot(Base):

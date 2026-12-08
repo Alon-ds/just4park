@@ -17,6 +17,7 @@ const FIELD_ORDER = [
   "amount",
   "inspector_note",
   "payment_deadline",
+  "receipt_date",
 ] as const;
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -276,6 +277,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             amount: values.amount || null,
             inspector_note: values.inspector_note || null,
             payment_deadline: values.payment_deadline || null,
+            receipt_date: values.receipt_date || null,
           }),
         );
       }}
@@ -317,7 +319,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             ) : (
               <input
                 type={
-                  k === "violation_date" || k === "payment_deadline"
+                  k === "violation_date" || k === "payment_deadline" || k === "receipt_date"
                     ? "date"
                     : k === "violation_time"
                       ? "time"
@@ -385,8 +387,10 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
       <h2>{t.stepQuestions}</h2>
       {rv.deadline && (
         <p className={rv.deadline.status === "ok" ? "note" : "warning"} data-testid="deadline">
-          {t.deadline}: {formatDate(rv.deadline.deadline)} ·{" "}
-          {rv.deadline.status === "passed" ? t.deadlinePassed : `${rv.deadline.days_left} ${t.daysLeft}`}
+          {t.deadline}:{" "}
+          {rv.deadline.status === "unknown" || !rv.deadline.deadline || rv.deadline.days_left === null
+            ? t.deadlineUnknown
+            : `${formatDate(rv.deadline.deadline)} · ${rv.deadline.status === "passed" ? t.deadlinePassed : `${rv.deadline.days_left} ${t.daysLeft}`}`}
         </p>
       )}
       {rv.warnings.map((w) => (

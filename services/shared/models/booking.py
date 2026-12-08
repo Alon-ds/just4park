@@ -32,7 +32,6 @@ class PaymentStatus(enum.StrEnum):
 
 
 BOOKING_NO_OVERLAP = "bookings_no_overlap"
-BOOKING_DRIVER_NO_OVERLAP = "bookings_driver_no_overlap"
 
 
 class Quote(Base):
@@ -59,14 +58,7 @@ class Booking(Base):
             (text("tstzrange(start_at, end_at, '[)')"), "&&"),
             name=BOOKING_NO_OVERLAP,
             using="gist",
-            where=text("status IN ('held', 'confirmed', 'in_use')"),
-        ),
-        ExcludeConstraint(
-            ("driver_id", "="),
-            (text("tstzrange(start_at, end_at, '[)')"), "&&"),
-            name=BOOKING_DRIVER_NO_OVERLAP,
-            using="gist",
-            where=text("status IN ('held', 'confirmed', 'in_use')"),
+            where=text("status IN ('confirmed', 'in_use')"),
         ),
     )
 

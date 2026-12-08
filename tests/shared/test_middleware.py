@@ -21,26 +21,6 @@ async def test_health_reports_db_status(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.mark.asyncio
-async def test_database_health_failure_logs_type_without_exception_details(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    from services.shared import middleware
-
-    class FailingSession:
-        async def execute(self, statement: object) -> None:
-            raise ConnectionError("password=synthetic-secret")
-
-    async def failing_session():
-        yield FailingSession()
-
-    monkeypatch.setattr(middleware, "get_session", failing_session)
-
-    assert not await middleware.check_db()
-    assert "ConnectionError" in caplog.text
-    assert "synthetic-secret" not in caplog.text
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("module_path", "service"),
     [

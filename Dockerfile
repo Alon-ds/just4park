@@ -1,7 +1,4 @@
 FROM python:3.12-slim
-ARG SOURCE_REVISION=unknown
-LABEL org.opencontainers.image.source="https://github.com/Alon-ds/just4park" \
-      org.opencontainers.image.revision="${SOURCE_REVISION}"
 WORKDIR /app
 COPY pyproject.toml ./
 COPY services ./services

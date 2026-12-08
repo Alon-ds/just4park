@@ -26,9 +26,6 @@ class Tariff:
     billing_unit: str | None = None
     billing_increment_minutes: int | None = None
     cap_policy: CapPolicy | None = None
-    entry_fee_agorot: int | None = None
-    entry_valid_minutes: int | None = None
-    free_stay_minutes: int = 0
 
 
 @dataclass(frozen=True)
@@ -51,132 +48,37 @@ def calculate_price(*, duration_minutes: int, tariff: Tariff) -> PriceCalculatio
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
     if not tariff.verified or not _has_exact_evidence(tariff):
         return PriceCalculation("unavailable", None, 0, False, "tariff provenance is not verified")
-    if tariff.entry_fee_agorot is not None:
-        if (
-            not isinstance(tariff.entry_fee_agorot, int)
-            or isinstance(tariff.entry_fee_agorot, bool)
-            or tariff.entry_fee_agorot < 0
-            or not isinstance(tariff.entry_valid_minutes, int)
-            or isinstance(tariff.entry_valid_minutes, bool)
-            or tariff.entry_valid_minutes <= 0
-            or not isinstance(tariff.free_stay_minutes, int)
-            or isinstance(tariff.free_stay_minutes, bool)
-            or tariff.free_stay_minutes < 0
-            or tariff.free_stay_minutes > tariff.entry_valid_minutes
-            or tariff.hourly_agorot is not None
-            or tariff.daily_max_agorot is not None
-        ):
-            return PriceCalculation("unavailable", None, 0, False, "entry tariff is invalid")
-        billed_hours = (duration_minutes + 59) // 60
-        if duration_minutes <= tariff.free_stay_minutes:
-            return PriceCalculation("exact", 0, billed_hours, False)
-        if duration_minutes > tariff.entry_valid_minutes:
-            return PriceCalculation(
-                "unavailable", None, 0, False, "stay exceeds the verified entry tariff window"
-            )
-        return PriceCalculation("exact", tariff.entry_fee_agorot, billed_hours, False)
-
     if (
         not isinstance(tariff.hourly_agorot, int)
         or isinstance(tariff.hourly_agorot, bool)
         or tariff.hourly_agorot < 0
-        or not isinstance(tariff.free_stay_minutes, int)
-        or isinstance(tariff.free_stay_minutes, bool)
-        or tariff.free_stay_minutes < 0
     ):
         return PriceCalculation("unavailable", None, 0, False, "hourly tariff is unavailable")
     cap = tariff.daily_max_agorot
     if cap is not None and (not isinstance(cap, int) or isinstance(cap, bool) or cap < 0):
         return PriceCalculation("unavailable", None, 0, False, "daily maximum is invalid")
 
-    increment = tariff.billing_increment_minutes
-    if (
-        not isinstance(increment, int)
-        or isinstance(increment, bool)
-        or increment <= 0
-        or increment > 60
-        or 60 % increment != 0
-        or (tariff.hourly_agorot * increment) % 60 != 0
-    ):
-        return PriceCalculation(
-            "unavailable", None, 0, False, "hourly billing increment is invalid"
-        )
-
     billed_hours = (duration_minutes + 59) // 60
-    if duration_minutes <= tariff.free_stay_minutes:
-        return PriceCalculation("exact", 0, billed_hours, False)
-    hourly_total = _hourly_cost(duration_minutes, tariff.hourly_agorot, increment)
+    hourly_total = billed_hours * tariff.hourly_agorot
     if cap is None:
         total = hourly_total
     elif tariff.cap_policy == "entry":
         total = min(hourly_total, cap)
     elif tariff.cap_policy == "rolling_24_hours":
-        days, remaining_minutes = divmod(duration_minutes, 24 * 60)
-        daily_total = _hourly_cost(24 * 60, tariff.hourly_agorot, increment)
-        remainder_total = _hourly_cost(remaining_minutes, tariff.hourly_agorot, increment)
-        total = days * min(daily_total, cap) + min(remainder_total, cap)
+        days, remaining_hours = divmod(billed_hours, 24)
+        total = days * min(24 * tariff.hourly_agorot, cap) + min(
+            remaining_hours * tariff.hourly_agorot, cap
+        )
     else:
         return PriceCalculation("unavailable", None, 0, False, "daily cap policy is unavailable")
     return PriceCalculation("exact", total, billed_hours, total < hourly_total)
 
 
 def _has_exact_evidence(tariff: Tariff) -> bool:
-    """Require source evidence plus exactly described hourly or entry billing."""
-    hourly_billing = (
-        tariff.billing_unit == "hour"
-        and isinstance(tariff.billing_increment_minutes, int)
-        and not isinstance(tariff.billing_increment_minutes, bool)
-        and tariff.billing_increment_minutes > 0
-        and tariff.billing_increment_minutes <= 60
-        and 60 % tariff.billing_increment_minutes == 0
+    """All provenance fields required for an exact hourly calculation."""
+    return (
+        bool(tariff.source)
+        and tariff.currency == "ILS"
+        and tariff.billing_unit == "hour"
+        and tariff.billing_increment_minutes == 60
     )
-    entry_billing = (
-        tariff.billing_unit == "entry"
-        and isinstance(tariff.entry_fee_agorot, int)
-        and not isinstance(tariff.entry_fee_agorot, bool)
-        and isinstance(tariff.entry_valid_minutes, int)
-        and not isinstance(tariff.entry_valid_minutes, bool)
-        and tariff.entry_valid_minutes > 0
-    )
-    return bool(tariff.source) and tariff.currency == "ILS" and (hourly_billing or entry_billing)
-
-
-def _hourly_cost(duration_minutes: int, hourly_agorot: int, increment_minutes: int) -> int:
-    """Price whole explicit billing increments without fractional agorot rounding."""
-    billed_increments = (duration_minutes + increment_minutes - 1) // increment_minutes
-    amount_per_increment = hourly_agorot * increment_minutes // 60
-    return billed_increments * amount_per_increment
-
-
-def applied_tariff_rules(
-    *, duration_minutes: int, tariff: Tariff, calculation: PriceCalculation
-) -> list[str]:
-    """Describe the verified rules used by an exact calculation."""
-    if calculation.status != "exact":
-        return []
-    if tariff.billing_unit == "entry":
-        if duration_minutes <= tariff.free_stay_minutes:
-            return [
-                f"Free grace period applies for stays up to {tariff.free_stay_minutes} minutes."
-            ]
-        return [
-            f"Fixed entry fee: {tariff.entry_fee_agorot} agorot for up to "
-            f"{tariff.entry_valid_minutes} minutes."
-        ]
-
-    if duration_minutes <= tariff.free_stay_minutes:
-        return [f"Free grace period applies for stays up to {tariff.free_stay_minutes} minutes."]
-
-    increment = tariff.billing_increment_minutes
-    if increment is None or tariff.hourly_agorot is None:
-        return []
-    count = (duration_minutes + increment - 1) // increment
-    increment_cost = tariff.hourly_agorot * increment // 60
-    rules = [f"Hourly rate: {tariff.hourly_agorot} agorot per hour."]
-    rules.append(
-        f"Billed {count} increments of {increment} minutes at {increment_cost} agorot each."
-    )
-    if calculation.capped_by_daily_maximum and tariff.daily_max_agorot is not None:
-        policy = tariff.cap_policy or "unspecified"
-        rules.append(f"Applied {policy} cap: {tariff.daily_max_agorot} agorot.")
-    return rules

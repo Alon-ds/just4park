@@ -3,20 +3,10 @@
 Smart-parking platform for Tel Aviv (MVP). See [docs/deployment.md](docs/deployment.md) for
 production deployment and [docs/aws-setup.md](docs/aws-setup.md) for the AWS setup.
 
-## Active local workspace
-
-The owner's sole active development checkout is `/Users/alon/just4park` (`~/just4park`), on branch `devloper`. Open this folder in the IDE and run all local commands, Docker Compose, AWS integration, frontend and tests from this checkout. Other developers can use their own checkout paths.
-
-The old `just4park-canonical-5199` checkout and `integration/canonical-5199` branch are historical only, not active runtime or development targets. Do not start, modify, sync or delete them as part of ordinary development. Preserve historical evidence.
-
-Default local frontend: http://localhost:5173; backend services: ports 8001–8006; PostgreSQL: host port 5433. Check the active Compose project and working directory before restarting services. Do not stop unrelated containers or delete volumes.
-
 ## Running locally / demo
 
 ```bash
-cd ~/just4park                            # owner's active checkout
-git branch --show-current                 # must be devloper
-test -f .env || cp .env.example .env                      # sets ENV=dev (enables /auth/dev-login)
+cp .env.example .env                      # sets ENV=dev (enables /auth/dev-login)
 docker compose up -d postgres             # or use a local Postgres 16 with pgvector + btree_gist
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/alembic upgrade head
@@ -40,29 +30,11 @@ with the dev JWT secret, and `/auth/dev-login` is disabled.
 Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines),
 `host@demo.just4park` (owns 3 listings), `both@demo.just4park` (driver and host, owns 2 listings).
 
-## Development branch and promotion
+## Integration acceptance
 
-The active development branch is `devloper`. Make Just4Park development changes
-on this branch; do not create additional feature, fix, or integration branches.
-Keep changes focused and coordinate shared work through GitHub issue [#59](https://github.com/Alon-ds/just4park/issues/59).
-
-Start or refresh the development checkout with:
-
-```bash
-cd ~/just4park
-git switch devloper
-git pull --ff-only origin devloper
-git status --short
-```
-
-For local AWS access, first verify the working host profile with `aws sts get-caller-identity --profile default`. The host profile is not automatically available inside Docker. Configure an explicitly authorized local-only credential source for the services that need AWS, then verify STS and routing from the running container. Never commit credentials, login caches or session tokens; do not reuse old checkout-specific mounts or assume the profile named `just4park` is valid. Keep routing and paid extraction opt-in.
-
-Run the relevant tests and checks before pushing changes to `devloper`. The owner
-reviews and tests the development branch, then promotes it to `main` when ready.
-Agents must not merge to `main` or deploy without the owner's explicit approval.
-The [release handoff](docs/engineering/release-readiness-2026-12-04.md) remains
-historical acceptance evidence; it does not define a second active development
-branch.
+See the [release handoff](docs/engineering/release-readiness-2026-12-04.md) for
+the disposable-stack verification queue, the current integration PR and
+remaining acceptance work.
 
 Host-approved requests, historical forecasts, assistant inference and external
 ticket extraction require explicit configuration. The example environment keeps

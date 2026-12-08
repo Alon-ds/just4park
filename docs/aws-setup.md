@@ -1,19 +1,4 @@
-# AWS setup
-
-## Local development workspace
-
-On the owner's Mac, use only `/Users/alon/just4park` on branch `devloper`. Follow [AGENTS.md](../AGENTS.md). The old canonical checkout is not an AWS or Docker target.
-
-```bash
-cd ~/just4park
-git branch --show-current
-docker compose ls
-aws sts get-caller-identity --profile default
-```
-
-Host AWS login does not establish container authentication. Verify the credential source inside the active Compose service and use short-lived, least-privilege credentials through a local-only configuration. Do not copy the entire host AWS directory or login cache into containers, commit secrets, or reuse the old checkout's credential mounts. Keep routing and paid inference disabled until explicitly enabled and validated. See the README for the active local ports.
-
-## GIS poller Lambda
+# AWS setup: GIS poller Lambda
 
 Every 2 minutes EventBridge Scheduler invokes a small Lambda that calls
 `POST /v1/lots/ingest` on public-lots-service. The ingest endpoint fetches the Tel Aviv

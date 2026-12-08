@@ -56,10 +56,6 @@ class Settings(BaseSettings):
     # script. Production: https://<domain>/api/appeals/v1/appeals/demo-form
     APPEALS_DEMO_FORM_URL: str = "http://localhost:5173/api/appeals/v1/appeals/demo-form"
     PUBLIC_LOT_FORECASTS_ENABLED: bool = False
-    PREDICTION_MODE: str = "disabled"
-    PREDICTION_RELEASE_GATE_PASSED: bool = False
-    PREDICTION_SHADOW_LEDGER_ENABLED: bool = False
-    PREDICTION_MODEL_VERSION: str = ""
     GIS_LAYER_970_URL: str = (
         "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query"
     )

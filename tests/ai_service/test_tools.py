@@ -1,5 +1,4 @@
 import json
-from typing import Any
 
 import pytest
 
@@ -9,21 +8,13 @@ from services.ai_service.rag.retriever import RagChunkOut, RetrievalResult
 from tests.ai_service.fakes import LISTING_ID, MockServices
 
 START, END = "2030-01-02T10:00:00+02:00", "2030-01-02T12:00:00+02:00"
-
-
-SEARCH: dict[str, Any] = {
+SEARCH = {
     "destination_lat": 32.0753,
     "destination_lon": 34.7747,
     "radius_m": 800,
     "start_at": START,
     "end_at": END,
 }
-
-
-def search_input(**overrides: Any) -> dict[str, Any]:
-    args = SEARCH.copy()
-    args.update(overrides)
-    return args
 
 
 async def test_search_parking_marks_unknown_and_stale_explicitly(ctx: AgentContext) -> None:
@@ -63,7 +54,7 @@ async def test_search_parking_sends_a_strict_total_budget_for_the_full_stay(
     ctx: AgentContext, mock_services: MockServices
 ) -> None:
     out = await build_tools(ctx)["search_parking"].ainvoke(
-        search_input(end_at="2030-01-02T16:00:00+02:00", max_price=25)
+        {**SEARCH, "end_at": "2030-01-02T16:00:00+02:00", "max_price": 25}
     )
     assert "lot-near" not in out  # 60 ILS verified total across the requested stay.
     assert "lot-unknown" not in out
@@ -78,7 +69,7 @@ async def test_search_parking_sends_a_strict_total_budget_for_the_full_stay(
 async def test_search_parking_displays_only_the_verified_total_for_a_budget_match(
     ctx: AgentContext,
 ) -> None:
-    out = await build_tools(ctx)["search_parking"].ainvoke(search_input(max_price=60))
+    out = await build_tools(ctx)["search_parking"].ainvoke({**SEARCH, "max_price": 60})
     assert "lot-near" in out
     assert "lot-unknown" not in out
     assert "60.00" in out
@@ -88,7 +79,7 @@ async def test_search_parking_keeps_opted_in_unknown_prices_distinct_from_budget
     ctx: AgentContext,
 ) -> None:
     out = await build_tools(ctx)["search_parking"].ainvoke(
-        search_input(max_price=25, include_unknown_price_alternatives=True)
+        {**SEARCH, "max_price": 25, "include_unknown_price_alternatives": True}
     )
     section = "Parking alternatives with prices unavailable for budget verification:"
     assert "lot-unknown" in out.split(section)[1]
@@ -120,7 +111,7 @@ async def test_search_parking_both_down_is_an_error_string(
 async def test_search_parking_naive_datetimes_are_treated_as_israel_time(
     ctx: AgentContext, mock_services: MockServices
 ) -> None:
-    args = search_input(start_at="2030-01-02T10:00:00", end_at="2030-01-02T12:00:00")
+    args = {**SEARCH, "start_at": "2030-01-02T10:00:00", "end_at": "2030-01-02T12:00:00"}
     await build_tools(ctx)["search_parking"].ainvoke(args)
     query = next(r for r in mock_services.requests if "listings" in r.url.path).url.params
     assert query["start_at"].endswith("+02:00")
@@ -128,7 +119,7 @@ async def test_search_parking_naive_datetimes_are_treated_as_israel_time(
 
 async def test_search_parking_bad_datetime_is_error_string(ctx: AgentContext) -> None:
     out = await build_tools(ctx)["search_parking"].ainvoke(
-        search_input(start_at="\u05de\u05d7\u05e8")
+        {**SEARCH, "start_at": "\u05de\u05d7\u05e8"}
     )
     assert out.startswith("\u05e9\u05d2\u05d9\u05d0\u05d4")
 
@@ -147,9 +138,7 @@ async def test_tariff_rules_includes_the_reported_gis_rate(ctx: AgentContext) ->
 
 
 async def test_tariff_rules_does_not_use_rag(ctx: AgentContext) -> None:
-    async def broken(
-        query: str, source_prefix: str | None = None, require_citations: bool = False
-    ) -> RetrievalResult:
+    async def broken(query: str, source_prefix: str | None = None):  # type: ignore[no-untyped-def]
         raise RuntimeError("db down")
 
     ctx.retriever = broken

@@ -16,46 +16,11 @@ function makeLot(overrides: Partial<RecommendedLot> = {}): RecommendedLot {
     destination_arrival_at: "2026-12-03T09:40:00+02:00",
     driving: { duration_seconds: 300, status: "exact", provider: "aws" },
     walking: { duration_seconds: 600, status: "exact", provider: "aws" },
-    price: {
-      total_agorot: 1550,
-      status: "exact",
-      billed_hours: 2,
-      capped_by_daily_maximum: false,
-      unavailable_reason: null,
-      tariff_source: null,
-      tariff_source_url: null,
-      tariff_verified_at: null,
-      applied_tariff_rules: [],
-      limitations: [],
-    },
+    price: { total_agorot: 1550, status: "exact", billed_hours: 2, capped_by_daily_maximum: false, unavailable_reason: null },
     availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 0.9 },
     distance_m: 450,
     ranking: { score: 85, availability_score: 90, price_score: 80, drive_score: 70, walk_score: 60, distance_score: 75, reasons: [], missing: [], limitations: [] },
     ...overrides,
-  };
-}
-
-function makePrediction(
-  availability_probability: number | null,
-): NonNullable<RecommendedLot["arrival_prediction"]> {
-  return {
-    predicted_status: "AVAILABLE",
-    target_arrival_at: "2026-12-08T00:00:00Z",
-    issued_at: "2026-12-07T22:00:00Z",
-    horizon_minutes: 120,
-    model_horizon_minutes: 120,
-    availability_probability,
-    confidence: null,
-    reliability: "medium",
-    serving_mode: "synthetic",
-    evidence_volume: 10,
-    effective_sample_size: 5,
-    contributing_factors: [],
-    model_version: "fixture-v1",
-    source: "synthetic_fixture",
-    limitations: ["synthetic fixture only"],
-    unavailable_reason: null,
-    validated_for_production: false,
   };
 }
 
@@ -68,12 +33,12 @@ describe("RecommendedLotCard", () => {
   });
 
   it("shows free cost for zero agorot", () => {
-    render(<RecommendedLotCard lot={makeLot({ price: { ...makeLot().price, total_agorot: 0, billed_hours: 0 } })} rank={1} />);
+    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: 0, status: "exact", billed_hours: 0, capped_by_daily_maximum: false, unavailable_reason: null } })} rank={1} />);
     expect(screen.getByText(he.lot.freeCost)).toBeInTheDocument();
   });
 
   it("shows unknown cost when status is unavailable", () => {
-    render(<RecommendedLotCard lot={makeLot({ price: { ...makeLot().price, total_agorot: null, status: "unavailable", billed_hours: null, unavailable_reason: "no tariff" } })} rank={1} />);
+    render(<RecommendedLotCard lot={makeLot({ price: { total_agorot: null, status: "unavailable", billed_hours: null, capped_by_daily_maximum: false, unavailable_reason: "no tariff" } })} rank={1} />);
     expect(screen.getByText(he.lot.unknownCost)).toBeInTheDocument();
   });
 
@@ -104,90 +69,6 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(he.lot.unknownSource)).toBeInTheDocument();
   });
 
-  it("renders a zero percent future forecast separately from current occupancy", () => {
-    render(<RecommendedLotCard lot={makeLot({
-      arrival_prediction: {
-        predicted_status: "FULL",
-        target_arrival_at: "2026-12-08T00:00:00Z",
-        issued_at: "2026-12-07T22:00:00Z",
-        horizon_minutes: 120,
-        model_horizon_minutes: 120,
-        availability_probability: 0,
-        confidence: 0.35,
-        reliability: "low",
-        serving_mode: "synthetic",
-        evidence_volume: 0,
-        effective_sample_size: null,
-        contributing_factors: ["fixture factor"],
-        model_version: "fixture-v1",
-        source: "synthetic_fixture",
-        limitations: ["synthetic fixture only"],
-        unavailable_reason: null,
-        validated_for_production: false,
-      },
-      current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 1, confidence: 1 },
-    })} />);
-
-    expect(screen.getByText(`${he.lot.predictedFull} · 0%`)).toBeInTheDocument();
-    expect(screen.getByText(he.lot.syntheticPrediction)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictionConfidence}: 35%`)).toBeInTheDocument();
-    expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`)).toBeInTheDocument();
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
-      "aria-label",
-      `${he.lot.predictedFull}: 0%`,
-    );
-  });
-
-  it.each([
-    [0.1, 10],
-    [0.25, 25],
-    [0.5, 50],
-    [0.75, 75],
-    [1, 100],
-  ])("renders a %s future probability on the card", (probability, percentage) => {
-    render(<RecommendedLotCard lot={makeLot({
-      arrival_prediction: makePrediction(probability),
-    })} />);
-
-    const label = probability === 1 ? he.lot.predictedAvailable : he.lot.availabilityChance;
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
-      "aria-label",
-      `${label}: ${percentage}%`,
-    );
-    expect(screen.getByText(`${label} · ${percentage}%`)).toBeInTheDocument();
-  });
-
-  it("never renders null forecast probability as zero percent", () => {
-    render(<RecommendedLotCard lot={makeLot({
-      arrival_prediction: {
-        predicted_status: "UNKNOWN",
-        target_arrival_at: null,
-        issued_at: null,
-        horizon_minutes: null,
-        model_horizon_minutes: null,
-        availability_probability: null,
-        confidence: null,
-        reliability: "insufficient_data",
-        serving_mode: "unavailable",
-        evidence_volume: 0,
-        effective_sample_size: null,
-        contributing_factors: [],
-        model_version: null,
-        source: null,
-        limitations: [],
-        unavailable_reason: "no validated model",
-        validated_for_production: false,
-      },
-    })} />);
-
-    expect(screen.queryByText("0%", { selector: ".forecast-value" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveClass("is-unavailable");
-    expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictionReason}: no validated model`)).toBeInTheDocument();
-  });
-
   it("renders ranking reasons and limitations", () => {
     const lot = makeLot({ ranking: { score: 50, availability_score: 50, price_score: 50, drive_score: 50, walk_score: 50, distance_score: 50, reasons: ["\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc"], missing: [], limitations: ["\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1"] } });
     render(<RecommendedLotCard lot={lot} rank={2} />);
@@ -201,28 +82,6 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
     expect(screen.getByRole("note")).toBeInTheDocument();
-  });
-
-  it("shows tariff provenance, applied rules and limitations", async () => {
-    const user = userEvent.setup();
-    render(<RecommendedLotCard lot={makeLot({
-      price: {
-        ...makeLot().price,
-        tariff_source: "Official tariff sheet",
-        tariff_source_url: "https://example.test/tariff",
-        tariff_verified_at: "2026-12-07T00:00:00Z",
-        applied_tariff_rules: ["Billed hourly."],
-        limitations: ["Tax treatment is not stated."],
-      },
-    })} />);
-    await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
-    expect(screen.getByRole("link", { name: "Official tariff sheet" })).toHaveAttribute(
-      "href",
-      "https://example.test/tariff",
-    );
-    expect(screen.getByText("Billed hourly.")).toBeInTheDocument();
-    expect(screen.getByText("Tax treatment is not stated.")).toBeInTheDocument();
-    expect(screen.getByText((content) => content.includes("2026"))).toBeInTheDocument();
   });
 
   it("fires compare toggle callback", async () => {

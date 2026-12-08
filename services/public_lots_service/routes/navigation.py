@@ -47,7 +47,7 @@ async def estimate_route(
         user.id,
         (request.origin.lat, request.origin.lon),
         (request.destination.lat, request.destination.lon),
-        request.departure_at,
+        departure,
     )
     return RouteEstimate(
         departure_at=departure,

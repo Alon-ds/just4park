@@ -5,7 +5,6 @@ from typing import Any
 
 import httpx
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import listings as listing_svc
 from services.shared.auth import create_jwt
@@ -88,12 +87,7 @@ async def test_draft_is_private_and_cannot_be_published_by_host(
     assert (
         await authed_host_client.put(f"/v1/listings/{listing_id}", json={"state": "paused"})
     ).status_code == 403
-    params: dict[str, str | float] = {
-        "lat": CENTER[0],
-        "lon": CENTER[1],
-        "start_at": iso(at(10)),
-        "end_at": iso(at(12)),
-    }
+    params = {"lat": CENTER[0], "lon": CENTER[1], "start_at": iso(at(10)), "end_at": iso(at(12))}
     assert (await authed_client.get("/v1/listings/search", params=params)).json() == []
     assert (
         await authed_client.post(
@@ -118,11 +112,10 @@ async def test_service_cannot_create_active_listing_in_production(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "ENV", "prod")
-    async with AsyncSession() as session:
-        with pytest.raises(AppError) as error:
-            await listing_svc.create_listing(
-                session, uuid.uuid4(), ListingCreate.model_validate(payload()), draft=False
-            )
+    with pytest.raises(AppError) as error:
+        await listing_svc.create_listing(
+            None, uuid.uuid4(), ListingCreate.model_validate(payload()), draft=False
+        )
     assert error.value.status == 403
 
 
@@ -304,12 +297,7 @@ async def test_search_excludes_booked_slot(
 
     q = (await quote(authed_client_b, listing.id, at(10), at(12))).json()
     assert (await book(authed_client_b, q["id"], "k")).status_code == 201
-    params: dict[str, str | float] = {
-        "lat": CENTER[0],
-        "lon": CENTER[1],
-        "start_at": iso(at(11)),
-        "end_at": iso(at(13)),
-    }
+    params = {"lat": CENTER[0], "lon": CENTER[1], "start_at": iso(at(11)), "end_at": iso(at(13))}
     assert (await authed_client.get("/v1/listings/search", params=params)).json() == []
     params = {"lat": CENTER[0], "lon": CENTER[1], "start_at": iso(at(12)), "end_at": iso(at(13))}
     assert len((await authed_client.get("/v1/listings/search", params=params)).json()) == 1
@@ -330,4 +318,4 @@ async def test_search_radius_validated(authed_client: httpx.AsyncClient) -> None
 
 
 async def test_package_type_enum_exposed() -> None:
-    assert {p.value for p in PackageType} == {"hourly", "daily", "nightly", "monthly"}
+    assert {p.value for p in PackageType} == {"hourly", "daily", "nightly"}
