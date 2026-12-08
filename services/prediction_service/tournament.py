@@ -61,7 +61,9 @@ TEMPORAL_FEATURES = [
 FEATURES = [*TEMPORAL_FEATURES, "cur_limited", "age_seconds", "recent_available_share"]
 
 
-def normalize(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None) -> pd.DataFrame:
+def normalize(
+    df: pd.DataFrame, *, as_of: pd.Timestamp | None = None, synthetic_compat: bool = False
+) -> pd.DataFrame:
     """Normalize versioned observations without erasing provider corrections.
 
     Invalid identities and timestamps are dropped. With ``as_of``, only versions known by
@@ -87,7 +89,9 @@ def normalize(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None) -> pd.Data
 
     observed_raw = df["observed_at"]
     has_fetch = "fetched_at" in df.columns
-    fetched_raw = df["fetched_at"] if has_fetch else observed_raw
+    fetched_raw = df["fetched_at"] if has_fetch else pd.Series([pd.NaT] * len(df), index=df.index)
+    if not has_fetch and synthetic_compat and "source_type" in df.columns:
+        fetched_raw = fetched_raw.where(df["source_type"] != "synthetic", observed_raw)
     aware_rows = pd.Series(
         [
             aware(observed_at) and aware(fetched_at)
@@ -96,8 +100,6 @@ def normalize(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None) -> pd.Data
         index=df.index,
         dtype=bool,
     )
-    if not has_fetch and "source_type" in df.columns:
-        aware_rows &= df["source_type"] != REAL_SOURCE_TYPE
     observed = pd.to_datetime(observed_raw, utc=True, format="ISO8601", errors="coerce")
     fetched = (
         pd.to_datetime(fetched_raw, utc=True, format="ISO8601", errors="coerce")

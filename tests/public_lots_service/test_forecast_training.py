@@ -169,6 +169,72 @@ async def test_training_does_not_use_provider_correction_fetched_after_cutoff(
     assert stat.avg_occupancy == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("correction", [LotStatus.UNKNOWN, LotStatus.CLOSED])
+async def test_latest_unavailable_correction_does_not_resurrect_older_status(
+    db_session: AsyncSession, correction: LotStatus
+) -> None:
+    lot = await add_lot(db_session, f"corrected-{correction.value}", *CENTER)
+    now = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    for days_ago in (7, 14, 21):
+        at = now - timedelta(days=days_ago)
+        db_session.add(
+            OccupancySnapshot(
+                lot_id=lot.id,
+                observed_at=at,
+                fetched_at=at,
+                status=LotStatus.AVAILABLE,
+                confidence=1,
+                source="live",
+            )
+        )
+    corrected_at = now - timedelta(days=7)
+    db_session.add(
+        OccupancySnapshot(
+            lot_id=lot.id,
+            observed_at=corrected_at,
+            fetched_at=corrected_at + timedelta(minutes=2),
+            status=correction,
+            confidence=1,
+            source="live",
+        )
+    )
+    await db_session.flush()
+
+    assert await refresh_real_stats(db_session, [lot.id], now) == 0
+    assert list(await db_session.scalars(select(LotStat))) == []
+
+
+async def test_equal_fetch_conflict_is_not_training_evidence(db_session: AsyncSession) -> None:
+    lot = await add_lot(db_session, "equal-fetch-conflict", *CENTER)
+    now = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    for days_ago in (7, 14, 21):
+        at = now - timedelta(days=days_ago)
+        db_session.add(
+            OccupancySnapshot(
+                lot_id=lot.id,
+                observed_at=at,
+                fetched_at=at,
+                status=LotStatus.FULL,
+                confidence=1,
+                source="live",
+            )
+        )
+    at = now - timedelta(days=7)
+    db_session.add(
+        OccupancySnapshot(
+            lot_id=lot.id,
+            observed_at=at,
+            fetched_at=at,
+            status=LotStatus.AVAILABLE,
+            confidence=1,
+            source="live",
+        )
+    )
+    await db_session.flush()
+
+    assert await refresh_real_stats(db_session, [lot.id], now) == 0
+
+
 async def test_training_does_not_mix_observations_from_different_lots(
     db_session: AsyncSession,
 ) -> None:

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from services.shared.models import LotStat, LotStatus, OccupancySnapshot
 
@@ -67,28 +68,46 @@ async def refresh_real_stats(
     # GIS polls can repeat the same provider observation many times. Deduplicate
     # in PostgreSQL, so the application does not hydrate every repeated snapshot.
     # Prefer the most recently fetched copy if the provider corrected its status.
+    latest = (
+        select(
+            OccupancySnapshot.lot_id,
+            OccupancySnapshot.observed_at,
+            OccupancySnapshot.fetched_at,
+            OccupancySnapshot.status,
+        )
+        .where(
+            OccupancySnapshot.lot_id.in_(lot_ids),
+            OccupancySnapshot.source == "live",
+            OccupancySnapshot.observed_at >= now - HISTORY_WINDOW,
+            OccupancySnapshot.observed_at <= now,
+            OccupancySnapshot.fetched_at >= OccupancySnapshot.observed_at,
+            OccupancySnapshot.fetched_at <= now,
+        )
+        .ext(distinct_on(OccupancySnapshot.lot_id, OccupancySnapshot.observed_at))
+        .order_by(
+            OccupancySnapshot.lot_id,
+            OccupancySnapshot.observed_at,
+            OccupancySnapshot.fetched_at.desc(),
+            OccupancySnapshot.id.desc(),
+        )
+        .subquery()
+    )
+    competing = aliased(OccupancySnapshot)
+    unresolved = (
+        select(competing.id)
+        .where(
+            competing.lot_id == latest.c.lot_id,
+            competing.observed_at == latest.c.observed_at,
+            competing.fetched_at == latest.c.fetched_at,
+            competing.source == "live",
+            competing.status != latest.c.status,
+        )
+        .exists()
+    )
     rows = (
         await session.execute(
-            select(
-                OccupancySnapshot.lot_id,
-                OccupancySnapshot.observed_at,
-                OccupancySnapshot.status,
-            )
-            .where(
-                OccupancySnapshot.lot_id.in_(lot_ids),
-                OccupancySnapshot.source == "live",
-                OccupancySnapshot.observed_at >= now - HISTORY_WINDOW,
-                OccupancySnapshot.observed_at <= now,
-                OccupancySnapshot.fetched_at >= OccupancySnapshot.observed_at,
-                OccupancySnapshot.fetched_at <= now,
-                OccupancySnapshot.status.in_(tuple(OCCUPANCY_VALUE)),
-            )
-            .ext(distinct_on(OccupancySnapshot.lot_id, OccupancySnapshot.observed_at))
-            .order_by(
-                OccupancySnapshot.lot_id,
-                OccupancySnapshot.observed_at,
-                OccupancySnapshot.fetched_at.desc(),
-                OccupancySnapshot.id.desc(),
+            select(latest.c.lot_id, latest.c.observed_at, latest.c.status).where(
+                latest.c.status.in_(tuple(OCCUPANCY_VALUE)), ~unresolved
             )
         )
     ).all()

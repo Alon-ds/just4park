@@ -58,6 +58,13 @@ def test_missing_real_fetch_timestamp_is_quarantined() -> None:
     assert t.normalize(frame([0, 15]).drop(columns="fetched_at")).empty
 
 
+def test_missing_fetch_compatibility_is_explicitly_synthetic_only() -> None:
+    raw = frame([0, 15], source_type=["synthetic", "real_gis"]).drop(columns="fetched_at")
+    assert t.normalize(raw).empty
+    compatible = t.normalize(raw, synthetic_compat=True)
+    assert compatible["source_type"].tolist() == ["synthetic"]
+
+
 def test_empty_normalized_input_has_structured_error() -> None:
     report = t.run_experiment(frame([0]).iloc[:0])
     assert report["error"] == "no labelled examples"
