@@ -42,3 +42,6 @@ docker-compose.override.yml
 # Local browser test output
 frontend/test-results/
 frontend/playwright-report/
+
+# Just4Park runtime manager (machine-local)
+scripts/runtime/runtime.conf
