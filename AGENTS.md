@@ -44,13 +44,13 @@ That default is a safety feature. Never weaken it.
 
 ## 2. How the two agents work together
 
-- Each agent works **on its own branch**, on its own machine.
+- Each agent works **on its own branch**, on its own machine. Every completed change targets `integration/canonical-5199` through a PR.
   Branch names: `claude/<task>` and `codex/<task>`.
 - The agent that wrote the code **never merges its own work** and
   never reviews it.
-- Flow: implementer opens a PR → the other agent reviews the whole
+- Flow: implementer opens a PR into `integration/canonical-5199` → the other agent reviews the whole
   PR with the mutual-review template → implementer fixes → reviewer
-  re-checks → only then merge.
+  re-checks → owner approves and merges only after tests and GitHub CI pass.
 - Roles swap on the next task: whoever reviewed last time implements
   next time.
 - Muse (Alonzo) coordinates through GitHub: reads PRs, summarises
@@ -149,12 +149,10 @@ once, several of them stacked on branches that were themselves
 already superseded. Reconciling that cost more than the features in
 it. These rules exist so it does not happen twice.
 
-- **One release line.** `main` is the only integration target. Do
-  not create a second long-lived integration branch to hold "the
-  good version". If `main` is not the good version, fix `main`.
-- **Rebase or merge `main` into your branch at least daily**, and
+- **One active integration and serving line.** `integration/canonical-5199` is the single source of truth for the active website at `http://127.0.0.1:5199/`. Target every completed feature, fix, runtime improvement, and infrastructure change there through a PR. After independent review, passing tests and GitHub CI, the owner approves and merges each PR. Activate approved changes on the actual website only after that merge, with a verified rollback procedure for every release. Eventually promote the entire validated canonical branch into `main` with owner approval. Do not accumulate completed work in disconnected branches.
+- **Rebase or merge `integration/canonical-5199` into your branch at least daily**, and
   always before asking for review. A branch that cannot state how
-  many commits it is behind `main` is not ready for review.
+  many commits it is behind `integration/canonical-5199` is not ready for review.
 - **A branch lives for one task.** If it is still open after a week,
   split it or land it. Long-lived branches are what diverge.
 - **Never stack a PR on an unmerged branch** unless the base PR is
@@ -170,7 +168,7 @@ it. These rules exist so it does not happen twice.
   leave them open "for reference" — they get rebased, reviewed and
   partially merged by someone who did not know.
 - **Never promote an older product over a newer approved baseline.**
-  Recovery and stabilization branches cut from an older `main` must
+  Recovery and stabilization branches cut from an older baseline must
   be rebased onto the approved baseline, never merged over it.
 - **Run the pinned dev tools, not your global install.** Install the
   `dev` extra and run ruff and mypy from it. A global `ruff format`
