@@ -164,11 +164,14 @@ export function SearchPage() {
 
   useEffect(() => {
     mountedRef.current = true;
+    const searchSerial = searchSerialRef;
+    const etaSerial = etaSerialRef;
+    const gpsSerial = gpsSerialRef;
     return () => {
       mountedRef.current = false;
-      searchSerialRef.current++;
-      etaSerialRef.current++;
-      gpsSerialRef.current++;
+      searchSerial.current++;
+      etaSerial.current++;
+      gpsSerial.current++;
     };
   }, []);
 
