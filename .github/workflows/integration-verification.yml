@@ -2,7 +2,7 @@ name: Integration verification (real dependencies)
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/canonical-5199]
   workflow_dispatch:
 
 permissions:

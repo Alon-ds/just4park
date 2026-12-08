@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, integration/canonical-5199]
   push:
-    branches: [main]
+    branches: [main, integration/canonical-5199]
   workflow_dispatch:
 
 permissions:

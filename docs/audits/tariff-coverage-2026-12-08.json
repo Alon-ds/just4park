@@ -1,0 +1,45 @@
+{
+  "as_of": "2026-12-08",
+  "registered_lots": 145,
+  "primary_buckets": {
+    "verified_calculable": {"count": 0, "lot_ids": []},
+    "published_calculable_estimate": {
+      "count": 8,
+      "lot_ids": ["tlv_13", "tlv_19", "tlv_21", "tlv_22", "tlv_42", "tlv_48", "tlv_66", "tlv_170"]
+    },
+    "conflicting": {
+      "count": 1,
+      "lot_ids": ["tlv_11"],
+      "notes": "Tel Nordau: operator page 24 ILS/hr vs GIS 16 ILS/hr; both sources preserved"
+    },
+    "published_incomplete": {"count": 0, "lot_ids": []},
+    "expired": {"count": 0, "lot_ids": []},
+    "missing": {"count": 136, "lot_ids": "not enumerated"}
+  },
+  "bucket_total": 145,
+  "secondary_attributes": {
+    "entry_fee_shape_in_published_calculable": {"count": 2, "lot_ids": ["tlv_21", "tlv_22"]},
+    "hourly_shape_in_published_calculable": {
+      "count": 6,
+      "lot_ids": ["tlv_13", "tlv_19", "tlv_42", "tlv_48", "tlv_66", "tlv_170"]
+    },
+    "operator_page_sourced": {
+      "count": 7,
+      "lot_ids": ["tlv_11", "tlv_13", "tlv_21", "tlv_22", "tlv_42", "tlv_48", "tlv_66", "tlv_170"]
+    },
+    "gis_only_sourced": {"count": 1, "lot_ids": ["tlv_19"]},
+    "carries_entrance_signage_disclaimer": {
+      "count": 7,
+      "note": "all operator-page sourced lots"
+    }
+  },
+  "coverage": {
+    "evidence_coverage_fraction": 0.062,
+    "verified_quote_coverage_fraction": 0.0,
+    "potential_qualified_estimate_coverage_fraction": 0.055
+  },
+  "priority_gaps_from_plan": [
+    "Habima", "Dizengoff Square", "Givon", "HaTachana",
+    "Azrieli", "Sarona", "Carmel Market", "Tel Aviv Port"
+  ]
+}
