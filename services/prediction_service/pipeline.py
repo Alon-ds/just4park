@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
+from services.prediction_service.temporal import observation_known_as_of
 from services.prediction_service.validation import validate_observation
 
 
@@ -20,6 +21,7 @@ class RawObservation:
     status: str
     source: str = ""
     gis_timestamp: str = ""  # UniqueId field from GIS layer 970
+    fetched_at: datetime | None = None
 
 
 @dataclass
@@ -46,22 +48,35 @@ class AuditReport:
 
 
 def deduplicate(observations: Sequence[RawObservation]) -> list[RawObservation]:
-    """Return one observation per lot, timestamp, and provider identity.
+    """Select the latest known version per observation and provider identity.
 
     Preserves all original records in the caller's store; this function only
-    filters the in-memory list.  A provider row is identified by its lot,
-    timestamp, source, and GIS timestamp.  This also collapses conflicting
-    statuses reported for the same provider snapshot deterministically,
-    preserving the first row.
+    filters the in-memory list. Tied conflicting statuses remain deterministic
+    and are separately counted by ``audit``.
     """
-    seen: set[tuple[str, datetime, str, str]] = set()
-    result: list[RawObservation] = []
+    grouped: dict[tuple[str, datetime, str, str], list[RawObservation]] = {}
     for obs in observations:
         key = (obs.lot_id, obs.observed_at, obs.source, obs.gis_timestamp)
-        if key not in seen:
-            seen.add(key)
-            result.append(obs)
-    return result
+        grouped.setdefault(key, []).append(obs)
+
+    result: list[RawObservation] = []
+    for rows in grouped.values():
+        dated = [(row, row.fetched_at) for row in rows if row.fetched_at is not None]
+        if dated:
+            latest = max(fetched_at.astimezone(UTC) for _, fetched_at in dated)
+            candidates = [row for row, fetched_at in dated if fetched_at.astimezone(UTC) == latest]
+        else:
+            candidates = rows
+        result.append(min(candidates, key=lambda row: (row.status, row.source, row.gis_timestamp)))
+    return sorted(
+        result,
+        key=lambda row: (
+            row.lot_id,
+            row.observed_at.astimezone(UTC),
+            row.source,
+            row.gis_timestamp,
+        ),
+    )
 
 
 def validate_all(
@@ -75,14 +90,29 @@ def validate_all(
     """
     if now is None:
         now = datetime.now(UTC)
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("cutoff must be timezone-aware")
     valid: list[RawObservation] = []
     errors: list[str] = []
     for obs in observations:
         obs_errors = validate_observation(obs.lot_id, obs.observed_at, obs.status, now=now)
         if obs_errors:
             errors.extend(f"{obs.lot_id}@{obs.observed_at}: {e}" for e in obs_errors)
-        else:
-            valid.append(obs)
+            continue
+        if not observation_known_as_of(obs.observed_at, obs.fetched_at, now):
+            if obs.fetched_at is None:
+                reason = "fetched_at is missing"
+            elif obs.observed_at.tzinfo is None or obs.observed_at.utcoffset() is None:
+                reason = "observed_at must be timezone-aware"
+            elif obs.fetched_at.tzinfo is None or obs.fetched_at.utcoffset() is None:
+                reason = "fetched_at must be timezone-aware"
+            elif obs.observed_at.astimezone(UTC) > obs.fetched_at.astimezone(UTC):
+                reason = "fetched_at precedes observed_at"
+            else:
+                reason = "fetched_at is after the cutoff"
+            errors.append(f"{obs.lot_id}@{obs.observed_at}: {reason}")
+            continue
+        valid.append(obs)
     return valid, errors
 
 
@@ -127,7 +157,7 @@ def audit(
     report.errors.extend(errors)
 
     # Deduplication (I1)
-    provider_rows: dict[tuple[str, datetime, str, str], set[str]] = {}
+    provider_rows: dict[tuple[str, datetime, str, str], list[RawObservation]] = {}
     for observation in valid:
         key = (
             observation.lot_id,
@@ -135,10 +165,16 @@ def audit(
             observation.source,
             observation.gis_timestamp,
         )
-        provider_rows.setdefault(key, set()).add(observation.status)
-    report.conflicting_observations = sum(
-        len(statuses) - 1 for statuses in provider_rows.values() if len(statuses) > 1
-    )
+        provider_rows.setdefault(key, []).append(observation)
+    report.conflicting_observations = 0
+    for rows in provider_rows.values():
+        latest = max(row.fetched_at.astimezone(UTC) for row in rows if row.fetched_at is not None)
+        latest_statuses = {
+            row.status
+            for row in rows
+            if row.fetched_at is not None and row.fetched_at.astimezone(UTC) == latest
+        }
+        report.conflicting_observations += max(0, len(latest_statuses) - 1)
     deduped = deduplicate(valid)
     report.unique_observations = len(deduped)
     report.duplicate_observations = len(valid) - len(deduped)

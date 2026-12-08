@@ -79,6 +79,8 @@ async def refresh_real_stats(
                 OccupancySnapshot.source == "live",
                 OccupancySnapshot.observed_at >= now - HISTORY_WINDOW,
                 OccupancySnapshot.observed_at <= now,
+                OccupancySnapshot.fetched_at >= OccupancySnapshot.observed_at,
+                OccupancySnapshot.fetched_at <= now,
                 OccupancySnapshot.status.in_(tuple(OCCUPANCY_VALUE)),
             )
             .ext(distinct_on(OccupancySnapshot.lot_id, OccupancySnapshot.observed_at))

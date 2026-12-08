@@ -133,6 +133,42 @@ async def test_training_uses_latest_fetch_for_repeated_provider_observation(
     assert stat.avg_occupancy == 0.25
 
 
+async def test_training_does_not_use_provider_correction_fetched_after_cutoff(
+    db_session: AsyncSession,
+) -> None:
+    lot = await add_lot(db_session, "late-correction", *CENTER)
+    now = datetime(2026, 11, 30, 10, tzinfo=UTC)
+    for days_ago in (7, 14, 21):
+        observed_at = now - timedelta(days=days_ago)
+        db_session.add(
+            OccupancySnapshot(
+                lot_id=lot.id,
+                observed_at=observed_at,
+                fetched_at=observed_at,
+                status=LotStatus.FULL,
+                confidence=1,
+                source="live",
+            )
+        )
+    correction_observed_at = now - timedelta(days=7)
+    db_session.add(
+        OccupancySnapshot(
+            lot_id=lot.id,
+            observed_at=correction_observed_at,
+            fetched_at=now + timedelta(seconds=1),
+            status=LotStatus.AVAILABLE,
+            confidence=1,
+            source="live",
+        )
+    )
+    await db_session.flush()
+
+    assert await refresh_real_stats(db_session, [lot.id], now) == 1
+    stat = (await db_session.scalars(select(LotStat))).one()
+    assert stat.sample_count == 3
+    assert stat.avg_occupancy == pytest.approx(1.0)
+
+
 async def test_training_does_not_mix_observations_from_different_lots(
     db_session: AsyncSession,
 ) -> None:
