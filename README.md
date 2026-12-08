@@ -30,11 +30,26 @@ with the dev JWT secret, and `/auth/dev-login` is disabled.
 Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines),
 `host@demo.just4park` (owns 3 listings), `both@demo.just4park` (driver and host, owns 2 listings).
 
-## Integration acceptance
+## Development branch and promotion
 
-See the [release handoff](docs/engineering/release-readiness-2026-12-04.md) for
-the disposable-stack verification queue, the current integration PR and
-remaining acceptance work.
+The active development branch is `devloper`. Make Just4Park development changes
+on this branch; do not create additional feature, fix, or integration branches.
+Keep changes focused and coordinate shared work through GitHub issue [#59](https://github.com/Alon-ds/just4park/issues/59).
+
+Start or refresh the development checkout with:
+
+```bash
+git switch devloper
+git pull --ff-only origin devloper
+git status --short
+```
+
+Run the relevant tests and checks before pushing changes to `devloper`. The owner
+reviews and tests the development branch, then promotes it to `main` when ready.
+Agents must not merge to `main` or deploy without the owner's explicit approval.
+The [release handoff](docs/engineering/release-readiness-2026-12-04.md) remains
+historical acceptance evidence; it does not define a second active development
+branch.
 
 Host-approved requests, historical forecasts, assistant inference and external
 ticket extraction require explicit configuration. The example environment keeps
