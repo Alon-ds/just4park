@@ -152,3 +152,53 @@ If integration breaks the canonical site:
 1. `git revert` the merge commit on `integration/canonical-5199`
 2. Forecast endpoint returns to pre-fix behavior (confidence-as-probability)
 3. This is acceptable short-term but the P0 must be re-applied
+
+---
+
+## 12. Session update — 2026-12-08 (Claude)
+
+**Working branch:** `claude/canonical-integration-20261208`
+**Base:** `integration/canonical-5199` @ `b0b0a32f`
+**Working directory:** `/Users/alon/Desktop/just4park-claude-canonical-integration`
+
+### Commits on this branch
+- `2c42807e` — fix(marketplace): resolve mypy union-attr in `covering_window` (fixes canonical Typecheck failure)
+- `43f63c81` — docs(migration): authorization request + rehearsal evidence
+
+### PR
+- **PR #110** — https://github.com/Alon-ds/just4park/pull/110 — mypy fix for canonical Typecheck failure. Awaiting owner review and CI.
+
+### Independent review of Codex PR #107 (SHA `5eb8b4be`)
+Posted as PR comment https://github.com/Alon-ds/just4park/pull/107#issuecomment-7511707411.
+Verdict: **REQUEST_CHANGES**. Four important findings:
+1. `pipeline.deduplicate` — `min` on lexicographic status silently prefers AVAILABLE on conflicts.
+2. `tournament.normalize` — `pd.to_datetime(..., utc=True)` localizes naive timestamps to apparent UTC without rejection.
+3. `tournament.normalize` — `fetched_at` silently falls back to `observed_at` when column missing.
+4. `forecast_training.refresh_real_stats` — status filter precedes `DISTINCT ON`, so a newer UNKNOWN/CLOSED correction can resurrect an older AVAILABLE as "latest".
+
+### Database rehearsal (Phase 6-7)
+- Backup: `/tmp/just4park_backup_20261208.dump` on `just4park-recovered-postgres-1`, SHA256 `fd292996...`, 167 TOC entries.
+- Rehearsal DB: `just4park_rehearsal_20261208`, upgraded from `a4c2e1d8f907` → `b7c9d1e4f602` (3 migrations).
+- Data preservation verified: 37794 snapshots, 2 bookings, 27 users, 145 lots unchanged; `parking_operators`, `parking_tariffs` tables created; `package_type` enum gained `monthly`.
+- Pre-flight: 0 existing overlapping bookings for both new exclusion constraints.
+- Rehearsal script: SQL in `/tmp/apply-canonical-migrations-rehearsal.sql`; procedure documented at `docs/engineering/migration-authorization-20261208.md`.
+- **Active DB migration awaits owner authorization.** Rollback procedure in migration doc.
+
+### Pricing / tariffs
+- 57 pricing + tariff + contract tests passing (`tests/public_lots_service/test_pricing.py`, `test_tariff_registry.py`, `tests/shared/test_pricing_contract.py`).
+- Engine supports hourly (configurable 5/10/12/15/20/30/60 min increments), entry-fee with validity window + free grace, daily caps (entry, rolling_24_hours), integer agorot.
+- `ruff check` clean across services/, tests/, alembic/, scripts/, lambda/.
+
+### Migration graph (current canonical)
+- Single head: `b7c9d1e4f602` (reachable via proper merge revision `e7a10c3f5b92`).
+- 3 pending from active `a4c2e1d8f907`: `7e3a9c5d1b2f` → `a8f1d3c6e902` → `b7c9d1e4f602`.
+
+### Open Codex PRs on canonical
+From `gh pr list` 2026-12-08: #107 (AS-OF, draft), #106 (confidence contract), #105 (appeals), #102 (routing API key), #101 (CI fix), others. Marketplace V45 changes exist uncommitted in `/Users/alon/Desktop/just4park-canonical-integration-20261207` worktree — not this one.
+
+### Explicit blockers for canonical activation
+1. Owner authorization to apply migrations to active `just4park` database.
+2. Codex PR #107 awaits revisions to findings 1–4 and re-review.
+3. CI must run on PR #110 (currently no checks reported — possibly workflow needs trigger).
+
+Everything else below the authorization gate is complete or progressing.
