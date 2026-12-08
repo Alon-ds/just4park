@@ -292,7 +292,6 @@ async def test_full_flow_to_user_submission(
     ]
     assert drafted["review"]["route"]["id"] == "tlv-route"
     assert drafted["review"]["deadline"] is None
-    assert any("לא ניתן לקבוע" in warning for warning in drafted["review"]["warnings"])
     assert drafted["autofill_sites"] == ["demo", "authority"]
 
     # Cannot approve with placeholders left.

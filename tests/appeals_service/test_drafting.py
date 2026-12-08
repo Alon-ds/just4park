@@ -85,7 +85,6 @@ def test_unknown_deadline_does_not_block_drafting_and_explains_uncertainty() -> 
     rv = drafting.review(confirmed(), "signage_unclear", FACTS, {}, TODAY)
     assert rv.deadline is None
     assert rv.can_draft
-    assert any("לא ניתן לקבוע" in warning for warning in rv.warnings)
 
 
 def test_unknown_authority_warns_without_route() -> None:

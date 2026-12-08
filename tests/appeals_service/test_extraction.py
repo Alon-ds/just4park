@@ -60,11 +60,17 @@ def test_leading_zero_ticket_number_and_hebrew_are_preserved() -> None:
     raw = {
         **GOOD_RAW,
         "ticket_number": {"value": "00123456", "confidence": 0.99},
-        "violation_reason": {"value": "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4", "confidence": 0.99},
+        "violation_reason": {
+            "value": "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4",
+            "confidence": 0.99,
+        },
     }
     fields = extraction.build_fields(raw)
     assert fields["ticket_number"]["value"] == "00123456"
-    assert fields["violation_reason"]["value"] == "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4"
+    assert (
+        fields["violation_reason"]["value"]
+        == "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4"
+    )
 
 
 @pytest.mark.parametrize("value", [123456, ["123456"], {"number": "123456"}, True])
@@ -304,3 +310,137 @@ async def test_empty_field_values_mark_extraction_failed() -> None:
         extraction.set_extractor(None)
     assert ok is False
     assert all(field["value"] is None for field in fields.values())
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        ('{"ticket_number":{"value":"00012345","confidence":0.99}}', "00012345"),
+        ("[]", None),
+        ("123", None),
+        ('"not-an-object"', None),
+        ("{bad json", None),
+    ],
+)
+def test_bedrock_response_is_object_or_empty(body: str, expected: str | None) -> None:
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "test-model"
+    ex._client = SimpleNamespace(
+        converse=lambda **_: {"output": {"message": {"content": [{"text": body}]}}}
+    )
+    result = ex._invoke({}, "prompt")
+    if expected is None:
+        assert result == {}
+    else:
+        assert result["ticket_number"]["value"] == expected
+
+
+async def test_expired_bedrock_credentials_rebuild_client_and_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import Mock
+
+    from botocore.exceptions import ClientError
+
+    ex = object.__new__(extraction.BedrockExtractor)
+    expired = ClientError(
+        {"Error": {"Code": "ExpiredTokenException", "Message": "expired"}}, "Converse"
+    )
+    first = SimpleNamespace(converse=Mock(side_effect=expired))
+    second = SimpleNamespace(
+        converse=Mock(
+            return_value={
+                "output": {
+                    "message": {"content": [{"text": '{"ticket_number":{"value":"00012345"}}'}]}
+                }
+            }
+        )
+    )
+    ex._client = first
+    ex._model = "test-model"
+    refreshed_session = SimpleNamespace(client=Mock(return_value=second))
+    ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed_session))
+    ex._session = SimpleNamespace(client=Mock(return_value=first))
+    from services.shared.config import settings
+
+    monkeypatch.setattr(settings, "AWS_REGION", "us-east-1")
+    result = await ex.extract("image/png", PNG)
+    assert result["ticket_number"]["value"] == "00012345"
+    ex._boto3.Session.assert_called_once()
+    refreshed_session.client.assert_called_once()
+    first.converse.assert_called_once()
+    second.converse.assert_called_once()
+
+
+def test_bedrock_client_uses_bounded_timeout_and_adaptive_retry() -> None:
+    from unittest.mock import Mock
+
+    from botocore.config import Config
+
+    from services.shared.config import settings
+
+    ex = object.__new__(extraction.BedrockExtractor)
+    client = SimpleNamespace()
+    session = SimpleNamespace(client=Mock(return_value=client))
+    ex._session = session
+    ex._boto3 = SimpleNamespace()
+    result = ex._make_client()
+    assert result is client
+    kwargs = session.client.call_args.kwargs
+    assert kwargs["region_name"] == settings.AWS_REGION
+    config = kwargs["config"]
+    assert isinstance(config, Config)
+    assert config.connect_timeout == 5
+    assert config.read_timeout == 60
+    assert config.retries == {"total_max_attempts": 3, "mode": "adaptive"}
+
+
+@pytest.mark.parametrize(
+    ("failure", "problem"),
+    [
+        (TimeoutError("timeout"), "provider_timeout"),
+        (RuntimeError("unavailable"), "extraction_failed"),
+    ],
+)
+async def test_provider_failure_maps_to_safe_manual_fallback(
+    failure: Exception, problem: str
+) -> None:
+    from unittest.mock import AsyncMock
+
+    extractor = SimpleNamespace(extract=AsyncMock(side_effect=failure))
+    extraction.set_extractor(extractor)
+    try:
+        fields, ok = await extraction.extract_fields("image/png", PNG)
+    finally:
+        extraction.set_extractor(None)
+    assert not ok
+    assert all(field["value"] is None for field in fields.values())
+    assert all(field["problem"] == problem for field in fields.values())
+
+
+@pytest.mark.parametrize(
+    ("code", "problem"),
+    [
+        ("AccessDeniedException", "access_denied"),
+        ("ThrottlingException", "rate_limited"),
+        ("ResourceNotFoundException", "extraction_failed"),
+    ],
+)
+async def test_bedrock_client_errors_fall_back_without_exposing_details(
+    code: str, problem: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    from unittest.mock import AsyncMock
+
+    from botocore.exceptions import ClientError
+
+    error = ClientError(
+        {"Error": {"Code": code, "Message": "sensitive provider detail"}}, "Converse"
+    )
+    extraction.set_extractor(SimpleNamespace(extract=AsyncMock(side_effect=error)))
+    try:
+        fields, ok = await extraction.extract_fields("image/png", PNG)
+    finally:
+        extraction.set_extractor(None)
+    assert not ok
+    assert all(field["problem"] == problem for field in fields.values())
+    assert "sensitive provider detail" not in caplog.text

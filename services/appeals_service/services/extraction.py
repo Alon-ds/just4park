@@ -118,11 +118,22 @@ class BedrockExtractor:
         import boto3
 
         self._boto3 = boto3
+        self._session = boto3.Session()
         self._client = self._make_client()
         self._model = model or settings.BEDROCK_MODEL
 
     def _make_client(self) -> Any:
-        return self._boto3.client("bedrock-runtime", region_name=settings.AWS_REGION)
+        from botocore.config import Config
+
+        return self._session.client(
+            "bedrock-runtime",
+            region_name=settings.AWS_REGION,
+            config=Config(
+                connect_timeout=5,
+                read_timeout=60,
+                retries={"total_max_attempts": 3, "mode": "adaptive"},
+            ),
+        )
 
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
         import asyncio
@@ -201,6 +212,9 @@ Rules:
                 aws_code = exc.response.get("Error", {}).get("Code", "")
                 if aws_code in self._EXPIRED_CODES:
                     logger.warning("bedrock_credentials_expired, refreshing client")
+                    # Rebuild the session as well as the client so the default provider chain
+                    # can resolve refreshed environment, profile, container, or role credentials.
+                    self._session = self._boto3.Session()
                     self._client = self._make_client()
                     return self._invoke(media_block, prompt)
                 raise
@@ -232,10 +246,14 @@ Rules:
             stripped = stripped.strip()
 
         try:
-            return json.loads(stripped)
+            parsed = json.loads(stripped)
         except json.JSONDecodeError:
             logger.warning("bedrock_malformed_json length=%d", len(stripped))
             return {}
+        if not isinstance(parsed, dict):
+            logger.warning("bedrock_unexpected_response_type type=%s", type(parsed).__name__)
+            return {}
+        return parsed
 
 
 _extractor: Extractor | None = None
@@ -275,7 +293,7 @@ def _clean(raw: Any) -> tuple[str | None, float]:
         return None, 0.0
     value = raw.get("value")
     if value is not None and not isinstance(value, str):
-        return None, 0.0
+        return "\x00invalid-type\x00", 0.0
     value = value.strip() or None if isinstance(value, str) else None
     try:
         conf = float(raw.get("confidence", 0.0))
@@ -288,10 +306,10 @@ def _validate(
     name: str, value: str | None, conf: float, today: date
 ) -> tuple[Any, float, str | None]:
     """Normalize one field. Returns (value, confidence, problem)."""
+    if value == "\x00invalid-type\x00":
+        return None, 0.0, "invalid_type"
     if value is None:
         return None, 0.0, "missing"
-    if name != "ticket_number" and not isinstance(value, str):
-        return None, 0.0, "invalid_type"
     if name == "ticket_number":
         digits = re.sub(r"[\s\-/]", "", value)
         if not re.fullmatch(r"\d{5,15}", digits):
@@ -367,7 +385,12 @@ async def extract_fields(content_type: str, data: bytes) -> tuple[FieldMap, bool
             exc_type,
         )
         problem = "extraction_failed"
-        from botocore.exceptions import ClientError, NoCredentialsError
+        from botocore.exceptions import (
+            ClientError,
+            ConnectTimeoutError,
+            NoCredentialsError,
+            ReadTimeoutError,
+        )
 
         if isinstance(exc, NoCredentialsError):
             problem = "credentials_missing"
@@ -379,7 +402,7 @@ async def extract_fields(content_type: str, data: bytes) -> tuple[FieldMap, bool
                 problem = "access_denied"
             elif "Throttl" in code:
                 problem = "rate_limited"
-        elif isinstance(exc, TimeoutError):
+        elif isinstance(exc, TimeoutError | ConnectTimeoutError | ReadTimeoutError):
             problem = "provider_timeout"
         return empty_fields(problem), False
     if not raw:

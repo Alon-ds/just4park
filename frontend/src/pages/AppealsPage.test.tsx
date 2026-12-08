@@ -203,7 +203,7 @@ describe("AppealsPage", () => {
     expect(screen.getByTestId("placeholders")).toHaveTextContent("[\u05e9\u05dd \u05de\u05dc\u05d0]");
     expect(screen.getByRole("button", { name: t.approve })).toBeDisabled();
     expect(screen.queryByTestId("deadline")).not.toBeInTheDocument();
-    expect(screen.getByText(/לא ניתן לקבוע מועד הגשה/)).toBeInTheDocument();
+    expect(screen.getByTestId("deadline-unknown")).toHaveTextContent(/לא ניתן לקבוע מועד הגשה/);
     const box = screen.getByRole("textbox", { name: t.stepDraft });
     await userEvent.clear(box);
     await userEvent.type(box, "\u05dc\u05db\u05d1\u05d5\u05d3 \u05d9\u05e9\u05e8\u05d0\u05dc");

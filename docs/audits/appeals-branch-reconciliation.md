@@ -23,9 +23,24 @@ Relevant remote-tracking branches visible locally include:
 
 `git log --all -- services/appeals_service` also shows implementation history from `a7f94f0`, `916a7ee`, secure Bedrock work (`56d5dbf`, `b0ff8cd`), opt-in extraction (`b5c07a9`), and deadline reconciliation (`57aec19`). These historical commits are not proof that all current acceptance criteria pass.
 
-## Requested historical PRs
+## Requested historical PRs and live GitHub check (2026-12-09)
 
-The IDs #79, #96, #101, #102, #103, #105, #109, #112 and their merged/closed status, CI, review feedback, and exact changed files were not fetched. GitHub MCP tools were not available in the selected tool inventory, and remote branch tips alone cannot establish PR state. No claim of complete PR forensics is made.
+Read through GitHub API using the connected GitHub tool. All requested PRs were inspected, and the first 100 PRs page was read for additional Appeals items.
+
+| PR | Current state | Head → base | Relevance |
+|---|---|---|---|
+| #79 | Open | `codex/remove-sensitive-ocr-fixture` → `codex/integration-merge-readiness` | OCR fixture cleanup, not a current Appeals implementation PR |
+| #96 | Closed, merged 2026-12-07 | `integration/canonical-5199` → `main` | Historical canonical integration; target branch is historical under current owner policy |
+| #101 | Open | `codex/canonical-ci-format-fix` → `integration/canonical-5199` | async DB fixture loop scope |
+| #102 | Closed, merged 2026-12-08 | `integration/canonical-5199` → `main` | routing auth, not Appeals |
+| #103 | Open | `claude/appeals-epic2-remediation` → `integration/canonical-5199` | Appeals classification pipeline; not merged into `devloper` |
+| #105 | Open | `codex/appeals-canonical-reconciliation-20261207` → `integration/canonical-5199` | Appeals intake/deadline reconciliation; not merged into `devloper` |
+| #109 | Open | `claude/runtime-manager` → `integration/canonical-5199` | runtime manager; historical base |
+| #112 | Open | `claude/canonical-aws-routing-release-gate` → `integration/canonical-5199` | runtime gate; historical base |
+
+At the GitHub check read, local HEAD and remote `devloper` both resolved to `f071c1f1194155015123ad2acb621210c0a6268f`, with 0/0 divergence. Exact-head GitHub check runs reported failures in `Amplify Gen 3: just4park (preview)`, `Frontend`, `Test`, `Typecheck`, and `Lint`; `Frontend Search V2 E2E` was in progress at read time. `Real Anthropic agent evaluation` was skipped. This failure status is from that remote exact head and is not evidence about subsequent commits or the uncommitted Appeals diff. At the latest local check, HEAD is `bf011c12b7ac8a2831661893d39df0cc8822b0d1`, two owner-created commits ahead of `origin/devloper` (`f071c1f`).
+
+Issue #59 is open and says it is the shared mutable ledger, with per-task ownership and checkpoint comments. No issue comment or PR mutation was made by this sprint.
 
 ## Capability status snapshot
 
