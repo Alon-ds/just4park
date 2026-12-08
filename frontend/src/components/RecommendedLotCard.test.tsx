@@ -130,35 +130,30 @@ describe("RecommendedLotCard", () => {
       current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 1, confidence: 1 },
     })} />);
 
-    expect(screen.getByText(`${he.lot.predictedFull} · 0%`)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.predictedFull)).toBeInTheDocument();
     expect(screen.getByText(he.lot.syntheticPrediction)).toBeInTheDocument();
     expect(screen.getByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictionConfidence}: 35%`)).toBeInTheDocument();
+    expect(screen.queryByText(/35%/)).not.toBeInTheDocument();
     expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
     expect(screen.getByText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`)).toBeInTheDocument();
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
-      "aria-label",
-      `${he.lot.predictedFull}: 0%`,
-    );
+    expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
   });
 
   it.each([
-    [0.1, 10],
-    [0.25, 25],
-    [0.5, 50],
-    [0.75, 75],
-    [1, 100],
-  ])("renders a %s future probability on the card", (probability, percentage) => {
+    [0, he.lot.predictedFull],
+    [0.1, he.lot.lowAvailability],
+    [0.25, he.lot.lowAvailability],
+    [0.5, he.lot.mediumAvailability],
+    [0.75, he.lot.highAvailability],
+    [1, he.lot.highAvailability],
+  ])("renders a semantic forecast label for %s probability", (probability, label) => {
     render(<RecommendedLotCard lot={makeLot({
       arrival_prediction: makePrediction(probability),
     })} />);
 
-    const label = probability === 1 ? he.lot.predictedAvailable : he.lot.availabilityChance;
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveAttribute(
-      "aria-label",
-      `${label}: ${percentage}%`,
-    );
-    expect(screen.getByText(`${label} · ${percentage}%`)).toBeInTheDocument();
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
+    expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
   });
 
   it("never renders null forecast probability as zero percent", () => {
@@ -184,8 +179,7 @@ describe("RecommendedLotCard", () => {
       },
     })} />);
 
-    expect(screen.queryByText("0%", { selector: ".forecast-value" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("forecast-availability-scale")).toHaveClass("is-unavailable");
+    expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
     expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
     expect(screen.getByText(`${he.lot.predictionReason}: no validated model`)).toBeInTheDocument();
   });

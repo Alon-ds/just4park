@@ -2,6 +2,7 @@ import { he } from "../i18n/he";
 import type { RecommendedLot } from "../api/services";
 import { statusLabel } from "./LotCard";
 import { navigateUrl } from "../lib/places";
+import { forecastLabel } from "../lib/forecastLabel";
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
@@ -48,9 +49,10 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
     label: he.lot.futureAvailability,
     get: (lot) => {
       const prediction = lot.arrival_prediction;
-      if (!prediction || prediction.availability_probability === null) return he.lot.predictionUnavailable;
-      const value = `${Math.round(prediction.availability_probability * 100)}%`;
-      return prediction.validated_for_production ? value : `${he.lot.syntheticPrediction}: ${value}`;
+      if (!prediction || (!prediction.validated_for_production && prediction.serving_mode !== "synthetic")) {
+        return he.lot.predictionUnavailable;
+      }
+      return forecastLabel(prediction.availability_probability);
     },
   },
   {
@@ -63,9 +65,7 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
       const prediction = lot.arrival_prediction;
       if (!prediction) return he.lot.reliability.insufficient_data;
       const reliability = he.lot.reliability[prediction.reliability];
-      return prediction.confidence === null
-        ? reliability
-        : `${reliability} · ${he.lot.predictionConfidence} ${Math.round(prediction.confidence * 100)}%`;
+      return reliability;
     },
   },
   {

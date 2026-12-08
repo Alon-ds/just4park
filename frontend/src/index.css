@@ -242,11 +242,6 @@ progress { width: 100%; }
 .forecast-primary { margin: .5rem 0 0; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-secondary); }
 .forecast-primary-head { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
 .forecast-value { font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.forecast-scale { position: relative; height: 14px; margin-top: .65rem; border-radius: 999px; overflow: visible; direction: ltr; }
-.forecast-gradient { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(to right, #ef4444 0%, #facc15 38%, #84cc16 68%, #15803d 100%); }
-.forecast-scale.is-unavailable .forecast-gradient { background: repeating-linear-gradient(135deg, var(--grey-soft), var(--grey-soft) 6px, var(--border) 6px, var(--border) 12px); }
-.forecast-marker { position: absolute; top: -4px; width: 3px; height: 22px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--card); transform: translateX(-50%); }
-.forecast-scale-labels { display: flex; justify-content: space-between; margin-top: .35rem; color: var(--muted); font-size: var(--text-caption); font-variant-numeric: tabular-nums; direction: ltr; }
 .current-occupancy { margin: .45rem 0; }
 
 /* Lot compare */

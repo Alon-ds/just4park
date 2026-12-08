@@ -80,7 +80,7 @@ describe("LotComparePanel", () => {
       availability_probability: 0,
       confidence: 0.4,
       reliability: "low" as const,
-      serving_mode: "experimental" as const,
+      serving_mode: "synthetic" as const,
       evidence_volume: 12,
       effective_sample_size: 8.5,
       contributing_factors: [],
@@ -100,18 +100,20 @@ describe("LotComparePanel", () => {
     const confidenceRow = screen.getAllByRole("row").find((row) =>
       row.textContent?.includes(he.lot.forecastReliability),
     );
-    expect(forecastRow?.textContent).toMatch(/0%/);
-    expect(confidenceRow?.textContent).toMatch(/40%/);
+    expect(forecastRow?.textContent).toContain(he.lot.predictedFull);
+    expect(forecastRow?.textContent).not.toMatch(/\d+%/);
+    expect(confidenceRow?.textContent).toContain(he.lot.reliability.low);
     expect(screen.getAllByText("fixture-v2")).toHaveLength(2);
   });
 
   it.each([
-    [0.1, 10],
-    [0.25, 25],
-    [0.5, 50],
-    [0.75, 75],
-    [1, 100],
-  ])("compares a %s future probability without converting it to confidence", (probability, percentage) => {
+    [0, he.lot.predictedFull],
+    [0.1, he.lot.lowAvailability],
+    [0.25, he.lot.lowAvailability],
+    [0.5, he.lot.mediumAvailability],
+    [0.75, he.lot.highAvailability],
+    [1, he.lot.highAvailability],
+  ])("compares a %s future probability using a semantic label", (probability, label) => {
     const prediction = {
       predicted_status: "AVAILABLE" as const,
       target_arrival_at: "2026-12-08T00:00:00Z",
@@ -142,8 +144,9 @@ describe("LotComparePanel", () => {
     const confidenceRow = screen.getAllByRole("row").find((row) =>
       row.textContent?.includes(he.lot.forecastReliability),
     );
-    expect(forecastRow?.textContent).toContain(`${percentage}%`);
-    expect(confidenceRow?.textContent).toContain("35%");
+    expect(forecastRow?.textContent).toContain(label);
+    expect(forecastRow?.textContent).not.toMatch(/\d+%/);
+    expect(confidenceRow?.textContent).toContain(he.lot.reliability.medium);
   });
 
   it("calls onClose when clear button is clicked", async () => {

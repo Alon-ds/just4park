@@ -124,7 +124,7 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 
-test("Search V2 keeps current occupancy separate and compares a zero percent forecast", async ({ page }) => {
+test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }) => {
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
   }));
@@ -140,18 +140,19 @@ test("Search V2 keeps current occupancy separate and compares a zero percent for
   await page.locator("form button[type='submit']").click();
 
   const cards = page.getByTestId("recommended-lot-card");
-  await expect(cards.first()).toContainText(`${he.lot.predictedFull} · 0%`);
+  await expect(cards.first()).toContainText(he.lot.predictedFull);
+  await expect(cards.first()).not.toContainText(/\d+%/);
   await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
   await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`);
   await expect(cards.first()).toContainText("20.00");
-  await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveAttribute(
-    "aria-label", `${he.lot.predictedFull}: 0%`,
-  );
-  await expect(cards.nth(1)).toContainText("90%");
+  await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveCount(0);
+  await expect(cards.nth(1)).toContainText(he.lot.highAvailability);
   await cards.nth(0).getByRole("button", { name: he.lot.addToCompare }).click();
   await cards.nth(1).getByRole("button", { name: he.lot.addToCompare }).click();
   const comparison = page.getByRole("region", { name: he.lot.compareSelected });
-  await expect(comparison).toContainText(`${he.lot.syntheticPrediction}: 0%`);
+  await expect(comparison).toContainText(he.lot.predictedFull);
+  await expect(comparison).toContainText(he.lot.highAvailability);
+  await expect(comparison).not.toContainText(/\d+%/);
   await expect(comparison).toContainText(he.status.AVAILABLE);
   await expect(comparison).toContainText(he.status.FULL);
   await expect(comparison).toContainText("20.00");

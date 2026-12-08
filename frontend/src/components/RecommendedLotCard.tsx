@@ -3,6 +3,7 @@ import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
 import type { RecommendedLot } from "../api/services";
 import { statusLabel } from "./LotCard";
+import { forecastLabel as availabilityLabel } from "../lib/forecastLabel";
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
@@ -66,13 +67,7 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
   const showProbability = probability !== null && probability !== undefined && (
     prediction?.validated_for_production || prediction?.serving_mode === "synthetic"
   );
-  const forecastLabel = showProbability
-    ? probability === 0
-      ? he.lot.predictedFull
-      : probability === 1
-        ? he.lot.predictedAvailable
-        : he.lot.availabilityChance
-    : he.lot.predictionUnavailable;
+  const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
 
   return (
     <article
@@ -92,23 +87,7 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
       <section className="forecast-primary" aria-label={he.lot.futureAvailability}>
         <div className="forecast-primary-head">
           <strong>{he.lot.futureAvailability}</strong>
-          <span className="forecast-value">
-            {showProbability ? `${forecastLabel} · ${Math.round((probability ?? 0) * 100)}%` : forecastLabel}
-          </span>
-        </div>
-        <div
-          className={`forecast-scale ${showProbability ? "has-probability" : "is-unavailable"}`}
-          role="img"
-          aria-label={showProbability ? `${forecastLabel}: ${Math.round((probability ?? 0) * 100)}%` : forecastLabel}
-          data-testid="forecast-availability-scale"
-        >
-          <span className="forecast-gradient" />
-          {showProbability && (
-            <span className="forecast-marker" style={{ left: `${(probability ?? 0) * 100}%` }} />
-          )}
-        </div>
-        <div className="forecast-scale-labels" aria-hidden="true">
-          <span>0%</span><span>50%</span><span>100%</span>
+          <span className="forecast-value">{forecastStatus}</span>
         </div>
         {prediction?.serving_mode === "synthetic" && (
           <p className="note small">{he.lot.syntheticPrediction}</p>
@@ -121,11 +100,6 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         {prediction && (
           <p className="muted small">
             {he.lot.forecastReliability}: {he.lot.reliability[prediction.reliability]}
-          </p>
-        )}
-        {prediction?.confidence !== null && prediction?.confidence !== undefined && (
-          <p className="muted small">
-            {he.lot.predictionConfidence}: {Math.round(prediction.confidence * 100)}%
           </p>
         )}
         {prediction?.model_version && (
