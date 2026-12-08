@@ -60,8 +60,7 @@ async def quote(
         calculation.total_agorot
         if entry is not None
         and calculation.status in {"exact", "estimated"}
-        and tariff_confidence
-        in {TariffConfidence.verified, TariffConfidence.published_estimate}
+        and tariff_confidence in {TariffConfidence.verified, TariffConfidence.published_estimate}
         else None
     )
     first_day, last_day = stay_dates(request.arrival_at, request.exit_at)
@@ -112,16 +111,6 @@ async def quote(
         spans_weekend=spans_weekend,
         calculation_status=CalculationStatus(calculation.status),
         tariff_confidence=tariff_confidence,
-        tariff_observed_at=entry.collected_at if entry else None,
-        tariff_confidence=(
-            TariffConfidence.verified
-            if calculation.status == "exact" and entry is not None
-            else TariffConfidence.published_estimate
-            if calculation.status == "estimated" and entry is not None
-            else TariffConfidence.partial
-            if entry is not None
-            else TariffConfidence.unknown
-        ),
         tariff_observed_at=entry.collected_at if entry else None,
         valid_until=now + timedelta(minutes=5),
         unavailable_reason=(

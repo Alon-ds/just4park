@@ -292,6 +292,12 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         price_windows.extend(windows.values())
         if failure == "pricing":
             raise RuntimeError("tariff database unavailable")
+        tariff_record = SimpleNamespace(
+            source_name="Synthetic test rate sheet",
+            source_url="https://example.com/test-rates",
+            verified_at=ARRIVAL,
+            collected_at=ARRIVAL,
+        )
         return {
             lot_id: (
                 Tariff(
@@ -302,7 +308,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
                     billing_unit="hour",
                     billing_increment_minutes=60,
                 ),
-                None,
+                tariff_record,
             )
             for lot_id in windows
         }
@@ -328,6 +334,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
     assert price_windows == [(ARRIVAL + timedelta(minutes=15), ARRIVAL + timedelta(minutes=75))]
     assert found.current_occupancy.status.value == "AVAILABLE"
     assert found.price.total_agorot == (None if failure == "pricing" else 1000)
+    assert found.price.tariff_confidence == ("unknown" if failure == "pricing" else "verified")
     assert found.arrival_prediction.availability_probability == (
         None if failure in {"prediction", "shadow"} else 0.56
     )

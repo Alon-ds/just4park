@@ -225,8 +225,10 @@ describe("RecommendedLotCard", () => {
     );
     expect(screen.getByText("Billed hourly.")).toBeInTheDocument();
     expect(screen.getByText("Tax treatment is not stated.")).toBeInTheDocument();
-    expect(screen.getByText((content) => content.includes("2026"))).toBeInTheDocument();
-    expect(screen.getByText(he.lot.tariffObservedAt)).toBeInTheDocument();
+    expect(screen.getAllByText((content) => content.includes("2026"))).toHaveLength(2);
+    expect(
+      screen.getByText((content) => content.includes(he.lot.tariffObservedAt)),
+    ).toBeInTheDocument();
   });
 
   it("shows tariff confidence and marks published prices as estimates", () => {

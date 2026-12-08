@@ -481,8 +481,7 @@ async def search_v2(
                     ),
                     total_agorot=(
                         calc.total_agorot
-                        if tariff_record is not None
-                        and calc.status in {"exact", "estimated"}
+                        if tariff_record is not None and calc.status in {"exact", "estimated"}
                         else None
                     ),
                     billed_hours=calc.billed_hours if calc.status == "exact" else None,
