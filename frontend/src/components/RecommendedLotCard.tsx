@@ -33,10 +33,20 @@ function formatVerifiedAt(iso: string | null): string | null {
   }).format(date);
 }
 
-function formatPrice(total_agorot: number | null, status: string): string {
-  if (status !== "exact" || total_agorot === null) return he.lot.unknownCost;
-  if (total_agorot === 0) return he.lot.freeCost;
-  return `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
+function formatPrice(lot: RecommendedLot): string {
+  const { total_agorot, status, tariff_confidence } = lot.price;
+  if (
+    total_agorot === null
+    || (status === "exact" && tariff_confidence !== "verified")
+    || (status === "estimated" && tariff_confidence !== "published_estimate")
+    || (status !== "exact" && status !== "estimated")
+  ) {
+    return he.lot.unknownCost;
+  }
+  const amount = total_agorot === 0
+    ? he.lot.freeCost
+    : `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
+  return status === "estimated" ? `${he.lot.estimatedCost}: ${amount}` : amount;
 }
 
 interface Props {
@@ -172,7 +182,9 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         <dt>{he.lot.parkingArrival}</dt>
         <dd dir="ltr">{formatTime(lot.parking_arrival_at)}</dd>
         <dt>{he.lot.totalCost}</dt>
-        <dd className="price">{formatPrice(lot.price.total_agorot, lot.price.status)}</dd>
+        <dd className="price">{formatPrice(lot)}</dd>
+        <dt>{he.lot.tariffConfidenceLabel}</dt>
+        <dd>{he.lot.tariffConfidence[lot.price.tariff_confidence]}</dd>
         <dt>{he.lot.walkingDuration}</dt>
         <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.distance}</dt>
@@ -240,6 +252,9 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
               ) : lot.price.tariff_source}
               {formatVerifiedAt(lot.price.tariff_verified_at) && (
                 <span> · {he.lot.tariffVerifiedAt} {formatVerifiedAt(lot.price.tariff_verified_at)}</span>
+              )}
+              {formatVerifiedAt(lot.price.tariff_observed_at) && (
+                <span> · {he.lot.tariffObservedAt} {formatVerifiedAt(lot.price.tariff_observed_at)}</span>
               )}
             </>
           ) : (

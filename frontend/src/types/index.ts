@@ -79,13 +79,15 @@ export interface JourneyLeg {
 
 export interface PriceEstimate {
   total_agorot: number | null;
-  status: "exact" | "unavailable";
+  status: "exact" | "estimated" | "unavailable";
+  tariff_confidence: "verified" | "published_estimate" | "partial" | "unknown";
   billed_hours: number | null;
   capped_by_daily_maximum: boolean;
   unavailable_reason: string | null;
   tariff_source: string | null;
   tariff_source_url: string | null;
   tariff_verified_at: string | null;
+  tariff_observed_at: string | null;
   applied_tariff_rules: string[];
   limitations: string[];
 }

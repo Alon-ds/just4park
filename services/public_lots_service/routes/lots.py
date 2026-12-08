@@ -40,7 +40,11 @@ from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import LotStatus, PublicLot, User
 from services.shared.models.user import DEFAULT_CITY
-from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
+from services.shared.schemas.pricing_contract import (
+    PriceQuoteRequestSchema,
+    PriceQuoteSchema,
+    TariffConfidence,
+)
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
 from services.shared.schemas.search_v2 import (
@@ -466,13 +470,28 @@ async def search_v2(
             price = (
                 PriceEstimateSchema(
                     status=PriceStatus(calc.status),
-                    total_agorot=calc.total_agorot,
+                    tariff_confidence=(
+                        TariffConfidence.verified
+                        if calc.status == "exact" and tariff_record is not None
+                        else TariffConfidence.published_estimate
+                        if calc.status == "estimated" and tariff_record is not None
+                        else TariffConfidence.partial
+                        if tariff_record is not None
+                        else TariffConfidence.unknown
+                    ),
+                    total_agorot=(
+                        calc.total_agorot
+                        if tariff_record is not None
+                        and calc.status in {"exact", "estimated"}
+                        else None
+                    ),
                     billed_hours=calc.billed_hours if calc.status == "exact" else None,
                     capped_by_daily_maximum=calc.capped_by_daily_maximum,
                     unavailable_reason=calc.reason,
                     tariff_source=tariff_record.source_name if tariff_record else None,
                     tariff_source_url=tariff_record.source_url if tariff_record else None,
                     tariff_verified_at=tariff_record.verified_at if tariff_record else None,
+                    tariff_observed_at=tariff_record.collected_at if tariff_record else None,
                     applied_tariff_rules=applied_tariff_rules(
                         duration_minutes=minutes,
                         tariff=tariff,
@@ -495,7 +514,21 @@ async def search_v2(
             )
         prices[c.lot_id] = price
         priced.append(
-            replace(c, total_cost_agorot=price.total_agorot, cost_status=price.status.value)
+            replace(
+                c,
+                total_cost_agorot=(
+                    price.total_agorot
+                    if price.status == PriceStatus.exact
+                    and price.tariff_confidence == TariffConfidence.verified
+                    else None
+                ),
+                cost_status=(
+                    PriceStatus.exact.value
+                    if price.status == PriceStatus.exact
+                    and price.tariff_confidence == TariffConfidence.verified
+                    else PriceStatus.unavailable.value
+                ),
+            )
         )
 
     # Keep the budget strict even when the driver asks to see unknown prices.

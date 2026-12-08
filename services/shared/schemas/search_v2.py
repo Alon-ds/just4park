@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.pricing_contract import TariffConfidence
 
 
 class ParkingKind(StrEnum):
@@ -40,6 +41,7 @@ class RouteStatus(StrEnum):
 
 class PriceStatus(StrEnum):
     exact = "exact"
+    estimated = "estimated"
     unavailable = "unavailable"
 
 
@@ -134,12 +136,14 @@ class JourneyLegSchema(BaseModel):
 class PriceEstimateSchema(BaseModel):
     total_agorot: int | None = None
     status: PriceStatus
+    tariff_confidence: TariffConfidence = TariffConfidence.unknown
     billed_hours: int | None = None
     capped_by_daily_maximum: bool = False
     unavailable_reason: str | None = None
     tariff_source: str | None = None
     tariff_source_url: str | None = None
     tariff_verified_at: datetime | None = None
+    tariff_observed_at: datetime | None = None
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
 

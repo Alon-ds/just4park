@@ -8,20 +8,34 @@ function formatMinutes(seconds: number | null): string {
   return he.lot.minutes(Math.round(seconds / 60));
 }
 
-function formatPrice(total_agorot: number | null, status: string): string {
-  if (status !== "exact" || total_agorot === null) return he.lot.unknownCost;
-  if (total_agorot === 0) return he.lot.freeCost;
-  return `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
+function formatPrice(lot: RecommendedLot): string {
+  const { total_agorot, status, tariff_confidence } = lot.price;
+  if ((status !== "exact" && status !== "estimated") || total_agorot === null) {
+    return he.lot.unknownCost;
+  }
+  const amount = total_agorot === 0
+    ? he.lot.freeCost
+    : `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
+  return status === "estimated" && tariff_confidence === "published_estimate"
+    ? `${he.lot.estimatedCost}: ${amount}`
+    : status === "exact" && tariff_confidence === "verified"
+      ? amount
+      : he.lot.unknownCost;
 }
 
 function formatTariffSource(lot: RecommendedLot): string {
   if (!lot.price.tariff_source) return he.lot.noTariff;
-  if (!lot.price.tariff_verified_at) return lot.price.tariff_source;
-  const verifiedAt = new Intl.DateTimeFormat("he-IL", {
+  const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat("he-IL", {
     dateStyle: "medium",
     timeZone: "Asia/Jerusalem",
-  }).format(new Date(lot.price.tariff_verified_at));
-  return `${lot.price.tariff_source} · ${he.lot.tariffVerifiedAt} ${verifiedAt}`;
+  }).format(new Date(value)) : null;
+  const verifiedAt = formatDate(lot.price.tariff_verified_at);
+  const observedAt = formatDate(lot.price.tariff_observed_at);
+  return [
+    lot.price.tariff_source,
+    verifiedAt && `${he.lot.tariffVerifiedAt} ${verifiedAt}`,
+    observedAt && `${he.lot.tariffObservedAt} ${observedAt}`,
+  ].filter(Boolean).join(" · ");
 }
 
 interface Props {
@@ -72,7 +86,11 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   },
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? formatMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
   { label: he.lot.walkingDuration, get: (l) => l.walking.status === "exact" ? formatMinutes(l.walking.duration_seconds) : he.lot.routeUnavailable },
-  { label: he.lot.totalCost, get: (l) => formatPrice(l.price.total_agorot, l.price.status) },
+  { label: he.lot.totalCost, get: formatPrice },
+  {
+    label: he.lot.tariffConfidenceLabel,
+    get: (lot) => he.lot.tariffConfidence[lot.price.tariff_confidence],
+  },
   {
     label: he.lot.tariffSource,
     get: formatTariffSource,

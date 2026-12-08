@@ -11,6 +11,15 @@ class CalculationStatus(StrEnum):
     unavailable = "unavailable"
 
 
+class TariffConfidence(StrEnum):
+    """Evidence quality for a tariff, separate from the calculation result."""
+
+    verified = "verified"
+    published_estimate = "published_estimate"
+    partial = "partial"
+    unknown = "unknown"
+
+
 class PriceLineItemSchema(BaseModel):
     label: str
     amount_agorot: int  # integer minor units
@@ -44,6 +53,7 @@ class PriceQuoteSchema(BaseModel):
     spans_midnight: bool
     spans_weekend: bool
     calculation_status: CalculationStatus
+    tariff_confidence: TariffConfidence = TariffConfidence.unknown
     valid_until: datetime
     unavailable_reason: str | None = None
     duration_minutes: int | None = None
@@ -52,6 +62,7 @@ class PriceQuoteSchema(BaseModel):
     tariff_effective_from: date | None = None
     tariff_effective_until: date | None = None
     tariff_verified_at: datetime | None = None
+    tariff_observed_at: datetime | None = None
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     calculated_at: datetime | None = None
