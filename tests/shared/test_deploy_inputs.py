@@ -13,7 +13,7 @@ SECRET_NAMES = ("EC2_HOST", "EC2_USER", "EC2_SSH_KEY", "EC2_KNOWN_HOSTS")
 def _run(**overrides: str) -> subprocess.CompletedProcess[str]:
     env = {
         **os.environ,
-        "GITHUB_REF": "refs/heads/main",
+        "GITHUB_REF": "refs/heads/main-1",
         "DEPLOY_SHA": "a" * 40,
         "EC2_HOST": "example.test",
         "EC2_USER": "ubuntu",
@@ -42,8 +42,8 @@ def test_missing_deployment_secret_fails_without_exposing_values(name: str) -> N
     assert "test-host-key-not-real" not in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("ref", ["refs/heads/feature", "refs/tags/v1", ""])
-def test_non_main_deployment_fails(ref: str) -> None:
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/devloper", "refs/heads/feature", "refs/tags/v1", ""])
+def test_non_release_branch_deployment_fails(ref: str) -> None:
     assert _run(GITHUB_REF=ref).returncode != 0
 
 

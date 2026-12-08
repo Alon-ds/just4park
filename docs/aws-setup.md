@@ -2,7 +2,7 @@
 
 ## Local development workspace
 
-On the owner's Mac, use only `/Users/alon/just4park` on branch `devloper`. Follow [AGENTS.md](../AGENTS.md). The old canonical checkout is not an AWS or Docker target.
+On the owner's Mac, use only `/Users/alon/just4park` on branch `devloper`. Follow [AGENTS.md](../AGENTS.md). The old canonical checkout is not an AWS or Docker target. `main-1` is the only approved release branch; `main` is historical. Deployment requires separate owner approval.
 
 ```bash
 cd ~/just4park

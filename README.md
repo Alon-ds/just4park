@@ -42,6 +42,9 @@ Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines
 
 ## Development branch and promotion
 
+**`main-1` is the owner's primary, stable release branch and the only promotion target.** The exact branch spelling is `main-1` (not `main1`). The legacy `main` branch is historical; do not merge, push, synchronize or deploy from it. GitHub's repository default branch is a separate setting and must be configured to `main-1` by an administrator.
+
+
 The active development branch is `devloper`. Make Just4Park development changes
 on this branch; do not create additional feature, fix, or integration branches.
 Keep changes focused and coordinate shared work through GitHub issue [#59](https://github.com/Alon-ds/just4park/issues/59).
@@ -58,8 +61,8 @@ git status --short
 For local AWS access, first verify the working host profile with `aws sts get-caller-identity --profile default`. The host profile is not automatically available inside Docker. Configure an explicitly authorized local-only credential source for the services that need AWS, then verify STS and routing from the running container. Never commit credentials, login caches or session tokens; do not reuse old checkout-specific mounts or assume the profile named `just4park` is valid. Keep routing and paid extraction opt-in.
 
 Run the relevant tests and checks before pushing changes to `devloper`. The owner
-reviews and tests the development branch, then promotes it to `main` when ready.
-Agents must not merge to `main` or deploy without the owner's explicit approval.
+reviews and tests the development branch, then promotes it to `main-1` when ready.
+Open release PRs with base `main-1` and compare `devloper`. Verify the exact-head CI and integration checks before promotion; keep `devloper` after merge. Agents must not merge to `main-1` or deploy without the owner's explicit approval. No force pushes. If branches diverge, reconcile the differences on `devloper` before promotion.
 The [release handoff](docs/engineering/release-readiness-2026-12-04.md) remains
 historical acceptance evidence; it does not define a second active development
 branch.
