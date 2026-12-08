@@ -1,6 +1,17 @@
+x-local-logging: &local-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
+    mem_limit: 768m
+    cpus: 1.0
+    shm_size: 256m
+    restart: unless-stopped
+    logging: *local-logging
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -12,11 +23,14 @@ services:
       - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d just4park"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 60s
 
   user-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -33,6 +47,8 @@ services:
         condition: service_healthy
 
   public-lots-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -49,6 +65,8 @@ services:
         condition: service_healthy
 
   gis-poller:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -64,6 +82,8 @@ services:
         condition: service_started
 
   marketplace-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -81,6 +101,8 @@ services:
         condition: service_healthy
 
   ai-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -102,6 +124,7 @@ services:
         condition: service_completed_successfully
 
   rag-indexer:
+    logging: *local-logging
     build:
       context: .
       args:
@@ -117,6 +140,8 @@ services:
     restart: "no"
 
   appeals-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       args:
@@ -132,6 +157,8 @@ services:
       postgres:
         condition: service_healthy
   cv-edge-service:
+    restart: unless-stopped
+    logging: *local-logging
     build:
       context: .
       dockerfile: Dockerfile.cv
