@@ -18,16 +18,44 @@ def to_out(r: Routine) -> RoutineOut:
         day_of_week=r.day_of_week,
         departure_time=f"{r.hour:02d}:{r.minute:02d}",
         city=r.city,
+        enabled=r.enabled,
+        origin_lat=r.origin_lat,
+        origin_lon=r.origin_lon,
+        days_of_week=r.days_of_week,
+        duration_minutes=r.duration_minutes,
+        max_budget_agorot=r.max_budget_agorot,
+        radius_m=r.radius_m,
+        parking_kind=r.parking_kind,
     )
 
 
-def _apply(r: Routine, data: RoutineCreate) -> None:
+def _apply(r: Routine, data: RoutineCreate, *, preserve_omitted: bool = False) -> None:
+    # A legacy client that moves the routine to another day means the whole schedule.
+    if (
+        preserve_omitted
+        and "days_of_week" not in data.model_fields_set
+        and data.day_of_week != r.day_of_week
+    ):
+        r.days_of_week = None
     r.label = data.label
     r.dest_lat = data.destination_lat
     r.dest_lon = data.destination_lon
     r.day_of_week = data.day_of_week
     r.hour = int(data.departure_time[:2])
     r.minute = int(data.departure_time[3:])
+    optional_fields = (
+        "enabled",
+        "origin_lat",
+        "origin_lon",
+        "days_of_week",
+        "duration_minutes",
+        "max_budget_agorot",
+        "radius_m",
+        "parking_kind",
+    )
+    for field in optional_fields:
+        if not preserve_omitted or field in data.model_fields_set:
+            setattr(r, field, getattr(data, field))
 
 
 async def _owned(session: AsyncSession, user: User, routine_id: uuid.UUID) -> Routine:
@@ -60,7 +88,7 @@ async def update_routine(
     session: AsyncSession, user: User, routine_id: uuid.UUID, data: RoutineCreate
 ) -> Routine:
     routine = await _owned(session, user, routine_id)
-    _apply(routine, data)
+    _apply(routine, data, preserve_omitted=True)
     await session.commit()
     return routine
 

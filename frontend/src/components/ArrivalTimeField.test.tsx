@@ -13,9 +13,13 @@ const BASE_PROPS = {
   arrivalAt: "2026-12-02T16:30",
   arrivalIsManual: false,
   exitAt: "2026-12-02T18:00",
+  exitTimeFixed: false,
+  durationMinutes: 120,
   onDepartureChange: vi.fn(),
   onArrivalChange: vi.fn(),
   onExitChange: vi.fn(),
+  onDurationChange: vi.fn(),
+  onExitTimeModeChange: vi.fn(),
 };
 
 describe("ArrivalTimeField", () => {

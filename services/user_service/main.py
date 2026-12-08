@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from services.shared.config import check_production_settings
 from services.shared.errors import register_error_handlers
 from services.shared.middleware import register_middleware, service_health
-from services.user_service.routes import auth, routines
+from services.user_service.routes import auth, routines, saved_locations
 
 check_production_settings()
 
@@ -13,6 +13,7 @@ register_error_handlers(app)
 register_middleware(app)
 app.include_router(auth.router)
 app.include_router(routines.router)
+app.include_router(saved_locations.router)
 
 
 @app.get("/health")

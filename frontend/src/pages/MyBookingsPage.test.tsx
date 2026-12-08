@@ -63,6 +63,9 @@ describe("MyBookingsPage", () => {
     const items = await screen.findAllByTestId("booking-item");
     expect(within(items[1]).queryByRole("button", { name: he.bookings.cancel })).not.toBeInTheDocument();
     await user.click(within(items[0]).getByRole("button", { name: he.bookings.cancel }));
+    // Inline confirmation dialog appears
+    const confirmBtn = await screen.findByRole("button", { name: he.common.yes });
+    await user.click(confirmBtn);
     expect(cancelBooking).toHaveBeenCalledWith(confirmed.id);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: he.bookings.cancel })).not.toBeInTheDocument(),

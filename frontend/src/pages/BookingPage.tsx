@@ -9,7 +9,35 @@ import type { Booking, Quote } from "../types";
 
 export const PAYMENT_ANIMATION_MS = 1200;
 
-type Phase = "quoting" | "quoted" | "paying" | "confirmed" | "cancelled" | "failed";
+type Phase = "quoting" | "quoted" | "submitting" | "result" | "failed";
+type BookingMode = "instant" | "request";
+
+interface BookingAttempt {
+  key: string;
+  mode: BookingMode;
+}
+
+function savedAttempt(quoteId: string): BookingAttempt | null {
+  try {
+    const saved = sessionStorage.getItem(`j4p_booking_attempt:${quoteId}`);
+    if (!saved) return null;
+    const attempt: Partial<BookingAttempt> = JSON.parse(saved);
+    return typeof attempt?.key === "string" && attempt.key.length > 0 && attempt.key.length <= 200 &&
+      (attempt.mode === "instant" || attempt.mode === "request")
+      ? { key: attempt.key, mode: attempt.mode }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveAttempt(quoteId: string, attempt: BookingAttempt) {
+  try {
+    sessionStorage.setItem(`j4p_booking_attempt:${quoteId}`, JSON.stringify(attempt));
+  } catch {
+    // In-memory retries still work if browser storage is unavailable.
+  }
+}
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -20,7 +48,7 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
  * Both go through the same confirm step; the AI never books by itself.
  */
 export function BookingPage() {
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const listingId = params.get("listing");
   const start = params.get("start");
   const end = params.get("end");
@@ -28,7 +56,8 @@ export function BookingPage() {
 
   const [phase, setPhase] = useState<Phase>("quoting");
   const [quote, setQuote] = useState<Quote | null>(null);
-  const [quoteId, setQuoteId] = useState<string | null>(quoteParam);
+  const [attempt, setAttempt] = useState<BookingAttempt | null>(null);
+  const submitting = useRef(false);
   const [booking, setBooking] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
@@ -36,13 +65,7 @@ export function BookingPage() {
   const [conflict, setConflict] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [busyCancel, setBusyCancel] = useState(false);
-
-  // One idempotency key per quote, stable across retries of the same confirm.
-  const keyRef = useRef<{ quoteId: string; key: string } | null>(null);
-  const idempotencyKey = useCallback((id: string): string => {
-    if (keyRef.current?.quoteId !== id) keyRef.current = { quoteId: id, key: crypto.randomUUID() };
-    return keyRef.current.key;
-  }, []);
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   const requestQuote = useCallback(async () => {
     if (!listingId || !start || !end) return;
@@ -53,20 +76,26 @@ export function BookingPage() {
     try {
       const q = await marketplaceApi.createQuote(listingId, start, end);
       setQuote(q);
-      setQuoteId(q.id);
+      setAttempt(null);
+      setParams((previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("quote", q.id);
+        return next;
+      }, { replace: true });
       setNow(Date.now());
       setPhase("quoted");
     } catch (e) {
       setError(errorStatus(e) === 409 ? he.booking.conflict : `${he.booking.quoteFailed} ${errorMessage(e)}`);
       setPhase("failed");
     }
-  }, [listingId, start, end]);
+  }, [listingId, start, end, setParams]);
 
   // Existing quote (AI confirm flow): load it so the user sees total, times and expiry first.
   const loadQuote = useCallback(async (id: string) => {
     try {
       const q = await marketplaceApi.getQuote(id);
       setQuote(q);
+      setAttempt(savedAttempt(q.id));
       setNow(Date.now());
       setPhase("quoted");
     } catch (e) {
@@ -90,20 +119,28 @@ export function BookingPage() {
     return () => clearInterval(t);
   }, [phase, quote]);
   const msLeft = quote ? new Date(quote.expires_at).getTime() - now : null;
-  const isExpired = expired || (msLeft !== null && msLeft <= 0);
+  const isExpired = expired || (!attempt && msLeft !== null && msLeft <= 0);
+  const requestModeEnabled = import.meta.env.VITE_REQUEST_BOOKING_ENABLED === "true";
 
-  async function confirm() {
-    if (!quoteId) return;
+  async function confirm(mode: BookingMode) {
+    if (!quote || phase !== "quoted" || submitting.current) return;
+    submitting.current = true;
+    const operation = attempt ?? { key: crypto.randomUUID(), mode };
+    setAttempt(operation);
+    saveAttempt(quote.id, operation);
     setError(null);
-    setPhase("paying");
+    setPhase("submitting");
     try {
-      // The mock payment animation runs while the (idempotent) confirm request is in flight.
-      const [b] = await Promise.all([
-        marketplaceApi.confirmBooking(quoteId, idempotencyKey(quoteId)),
-        sleep(PAYMENT_ANIMATION_MS),
-      ]);
-      setBooking(b);
-      setPhase("confirmed");
+      if (operation.mode === "request") {
+        setBooking(await marketplaceApi.requestBooking(quote.id, operation.key));
+      } else {
+        const [booked] = await Promise.all([
+          marketplaceApi.confirmBooking(quote.id, operation.key),
+          sleep(PAYMENT_ANIMATION_MS),
+        ]);
+        setBooking(booked);
+      }
+      setPhase("result");
     } catch (e) {
       const status = errorStatus(e);
       if (status === 410 || errorCode(e) === "EXPIRED") {
@@ -116,6 +153,8 @@ export function BookingPage() {
         setError(errorMessage(e));
       }
       setPhase("quoted");
+    } finally {
+      submitting.current = false;
     }
   }
 
@@ -125,7 +164,7 @@ export function BookingPage() {
     setError(null);
     try {
       setBooking(await marketplaceApi.cancelBooking(booking.id));
-      setPhase("cancelled");
+      setPhase("result");
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -161,7 +200,7 @@ export function BookingPage() {
         </>
       )}
 
-      {(phase === "quoted" || phase === "paying") && (
+      {(phase === "quoted" || phase === "submitting") && (
         <div className="card stack">
           {quote ? (
             <dl className="facts">
@@ -174,7 +213,7 @@ export function BookingPage() {
                 {he.common.shekel}
                 {Number(quote.total).toFixed(2)}
               </dd>
-              {msLeft !== null && !isExpired && (
+              {msLeft !== null && msLeft > 0 && !isExpired && (
                 <>
                   <dt>{he.booking.expiresIn}</dt>
                   <dd aria-live="off" data-testid="countdown">
@@ -190,10 +229,10 @@ export function BookingPage() {
           {errorBox}
           {isExpired && <p className="warning">{he.booking.expired}</p>}
 
-          {phase === "paying" ? (
+          {phase === "submitting" ? (
             <div className="paying" role="status">
               <span className="spinner" aria-hidden="true" />
-              {he.booking.paying}
+              {attempt?.mode === "request" ? he.common.loading : he.booking.paying}
             </div>
           ) : conflict ? (
             <Link to="/">{he.booking.backToSearch}</Link>
@@ -207,18 +246,27 @@ export function BookingPage() {
             )
           ) : (
             <>
-              <button type="button" onClick={() => void confirm()}>
-                {error ? he.booking.retryConfirm : he.booking.confirm}
+              <button type="button" onClick={() => void confirm(attempt?.mode ?? "instant")}>
+                {attempt ? he.booking.retryConfirm : he.booking.confirm}
               </button>
+              {requestModeEnabled && !attempt && (
+                <button type="button" className="secondary" onClick={() => void confirm("request")}>
+                  {he.booking.requestApproval}
+                </button>
+              )}
               <p className="muted small">{he.booking.mockNote}</p>
             </>
           )}
         </div>
       )}
 
-      {(phase === "confirmed" || phase === "cancelled") && booking && (
+      {phase === "result" && booking && (
         <div className="card stack" data-testid="booking-result">
-          <h2>{phase === "confirmed" ? he.booking.confirmed : he.booking.cancelled}</h2>
+          <h2>
+            {booking.status === "confirmed" ? he.booking.confirmed
+              : booking.status === "cancelled" && booking.payment_status === "refunded" ? he.booking.cancelled
+              : he.booking.statusValues[booking.status] ?? booking.status}
+          </h2>
           <dl className="facts">
             <dt>{he.booking.bookingId}</dt>
             <dd dir="ltr">{booking.id.slice(0, 8)}</dd>
@@ -235,15 +283,31 @@ export function BookingPage() {
             </dd>
           </dl>
           {errorBox}
-          {phase === "confirmed" && (
-            <div className="row">
-              <a className="btn" href={navigateUrl(booking.nav_lat, booking.nav_lon)} target="_blank" rel="noreferrer">
-                {he.booking.navigate}
-              </a>
-              <button type="button" className="danger" disabled={busyCancel} onClick={() => void cancel()}>
-                {he.booking.cancelBooking}
-              </button>
-            </div>
+          {(booking.status === "confirmed" || booking.status === "pending") && (
+            confirmCancel ? (
+              <div className="warning row" role="alertdialog" aria-label={
+                booking.status === "pending" ? he.booking.cancelRequest : he.bookings.cancelConfirm
+              }>
+                <span>{booking.status === "pending" ? he.booking.cancelRequest : he.bookings.cancelConfirm}</span>
+                <button type="button" className="danger" disabled={busyCancel} onClick={() => { setConfirmCancel(false); void cancel(); }}>
+                  {he.common.yes}
+                </button>
+                <button type="button" className="secondary" onClick={() => setConfirmCancel(false)}>
+                  {he.common.no}
+                </button>
+              </div>
+            ) : (
+              <div className="row">
+                {booking.status === "confirmed" && (
+                  <a className="btn" href={navigateUrl(booking.nav_lat, booking.nav_lon)} target="_blank" rel="noreferrer">
+                    {he.booking.navigate}
+                  </a>
+                )}
+                <button type="button" className="danger" disabled={busyCancel} onClick={() => setConfirmCancel(true)}>
+                  {he.booking.cancelBooking}
+                </button>
+              </div>
+            )
           )}
           <Link to="/">{he.booking.backToSearch}</Link>
         </div>

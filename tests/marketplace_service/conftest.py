@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.main import app
 from services.marketplace_service.services import clock
+from services.shared.config import settings
 from services.shared.models import AvailabilityWindow, Listing, ListingState, PackageType, User
 
 # A fixed day well in the future relative to the real clock; tests move the clock explicitly.
@@ -18,6 +19,11 @@ CENTER = (32.0853, 34.7818)
 
 def at(hour: int, day: int = 0) -> datetime:
     return DAY + timedelta(days=day, hours=hour)
+
+
+@pytest.fixture(autouse=True)
+def enable_request_booking(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "MARKETPLACE_REQUEST_BOOKING_ENABLED", True)
 
 
 @pytest.fixture(autouse=True)

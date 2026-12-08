@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any
 
@@ -37,7 +38,7 @@ class AssistantResponse(BaseModel):
 
 
 def get_chat_model() -> BaseChatModel:
-    if not settings.ANTHROPIC_API_KEY:
+    if settings.ASSISTANT_PROVIDER.strip().lower() != "anthropic" or not settings.ANTHROPIC_API_KEY:
         raise AppError(AI_UNAVAILABLE, AI_UNAVAILABLE_MESSAGE, 503)
     return build_llm()
 
@@ -77,9 +78,12 @@ async def query(
         retriever=retriever,
     )
     try:
-        result = await run_agent(body.message, ctx, llm=llm, conversation_id=body.conversation_id)
+        async with asyncio.timeout(settings.ASSISTANT_TURN_TIMEOUT_SECONDS):
+            result = await run_agent(
+                body.message, ctx, llm=llm, conversation_id=body.conversation_id
+            )
     except Exception as exc:
-        logger.exception("assistant turn failed")
+        logger.warning("Assistant turn failed (%s)", type(exc).__name__)
         raise AppError(AI_UNAVAILABLE, AI_UNAVAILABLE_MESSAGE, 503) from exc
     return AssistantResponse(
         response=result.response,

@@ -1,0 +1,204 @@
+"""Search V2 contract: typed request and ranked-recommendation response."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from math import isfinite
+
+from pydantic import BaseModel, Field, model_validator
+
+from services.shared.models.user import DEFAULT_CITY
+
+
+class ParkingKind(StrEnum):
+    public = "public"
+    private = "private"
+    both = "both"
+
+
+class AvailabilityTier(StrEnum):
+    available = "AVAILABLE"
+    limited = "LIMITED"
+    full = "FULL"
+    closed = "CLOSED"
+    unknown = "UNKNOWN"
+
+
+class AvailabilitySource(StrEnum):
+    live = "live"
+    forecast = "forecast"
+    sample = "sample"
+    none = "none"
+
+
+class RouteStatus(StrEnum):
+    exact = "exact"
+    unavailable = "unavailable"
+
+
+class PriceStatus(StrEnum):
+    exact = "exact"
+    unavailable = "unavailable"
+
+
+# ---------------------------------------------------------------------------
+# Request
+# ---------------------------------------------------------------------------
+
+
+class CoordV2(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _finite(self) -> CoordV2:
+        if not isfinite(self.lat) or not isfinite(self.lon):
+            raise ValueError("coordinates must be finite")
+        return self
+
+
+class SearchRequestV2(BaseModel):
+    # Required
+    destination: CoordV2
+
+    # Optional origin — if absent, search is distance-only (no routing)
+    origin: CoordV2 | None = None
+
+    # Time window
+    departure_at: datetime | None = None
+    arrival_at: datetime | None = None
+    exit_at: datetime | None = None
+    duration_minutes: int | None = Field(default=None, ge=1, le=1440)  # max 24h
+
+    # Spatial
+    radius_m: int = Field(default=1000, ge=50, le=5000)
+    city: str = DEFAULT_CITY
+
+    # Constraints
+    max_total_agorot: int | None = Field(default=None, ge=0)
+    include_unknown_price_alternatives: bool = False
+    parking_kind: ParkingKind = ParkingKind.both
+
+    # Provider flags
+    routing_enabled: bool = True  # set False to skip Amazon Location calls
+
+    @model_validator(mode="after")
+    def _validate_time_window(self) -> SearchRequestV2:
+        """The stay ends either at a fixed ``exit_at`` or ``duration_minutes`` after arrival.
+
+        Both may be sent only with ``arrival_at``, where they can be checked for agreement.
+        """
+        if self.duration_minutes is not None and self.exit_at and not self.arrival_at:
+            raise ValueError("send either exit_at or duration_minutes when arrival_at is absent")
+        times = {
+            "departure_at": self.departure_at,
+            "arrival_at": self.arrival_at,
+            "exit_at": self.exit_at,
+        }
+        for name, value in times.items():
+            if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+                raise ValueError(f"{name} must be timezone-aware")
+        if self.departure_at and self.arrival_at and self.arrival_at < self.departure_at:
+            raise ValueError("arrival_at must not precede departure_at")
+        if self.arrival_at and self.exit_at and self.exit_at <= self.arrival_at:
+            raise ValueError("exit_at must be after arrival_at")
+        if (
+            self.departure_at
+            and self.exit_at
+            and not self.arrival_at
+            and self.exit_at <= self.departure_at
+        ):
+            raise ValueError("exit_at must be after departure_at")
+        if self.duration_minutes is not None and self.arrival_at and self.exit_at:
+            actual_minutes = (self.exit_at - self.arrival_at).total_seconds() / 60
+            if actual_minutes != self.duration_minutes:
+                raise ValueError("duration_minutes does not match arrival_at and exit_at")
+        return self
+
+
+# ---------------------------------------------------------------------------
+# Response
+# ---------------------------------------------------------------------------
+
+
+class JourneyLegSchema(BaseModel):
+    """Duration for one leg of the journey (driving or walking)."""
+
+    duration_seconds: int | None = None
+    status: RouteStatus
+    provider: str | None = None
+
+
+class PriceEstimateSchema(BaseModel):
+    total_agorot: int | None = None
+    status: PriceStatus
+    billed_hours: int | None = None
+    capped_by_daily_maximum: bool = False
+    unavailable_reason: str | None = None
+
+
+class AvailabilityEvidenceSchema(BaseModel):
+    tier: AvailabilityTier
+    source: AvailabilitySource
+    is_stale: bool = False
+    freshness_minutes: float | None = None
+    confidence: float
+
+
+class RankingExplanationSchema(BaseModel):
+    score: float = Field(ge=0.0, le=1.0)
+    # Component scores (0–1 each)
+    availability_score: float
+    price_score: float
+    drive_score: float
+    walk_score: float
+    distance_score: float
+    # Human-readable reasons
+    reasons: list[str]
+    # Fields missing from this candidate
+    missing: list[str]
+    # Hard or soft limitations
+    limitations: list[str]
+
+
+class RecommendedLotSchema(BaseModel):
+    # Identity
+    lot_id: str
+    name: str
+    lat: float
+    lon: float
+    address: str | None = None
+
+    # Timing
+    parking_arrival_at: datetime | None = None  # when the driver arrives at the lot
+    destination_arrival_at: datetime | None = None  # after walking from lot to destination
+
+    # Journey legs
+    driving: JourneyLegSchema
+    walking: JourneyLegSchema
+
+    # Price
+    price: PriceEstimateSchema
+
+    # Availability
+    availability: AvailabilityEvidenceSchema
+
+    # Raw
+    distance_m: float
+
+    # Explanation
+    ranking: RankingExplanationSchema
+
+
+class SearchResponseV2(BaseModel):
+    recommendations: list[RecommendedLotSchema]  # up to 3
+    unknown_price_alternatives: list[RecommendedLotSchema] = Field(default_factory=list)
+    total_candidates: int
+    shortlisted: int
+    routing_active: bool
+    generated_at: datetime
+    # Set when any hard constraint removed candidates
+    constraint_messages: list[str] = []
+    # Set when any provider degraded
+    degradation_messages: list[str] = []

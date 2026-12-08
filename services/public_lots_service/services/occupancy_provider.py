@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.shared.config import settings
 from services.shared.models import LotStat, LotStatus, OccupancySnapshot
 
 # LotStat rows are keyed by Asia/Jerusalem local weekday (Mon=0) and hour.
@@ -108,7 +109,7 @@ async def get_occupancies(
                 readings[snapshot.lot_id] = reading
 
     missing = [lot_id for lot_id in lot_ids if lot_id not in readings]
-    if missing:
+    if missing and settings.PUBLIC_LOT_FORECASTS_ENABLED:
         local = at.astimezone(LOCAL_TZ)
         stats = (
             await session.scalars(

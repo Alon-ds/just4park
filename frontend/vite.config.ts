@@ -17,7 +17,7 @@ const proxy = Object.fromEntries(
   Object.entries(services).map(([prefix, port]) => [
     prefix,
     {
-      target: `http://localhost:${port}`,
+      target: `http://127.0.0.1:${port}`,
       changeOrigin: false,
       rewrite: (path: string) => path.slice(prefix.length),
     },
@@ -31,9 +31,7 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    exclude: ["e2e/**", "node_modules/**"],
-    // Node ≥25 ships a broken built-in localStorage that shadows jsdom's.
+    exclude: ["e2e/**", "node_modules/**", "scripts/**"],
     pool: "forks",
-    poolOptions: { forks: { execArgv: ["--no-experimental-webstorage"] } },
   },
 });

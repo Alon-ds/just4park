@@ -99,26 +99,31 @@ def review(
             "\u05d0\u05d9\u05df \u05dc\u05e0\u05d5 \u05db\u05dc\u05dc\u05d9\u05dd \u05dc\u05e8\u05e9\u05d5\u05ea \u05d4\u05d6\u05d5. \u05d9\u05e9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea \u05d0\u05ea \u05d3\u05e8\u05da \u05d4\u05d4\u05d2\u05e9\u05d4 \u05d5\u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4."
         )
 
-    deadline = None
-    raw_date = _value(fields, "violation_date")
-    if raw_date:
-        try:
-            deadline = check_deadline(date.fromisoformat(str(raw_date)), today)
-        except ValueError:
-            deadline = None
-        if deadline and deadline.status == "passed":
-            questions.append(
-                Question(
-                    "deadline",
-                    f"\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05ea \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc ({deadline.deadline:%d/%m/%Y}) \u05e2\u05d1\u05e8. "
-                    "\u05d0\u05dd \u05e7\u05d9\u05d1\u05dc\u05ea \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7 \u05de\u05d0\u05d5\u05d7\u05e8 \u05d9\u05d5\u05ea\u05e8 \u05de\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e2\u05d1\u05d9\u05e8\u05d4, \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea.",
-                    True,
-                )
+    raw_date = _value(fields, "receipt_date")
+    try:
+        deadline = check_deadline(date.fromisoformat(str(raw_date)) if raw_date else None, today)
+    except ValueError:
+        deadline = check_deadline(None, today)
+    if deadline.status == "unknown":
+        questions.append(
+            Question(
+                "receipt_date",
+                "\u05de\u05ea\u05d9 \u05e7\u05d9\u05d1\u05dc\u05ea \u05d0\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4? \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d7\u05d5\u05e9\u05d1 \u05de\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e7\u05d1\u05dc\u05d4.",
+                True,
             )
-        elif deadline and deadline.status == "soon":
-            warnings.append(
-                f"\u05e0\u05d5\u05ea\u05e8\u05d5 {deadline.days_left} \u05d9\u05de\u05d9\u05dd \u05d1\u05dc\u05d1\u05d3 \u05e2\u05d3 \u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4."
+        )
+    elif deadline.status == "passed" and deadline.deadline is not None:
+        questions.append(
+            Question(
+                "deadline",
+                f"\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4 ({deadline.deadline:%d/%m/%Y}) \u05e2\u05d1\u05e8. \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea.",
+                True,
             )
+        )
+    elif deadline.status == "soon" and deadline.days_left is not None:
+        warnings.append(
+            f"\u05e0\u05d5\u05ea\u05e8\u05d5 {deadline.days_left} \u05d9\u05de\u05d9\u05dd \u05dc\u05d4\u05d2\u05e9\u05d4; \u05d0\u05de\u05ea \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05d1\u05d4\u05d5\u05d3\u05e2\u05d4 \u05d4\u05de\u05e7\u05d5\u05e8\u05d9\u05ea."
+        )
 
     if ground not in GROUNDS:
         questions.append(
@@ -170,7 +175,9 @@ def build_draft(
     plate = _value(fields, "vehicle_plate")
     location = _value(fields, "location")
     inspector_note = _value(fields, "inspector_note")
-    deadline = check_deadline(vdate, today)
+    receipt_raw = _value(fields, "receipt_date")
+    receipt_date = date.fromisoformat(str(receipt_raw)) if receipt_raw else None
+    deadline = check_deadline(receipt_date, today)
     cited = [rules[g.rule_id], rules["gen-cancel-grounds"], rules["gen-deadline"]]
     citations = [
         {"id": r.id, "title": r.title, "source": r.source, "quote": _first_sentence(r.text)}
@@ -183,16 +190,20 @@ def build_draft(
         else "\u05dc\u05e8\u05db\u05d1\u05d9"
     )
     where = f" \u05d1{location}" if location else ""
-    time_text = f" בשעה {violation_time}" if violation_time else ""
-    code_text = f', לפי "{violation_code}"' if violation_code else ""
-    note_text = f' הערת הפקח בדוח: "{inspector_note}".' if inspector_note else ""
+    time_text = f" \u05d1\u05e9\u05e2\u05d4 {violation_time}" if violation_time else ""
+    code_text = f', \u05dc\u05e4\u05d9 "{violation_code}"' if violation_code else ""
+    note_text = (
+        f' \u05d4\u05e2\u05e8\u05ea \u05d4\u05e4\u05e7\u05d7 \u05d1\u05d3\u05d5\u05d7: "{inspector_note}".'
+        if inspector_note
+        else ""
+    )
     lines = [
         "\u05dc\u05db\u05d1\u05d5\u05d3",
         f"\u05d4\u05ea\u05d5\u05d1\u05e2 \u05d4\u05e2\u05d9\u05e8\u05d5\u05e0\u05d9, {authority_name}",
         "",
         f"\u05d4\u05e0\u05d3\u05d5\u05df: \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc \u05d3\u05d5\u05d7 \u05d7\u05e0\u05d9\u05d4 \u05de\u05e1\u05e4\u05e8 {ticket}",
         "",
-        f'1. ביום {vdate:%d/%m/%Y}{time_text} נרשם {vehicle} דוח מספר {ticket}{where}, בגין "{reason}"{code_text}.{note_text}',
+        f'1. \u05d1\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}{time_text} \u05e0\u05e8\u05e9\u05dd {vehicle} \u05d3\u05d5\u05d7 \u05de\u05e1\u05e4\u05e8 {ticket}{where}, \u05d1\u05d2\u05d9\u05df "{reason}"{code_text}.{note_text}',
         f"2. \u05d0\u05e0\u05d9 \u05de\u05d1\u05e7\u05e9/\u05ea \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7 \u05de\u05d4\u05e0\u05d9\u05de\u05d5\u05e7 \u05d4\u05d1\u05d0: {g.label}.",
         f"3. \u05d4\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea: {user_facts.strip()}",
     ]
@@ -206,10 +217,11 @@ def build_draft(
     main = rules[g.rule_id]
     lines.append(f"{n}. {_first_sentence(main.text)} [\u05de\u05e7\u05d5\u05e8: {main.title}]")
     n += 1
-    lines.append(
-        f"{n}. \u05d4\u05d1\u05e7\u05e9\u05d4 \u05de\u05d5\u05d2\u05e9\u05ea \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05d5\u05e2\u05d3: \u05d4\u05d3\u05d5\u05d7 \u05de\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}, \u05d5\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4 "
-        f"\u05d4\u05d5\u05d0 {deadline.deadline:%d/%m/%Y}. [\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
-    )
+    if deadline.deadline is not None:
+        lines.append(
+            f"{n}. \u05d4\u05de\u05d5\u05e2\u05d3 \u05dc\u05d4\u05d2\u05e9\u05d4 \u05d7\u05d5\u05e9\u05d1 \u05de\u05ea\u05d0\u05e8\u05d9\u05da \u05e7\u05d1\u05dc\u05ea \u05d4\u05d4\u05d5\u05d3\u05e2\u05d4 {receipt_date.isoformat() if receipt_date else ''}: "
+            f"{deadline.deadline:%d/%m/%Y}. [\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
+        )
     lines += [
         "",
         "\u05dc\u05d0\u05d5\u05e8 \u05d4\u05d0\u05de\u05d5\u05e8, \u05d0\u05d1\u05e7\u05e9 \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7.",

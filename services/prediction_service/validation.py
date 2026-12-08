@@ -85,11 +85,11 @@ def validate_observation(
         "FULL",
         "CLOSED",
         "UNKNOWN",
-        "פנוי",
-        "מעט",
-        "מלא",
-        "סגור",
-        "פעיל",
+        "\u05e4\u05e0\u05d5\u05d9",
+        "\u05de\u05e2\u05d8",
+        "\u05de\u05dc\u05d0",
+        "\u05e1\u05d2\u05d5\u05e8",
+        "\u05e4\u05e2\u05d9\u05dc",
     }:
         errors.append("status is invalid")
     return errors

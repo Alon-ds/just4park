@@ -1,36 +1,22 @@
-"""
-Operator-specific verified tariff registry for Tel Aviv public parking lots.
-
-Each entry has an effective date range and explicit billing rules.
-Unsupported billing patterns (e.g. dynamic surge, per-minute with complex tiers)
-remain absent from this registry — callers must treat absent lots as unverified.
-
-Data sources:
-  - Tel Aviv municipality GIS (fetched_at ingest time, low confidence)
-  - Tel Aviv Parking Authority published rate sheets (manual entry, high confidence)
-
-Adding a new operator:
-  1. Add a RegistryEntry with the lot id, source, effective_from, and a TariffRules.
-  2. Write a test that calls lookup() with the lot id and asserts the returned rules.
-  3. Submit PR; Codex reviews.
-"""
-
-from __future__ import annotations
+"""Evidence-backed operator tariffs for Tel Aviv public parking lots."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
+
+from services.public_lots_service.services.pricing import CapPolicy, Tariff
+
+LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
 
 
 @dataclass(frozen=True)
 class TariffRules:
-    """Billing parameters for a single rate tier."""
-
     billing_unit_minutes: int
     hourly_rate_agorot: int
     daily_max_agorot: int | None = None
-    # Rate that applies at night (21:00–07:00). None = same as day rate.
+    cap_policy: CapPolicy | None = None
     night_rate_agorot: int | None = None
-    # Rate that applies on Shabbat / Jewish holidays. None = lot closed or same.
     shabbat_rate_agorot: int | None = None
     free_first_minutes: int = 0
 
@@ -46,79 +32,77 @@ class RegistryEntry:
     lot_id: str
     operator: str
     source_description: str
+    source_url: str
     effective_from: date
-    effective_until: date | None  # None = still current
+    effective_until: date
     rules: TariffRules
 
+    def __post_init__(self) -> None:
+        if not all(
+            value.strip() for value in (self.lot_id, self.operator, self.source_description)
+        ):
+            raise ValueError("lot identity, operator, and source description are required")
+        url = urlsplit(self.source_url)
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("source URL must be an HTTPS evidence link")
+        if self.effective_until < self.effective_from:
+            raise ValueError("tariff expiry must be on or after its effective date")
 
-# ---------------------------------------------------------------------------
-# Registry — manually curated from Tel Aviv municipality published rate sheets.
-# ---------------------------------------------------------------------------
-_REGISTRY: list[RegistryEntry] = [
-    # Ben Gurion Airport Road lots — Tel Aviv Parking Authority, 2024 rate sheet
-    RegistryEntry(
-        lot_id="LOT_1",
-        operator="Tel Aviv Parking Authority",
-        source_description="Tel Aviv municipality rate sheet 2024, zone A",
-        effective_from=date(2024, 1, 1),
-        effective_until=None,
-        rules=TariffRules(
-            billing_unit_minutes=60,
-            hourly_rate_agorot=600,
-            daily_max_agorot=4800,
-            night_rate_agorot=300,
-        ),
-    ),
-    RegistryEntry(
-        lot_id="LOT_2",
-        operator="Tel Aviv Parking Authority",
-        source_description="Tel Aviv municipality rate sheet 2024, zone A",
-        effective_from=date(2024, 1, 1),
-        effective_until=None,
-        rules=TariffRules(
-            billing_unit_minutes=60,
-            hourly_rate_agorot=600,
-            daily_max_agorot=4800,
-            night_rate_agorot=300,
-        ),
-    ),
-    RegistryEntry(
-        lot_id="LOT_3",
-        operator="Tel Aviv Parking Authority",
-        source_description="Tel Aviv municipality rate sheet 2024, zone B",
-        effective_from=date(2024, 1, 1),
-        effective_until=None,
-        rules=TariffRules(
-            billing_unit_minutes=60,
-            hourly_rate_agorot=500,
-            daily_max_agorot=4000,
-            night_rate_agorot=250,
-        ),
-    ),
-]
 
-# Build index: lot_id -> sorted list of entries (most recent first)
+# Register a lot only after reviewing the GIS identity and official operator evidence.
+# The previous descriptive placeholders have no verified identity or source URL.
 _INDEX: dict[str, list[RegistryEntry]] = {}
-for _e in _REGISTRY:
-    _INDEX.setdefault(_e.lot_id, []).append(_e)
-for _entries in _INDEX.values():
-    _entries.sort(key=lambda e: e.effective_from, reverse=True)
 
 
 def lookup(lot_id: str, *, as_of: date | None = None) -> RegistryEntry | None:
-    """
-    Return the registry entry effective on `as_of` (default: today).
-    Returns None when the lot is absent or no entry covers that date.
-    """
-    if as_of is None:
-        as_of = date.today()
-    for entry in _INDEX.get(lot_id, []):
-        if entry.effective_from <= as_of:
-            if entry.effective_until is None or entry.effective_until >= as_of:
-                return entry
-    return None
+    day = as_of or datetime.now(LOCAL_TZ).date()
+    applicable = sorted(
+        (
+            entry
+            for entry in _INDEX.get(lot_id, ())
+            if entry.effective_from <= day <= entry.effective_until
+        ),
+        key=lambda entry: entry.effective_from,
+    )
+    return applicable[-1] if applicable else None
 
 
 def is_verified(lot_id: str, *, as_of: date | None = None) -> bool:
-    """True only when the registry holds a current entry for this lot."""
     return lookup(lot_id, as_of=as_of) is not None
+
+
+def stay_dates(arrival_at: datetime, exit_at: datetime) -> tuple[date, date]:
+    """Return the first and last local days touched by the half-open stay."""
+    first = arrival_at.astimezone(LOCAL_TZ).date()
+    last = (exit_at.astimezone(UTC) - timedelta(microseconds=1)).astimezone(LOCAL_TZ).date()
+    return first, last
+
+
+def resolve_tariff(
+    lot_id: str, arrival_at: datetime, exit_at: datetime
+) -> tuple[Tariff, RegistryEntry | None]:
+    first, last = stay_dates(arrival_at, exit_at)
+    entry = lookup(lot_id, as_of=first)
+    if (
+        entry is None
+        or last > entry.effective_until
+        or any(first < other.effective_from <= last for other in _INDEX.get(lot_id, ()))
+    ):
+        return Tariff(hourly_agorot=None), None
+
+    rules = entry.rules
+    supported = (
+        rules.night_rate_agorot is None
+        and rules.shabbat_rate_agorot is None
+        and rules.free_first_minutes == 0
+    )
+    return Tariff(
+        hourly_agorot=rules.hourly_rate_agorot,
+        daily_max_agorot=rules.daily_max_agorot,
+        cap_policy=rules.cap_policy,
+        verified=supported,
+        source=entry.source_url,
+        currency="ILS",
+        billing_unit="hour",
+        billing_increment_minutes=rules.billing_unit_minutes,
+    ), entry

@@ -9,6 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.appeals_service.services import appeals as svc
 from services.appeals_service.services import drafting, storage
 from services.appeals_service.services.autofill import PROFILES
+from services.appeals_service.services.legal_sources import LEGAL_SOURCES
+from services.appeals_service.services.procedure import PROCEDURE_RULES
 from services.appeals_service.services.rules import AUTHORITIES, GROUNDS
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
@@ -20,6 +22,7 @@ from services.shared.schemas.appeal import (
     AppealSummary,
     ApproveRequest,
     AutofillRequest,
+    ClassificationOut,
     DeadlineOut,
     DocumentOut,
     DraftEdit,
@@ -28,12 +31,40 @@ from services.shared.schemas.appeal import (
     FieldsUpdate,
     MarkSubmittedRequest,
     Option,
+    ProcedureOut,
     QuestionOut,
     ReviewOut,
     RuleOut,
 )
 
 router = APIRouter(prefix="/v1/appeals", tags=["appeals"])
+
+
+def _procedure_out(appeal: Appeal) -> "ProcedureOut | None":
+    if not appeal.procedure_rule_id or not appeal.procedure_version:
+        return None
+    rule = PROCEDURE_RULES.get(appeal.procedure_rule_id)
+    if rule is None:
+        return None
+    source = LEGAL_SOURCES.get(rule.legal_source_id)
+    alt_rules = [
+        r
+        for r in PROCEDURE_RULES.values()
+        if r.authority == rule.authority
+        and r.fine_type == rule.fine_type
+        and r.rule_id != rule.rule_id
+    ]
+    return ProcedureOut(
+        rule_id=rule.rule_id,
+        version=appeal.procedure_version,
+        procedure_type=rule.procedure_type.value,
+        description=rule.description,
+        deadline_days=rule.deadline_days,
+        deadline_basis=rule.deadline_basis,
+        selection_status="selected",
+        source_url=source.url if source else "",
+        alternatives=[a.rule_id for a in alt_rules],
+    )
 
 
 def _rule(r: object) -> RuleOut:
@@ -56,6 +87,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
                 deadline=rv.deadline.deadline,
                 days_left=rv.deadline.days_left,
                 status=rv.deadline.status,  # type: ignore[arg-type]
+                basis=rv.deadline.basis,
+                source=rv.deadline.source,
             )
             if rv.deadline
             else None,
@@ -64,6 +97,25 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
             questions=[QuestionOut(**q.__dict__) for q in rv.questions],
             warnings=rv.warnings,
             can_draft=rv.can_draft,
+            classification=(
+                ClassificationOut(
+                    fine_type=appeal.fine_type,
+                    status=appeal.classification_status,
+                    method=appeal.classification_method,
+                    evidence=appeal.classification_evidence or [],
+                    conflicts=appeal.classification_conflicts or [],
+                    requires_confirmation=appeal.classification_status != "classified",
+                )
+                if appeal.fine_type
+                and appeal.classification_status
+                and appeal.classification_method
+                else None
+            ),
+            authority_key=appeal.authority_key,
+            authority_resolution_status=appeal.authority_resolution_status,
+            procedure=_procedure_out(appeal),
+            legal_source_version=appeal.legal_source_version,
+            processing_status=appeal.processing_status,
         ),
         draft=DraftOut(
             id=draft.id,

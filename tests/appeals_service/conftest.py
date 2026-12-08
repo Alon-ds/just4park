@@ -27,15 +27,19 @@ GOOD_RAW: dict[str, Any] = {
         "value": "\u05d7\u05e0\u05d9\u05d4 \u05d1\u05d0\u05d6\u05d5\u05e8 \u05d0\u05d3\u05d5\u05dd \u05dc\u05d1\u05df",
         "confidence": 0.85,
     },
-    "violation_code": {"value": "סעיף 122 א. (ב)", "confidence": 0.8},
+    "violation_code": {"value": "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)", "confidence": 0.8},
     "vehicle_plate": {"value": "12-345-67", "confidence": 0.6},
     "location": {
         "value": "\u05e8\u05d7\u05d5\u05d1 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3 100",
         "confidence": 0.9,
     },
     "amount": {"value": "250 ₪", "confidence": 0.9},
-    "inspector_note": {"value": "הערת פקח לדוגמה", "confidence": 0.7},
+    "inspector_note": {
+        "value": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05dc\u05d3\u05d5\u05d2\u05de\u05d4",
+        "confidence": 0.7,
+    },
     "payment_deadline": {"value": "2027-01-31", "confidence": 0.9},
+    "receipt_date": {"value": None, "confidence": 0.0},
 }
 
 
@@ -105,12 +109,13 @@ FIELDS_BODY = {
     "violation_date": "2026-11-20",
     "violation_time": "17:28",
     "violation_reason": "\u05d7\u05e0\u05d9\u05d4 \u05d1\u05d0\u05d6\u05d5\u05e8 \u05d0\u05d3\u05d5\u05dd \u05dc\u05d1\u05df",
-    "violation_code": "סעיף 122 א. (ב)",
+    "violation_code": "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)",
     "vehicle_plate": "1234567",
     "location": "\u05e8\u05d7\u05d5\u05d1 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3 100",
     "amount": "250",
-    "inspector_note": "הערת פקח לדוגמה",
+    "inspector_note": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05dc\u05d3\u05d5\u05d2\u05de\u05d4",
     "payment_deadline": "2027-01-31",
+    "receipt_date": "2026-11-20",
 }
 
 ANSWERS_BODY = {

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import html
 from datetime import timedelta
 
@@ -79,24 +80,42 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
         "amount",
         "inspector_note",
         "payment_deadline",
+        "receipt_date",
     }
     assert set(body["fields"]) == expected_names
     assert body["fields"]["violation_time"]["value"] == "17:28"
     assert body["fields"]["violation_code"]["uncertain"] is True
     assert body["fields"]["inspector_note"]["uncertain"] is True
     assert body["fields"]["payment_deadline"]["value"] == "2027-01-31"
+    assert body["fields"]["receipt_date"]["value"] is None
+    assert body["review"]["classification"]["fine_type"] == "parking"
+    assert body["review"]["classification"]["status"] == "requires_confirmation"
+    assert body["review"]["authority_key"] == "tel_aviv"
+    assert body["review"]["processing_status"] == "needs_confirmation"
 
     stored = await db_session.get(Appeal, aid)
     assert stored is not None
+    assert stored.original_fields is not None
+    assert stored.original_fields["receipt_date"]["value"] is None
+    assert stored.classification_status == "requires_confirmation"
+    assert stored.classification_evidence
+    assert stored.authority_key == "tel_aviv"
+    assert stored.processing_status == "needs_confirmation"
     assert set(stored.fields) == expected_names
-    assert stored.fields["violation_code"]["value"] == "סעיף 122 א. (ב)"
+    assert (
+        stored.fields["violation_code"]["value"] == "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)"
+    )
     assert stored.fields["payment_deadline"]["value"] == "2027-01-31"
+    assert stored.fields["receipt_date"]["value"] is None
 
     fetched = await client.get(f"/v1/appeals/{aid}")
     assert fetched.status_code == 200
     assert fetched.json()["fields"] == body["fields"]
 
-    corrected = {**FIELDS_BODY, "inspector_note": "הערת פקח שאושרה על ידי המשתמש"}
+    corrected = {
+        **FIELDS_BODY,
+        "inspector_note": "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9",
+    }
     confirmed = await client.put(f"/v1/appeals/{aid}/fields", json=corrected)
     assert confirmed.status_code == 200, confirmed.text
     confirmed_fields = confirmed.json()["fields"]
@@ -107,8 +126,15 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     assert confirmed_fields["payment_deadline"]["source"] == "extracted"
 
     await db_session.refresh(stored)
-    assert stored.fields["inspector_note"]["value"] == "הערת פקח שאושרה על ידי המשתמש"
+    assert (
+        stored.fields["inspector_note"]["value"]
+        == "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+    )
     assert stored.fields["inspector_note"]["source"] == "user"
+    assert stored.user_confirmed_at is not None
+    assert stored.user_corrections is not None
+    assert stored.user_corrections["receipt_date"]["original_value"] is None
+    assert stored.user_corrections["receipt_date"]["corrected_value"] == "2026-11-20"
 
     answers = await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)
     assert answers.status_code == 200
@@ -116,8 +142,11 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     assert drafted.status_code == 201, drafted.text
     draft_body = drafted.json()["draft"]["body"]
     assert "17:28" in draft_body
-    assert "סעיף 122 א. (ב)" in draft_body
-    assert "הערת פקח שאושרה על ידי המשתמש" in draft_body
+    assert "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)" in draft_body
+    assert (
+        "\u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7 \u05e9\u05d0\u05d5\u05e9\u05e8\u05d4 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05d4\u05de\u05e9\u05ea\u05de\u05e9"
+        in draft_body
+    )
 
 
 async def test_pdf_upload_supported(
@@ -126,6 +155,16 @@ async def test_pdf_upload_supported(
     resp = await upload(client, PDF, "application/pdf")
     assert resp.status_code == 201
     assert fake_extractor.calls[0][0] == "application/pdf"
+
+
+async def test_webp_upload_checks_container_before_extraction(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    webp = base64.b64decode("UklGRhoAAABXRUJQVlA4TA4AAAAvAAAAAAcQEf0PRET/Aw==")
+    assert (await upload(client, webp, "image/webp")).status_code == 201
+    assert (await upload(client, webp[:8] + b"WAVE" + webp[12:], "image/webp")).status_code == 415
+    assert (await upload(client, webp[:-2], "image/webp")).status_code == 415
+    assert fake_extractor.calls == [("image/webp", webp)]
 
 
 async def test_rejects_bad_files(client: httpx.AsyncClient, fake_extractor: FakeExtractor) -> None:
@@ -170,6 +209,8 @@ async def test_failed_extraction_can_retry_the_stored_document(
     assert body["status"] == "extracted"
     assert body["extraction_ok"] is True
     assert body["fields"]["ticket_number"]["value"] == "12345678"
+    assert body["review"]["classification"] is not None
+    assert body["review"]["authority_key"] == "tel_aviv"
     assert successful.calls == [("image/png", PNG)]
 
 
@@ -614,3 +655,33 @@ async def test_payment_deadline_not_used_as_appeal_deadline(
     assert resp.status_code == 201
     draft_body = resp.json()["draft"]["body"]
     assert "2099" not in draft_body, "payment_deadline must not appear as appeal deadline"
+
+
+async def test_unknown_deadline_contract_and_confirmed_receipt_date(
+    client: httpx.AsyncClient,
+) -> None:
+    uploaded = await upload(client)
+    assert uploaded.status_code == 201
+    appeal_id = uploaded.json()["id"]
+
+    unknown = await client.get(f"/v1/appeals/{appeal_id}")
+    assert unknown.status_code == 200, unknown.text
+    review = unknown.json()["review"]
+    assert review["deadline"] == {
+        "deadline": None,
+        "days_left": None,
+        "status": "unknown",
+        "basis": None,
+        "source": None,
+    }
+    assert "receipt_date" in {question["key"] for question in review["questions"]}
+
+    confirmed = await client.put(
+        f"/v1/appeals/{appeal_id}/fields",
+        json={**FIELDS_BODY, "receipt_date": "2026-12-01"},
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    deadline = confirmed.json()["review"]["deadline"]
+    assert deadline["deadline"] == "2026-12-31"
+    assert deadline["basis"] == "receipt_date"
+    assert deadline["status"] == "ok"

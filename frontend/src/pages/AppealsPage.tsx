@@ -17,8 +17,10 @@ const FIELD_ORDER = [
   "amount",
   "inspector_note",
   "payment_deadline",
+  "receipt_date",
 ] as const;
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -48,6 +50,7 @@ export function AppealsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
 
   const loadList = useCallback(async () => {
     try {
@@ -78,11 +81,19 @@ export function AppealsPage() {
   async function onUpload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!file) return;
-    await run(async () => {
-      const created = await appealsApi.upload(file);
+    setBusy(true);
+    setError(null);
+    setUploadProgress(0);
+    try {
+      const created = await appealsApi.upload(file, (pct) => setUploadProgress(pct));
+      setAppeal(created);
       void loadList();
-      return created;
-    });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+      setUploadProgress(null);
+    }
   }
 
   return (
@@ -106,10 +117,26 @@ export function AppealsPage() {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp,application/pdf"
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                onChange={(e) => {
+                  const f = e.target.files?.[0] ?? null;
+                  if (f && f.size > MAX_FILE_SIZE) {
+                    setError(t.fileTooLarge);
+                    setFile(null);
+                    e.target.value = "";
+                    return;
+                  }
+                  setError(null);
+                  setFile(f);
+                }}
               />
             </label>
             <span className="muted small">{t.uploadHint}</span>
+            {uploadProgress !== null && (
+              <div>
+                <progress value={uploadProgress} max={100} style={{ width: "100%" }} />
+                <span className="muted small">{t.uploadProgress(uploadProgress)}</span>
+              </div>
+            )}
             <button type="submit" disabled={busy || !file}>
               {busy ? t.uploading : t.upload}
             </button>
@@ -162,6 +189,7 @@ interface FlowProps {
 function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
   const locked = appeal.status === "submitted_by_user" || appeal.status === "cancelled";
   const fieldsConfirmed = !["uploaded", "extracted"].includes(appeal.status);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   return (
     <>
       <div className="row">
@@ -187,13 +215,30 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
       {appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} />}
       {appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
       {!locked && (
-        <button
-          type="button"
-          className="link"
-          onClick={() => window.confirm(t.cancelConfirm) && run(() => appealsApi.cancel(appeal.id))}
-        >
-          {t.cancel}
-        </button>
+        confirmCancel ? (
+          <div className="warning row" role="alertdialog" aria-label={t.cancelConfirm}>
+            <span>{t.cancelConfirm}</span>
+            <button
+              type="button"
+              className="danger"
+              disabled={busy}
+              onClick={() => { setConfirmCancel(false); void run(() => appealsApi.cancel(appeal.id)); }}
+            >
+              {t.cancelYes}
+            </button>
+            <button type="button" className="secondary" onClick={() => setConfirmCancel(false)}>
+              {t.cancelNo}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="link"
+            onClick={() => setConfirmCancel(true)}
+          >
+            {t.cancel}
+          </button>
+        )
       )}
     </>
   );
@@ -204,6 +249,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
     FIELD_ORDER.map((k) => [k, appeal.fields[k]?.value ?? ""]),
   ) as Record<string, string>;
   const [values, setValues] = useState(initial);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => setValues(initial), [appeal.id, appeal.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function viewFile() {
@@ -231,6 +277,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             amount: values.amount || null,
             inspector_note: values.inspector_note || null,
             payment_deadline: values.payment_deadline || null,
+            receipt_date: values.receipt_date || null,
           }),
         );
       }}
@@ -238,11 +285,13 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       <h2>{t.stepFields}</h2>
       {FIELD_ORDER.map((k) => {
         const f = appeal.fields[k];
+        const isMissingRequired = REQUIRED.has(k) && !values[k];
         return (
           <label key={k} data-testid={`field-${k}`}>
             <span className="label">
               {t.fieldLabels[k]}{" "}
-              {f?.uncertain && <span className="badge status-LIMITED">{t.uncertain}</span>}
+              {isMissingRequired && <span className="badge status-FULL">{t.requiredMissing}</span>}
+              {f?.uncertain && !isMissingRequired && <span className="badge status-LIMITED">{t.uncertain}</span>}
               {f?.source === "user" && <span className="muted small">{t.byUser}</span>}
               {f && f.source === "extracted" && f.value !== null && (
                 <span className="muted small">
@@ -270,7 +319,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             ) : (
               <input
                 type={
-                  k === "violation_date" || k === "payment_deadline"
+                  k === "violation_date" || k === "payment_deadline" || k === "receipt_date"
                     ? "date"
                     : k === "violation_time"
                       ? "time"
@@ -294,19 +343,32 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             <button type="button" className="link" onClick={viewFile}>
               {t.viewFile}
             </button>
-            <button
-              type="button"
-              className="link"
-              onClick={() =>
-                window.confirm(t.deleteFileConfirm) &&
-                run(async () => {
-                  await appealsApi.deleteDocument(appeal.id);
-                  return appealsApi.get(appeal.id);
-                })
-              }
-            >
-              {t.deleteFile}
-            </button>
+            {confirmDelete ? (
+              <>
+                <span className="muted small">{t.deleteFileConfirm}</span>
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    void run(async () => {
+                      await appealsApi.deleteDocument(appeal.id);
+                      return appealsApi.get(appeal.id);
+                    });
+                  }}
+                >
+                  {t.deleteFile}
+                </button>
+                <button type="button" className="secondary" onClick={() => setConfirmDelete(false)}>
+                  {t.cancelNo}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="link" onClick={() => setConfirmDelete(true)}>
+                {t.deleteFile}
+              </button>
+            )}
           </>
         )}
         {appeal.document?.deleted && <span className="muted small">{t.fileDeleted}</span>}
@@ -325,8 +387,10 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
       <h2>{t.stepQuestions}</h2>
       {rv.deadline && (
         <p className={rv.deadline.status === "ok" ? "note" : "warning"} data-testid="deadline">
-          {t.deadline}: {formatDate(rv.deadline.deadline)} ·{" "}
-          {rv.deadline.status === "passed" ? t.deadlinePassed : `${rv.deadline.days_left} ${t.daysLeft}`}
+          {t.deadline}:{" "}
+          {rv.deadline.status === "unknown" || !rv.deadline.deadline || rv.deadline.days_left === null
+            ? t.deadlineUnknown
+            : `${formatDate(rv.deadline.deadline)} · ${rv.deadline.status === "passed" ? t.deadlinePassed : `${rv.deadline.days_left} ${t.daysLeft}`}`}
         </p>
       )}
       {rv.warnings.map((w) => (
@@ -407,13 +471,48 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
 
 function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
-  const [body, setBody] = useState(draft.body);
+  const storageKey = `appeal-draft-${appeal.id}`;
+  const [body, setBody] = useState(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved && saved !== draft.body) return saved;
+    } catch { /* private mode */ }
+    return draft.body;
+  });
+  const [copyMsg, setCopyMsg] = useState<string | null>(null);
+  const [autoSaved, setAutoSaved] = useState(false);
   useEffect(() => setBody(draft.body), [draft.id, draft.body]);
   const dirty = body !== draft.body;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const timer = setTimeout(() => {
+      try { localStorage.setItem(storageKey, body); setAutoSaved(true); } catch { /* ignore */ }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [body, dirty, storageKey]);
+
+  useEffect(() => {
+    if (!dirty) {
+      try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+      setAutoSaved(false);
+    }
+  }, [dirty, storageKey]);
+
+  async function copyDraft() {
+    try {
+      await navigator.clipboard.writeText(body);
+      setCopyMsg(t.copyDraftDone);
+    } catch {
+      setCopyMsg(t.copyDraftFailed);
+    }
+    setTimeout(() => setCopyMsg(null), 3000);
+  }
+
   return (
     <div className="card stack">
       <h2>{t.stepDraft}</h2>
-      <p className="muted small">{t.draftHint}</p>
+      <p className="muted small">{t.draftHint}{autoSaved && <> · {t.autoSaved}</>}</p>
       <textarea
         aria-label={t.stepDraft}
         className="letter"
@@ -430,6 +529,14 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       <div className="booking-actions">
         <button type="button" disabled={busy || !dirty} onClick={() => run(() => appealsApi.editDraft(appeal.id, body))}>
           {t.saveDraft}
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => void copyDraft()}
+          aria-live="polite"
+        >
+          {copyMsg ?? t.copyDraft}
         </button>
         <button
           type="button"

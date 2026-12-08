@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import AwareDatetime, BaseModel, field_validator
 
 
 class CalculationStatus(StrEnum):
@@ -18,14 +18,16 @@ class PriceLineItemSchema(BaseModel):
 
 class PriceQuoteRequestSchema(BaseModel):
     lot_or_listing_id: str
-    arrival_at: datetime
-    exit_at: datetime
+    arrival_at: AwareDatetime
+    exit_at: AwareDatetime
     tariff_version: str | None = None
 
     @field_validator("exit_at")
     @classmethod
     def exit_after_arrival(cls, v: datetime, info) -> datetime:
-        if "arrival_at" in info.data and v <= info.data["arrival_at"]:
+        if "arrival_at" in info.data and v.astimezone(UTC) <= info.data["arrival_at"].astimezone(
+            UTC
+        ):
             raise ValueError("exit_at must be after arrival_at")
         return v
 
@@ -44,3 +46,9 @@ class PriceQuoteSchema(BaseModel):
     calculation_status: CalculationStatus
     valid_until: datetime
     unavailable_reason: str | None = None
+    duration_minutes: int | None = None
+    billing_policy: Literal["hourly", "rolling_24_hours", "entry"] | None = None
+    tariff_source_url: str | None = None
+    tariff_effective_from: date | None = None
+    tariff_effective_until: date | None = None
+    calculated_at: datetime | None = None

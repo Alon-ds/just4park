@@ -1,23 +1,27 @@
+import hmac
 import uuid
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import bookings as booking_svc
 from services.marketplace_service.services import quotes as quote_svc
-from services.shared.auth import get_current_user
+from services.shared.auth import get_current_user, require_role
+from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import Quote, User
 from services.shared.schemas.booking import (
     BookingCreate,
     BookingOut,
+    BookingRequestCreate,
     QuoteCreate,
     QuoteOut,
 )
 
 quotes_router = APIRouter(prefix="/v1/quotes", tags=["quotes"])
 router = APIRouter(prefix="/v1/bookings", tags=["bookings"])
+require_host = require_role("host")
 
 
 def _quote_out(quote: Quote) -> QuoteOut:
@@ -73,6 +77,39 @@ async def create_booking(
     return booking
 
 
+@router.post("/requests", response_model=BookingOut, status_code=201)
+async def create_booking_request(
+    body: BookingRequestCreate,
+    response: Response,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    booking, created = await booking_svc.create_booking_request(
+        session, user.id, body.quote_id, body.idempotency_key
+    )
+    if not created:
+        response.status_code = 200
+    return booking
+
+
+@router.post("/{booking_id}/approve", response_model=BookingOut)
+async def approve_booking_request(
+    booking_id: uuid.UUID,
+    host: User = Depends(require_host),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    return await booking_svc.approve_booking_request(session, host.id, booking_id)
+
+
+@router.post("/{booking_id}/decline", response_model=BookingOut)
+async def decline_booking_request(
+    booking_id: uuid.UUID,
+    host: User = Depends(require_host),
+    session: AsyncSession = Depends(get_session),
+) -> BookingOut:
+    return await booking_svc.decline_booking_request(session, host.id, booking_id)
+
+
 @router.get("/mine", response_model=list[BookingOut])
 async def my_bookings(
     user: User = Depends(get_current_user),
@@ -88,3 +125,21 @@ async def cancel_booking(
     session: AsyncSession = Depends(get_session),
 ) -> BookingOut:
     return await booking_svc.cancel_booking(session, user.id, booking_id)
+
+
+def _require_internal_key(x_internal_key: str | None = Header(default=None)) -> None:
+    expected = settings.INTERNAL_API_KEY
+    if (
+        not expected
+        or not x_internal_key
+        or not hmac.compare_digest(x_internal_key.encode(), expected.encode())
+    ):
+        raise AppError("UNAUTHORIZED", "Invalid or missing internal key", 401)
+
+
+@router.post("/expire-stale", dependencies=[Depends(_require_internal_key)])
+async def expire_stale_requests(
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, int]:
+    count = await booking_svc.expire_stale_requests(session)
+    return {"expired": count}

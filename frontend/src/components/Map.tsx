@@ -32,6 +32,8 @@ interface Props {
   markers?: MapMarker[];
   /** Destination / picked point, drawn as a ring. */
   pin?: { lat: number; lon: number } | null;
+  originPin?: { lat: number; lon: number } | null;
+  pendingPin?: { lat: number; lon: number } | null;
   selectedId?: string | null;
   onMarkerClick?: (id: string) => void;
   onMapClick?: (lat: number, lon: number) => void;
@@ -67,6 +69,8 @@ export function Map({
   center = TEL_AVIV_CENTER,
   markers = [],
   pin,
+  originPin,
+  pendingPin,
   selectedId,
   onMarkerClick,
   onMapClick,
@@ -94,6 +98,20 @@ export function Map({
           center={[pin.lat, pin.lon]}
           radius={9}
           pathOptions={{ color: "#111827", weight: 3, fillColor: "#fff", fillOpacity: 0.6 }}
+        />
+      )}
+      {originPin && (
+        <CircleMarker
+          center={[originPin.lat, originPin.lon]}
+          radius={8}
+          pathOptions={{ color: "#1d4ed8", weight: 3, fillOpacity: 0.65 }}
+        />
+      )}
+      {pendingPin && (
+        <CircleMarker
+          center={[pendingPin.lat, pendingPin.lon]}
+          radius={12}
+          pathOptions={{ color: "#2563eb", weight: 3, dashArray: "4 4", fillOpacity: 0.15 }}
         />
       )}
       {markers.map((m) => (

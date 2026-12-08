@@ -51,6 +51,87 @@ export interface LotSearchResult {
   partial_error: string | null;
 }
 
+export interface CoordV2 {
+  lat: number;
+  lon: number;
+}
+
+export interface SearchRequestV2 {
+  destination: CoordV2;
+  origin?: CoordV2 | null;
+  departure_at?: string | null;
+  arrival_at?: string | null;
+  exit_at?: string | null;
+  duration_minutes?: number | null;
+  radius_m?: number;
+  city?: string;
+  max_total_agorot?: number | null;
+  include_unknown_price_alternatives?: boolean;
+  parking_kind?: "public" | "private" | "both";
+  routing_enabled?: boolean;
+}
+
+export interface JourneyLeg {
+  duration_seconds: number | null;
+  status: "exact" | "unavailable";
+  provider: string | null;
+}
+
+export interface PriceEstimate {
+  total_agorot: number | null;
+  status: "exact" | "unavailable";
+  billed_hours: number | null;
+  capped_by_daily_maximum: boolean;
+  unavailable_reason: string | null;
+}
+
+export interface AvailabilityEvidence {
+  tier: "AVAILABLE" | "LIMITED" | "FULL" | "CLOSED" | "UNKNOWN";
+  source: "live" | "forecast" | "sample" | "none";
+  is_stale: boolean;
+  freshness_minutes: number | null;
+  confidence: number;
+}
+
+export interface RankingExplanation {
+  score: number;
+  availability_score: number;
+  price_score: number;
+  drive_score: number;
+  walk_score: number;
+  distance_score: number;
+  reasons: string[];
+  missing: string[];
+  limitations: string[];
+}
+
+export interface RecommendedLot {
+  lot_id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  address: string | null;
+  parking_arrival_at: string | null;
+  destination_arrival_at: string | null;
+  driving: JourneyLeg;
+  walking: JourneyLeg;
+  price: PriceEstimate;
+  availability: AvailabilityEvidence;
+  distance_m: number;
+  ranking: RankingExplanation;
+}
+
+export interface SearchResponseV2 {
+  recommendations: RecommendedLot[];
+  unknown_price_alternatives?: RecommendedLot[];
+  total_candidates: number;
+  shortlisted: number;
+  routing_active: boolean;
+  generated_at: string;
+  constraint_messages: string[];
+  degradation_messages: string[];
+}
+
 export interface ListingSearchItem {
   id: string;
   lat: number;
@@ -132,6 +213,15 @@ export interface Routine {
   /** "HH:MM", Asia/Jerusalem */
   departure_time: string;
   city: string;
+  enabled: boolean;
+  origin_lat: number | null;
+  origin_lon: number | null;
+  /** Multiple matching days; null means use day_of_week (legacy) */
+  days_of_week: number[] | null;
+  duration_minutes: number | null;
+  max_budget_agorot: number | null;
+  radius_m: number | null;
+  parking_kind: "public" | "private" | "both" | null;
 }
 
 export interface RoutineCreate {
@@ -140,6 +230,31 @@ export interface RoutineCreate {
   destination_lon: number;
   day_of_week: number;
   departure_time: string;
+  enabled?: boolean;
+  origin_lat?: number | null;
+  origin_lon?: number | null;
+  days_of_week?: number[] | null;
+  duration_minutes?: number | null;
+  max_budget_agorot?: number | null;
+  radius_m?: number | null;
+  parking_kind?: "public" | "private" | "both" | null;
+}
+
+export interface SavedLocation {
+  id: string;
+  slot: "home" | "work" | null;
+  name: string;
+  address: string;
+  lat: number;
+  lon: number;
+}
+
+export interface SavedLocationCreate {
+  slot?: "home" | "work" | null;
+  name: string;
+  address: string;
+  lat: number;
+  lon: number;
 }
 
 export interface PendingAction {
@@ -213,12 +328,37 @@ export interface Appeal {
   facts: string | null;
   evidence: string | null;
   review: {
-    deadline: { deadline: string; days_left: number; status: "ok" | "soon" | "passed" } | null;
+    deadline: {
+      deadline: string | null;
+      days_left: number | null;
+      status: "ok" | "soon" | "passed" | "unknown";
+      basis?: string | null;
+      source?: string | null;
+    } | null;
     route: AppealRule | null;
     rules: AppealRule[];
     questions: AppealQuestion[];
     warnings: string[];
     can_draft: boolean;
+    classification: {
+      fine_type: string;
+      status: string;
+      method: string;
+      evidence: string[];
+      conflicts: string[];
+      requires_confirmation: boolean;
+    } | null;
+    authority_key: string | null;
+    authority_resolution_status: string | null;
+    procedure: {
+      rule_id: string;
+      version: string;
+      source_url: string;
+      available_procedures: string[];
+      source_citations: Record<string, string>[];
+    } | null;
+    legal_source_version: string | null;
+    processing_status: string | null;
   };
   draft: AppealDraft | null;
   document: {
@@ -265,6 +405,7 @@ export interface AppealFieldsUpdate {
   amount?: string | null;
   inspector_note?: string | null;
   payment_deadline?: string | null;
+  receipt_date?: string | null;
 }
 
 export interface AutofillPackage {
@@ -341,8 +482,12 @@ export interface SearchFormState {
   departureAt: string; // datetime-local value
   arrivalAt: string; // datetime-local value
   arrivalIsManual: boolean;
+  /** When true the user has set a fixed exit time; when false exitAt = arrivalAt + durationMinutes */
+  exitTimeFixed: boolean;
   exitAt: string; // datetime-local value
+  durationMinutes: number; // used when exitTimeFixed is false
   radiusM: number;
   maxPrice: string;
+  includeUnknownPriceAlternatives: boolean;
   parkingKind: ParkingKind;
 }
