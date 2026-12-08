@@ -42,7 +42,9 @@ def test_missing_deployment_secret_fails_without_exposing_values(name: str) -> N
     assert "test-host-key-not-real" not in result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/heads/devloper", "refs/heads/feature", "refs/tags/v1", ""])
+@pytest.mark.parametrize(
+    "ref", ["refs/heads/main", "refs/heads/devloper", "refs/heads/feature", "refs/tags/v1", ""]
+)
 def test_non_release_branch_deployment_fails(ref: str) -> None:
     assert _run(GITHUB_REF=ref).returncode != 0
 
