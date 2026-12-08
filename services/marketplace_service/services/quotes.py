@@ -99,7 +99,9 @@ def covering_window(
         window for window in covering if window.package_type is not PackageType.MONTHLY
     ]
     candidates = valid_monthly or valid_non_monthly or covering
-    return min(candidates, key=lambda window: window.start_at, default=None)
+    if not candidates:
+        return None
+    return min(candidates, key=lambda window: window.start_at)
 
 
 def overlapping_bookings_stmt(
