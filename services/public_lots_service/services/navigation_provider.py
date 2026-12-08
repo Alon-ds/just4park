@@ -91,14 +91,15 @@ def driving_seconds(
     Call through ``routing_policy``, which enforces limits and runs it off the event loop.
     """
     try:
+        departure_options: dict[str, str | bool] = (
+            {"DepartNow": True}
+            if departure is None
+            else {"DepartureTime": departure.astimezone(UTC).isoformat().replace("+00:00", "Z")}
+        )
         result = client.calculate_routes(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
-            **(
-                {"DepartNow": True}
-                if departure is None
-                else {"DepartureTime": departure.astimezone(UTC).isoformat().replace("+00:00", "Z")}
-            ),
+            **departure_options,
             LegAdditionalFeatures=["Summary"],
             TravelMode="Car",
             Traffic={"Usage": "UseTrafficData"},
