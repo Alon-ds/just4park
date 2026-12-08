@@ -10,7 +10,9 @@ describe("forecastLabel", () => {
   });
 
   it.each([
-    [0.01, he.lot.lowAvailability],
+    [0.01, he.lot.almostFull],
+    [0.099, he.lot.almostFull],
+    [0.1, he.lot.lowAvailability],
     [0.34, he.lot.lowAvailability],
     [0.35, he.lot.mediumAvailability],
     [0.69, he.lot.mediumAvailability],

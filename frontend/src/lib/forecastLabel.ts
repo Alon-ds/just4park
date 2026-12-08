@@ -6,6 +6,7 @@ export function forecastLabel(probability: number | null | undefined): string {
     return he.lot.predictionUnavailable;
   }
   if (probability <= 0) return he.lot.predictedFull;
+  if (probability < 0.1) return he.lot.almostFull;
   if (probability < 0.35) return he.lot.lowAvailability;
   if (probability < 0.7) return he.lot.mediumAvailability;
   return he.lot.highAvailability;
