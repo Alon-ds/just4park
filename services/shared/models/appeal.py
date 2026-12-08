@@ -73,6 +73,20 @@ class Appeal(Base):
     # Per-field extraction result: {field: {"value", "confidence", "uncertain", "source"}}
     fields: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     extraction_ok: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Classification fields (Epic 2 remediation)
+    fine_type: Mapped[str | None] = mapped_column(String(30), default=None)
+    classification_status: Mapped[str | None] = mapped_column(String(30), default=None)
+    classification_method: Mapped[str | None] = mapped_column(String(20), default=None)
+    classification_evidence: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    classification_conflicts: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    authority_key: Mapped[str | None] = mapped_column(String(50), default=None)
+    authority_resolution_status: Mapped[str | None] = mapped_column(String(30), default=None)
+    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    user_confirmed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    user_corrections: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
+    knowledge_base_version: Mapped[str | None] = mapped_column(String(50), default=None)
     ground: Mapped[str | None] = mapped_column(String, default=None)
     user_facts: Mapped[str | None] = mapped_column(Text, default=None)
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
