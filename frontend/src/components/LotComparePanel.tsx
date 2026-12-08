@@ -3,6 +3,7 @@ import type { RecommendedLot } from "../api/services";
 import { statusLabel } from "./LotCard";
 import { navigateUrl } from "../lib/places";
 import { forecastLabel } from "../lib/forecastLabel";
+import { currentOccupancyLabel, formatObservationTime } from "../lib/currentOccupancy";
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
@@ -82,7 +83,15 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   },
   {
     label: he.lot.currentOccupancy,
-    get: (lot) => statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier),
+    get: (lot) => currentOccupancyLabel((lot.current_occupancy ?? lot.availability).tier),
+  },
+  {
+    label: he.lot.currentOccupancyFreshness,
+    get: (lot) => {
+      const current = lot.current_occupancy ?? lot.availability;
+      const observed = formatObservationTime(current.observed_at) ?? he.lot.observationUnavailable;
+      return current.is_stale ? `${observed} · ${he.lot.stale}` : observed;
+    },
   },
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? formatMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
   { label: he.lot.walkingDuration, get: (l) => l.walking.status === "exact" ? formatMinutes(l.walking.duration_seconds) : he.lot.routeUnavailable },
@@ -116,9 +125,6 @@ export function LotComparePanel({ lots, onClose }: Props) {
                 <th key={l.lot_id}>
                   {l.name}
                   <br />
-                  <span className={`badge status-${l.availability.tier}`}>
-                    {statusLabel(l.availability.tier)}
-                  </span>
                 </th>
               ))}
             </tr>

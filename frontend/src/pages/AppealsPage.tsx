@@ -389,6 +389,11 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           {rv.deadline.status === "passed" ? t.deadlinePassed : `${rv.deadline.days_left} ${t.daysLeft}`}
         </p>
       )}
+      {!rv.deadline && (
+        <p className="warning" data-testid="deadline-unknown">
+          {t.deadlineUnknown}
+        </p>
+      )}
       {rv.warnings.map((w) => (
         <p key={w} className="warning">
           {w}

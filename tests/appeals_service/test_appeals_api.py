@@ -291,7 +291,8 @@ async def test_full_flow_to_user_submission(
         "[\u05de\u05e1\u05e4\u05e8 \u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea]",
     ]
     assert drafted["review"]["route"]["id"] == "tlv-route"
-    assert drafted["review"]["deadline"]["status"] == "ok"
+    assert drafted["review"]["deadline"] is None
+    assert any("לא ניתן לקבוע" in warning for warning in drafted["review"]["warnings"])
     assert drafted["autofill_sites"] == ["demo", "authority"]
 
     # Cannot approve with placeholders left.
@@ -636,3 +637,4 @@ async def test_payment_deadline_not_used_as_appeal_deadline(
     assert resp.status_code == 201
     draft_body = resp.json()["draft"]["body"]
     assert "2099" not in draft_body, "payment_deadline must not appear as appeal deadline"
+    assert resp.json()["review"]["deadline"] is None

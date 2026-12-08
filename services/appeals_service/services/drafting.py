@@ -100,25 +100,9 @@ def review(
         )
 
     deadline = None
-    raw_date = _value(fields, "violation_date")
-    if raw_date:
-        try:
-            deadline = check_deadline(date.fromisoformat(str(raw_date)), today)
-        except ValueError:
-            deadline = None
-        if deadline and deadline.status == "passed":
-            questions.append(
-                Question(
-                    "deadline",
-                    f"\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05ea \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc ({deadline.deadline:%d/%m/%Y}) \u05e2\u05d1\u05e8. "
-                    "\u05d0\u05dd \u05e7\u05d9\u05d1\u05dc\u05ea \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7 \u05de\u05d0\u05d5\u05d7\u05e8 \u05d9\u05d5\u05ea\u05e8 \u05de\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e2\u05d1\u05d9\u05e8\u05d4, \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea.",
-                    True,
-                )
-            )
-        elif deadline and deadline.status == "soon":
-            warnings.append(
-                f"\u05e0\u05d5\u05ea\u05e8\u05d5 {deadline.days_left} \u05d9\u05de\u05d9\u05dd \u05d1\u05dc\u05d1\u05d3 \u05e2\u05d3 \u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4."
-            )
+    warnings.append(
+        "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e7\u05d1\u05d5\u05e2 \u05de\u05d5\u05e2\u05d3 \u05d4\u05d2\u05e9\u05d4 \u05dc\u05e4\u05d9 \u05d4\u05de\u05d9\u05d3\u05e2 \u05d4\u05de\u05d0\u05d5\u05de\u05ea \u05d4\u05d6\u05de\u05d9\u05df. \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea \u05d4\u05de\u05e0\u05e4\u05d9\u05e7\u05d4."
+    )
 
     if ground not in GROUNDS:
         questions.append(
@@ -170,8 +154,9 @@ def build_draft(
     plate = _value(fields, "vehicle_plate")
     location = _value(fields, "location")
     inspector_note = _value(fields, "inspector_note")
-    deadline = check_deadline(vdate, today)
-    cited = [rules[g.rule_id], rules["gen-cancel-grounds"], rules["gen-deadline"]]
+    # Do not derive legal procedure deadlines from the violation date. A printed payment date
+    # is a separate extracted field and is not evidence of an appeal filing deadline.
+    cited = [rules[g.rule_id], rules["gen-cancel-grounds"]]
     citations = [
         {"id": r.id, "title": r.title, "source": r.source, "quote": _first_sentence(r.text)}
         for r in cited
@@ -210,10 +195,6 @@ def build_draft(
     main = rules[g.rule_id]
     lines.append(f"{n}. {_first_sentence(main.text)} [\u05de\u05e7\u05d5\u05e8: {main.title}]")
     n += 1
-    lines.append(
-        f"{n}. \u05d4\u05d1\u05e7\u05e9\u05d4 \u05de\u05d5\u05d2\u05e9\u05ea \u05d1\u05ea\u05d5\u05da \u05d4\u05de\u05d5\u05e2\u05d3: \u05d4\u05d3\u05d5\u05d7 \u05de\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}, \u05d5\u05d4\u05de\u05d5\u05e2\u05d3 \u05d4\u05de\u05d7\u05d5\u05e9\u05d1 \u05dc\u05d4\u05d2\u05e9\u05d4 "
-        f"\u05d4\u05d5\u05d0 {deadline.deadline:%d/%m/%Y}. [\u05de\u05e7\u05d5\u05e8: {rules['gen-deadline'].title}]"
-    )
     lines += [
         "",
         "\u05dc\u05d0\u05d5\u05e8 \u05d4\u05d0\u05de\u05d5\u05e8, \u05d0\u05d1\u05e7\u05e9 \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7.",

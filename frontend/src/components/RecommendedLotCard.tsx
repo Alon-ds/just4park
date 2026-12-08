@@ -4,6 +4,7 @@ import { navigateUrl } from "../lib/places";
 import type { RecommendedLot } from "../api/services";
 import { statusLabel } from "./LotCard";
 import { forecastLabel as availabilityLabel } from "../lib/forecastLabel";
+import { currentOccupancyLabel, formatObservationTime } from "../lib/currentOccupancy";
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
@@ -52,6 +53,8 @@ function formatPrice(lot: RecommendedLot): string {
 
 interface Props {
   lot: RecommendedLot;
+  durationMinutes?: number;
+  fixedExitAt?: string | null;
   rank?: number;
   selected?: boolean;
   onSelect?: () => void;
@@ -60,14 +63,34 @@ interface Props {
   compareDisabled?: boolean;
 }
 
-export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled }: Props) {
+function formatDuration(minutes: number | null): string | null {
+  if (minutes === null || minutes <= 0) return null;
+  return he.lot.minutes(minutes);
+}
+
+export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
+  const [showForecastFactors, setShowForecastFactors] = useState(false);
   const prediction = lot.arrival_prediction;
   const probability = prediction?.availability_probability;
   const showProbability = probability !== null && probability !== undefined && (
     prediction?.validated_for_production || prediction?.serving_mode === "synthetic"
   );
   const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
+  const currentOccupancy = lot.current_occupancy ?? lot.availability;
+  const currentStatus = currentOccupancyLabel(currentOccupancy.tier);
+  const observedAt = formatObservationTime(currentOccupancy.observed_at);
+  const hasVerifiedForecastFactors = prediction?.validated_for_production
+    && prediction.contributing_factors.length > 0;
+  const arrivalMs = lot.parking_arrival_at ? Date.parse(lot.parking_arrival_at) : NaN;
+  const requestedExitMs = fixedExitAt ? Date.parse(fixedExitAt) : NaN;
+  const candidateExitAt = fixedExitAt
+    ?? (Number.isFinite(arrivalMs) && durationMinutes
+      ? new Date(arrivalMs + durationMinutes * 60_000).toISOString()
+      : null);
+  const actualDurationMinutes = Number.isFinite(arrivalMs) && Number.isFinite(requestedExitMs)
+    ? Math.floor((requestedExitMs - arrivalMs) / 60_000)
+    : durationMinutes ?? null;
 
   return (
     <article
@@ -79,14 +102,12 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
       <header className="card-head">
         {rank !== undefined && <span className="rank-badge">{rank}</span>}
         <h3>{lot.name}</h3>
-        <span className={`badge status-${lot.current_occupancy?.tier ?? lot.availability.tier}`}>
-          {statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier)}
-        </span>
       </header>
 
       <section className="forecast-primary" aria-label={he.lot.futureAvailability}>
         <div className="forecast-primary-head">
           <strong>{he.lot.futureAvailability}</strong>
+          <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
         {prediction?.serving_mode === "synthetic" && (
@@ -114,39 +135,35 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
             <ul>{prediction.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
           </div>
         )}
+        {hasVerifiedForecastFactors && (
+          <>
+            <button
+              type="button"
+              className="link small"
+              aria-expanded={showForecastFactors}
+              onClick={() => setShowForecastFactors((value) => !value)}
+            >
+              {he.lot.whyForecast}
+            </button>
+            {showForecastFactors && (
+              <div className="muted small" role="note">
+                <strong>{he.lot.forecastFactors}</strong>
+                <ul>{prediction.contributing_factors.map((factor) => <li key={factor}>{factor}</li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
       </section>
 
-      <p className="muted small current-occupancy">
-        {he.lot.currentOccupancy}: {statusLabel(lot.current_occupancy?.tier ?? lot.availability.tier)}
-        {lot.current_occupancy?.is_stale && ` · ${he.lot.stale}`}
-      </p>
-
-      {lot.availability.is_stale && (
-        <p className="warning" role="alert">
-          <strong>&#x26A0; {he.lot.stale}</strong>{" "}
-          {he.lot.staleDetail(lot.availability.freshness_minutes)}
-        </p>
-      )}
-      {lot.availability.source === "forecast" && (
-        <p className="note">
-          <strong>{he.lot.forecast}</strong>: {he.lot.forecastDetail}
-        </p>
-      )}
-      {lot.availability.source === "sample" && (
-        <p className="note">
-          <span className="badge sample">{he.lot.sample}</span> {he.lot.sampleDetail}
-        </p>
-      )}
-      {lot.availability.source === "none" && <p className="note">{he.lot.unknownSource}</p>}
-      {!lot.availability.is_stale &&
-        lot.availability.source === "live" &&
-        lot.availability.freshness_minutes !== null && (
-          <p className="muted small">
-            {he.lot.live} &middot; {he.lot.freshness(lot.availability.freshness_minutes)}
-          </p>
-        )}
-
       <dl className="facts">
+        <dt>{he.lot.totalCost}</dt>
+        <dd className="price">{formatPrice(lot)}</dd>
+        <dt>{he.lot.drivingDuration}</dt>
+        <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
+        <dt>{he.lot.walkingDuration}</dt>
+        <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
+        <dt>{he.lot.straightLineDistance}</dt>
+        <dd dir="ltr">{Math.round(lot.distance_m)} {he.common.meters}</dd>
         {lot.address && (
           <>
             <dt>{he.lot.address}</dt>
@@ -155,19 +172,43 @@ export function RecommendedLotCard({ lot, rank, selected, onSelect, comparing, o
         )}
         <dt>{he.lot.parkingArrival}</dt>
         <dd dir="ltr">{formatTime(lot.parking_arrival_at)}</dd>
-        <dt>{he.lot.totalCost}</dt>
-        <dd className="price">{formatPrice(lot)}</dd>
+        {formatDuration(actualDurationMinutes) && (
+          <>
+            <dt>{he.lot.parkingDuration}</dt>
+            <dd>{formatDuration(actualDurationMinutes)}</dd>
+          </>
+        )}
+        {candidateExitAt && (
+          <>
+            <dt>{he.lot.parkingExit}</dt>
+            <dd dir="ltr">{formatTime(candidateExitAt)}</dd>
+          </>
+        )}
         <dt>{he.lot.tariffConfidenceLabel}</dt>
         <dd>{he.lot.tariffConfidence[lot.price.tariff_confidence]}</dd>
-        <dt>{he.lot.walkingDuration}</dt>
-        <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
-        <dt>{he.lot.distance}</dt>
-        <dd dir="ltr">{Math.round(lot.distance_m)} {he.common.meters}</dd>
-        <dt>{he.lot.drivingDuration}</dt>
-        <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.destArrival}</dt>
         <dd dir="ltr">{formatTime(lot.destination_arrival_at)}</dd>
       </dl>
+
+      <section className="current-occupancy" data-testid="current-occupancy" aria-label={he.lot.currentOccupancy}>
+        <strong>{he.lot.currentOccupancy}: {currentStatus}</strong>
+        <p className="muted small">
+          {he.lot.lastObservedAt}: {observedAt ?? he.lot.observationUnavailable}
+        </p>
+        {currentOccupancy.is_stale && (
+          <p className="warning" role="alert">
+            <strong>&#x26A0; {he.lot.stale}</strong>{" "}
+            {he.lot.staleDetail(currentOccupancy.freshness_minutes)}
+          </p>
+        )}
+        {currentOccupancy.source === "forecast" && (
+          <p className="note"><strong>{he.lot.forecast}</strong>: {he.lot.forecastDetail}</p>
+        )}
+        {currentOccupancy.source === "sample" && (
+          <p className="note"><span className="badge sample">{he.lot.sample}</span> {he.lot.sampleDetail}</p>
+        )}
+        {currentOccupancy.source === "none" && <p className="note">{he.lot.unknownSource}</p>}
+      </section>
 
       {lot.ranking.reasons.length > 0 && (
         <ul className="reasons small muted">

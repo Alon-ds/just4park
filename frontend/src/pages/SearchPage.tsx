@@ -37,6 +37,8 @@ interface Results {
   listings: ListingSearchItem[] | null;
   startAt: string;
   endAt: string;
+  durationMinutes: number;
+  fixedExitAt: string | null;
   parkingKind: ParkingKind;
   lotsFailed: boolean;
   listingsFailed: boolean;
@@ -654,6 +656,8 @@ export function SearchPage() {
       listings: listingsRes.status === "fulfilled" ? listingsRes.value : null,
       startAt,
       endAt,
+      durationMinutes,
+      fixedExitAt: exitTimeFixed ? endAt : null,
       parkingKind,
       lotsFailed,
       listingsFailed,
@@ -986,6 +990,8 @@ export function SearchPage() {
                   <RecommendedLotCard
                     key={r.lot_id}
                     lot={r}
+                    durationMinutes={results.durationMinutes}
+                    fixedExitAt={results.fixedExitAt}
                     rank={i + 1}
                     selected={selected === `lot:${r.lot_id}`}
                     onSelect={() => setSelected(`lot:${r.lot_id}`)}
@@ -1017,6 +1023,8 @@ export function SearchPage() {
                   <RecommendedLotCard
                     key={lot.lot_id}
                     lot={lot}
+                    durationMinutes={results.durationMinutes}
+                    fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}
                   />

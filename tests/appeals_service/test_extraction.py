@@ -56,6 +56,26 @@ def test_missing_and_garbage_fields_are_uncertain() -> None:
     assert garbage["authority"]["value"] is None
 
 
+def test_leading_zero_ticket_number_and_hebrew_are_preserved() -> None:
+    raw = {
+        **GOOD_RAW,
+        "ticket_number": {"value": "00123456", "confidence": 0.99},
+        "violation_reason": {"value": "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4", "confidence": 0.99},
+    }
+    fields = extraction.build_fields(raw)
+    assert fields["ticket_number"]["value"] == "00123456"
+    assert fields["violation_reason"]["value"] == "\u05d7\u05e0\u05d9\u05d4 \u05d0\u05e1\u05d5\u05e8\u05d4"
+
+
+@pytest.mark.parametrize("value", [123456, ["123456"], {"number": "123456"}, True])
+def test_non_string_extracted_values_are_unknown(value: Any) -> None:
+    fields = extraction.build_fields(
+        {**GOOD_RAW, "ticket_number": {"value": value, "confidence": 0.99}}
+    )
+    assert fields["ticket_number"]["value"] is None
+    assert fields["ticket_number"]["problem"] == "invalid_type"
+
+
 async def test_model_failure_falls_back_to_manual_entry() -> None:
     extraction.set_extractor(FakeExtractor(fail=True))
     try:

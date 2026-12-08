@@ -274,7 +274,9 @@ def _clean(raw: Any) -> tuple[str | None, float]:
     if not isinstance(raw, dict):
         return None, 0.0
     value = raw.get("value")
-    value = str(value).strip() if value not in (None, "") else None
+    if value is not None and not isinstance(value, str):
+        return None, 0.0
+    value = value.strip() or None if isinstance(value, str) else None
     try:
         conf = float(raw.get("confidence", 0.0))
     except (TypeError, ValueError):
@@ -288,6 +290,8 @@ def _validate(
     """Normalize one field. Returns (value, confidence, problem)."""
     if value is None:
         return None, 0.0, "missing"
+    if name != "ticket_number" and not isinstance(value, str):
+        return None, 0.0, "invalid_type"
     if name == "ticket_number":
         digits = re.sub(r"[\s\-/]", "", value)
         if not re.fullmatch(r"\d{5,15}", digits):

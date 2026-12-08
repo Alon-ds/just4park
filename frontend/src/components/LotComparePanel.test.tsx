@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
 import type { RecommendedLot } from "../api/services";
 import { LotComparePanel } from "./LotComparePanel";
+import { formatObservationTime } from "../lib/currentOccupancy";
 
 const baseLot: RecommendedLot = {
   lot_id: "lot1",
@@ -68,6 +69,55 @@ describe("LotComparePanel", () => {
     );
     expect(forecastRow?.textContent).toContain(he.lot.predictionUnavailable);
     expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
+  });
+
+  it("compares current occupancy and freshness separately from forecast", () => {
+    const prediction = {
+      predicted_status: "AVAILABLE" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: 0.95,
+      confidence: null,
+      reliability: "medium" as const,
+      serving_mode: "production" as const,
+      evidence_volume: 20,
+      effective_sample_size: 10,
+      contributing_factors: [],
+      model_version: "model-v1",
+      source: "validated",
+      limitations: [],
+      unavailable_reason: null,
+      validated_for_production: true,
+    };
+    const current = {
+      tier: "FULL" as const,
+      source: "live" as const,
+      observed_at: "2026-12-08T08:30:00Z",
+      is_stale: true,
+      freshness_minutes: 20,
+      confidence: 1,
+    };
+    render(<LotComparePanel lots={[
+      { ...baseLot, arrival_prediction: prediction, current_occupancy: current },
+      { ...lot2, arrival_prediction: prediction, current_occupancy: current },
+    ]} onClose={vi.fn()} />);
+
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    const currentRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.currentOccupancy),
+    );
+    const freshnessRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.currentOccupancyFreshness),
+    );
+    expect(forecastRow?.textContent).toContain(he.lot.highAvailability);
+    expect(currentRow?.textContent).toContain(he.lot.fullNow);
+    expect(freshnessRow?.textContent).toContain(formatObservationTime(current.observed_at));
+    expect(freshnessRow?.textContent).toContain(he.lot.stale);
+    expect(forecastRow?.textContent).not.toMatch(/\d+%/);
   });
 
   it("compares availability probability separately from model confidence", () => {

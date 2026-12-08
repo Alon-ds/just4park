@@ -47,11 +47,8 @@ def test_authority_normalization() -> None:
     )
 
 
-def test_deadline_statuses() -> None:
-    assert rules.check_deadline(date(2026, 11, 20), TODAY).status == "ok"
-    soon = rules.check_deadline(date(2026, 9, 5), TODAY)
-    assert soon.status == "soon" and soon.days_left == 5
-    assert rules.check_deadline(date(2026, 8, 1), TODAY).status == "passed"
+def test_unverified_deadline_is_unknown() -> None:
+    assert rules.check_deadline(date(2026, 11, 20), TODAY) is None
 
 
 def test_review_asks_for_ground_then_facts() -> None:
@@ -84,11 +81,11 @@ def test_uncertain_or_missing_field_blocks() -> None:
     assert keys == {"field:ticket_number", "field:violation_reason"}
 
 
-def test_passed_deadline_blocks_drafting() -> None:
-    rv = drafting.review(
-        confirmed(violation_date="2026-08-01"), "signage_unclear", FACTS, {}, TODAY
-    )
-    assert "deadline" in {q.key for q in rv.questions if q.blocking}
+def test_unknown_deadline_does_not_block_drafting_and_explains_uncertainty() -> None:
+    rv = drafting.review(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    assert rv.deadline is None
+    assert rv.can_draft
+    assert any("לא ניתן לקבוע" in warning for warning in rv.warnings)
 
 
 def test_unknown_authority_warns_without_route() -> None:
@@ -122,8 +119,9 @@ def test_draft_uses_only_given_facts_and_cites_rules() -> None:
         "\u05de\u05e6\u05d5\u05e8\u05e4\u05d5\u05ea \u05e8\u05d0\u05d9\u05d5\u05ea: \u05e6\u05d9\u05dc\u05d5\u05dd \u05d4\u05ea\u05de\u05e8\u05d5\u05e8"
         in body
     )
-    assert "18/02/2027" in body  # 90 days after 20/11/2026
-    assert {c["id"] for c in citations} == {"gen-signage", "gen-cancel-grounds", "gen-deadline"}
+    assert "18/02/2027" not in body
+    assert "לא ניתן לקבוע" not in body  # guidance belongs in review UI, not the appeal letter
+    assert {c["id"] for c in citations} == {"gen-signage", "gen-cancel-grounds"}
     assert all(c["quote"] for c in citations)
     # The ground text comes from the closed list, the facts only from the user.
     assert rules.GROUNDS["signage_unclear"].label in body

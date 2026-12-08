@@ -90,7 +90,8 @@ const drafted: Appeal = {
   facts: "\u05d4\u05ea\u05de\u05e8\u05d5\u05e8 \u05d4\u05d9\u05d4 \u05de\u05d5\u05e1\u05ea\u05e8",
   review: {
     ...extracted.review,
-    deadline: { deadline: "2027-02-18", days_left: 81, status: "ok" },
+    deadline: null,
+    warnings: ["לא ניתן לקבוע מועד הגשה לפי המידע המאומת הזמין."],
     can_draft: true,
   },
   draft: {
@@ -201,7 +202,8 @@ describe("AppealsPage", () => {
     await openWith(drafted);
     expect(screen.getByTestId("placeholders")).toHaveTextContent("[\u05e9\u05dd \u05de\u05dc\u05d0]");
     expect(screen.getByRole("button", { name: t.approve })).toBeDisabled();
-    expect(screen.getByTestId("deadline")).toHaveTextContent("18/02/2027");
+    expect(screen.queryByTestId("deadline")).not.toBeInTheDocument();
+    expect(screen.getByText(/לא ניתן לקבוע מועד הגשה/)).toBeInTheDocument();
     const box = screen.getByRole("textbox", { name: t.stepDraft });
     await userEvent.clear(box);
     await userEvent.type(box, "\u05dc\u05db\u05d1\u05d5\u05d3 \u05d9\u05e9\u05e8\u05d0\u05dc");

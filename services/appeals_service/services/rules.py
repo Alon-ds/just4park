@@ -3,13 +3,11 @@ authority). Every rule the draft cites comes from these files, never from a mode
 
 import re
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from functools import cache
 from pathlib import Path
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
-DEADLINE_DAYS = 90
-DEADLINE_SOON_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -185,22 +183,20 @@ def normalize_authority(raw: str | None) -> str | None:
 
 @dataclass(frozen=True)
 class DeadlineCheck:
-    deadline: date
-    days_left: int
-    status: str  # "ok" | "soon" | "passed"
-    rule_id: str = "gen-deadline"
+    deadline: date | None
+    days_left: int | None
+    status: str  # "ok" | "soon" | "passed" | "unknown"
+    rule_id: str | None = None
 
 
-def check_deadline(violation_date: date, today: date) -> DeadlineCheck:
-    deadline = violation_date + timedelta(days=DEADLINE_DAYS)
-    days_left = (deadline - today).days
-    if days_left < 0:
-        status = "passed"
-    elif days_left <= DEADLINE_SOON_DAYS:
-        status = "soon"
-    else:
-        status = "ok"
-    return DeadlineCheck(deadline, days_left, status)
+def check_deadline(violation_date: date, today: date) -> DeadlineCheck | None:
+    """No verified, effective legal deadline rule is currently configured.
+
+    Keep the nullable API contract while failing closed. The dates are accepted to retain the
+    call signature for existing integrations, but must never be used to infer a deadline.
+    """
+    del violation_date, today
+    return None
 
 
 def relevant_rules(authority: str | None, reason: str | None, ground: str | None) -> list[Rule]:
@@ -210,7 +206,7 @@ def relevant_rules(authority: str | None, reason: str | None, ground: str | None
     ids: list[str] = []
     if authority in AUTHORITIES:
         ids.append(AUTHORITIES[authority].route_rule)
-    ids += ["gen-deadline", "gen-cancel-grounds"]
+    ids += ["gen-cancel-grounds"]
     if ground in GROUNDS:
         ids.append(GROUNDS[ground].rule_id)
     text = (reason or "").lower()

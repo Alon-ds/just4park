@@ -85,10 +85,44 @@ describe("RecommendedLotCard", () => {
     expect(dds.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("shows stale warning when availability is stale", () => {
-    render(<RecommendedLotCard lot={makeLot({ availability: { tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 15, confidence: 0.5 } })} rank={1} />);
-    expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText(/⚠/)).toBeInTheDocument();
+  it("keeps stale occupancy warnings and observation time inside the current section", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      availability: { tier: "AVAILABLE", source: "live", observed_at: "2026-12-08T08:30:00Z", is_stale: true, freshness_minutes: 15, confidence: 0.5 },
+      current_occupancy: { tier: "AVAILABLE", source: "live", observed_at: "2026-12-08T08:30:00Z", is_stale: true, freshness_minutes: 15, confidence: 0.5 },
+    })} rank={1} />);
+    const current = screen.getByTestId("current-occupancy");
+    expect(current).toContainElement(screen.getByRole("alert"));
+    expect(current).toContainElement(screen.getByText(/10:30/));
+    expect(current).toHaveTextContent(he.lot.availableNow);
+  });
+
+  it.each([
+    ["AVAILABLE", he.lot.availableNow],
+    ["LIMITED", he.lot.partiallyOccupied],
+    ["FULL", he.lot.fullNow],
+    ["CLOSED", he.status.CLOSED],
+    ["UNKNOWN", he.lot.currentStatusUnknown],
+  ] as const)("labels current %s occupancy clearly", (tier, label) => {
+    render(<RecommendedLotCard lot={makeLot({
+      current_occupancy: { tier, source: "live", observed_at: null, is_stale: false, freshness_minutes: null, confidence: 1 },
+    })} />);
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(label);
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.observationUnavailable);
+  });
+
+  it("only offers forecast explanations for validated model factors", async () => {
+    const user = userEvent.setup();
+    const prediction = {
+      ...makePrediction(0.8),
+      serving_mode: "production" as const,
+      validated_for_production: true,
+      contributing_factors: ["weekday evening demand"],
+    };
+    const { rerender } = render(<RecommendedLotCard lot={makeLot({ arrival_prediction: prediction })} />);
+    await user.click(screen.getByRole("button", { name: he.lot.whyForecast }));
+    expect(screen.getByText("weekday evening demand")).toBeInTheDocument();
+    rerender(<RecommendedLotCard lot={makeLot({ arrival_prediction: makePrediction(0.8) })} />);
+    expect(screen.queryByRole("button", { name: he.lot.whyForecast })).not.toBeInTheDocument();
   });
 
   it("shows forecast note for forecast source", () => {
@@ -135,7 +169,7 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).toBeInTheDocument();
     expect(screen.queryByText(/35%/)).not.toBeInTheDocument();
     expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`)).toBeInTheDocument();
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.availableNow);
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
   });
 
