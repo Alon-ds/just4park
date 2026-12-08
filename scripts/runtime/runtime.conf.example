@@ -1,0 +1,78 @@
+# Just4Park permanent local runtime manager - configuration.
+#
+# Copy to scripts/runtime/runtime.conf and adjust for this machine.
+# runtime.conf is git-ignored because the paths are machine-specific.
+# Every value can also be overridden by an environment variable of the
+# same name (e.g. J4P_RT_FRONTEND_PORT=5319 ./start.sh).
+#
+# This file is sourced by bash. Keep it to plain KEY="value" lines.
+
+# --- Canonical source of truth -------------------------------------------
+# Absolute path to the git worktree whose frontend serves the website.
+J4P_RT_WORKTREE="/Users/alon/Desktop/just4park-canonical-integration-20261207"
+
+# The branch that worktree MUST be on before the manager will start it.
+# The manager never checks out, pulls, merges or resets; it only verifies.
+J4P_RT_EXPECTED_BRANCH="integration/canonical-5199"
+
+# --- Frontend ------------------------------------------------------------
+# The single canonical website port. Vite is launched with --strictPort so
+# it refuses to silently move to another port.
+J4P_RT_FRONTEND_PORT="5199"
+J4P_RT_FRONTEND_HOST="127.0.0.1"
+
+# Backend port offset passed to Vite as J4P_BACKEND_PORT_OFFSET.
+#
+# IMPORTANT (root-cause note, 2026-12-08): the healthy, isolated canonical
+# backend services run on 18101-18106, which is offset 10100. Offset 0
+# proxies /api/* to 8001-8006, the STALE "recovered" containers that are
+# wired to the historical database (see
+# docs/audits/canonical-runtime-cutover-2026-12-08.md, which explicitly
+# says not to reconnect the canonical frontend to 8001-8006). A plain
+# `npm run dev` restart defaults this to 0 and silently repoints the site
+# at the wrong backend stack - the leading cause of the recurring breakage.
+# The manager pins this value and verifies it reaches healthy backends.
+J4P_RT_BACKEND_PORT_OFFSET="10100"
+
+# Base backend ports (before the offset is added), in service order:
+# user public-lots marketplace ai appeals cv-edge.
+J4P_RT_BACKEND_BASE_PORTS="8001 8002 8003 8004 8005 8006"
+
+# The /api/* prefixes, aligned 1:1 with J4P_RT_BACKEND_BASE_PORTS, used to
+# health-check each backend THROUGH the live proxy (the real user path).
+J4P_RT_BACKEND_PREFIXES="/api/users /api/lots /api/marketplace /api/assistant /api/appeals /api/cv"
+
+# --- Datastores (checked read-only; never reset, never volume-deleted) ---
+# Isolated canonical Postgres (host:port). Checked with a TCP probe only.
+J4P_RT_DB_HOST="127.0.0.1"
+J4P_RT_DB_PORT="55439"
+
+# --- AWS routing key (checked read-only; no paid API calls are ever made) -
+# Path to the restricted routing API key file, and an optional sidecar file
+# whose contents or mtime indicate expiry. Leave blank to skip.
+J4P_RT_AWS_KEY_FILE=""
+J4P_RT_AWS_KEY_EXPIRY_FILE=""
+
+# --- GIS freshness (read-only) -------------------------------------------
+# Max age in seconds before GIS data is considered stale in doctor output.
+J4P_RT_GIS_MAX_AGE_SECONDS="3600"
+
+# --- Manager state & logs ------------------------------------------------
+J4P_RT_STATE_DIR="${HOME}/.just4park-runtime"
+J4P_RT_LOG_DIR="${HOME}/.just4park-runtime/logs"
+
+# --- Restart-loop guard --------------------------------------------------
+# If the supervised frontend restarts more than MAX times within WINDOW
+# seconds, the supervisor enters a COOLDOWN instead of thrashing.
+J4P_RT_RESTART_MAX="5"
+J4P_RT_RESTART_WINDOW_SECONDS="120"
+J4P_RT_RESTART_COOLDOWN_SECONDS="300"
+
+# --- Health probing by the supervisor ------------------------------------
+# How often the supervisor probes the live frontend, and how many
+# consecutive failures (process alive but not serving) trigger a restart.
+J4P_RT_HEALTH_INTERVAL_SECONDS="30"
+J4P_RT_HEALTH_FAIL_THRESHOLD="3"
+
+# --- launchd -------------------------------------------------------------
+J4P_RT_LAUNCHD_LABEL="com.just4park.runtime"

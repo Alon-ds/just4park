@@ -180,6 +180,34 @@ it. These rules exist so it does not happen twice.
   not as a list of features. State explicitly what the target has
   that the release does not, and confirm it is nothing.
 
+## 6b. Local runtime branch policy (owner-approved 2026-12-08)
+
+Scoped owner decision for the local runtime workflow. It overrides
+§6a's "main is the only integration target" for this workflow ONLY,
+and relaxes nothing else in §6a.
+
+- **`integration/canonical-5199` is the active local serving branch.**
+  It currently serves the live website at http://127.0.0.1:5199/.
+  PRs whose changes must reach the live site target it, until `main`
+  becomes the permanent serving branch.
+- **Promotion is the goal, not divergence.** The fully validated
+  canonical branch is promoted into `main`, after which `main` is the
+  permanent serving branch. Until then, keep the branch close to
+  `main`: rebase regularly, close superseded PRs the day they are
+  superseded, never stack on an unmerged branch, and review a
+  promotion as a diff against its target (all of §6a still applies).
+- **Owner approves every merge.** No auto-merge, no deploy without
+  explicit owner approval. Every approved PR must affect the active
+  site on 5199; do not leave completed, validated functionality
+  running only on secondary preview ports.
+- **One managed runtime owns 5199.** The permanent local runtime
+  manager (`scripts/runtime/`) is the single owner of port 5199 and
+  the canonical worktree. It is config-driven (worktree, branch, port,
+  backend offset) so it can later manage `main` without a rewrite.
+  Claude and Codex otherwise use separate worktrees and preview ports;
+  taking over 5199, or rebuilding the permanent backend from a feature
+  branch, requires a coordinated handoff recorded on issue #59.
+
 ## 7. Definition of done
 
 - [ ] `ruff format` + `ruff check` clean, mypy clean, pytest +
