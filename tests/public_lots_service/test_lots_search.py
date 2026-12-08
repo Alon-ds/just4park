@@ -252,7 +252,7 @@ async def test_missing_tariff_is_neutral_not_best(
 async def test_ingest_rejects_non_ascii_key_with_401(anon_client: httpx.AsyncClient, monkeypatch):
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", "secret")
     resp = await anon_client.post(
-        "/v1/lots/ingest", headers={"X-Internal-Key": "sécret".encode("latin-1")}
+        "/v1/lots/ingest", headers={b"X-Internal-Key": "sécret".encode("latin-1")}
     )
     assert resp.status_code == 401
     assert resp.json()["error"]["code"] == "UNAUTHENTICATED"
