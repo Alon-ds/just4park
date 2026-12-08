@@ -149,12 +149,17 @@ once, several of them stacked on branches that were themselves
 already superseded. Reconciling that cost more than the features in
 it. These rules exist so it does not happen twice.
 
-- **One release line.** `main` is the only integration target. Do
-  not create a second long-lived integration branch to hold "the
-  good version". If `main` is not the good version, fix `main`.
-- **Rebase or merge `main` into your branch at least daily**, and
-  always before asking for review. A branch that cannot state how
-  many commits it is behind `main` is not ready for review.
+- **One release line.** `integration/canonical-5199` is the single
+  active integration and serving branch — the source of truth for
+  the live website at `http://127.0.0.1:5199/`. All completed
+  features, fixes, runtime improvements and infrastructure changes
+  target this branch through PRs. `main` will receive a single
+  validated promotion when the canonical branch is fully verified.
+  Do not create additional long-lived integration branches.
+- **Rebase or merge `integration/canonical-5199` into your branch
+  at least daily**, and always before asking for review. A branch
+  that cannot state how many commits it is behind the integration
+  target is not ready for review.
 - **A branch lives for one task.** If it is still open after a week,
   split it or land it. Long-lived branches are what diverge.
 - **Never stack a PR on an unmerged branch** unless the base PR is
