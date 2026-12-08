@@ -197,6 +197,13 @@ it. These rules exist so it does not happen twice.
       discussion
 - [ ] Branch deleted after merge; roles swap for the next task
 
+## 8. Release activation and rollback
+
+After owner approval and merge into `integration/canonical-5199`:
+- Activate the changes on the live website at `http://127.0.0.1:5199/`.
+- Maintain a verified rollback procedure for every release.
+- Do not accumulate completed features in disconnected branches.
+
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance
 
