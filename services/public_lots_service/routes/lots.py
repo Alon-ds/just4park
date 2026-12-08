@@ -324,7 +324,7 @@ async def search_v2(
             lot = lot_lookup[c.lot_id]
             drive_s, walk_s = await asyncio.gather(
                 _estimate(
-                    routing_policy.drive(user.id, origin, (lot.lat, lot.lon), departure),
+                    routing_policy.drive(user.id, origin, (lot.lat, lot.lon), body.departure_at),
                     f"driving ETA unavailable for lot {c.lot_id}",
                 ),
                 _estimate(

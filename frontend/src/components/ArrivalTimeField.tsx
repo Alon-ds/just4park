@@ -3,6 +3,8 @@ import { he } from "../i18n/he";
 
 export interface ArrivalTimeFieldProps {
   departureAt: string;
+  departNow?: boolean;
+  onDepartNow?: () => void;
   arrivalAt: string;
   arrivalIsManual: boolean;
   exitTimeFixed: boolean;
@@ -20,6 +22,8 @@ export interface ArrivalTimeFieldProps {
 
 export function ArrivalTimeField({
   departureAt,
+  departNow,
+  onDepartNow,
   arrivalAt,
   arrivalIsManual,
   exitTimeFixed,
@@ -48,6 +52,11 @@ export function ArrivalTimeField({
           onChange={(e) => onDepartureChange(e.target.value)}
         />
       </label>
+      {onDepartNow && (departNow ? (
+        <small>{he.arrivalTime.departNow}</small>
+      ) : (
+        <button type="button" onClick={onDepartNow}>{he.arrivalTime.departNow}</button>
+      ))}
 
       <label>
         <span>{he.arrivalTime.arrival}</span>
@@ -71,7 +80,9 @@ export function ArrivalTimeField({
           <span>{he.arrivalTime.autoHint}</span>
           {drivingMins != null && (
             <span data-testid="driving-duration" style={{ marginInlineStart: "0.5rem" }}>
-              {he.arrivalTime.drivingDuration(drivingMins)}
+              {sourceLabel === he.arrivalTime.sourceAmazon
+                ? he.arrivalTime.trafficDrivingDuration(drivingMins)
+                : he.arrivalTime.drivingDuration(drivingMins)}
             </span>
           )}
           {sourceLabel && (

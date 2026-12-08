@@ -23,7 +23,7 @@ vi.mock("../api/services", () => ({
   savedLocationsApi: { list: () => listSavedLocations() },
   lotsApi: {
     searchV2: (p: unknown) => searchV2Spy(p),
-    drivingEta: (o: unknown, d: unknown, at: string) => drivingEta(o, d, at),
+    drivingEta: (o: unknown, d: unknown, at?: string) => drivingEta(o, d, at),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
 }));
@@ -382,7 +382,7 @@ describe("SearchPage redesigned form", () => {
 
   it("fills arrival from a traffic route and allows a manual override", async () => {
     listRoutines.mockResolvedValue([]);
-    drivingEta.mockResolvedValue({ arrival_at: "2026-12-02T15:15:00Z", duration_seconds: 2700 });
+    drivingEta.mockResolvedValue({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 });
     const user = userEvent.setup();
     const original = navigator.geolocation;
     const getCurrentPosition = vi.fn((success: PositionCallback) => success({
@@ -398,9 +398,9 @@ describe("SearchPage redesigned form", () => {
       await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
       await waitFor(() => expect(drivingEta).toHaveBeenCalled());
       expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 60000 }));
-      expect(drivingEta.mock.calls[0][2]).toBe("2026-12-02T14:30:00.000Z");
+      expect(drivingEta.mock.calls[0][2]).toBeUndefined();
       const arrival = screen.getByLabelText(he.arrivalTime.arrival);
-      await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:15"));
+      await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
       await user.clear(arrival);
       await user.type(arrival, "2026-12-02T18:00");
       expect(arrival).toHaveValue("2026-12-02T18:00");
@@ -445,7 +445,7 @@ describe("SearchPage arrival confirmation and constraints", () => {
     listSavedLocations.mockReset().mockResolvedValue([]);
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
-    drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-12-02T15:15:00Z", duration_seconds: 2700 });
+    drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 });
     Object.defineProperty(navigator, "geolocation", {
       configurable: true,
       value: {
@@ -485,17 +485,30 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(await screen.findByRole("heading", { name: he.search.listingsHeading })).toBeInTheDocument();
     expect(screen.queryByText(he.search.arrivalUnconfirmed)).not.toBeInTheDocument();
     expect(searchV2Spy.mock.calls[1][0].arrival_at).toBe(searchListings.mock.calls[0][0].start_at);
-    expect(searchListings.mock.calls[0][0].start_at).toBe(new Date("2026-12-02T14:30:00Z").toISOString());
-    expect(departure.value).toBe("2026-12-02T16:30");
+    expect(searchListings.mock.calls[0][0].start_at).toBe(new Date("2026-12-02T14:00:00Z").toISOString());
+    expect(departure.value).toBe("2026-12-02T16:00");
   });
 
   it("searches private parking with a calculated arrival", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:15"));
+    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
     await click(user, he.search.submit);
     await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
-    expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T15:15:00.000Z");
+    expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
+  });
+
+  it("refreshes a successful live ETA on explicit recalculation", async () => {
+    const { user, arrival } = await ready();
+    await click(user, he.search.calculateArrival);
+    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
+    vi.setSystemTime(new Date("2026-12-02T14:10:00Z"));
+    drivingEta.mockResolvedValue({ departure_at: "2026-12-02T14:10:00Z", arrival_at: "2026-12-02T15:00:00Z", duration_seconds: 3000, source: "amazon_location_routes" });
+    await click(user, he.search.calculateArrival);
+    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:00"));
+    expect(drivingEta).toHaveBeenCalledTimes(2);
+    expect(drivingEta.mock.calls[1][2]).toBeUndefined();
+    expect(screen.getByTestId("driving-duration")).toHaveTextContent(he.arrivalTime.trafficDrivingDuration(50));
   });
 
   it("ignores a route that returns after the departure changed", async () => {
@@ -505,14 +518,14 @@ describe("SearchPage arrival confirmation and constraints", () => {
     await click(user, he.search.calculateArrival);
     await waitFor(() => expect(drivingEta).toHaveBeenCalled());
     fireEvent.change(departure, { target: { value: "2026-12-02T19:00" } });
-    await act(async () => resolve({ arrival_at: "2026-12-02T15:15:00Z", duration_seconds: 2700 }));
+    await act(async () => resolve({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
     expect(arrival).toHaveValue("2026-12-02T19:00");
   });
 
   it("drops the calculated arrival when the route for new inputs fails", async () => {
     const { user, arrival, departure } = await ready();
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:15"));
+    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
     drivingEta.mockRejectedValue(new Error("no route"));
     fireEvent.change(departure, { target: { value: "2026-12-02T19:00" } });
     expect(await screen.findByText(he.search.routeUnavailable)).toBeInTheDocument();

@@ -84,7 +84,7 @@ def driving_seconds(
     client: RoutesClient,
     origin: tuple[float, float],
     destination: tuple[float, float],
-    departure: datetime,
+    departure: datetime | None,
 ) -> int:
     """Blocking AWS driving duration with traffic, without inventing a fallback.
 
@@ -94,7 +94,11 @@ def driving_seconds(
         result = client.calculate_routes(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
-            DepartureTime=departure.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+            **(
+                {"DepartNow": True}
+                if departure is None
+                else {"DepartureTime": departure.astimezone(UTC).isoformat().replace("+00:00", "Z")}
+            ),
             LegAdditionalFeatures=["Summary"],
             TravelMode="Car",
             Traffic={"Usage": "UseTrafficData"},
