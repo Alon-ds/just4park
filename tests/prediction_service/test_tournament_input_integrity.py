@@ -69,18 +69,17 @@ def test_missing_fetch_metadata_cannot_be_real() -> None:
     assert report["synthetic_only"] is True
 
 
-def test_target_fetch_timestamp_is_preserved() -> None:
+def test_target_fetched_after_arrival_is_excluded() -> None:
     raw = frame([0, 15], status=["AVAILABLE", "FULL"])
     raw.loc[1, "fetched_at"] = START + pd.to_timedelta(5, unit="h")
-    row = t.build_examples(t.normalize(raw), 15).iloc[0]
-    assert row["target_fetched_at"] == raw.loc[1, "fetched_at"]
+    assert t.build_examples(t.normalize(raw), 15).empty
 
 
 def test_target_correction_fetched_after_arrival_is_not_used() -> None:
     raw = frame([0, 15], status=["AVAILABLE", "FULL"])
     raw.loc[1, "fetched_at"] = START + pd.to_timedelta(18, unit="min")
     examples = t.build_examples(t.normalize(raw), 15)
-    assert examples["target"].tolist() == [0]
+    assert examples.empty
 
 
 def test_late_unknown_correction_does_not_resurrect_older_binary_label() -> None:
@@ -91,6 +90,13 @@ def test_late_unknown_correction_does_not_resurrect_older_binary_label() -> None
     # the UNKNOWN correction is eligible, it must not fall back to FULL.
     assert examples["target"].tolist() == [0]
     assert examples["target_fetched_at"].tolist() == [raw.loc[1, "fetched_at"]]
+
+
+def test_conflicting_corrections_received_at_same_time_are_quarantined() -> None:
+    raw = frame([0, 15, 15], status=["AVAILABLE", "FULL", "UNKNOWN"])
+    raw.loc[2, "fetched_at"] = raw.loc[1, "fetched_at"]
+    normalized = t.normalize(raw)
+    assert normalized["observed_at"].tolist() == [START]
 
 
 def test_training_label_received_after_split_boundary_is_purged() -> None:

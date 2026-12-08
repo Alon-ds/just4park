@@ -62,8 +62,9 @@ FEATURES = [*TEMPORAL_FEATURES, "cur_limited", "age_seconds", "recent_available_
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
     """Observation rows as lot_id, observed_at, fetched_at, status, source_type.
 
-    Invalid identities and timestamps are dropped. Identical duplicates keep the earliest
-    fetch; conflicting statuses for one lot and observation time are all quarantined.
+    Invalid identities and timestamps are dropped. Exact duplicate rows are removed;
+    corrections with distinct fetch times are retained for point-in-time
+    selection, while conflicting statuses received at the same time are quarantined.
     Non-binary availability values are unknown, not negative labels.
     """
     if "status" in df.columns:
@@ -95,8 +96,12 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     ].copy()
     out["lot_id"] = out["lot_id"].astype(str)
     key = ["lot_id", "observed_at"]
-    conflicting = out.groupby(key)["status"].transform("nunique") > 1
-    out = out[~conflicting].sort_values([*key, "fetched_at"]).drop_duplicates(key)
+    # Distinct fetch times can represent a correction. Keep those versions so
+    # each issue can select only the version known at its own cutoff. If two
+    # conflicting values arrive simultaneously, their order is unknowable.
+    conflicting_fetches = out.groupby([*key, "fetched_at"])["status"].transform("nunique") > 1
+    out = out[~conflicting_fetches]
+    out = out.sort_values([*key, "fetched_at"]).drop_duplicates()
     return out.reset_index(drop=True)
 
 
@@ -161,14 +166,14 @@ def _lot_examples(
     tolerance = pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s")
     # Resolve each issue independently: choose the nearest eligible observed
     # time, then its latest version received by the end of the tolerance
-    # window. Never filter to binary statuses before resolving corrections.
+    # instant. Never filter to binary statuses before resolving corrections.
     matched: list[pd.Series] = []
     for _, candidate in issue.iterrows():
         delta = (targets["target_observed_at"] - candidate["arrival_at"]).abs()
         eligible_targets = targets[
             (delta <= tolerance)
             & (targets["target_observed_at"] > candidate["as_of"])
-            & (targets["target_fetched_at"] <= candidate["arrival_at"] + tolerance)
+            & (targets["target_fetched_at"] <= candidate["arrival_at"])
         ].copy()
         if eligible_targets.empty:
             unmatched = candidate.copy()
@@ -179,9 +184,11 @@ def _lot_examples(
             continue
         eligible_targets["_delta"] = delta.loc[eligible_targets.index]
         nearest = eligible_targets["_delta"].min()
-        selected = eligible_targets[eligible_targets["_delta"] == nearest].sort_values(
-            "target_fetched_at"
-        ).iloc[-1]
+        selected = (
+            eligible_targets[eligible_targets["_delta"] == nearest]
+            .sort_values("target_fetched_at")
+            .iloc[-1]
+        )
         matched.append(pd.concat([candidate, selected.drop(labels="_delta")]))
     joined = pd.DataFrame(matched).reset_index(drop=True)
     for column in ("target_observed_at", "target_fetched_at"):
