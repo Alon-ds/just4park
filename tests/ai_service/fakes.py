@@ -204,6 +204,13 @@ class MockServices:
                     "price": {
                         "status": "unavailable" if total is None else "exact",
                         "total_agorot": total,
+                        "tariff_confidence": "unknown" if total is None else "verified",
+                        "tariff_source": None if total is None else "Synthetic test rate sheet",
+                        "tariff_source_url": None
+                        if total is None
+                        else "https://example.test/rates",
+                        "tariff_verified_at": None if total is None else "2026-12-07T00:00:00Z",
+                        "tariff_observed_at": None if total is None else "2026-12-06T00:00:00Z",
                     },
                     "availability": {
                         "tier": lot["status"],
