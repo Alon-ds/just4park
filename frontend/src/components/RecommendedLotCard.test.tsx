@@ -25,6 +25,8 @@ function makeLot(overrides: Partial<RecommendedLot> = {}): RecommendedLot {
       tariff_source: null,
       tariff_source_url: null,
       tariff_verified_at: null,
+      tariff_confidence: "verified",
+      tariff_observed_at: null,
       applied_tariff_rules: [],
       limitations: [],
     },
@@ -211,6 +213,7 @@ describe("RecommendedLotCard", () => {
         tariff_source: "Official tariff sheet",
         tariff_source_url: "https://example.test/tariff",
         tariff_verified_at: "2026-12-07T00:00:00Z",
+        tariff_observed_at: "2026-12-06T12:00:00Z",
         applied_tariff_rules: ["Billed hourly."],
         limitations: ["Tax treatment is not stated."],
       },
@@ -223,6 +226,21 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText("Billed hourly.")).toBeInTheDocument();
     expect(screen.getByText("Tax treatment is not stated.")).toBeInTheDocument();
     expect(screen.getByText((content) => content.includes("2026"))).toBeInTheDocument();
+    expect(screen.getByText(he.lot.tariffObservedAt)).toBeInTheDocument();
+  });
+
+  it("shows tariff confidence and marks published prices as estimates", () => {
+    const lot = makeLot({
+      price: {
+        ...makeLot().price,
+        status: "estimated",
+        tariff_confidence: "published_estimate",
+      },
+    });
+    render(<RecommendedLotCard lot={lot} rank={1} />);
+    expect(screen.getByText(he.lot.tariffConfidenceLabel)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.tariffConfidence.published_estimate)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.estimatedCost}: ${he.common.shekel}15.50`)).toBeInTheDocument();
   });
 
   it("fires compare toggle callback", async () => {

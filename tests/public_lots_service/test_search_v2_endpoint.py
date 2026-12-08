@@ -40,6 +40,7 @@ def verified_tariffs() -> Callable[[AsyncSession, int], Awaitable[None]]:
             effective_from=date(2030, 1, 1),
             effective_until=date(2030, 12, 31),
             verification_status="verified",
+            collected_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
             verified_at=datetime(2026, 12, 7, tzinfo=UTC),
             raw_source_text=f"Synthetic verified hourly rate: {hourly_agorot} agorot",
             rules=[
@@ -79,6 +80,8 @@ async def test_without_a_budget_an_unknown_price_stays_unknown(
     await lot(db_session, None)
     (found,) = (await search(**stay())).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("unavailable", None)
+    assert found["price"]["tariff_confidence"] == "unknown"
+    assert found["price"]["tariff_observed_at"] is None
     assert found["availability"]["tier"] == "UNKNOWN"
 
 
@@ -91,6 +94,39 @@ async def test_verified_free_parking_satisfies_a_zero_budget(
     await verified_tariffs(db_session, 0)
     (found,) = (await search(**stay(), max_total_agorot=0)).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("exact", 0)
+    assert found["price"]["tariff_confidence"] == "verified"
+    assert found["price"]["tariff_observed_at"] == "2026-12-06T12:00:00Z"
+
+
+async def test_unsupported_verified_tariff_is_partial_and_never_passes_budget(
+    search: Search, db_session: AsyncSession
+) -> None:
+    await lot(db_session, None)
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Verified but unsupported rate sheet",
+        source_url="https://example.com/unsupported-rates",
+        effective_from=date(2030, 1, 1),
+        effective_until=date(2030, 12, 31),
+        verification_status="verified",
+        verified_at=datetime(2026, 12, 7, tzinfo=UTC),
+        collected_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
+        raw_source_text="Verified terms that the calculator cannot represent",
+        rules=[{"type": "weekend_only", "amount_agorot": 1000}],
+    )
+    body = (
+        await search(
+            **stay(),
+            max_total_agorot=100_000,
+            include_unknown_price_alternatives=True,
+        )
+    ).json()
+    assert body["recommendations"] == []
+    (candidate,) = body["unknown_price_alternatives"]
+    assert candidate["price"]["status"] == "unavailable"
+    assert candidate["price"]["tariff_confidence"] == "partial"
+    assert candidate["price"]["total_agorot"] is None
 
 
 @pytest.mark.parametrize(("budget", "count"), [(3999, 0), (4000, 1)])

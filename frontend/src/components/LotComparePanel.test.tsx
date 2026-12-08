@@ -24,6 +24,8 @@ const baseLot: RecommendedLot = {
     tariff_source: "Operator sheet",
     tariff_source_url: null,
     tariff_verified_at: "2026-12-07T00:00:00Z",
+    tariff_confidence: "verified",
+    tariff_observed_at: "2026-12-06T00:00:00Z",
     applied_tariff_rules: [],
     limitations: [],
   },
@@ -53,6 +55,8 @@ describe("LotComparePanel", () => {
     expect(screen.getByText(he.lot.drivingDuration)).toBeInTheDocument();
     expect(screen.getByText(he.lot.totalCost)).toBeInTheDocument();
     expect(screen.getByText(he.lot.tariffSource)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.tariffConfidenceLabel)).toBeInTheDocument();
+    expect(screen.getAllByText(he.lot.tariffConfidence.verified)).toHaveLength(2);
     expect(screen.getAllByRole("cell").filter((cell) => cell.textContent?.startsWith("Operator sheet")))
       .toHaveLength(2);
   });

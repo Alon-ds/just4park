@@ -147,6 +147,15 @@ class PriceEstimateSchema(BaseModel):
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
 
+    @model_validator(mode="after")
+    def _price_requires_supported_evidence(self) -> PriceEstimateSchema:
+        if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
+            if self.total_agorot is not None:
+                raise ValueError("partial or unknown tariff evidence cannot include a price")
+        if self.status == PriceStatus.unavailable and self.total_agorot is not None:
+            raise ValueError("unavailable calculations cannot include a price")
+        return self
+
 
 class AvailabilityEvidenceSchema(BaseModel):
     tier: AvailabilityTier

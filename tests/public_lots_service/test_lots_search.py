@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.gis_client import GISLotRaw
+from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
 from tests.public_lots_service.conftest import CENTER, add_lot, add_snapshot
@@ -122,6 +123,40 @@ async def test_price_endpoint_matches_verified_quote_policy(
     assert response.json()["calculation_status"] == "unavailable"
     assert response.json()["total_agorot"] is None
     assert response.json()["unavailable_reason"] == post.json()["unavailable_reason"]
+
+
+async def test_price_quote_exposes_verified_tariff_evidence(
+    authed_client: httpx.AsyncClient, db_session: AsyncSession, seeded_lots
+):
+    observed_at = datetime(2026, 12, 4, 12, tzinfo=UTC)
+    await upsert_tariff(
+        db_session,
+        lot_id="near",
+        source_name="Official rate sheet",
+        source_url="https://example.test/rates",
+        effective_from=date(2026, 1, 1),
+        effective_until=None,
+        verification_status="verified",
+        raw_source_text="Hourly rate, ILS 5",
+        rules=[{"type": "hourly", "amount_agorot": 500, "increment_minutes": 60}],
+        collected_at=observed_at,
+        verified_at=observed_at,
+    )
+    await db_session.commit()
+    response = await authed_client.post(
+        "/v1/pricing/quote",
+        json={
+            "lot_or_listing_id": "near",
+            "arrival_at": "2026-12-05T10:00:00Z",
+            "exit_at": "2026-12-05T11:00:00Z",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["tariff_confidence"] == "verified"
+    assert body["tariff_source"] == "Official rate sheet"
+    assert body["tariff_observed_at"] == observed_at.isoformat().replace("+00:00", "Z")
+    assert body["total_agorot"] == 500
 
 
 async def test_price_endpoint_returns_unavailable_when_tariff_missing(

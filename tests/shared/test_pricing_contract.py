@@ -6,6 +6,7 @@ from services.shared.schemas.pricing_contract import (
     CalculationStatus,
     PriceQuoteRequestSchema,
     PriceQuoteSchema,
+    TariffConfidence,
 )
 
 
@@ -34,6 +35,7 @@ def test_spans_midnight_flag():
         spans_midnight=True,
         spans_weekend=False,
         calculation_status=CalculationStatus.exact,
+        tariff_confidence=TariffConfidence.verified,
         valid_until=_utc("2026-12-05T23:00:00"),
     )
     assert quote.spans_midnight is True
@@ -52,6 +54,24 @@ def test_spans_weekend_friday_to_saturday():
         spans_midnight=True,
         spans_weekend=True,
         calculation_status=CalculationStatus.exact,
+        tariff_confidence=TariffConfidence.verified,
         valid_until=_utc("2026-12-04T21:00:00"),
     )
     assert quote.spans_weekend is True
+
+
+def test_unknown_tariff_confidence_cannot_carry_a_price():
+    with pytest.raises(ValueError, match="cannot include a price"):
+        PriceQuoteSchema(
+            id="q3",
+            lot_or_listing_id="lot1",
+            arrival_at=_utc("2026-12-05T10:00:00"),
+            exit_at=_utc("2026-12-05T11:00:00"),
+            total_agorot=500,
+            line_items=[],
+            tariff_source="test",
+            spans_midnight=False,
+            spans_weekend=False,
+            calculation_status=CalculationStatus.exact,
+            valid_until=_utc("2026-12-05T12:00:00"),
+        )

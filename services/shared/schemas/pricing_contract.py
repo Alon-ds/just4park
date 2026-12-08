@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 
 class CalculationStatus(StrEnum):
@@ -66,3 +68,13 @@ class PriceQuoteSchema(BaseModel):
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     calculated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _price_requires_supported_evidence(self) -> PriceQuoteSchema:
+        if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
+            if self.total_agorot is not None or self.line_items:
+                raise ValueError("partial or unknown tariff evidence cannot include a price")
+        if self.calculation_status == CalculationStatus.unavailable:
+            if self.total_agorot is not None or self.line_items:
+                raise ValueError("unavailable calculations cannot include a price")
+        return self

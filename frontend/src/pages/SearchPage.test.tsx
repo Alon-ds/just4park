@@ -84,6 +84,8 @@ function makeRecommendedLot(id: string, overrides: Partial<RecommendedLot> = {})
       tariff_source: null,
       tariff_source_url: null,
       tariff_verified_at: null,
+      tariff_confidence: "unknown",
+      tariff_observed_at: null,
       applied_tariff_rules: [],
       limitations: ["not verified"],
     },
