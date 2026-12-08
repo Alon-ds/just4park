@@ -49,6 +49,14 @@ def test_cancelled_and_missing_end_are_not_treated_as_active():
     assert event_activation(missing_end, BASE, 32, 34).activation is None
 
 
+def test_future_known_event_and_unverified_coverage_are_unknown_or_inactive():
+    value = event()
+    future_known = Event(value.key, BASE + timedelta(minutes=1), value.starts_at, value.ends_at, 32, 34)
+    unverified = Event(value.key, value.known_at, value.starts_at, value.ends_at, 32, 34, source_coverage_verified=False)
+    assert event_activation(future_known, BASE, 32, 34).activation == 0.0
+    assert event_activation(unverified, BASE, 32, 34).activation is None
+
+
 def test_timezone_midnight_and_route_distance(monkeypatch):
     from zoneinfo import ZoneInfo
 

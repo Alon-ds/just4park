@@ -16,6 +16,7 @@ class Event:
     cancelled: bool = False
     attendance: int | None = None
     route: tuple[tuple[float, float], ...] | None = None
+    source_coverage_verified: bool = True
 
 
 def distance_m(lat: float, lon: float, other_lat: float, other_lon: float) -> float:
@@ -79,7 +80,7 @@ def distance_to_route_m(lat: float, lon: float, route: tuple[tuple[float, float]
     longitude_scale = latitude_scale * cos(radians(lat))
     point_x, point_y = lon * longitude_scale, lat * latitude_scale
     best = float("inf")
-    for (lat1, lon1), (lat2, lon2) in zip(route, route[1:]):
+    for (lat1, lon1), (lat2, lon2) in zip(route, route[1:], strict=False):
         x1, y1 = lon1 * longitude_scale, lat1 * latitude_scale
         x2, y2 = lon2 * longitude_scale, lat2 * latitude_scale
         dx, dy = x2 - x1, y2 - y1
@@ -96,6 +97,8 @@ def event_activation(event: Event, at: datetime, lat: float, lon: float) -> Even
             raise ValueError("event timestamps and query time must be timezone-aware")
     if event.ends_at is not None and (event.ends_at.tzinfo is None or event.ends_at.utcoffset() is None):
         raise ValueError("event timestamps and query time must be timezone-aware")
+    if event.ends_at is not None and event.ends_at < event.starts_at:
+        raise ValueError("event end must not precede event start")
     if event.attendance is not None and event.attendance < 0:
         raise ValueError("expected attendance must be nonnegative")
     uncertain = event.attendance is None
@@ -107,7 +110,11 @@ def event_activation(event: Event, at: datetime, lat: float, lon: float) -> Even
     )
     window_start = event.starts_at - timedelta(minutes=90)
     window_end = None if event.ends_at is None else event.ends_at + timedelta(minutes=60)
-    if event.cancelled:
+    if not event.source_coverage_verified:
+        activation = None
+    elif event.known_at > at:
+        activation = 0.0
+    elif event.cancelled:
         activation = 0.0
     elif window_end is None:
         activation = None

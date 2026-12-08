@@ -5,6 +5,22 @@ x-local-logging: &local-logging
     max-file: "5"
 
 services:
+  frontend:
+    restart: unless-stopped
+    logging: *local-logging
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
+    environment:
+      J4P_PROXY_USE_DOCKER_DNS: "true"
+    ports:
+      - "127.0.0.1:5199:5199"
+    volumes:
+      - ./frontend:/app
+      - frontend_node_modules:/app/node_modules
+
   postgres:
     image: pgvector/pgvector:pg16
     mem_limit: 768m
@@ -17,7 +33,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: just4park
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infra/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
@@ -41,7 +57,7 @@ services:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -59,7 +75,7 @@ services:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -93,9 +109,9 @@ services:
     environment:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
-      MARKETPLACE_REQUEST_BOOKING_ENABLED: "true"
+      MARKETPLACE_REQUEST_BOOKING_ENABLED: ${MARKETPLACE_REQUEST_BOOKING_ENABLED:-false}
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
     depends_on:
       postgres:
         condition: service_healthy
@@ -116,7 +132,7 @@ services:
       PUBLIC_LOTS_SERVICE_URL: http://public-lots-service:8002
       MARKETPLACE_SERVICE_URL: http://marketplace-service:8003
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
     depends_on:
       postgres:
         condition: service_healthy
@@ -152,7 +168,7 @@ services:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
     ports:
-      - "8005:8005"
+      - "127.0.0.1:8005:8005"
     depends_on:
       postgres:
         condition: service_healthy
@@ -170,7 +186,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
       PUBLIC_LOTS_SERVICE_URL: http://public-lots-service:8002
     ports:
-      - "8006:8006"
+      - "127.0.0.1:8006:8006"
     volumes:
       - cv_videos:/app/data/cv_videos  # uploaded demo videos survive restarts
     depends_on:
@@ -182,3 +198,4 @@ services:
 volumes:
   pgdata:
   cv_videos:
+  frontend_node_modules:
