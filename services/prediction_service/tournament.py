@@ -22,6 +22,7 @@ import hashlib
 import json
 import pickle
 import time
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -32,6 +33,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from services.prediction_service.forecast import evaluate_model
+from services.prediction_service.temporal import observation_known_as_of
 
 HORIZONS_MINUTES = (15, 30, 60, 120)
 BASELINES = ("persistence", "seasonal_mean", "markov")
@@ -59,20 +61,48 @@ TEMPORAL_FEATURES = [
 FEATURES = [*TEMPORAL_FEATURES, "cur_limited", "age_seconds", "recent_available_share"]
 
 
-def normalize(df: pd.DataFrame) -> pd.DataFrame:
-    """Observation rows as lot_id, observed_at, fetched_at, status, source_type.
+def normalize(
+    df: pd.DataFrame, *, as_of: pd.Timestamp | None = None, synthetic_compat: bool = False
+) -> pd.DataFrame:
+    """Normalize versioned observations without erasing provider corrections.
 
-    Invalid identities and timestamps are dropped. Identical duplicates keep the earliest
-    fetch; conflicting statuses for one lot and observation time are all quarantined.
-    Non-binary availability values are unknown, not negative labels.
+    Invalid identities and timestamps are dropped. With ``as_of``, only versions known by
+    that aware cutoff are returned. Conflicting statuses at the same observation and fetch
+    time are retained with ``conflict=True`` so callers can exclude and report them. Later
+    provider corrections remain separate versions. Non-binary values are unknown labels.
     """
+    if as_of is not None and (as_of.tzinfo is None or as_of.utcoffset() is None):
+        raise ValueError("as_of must be timezone-aware")
     if "status" in df.columns:
         status = df["status"].fillna("").astype(str)
     else:
         status = df["available"].map({0: "FULL", 1: "AVAILABLE"}).fillna("UNKNOWN")
-    observed = pd.to_datetime(df["observed_at"], utc=True, format="ISO8601", errors="coerce")
+
+    def aware(value: object) -> bool:
+        if value is None or pd.isna(value):
+            return False
+        try:
+            stamp = pd.Timestamp(value)
+            return stamp.tzinfo is not None and stamp.utcoffset() is not None
+        except (TypeError, ValueError):
+            return False
+
+    observed_raw = df["observed_at"]
+    has_fetch = "fetched_at" in df.columns
+    fetched_raw = df["fetched_at"] if has_fetch else pd.Series([pd.NaT] * len(df), index=df.index)
+    if not has_fetch and synthetic_compat and "source_type" in df.columns:
+        fetched_raw = fetched_raw.where(df["source_type"] != "synthetic", observed_raw)
+    aware_rows = pd.Series(
+        [
+            aware(observed_at) and aware(fetched_at)
+            for observed_at, fetched_at in zip(observed_raw, fetched_raw, strict=True)
+        ],
+        index=df.index,
+        dtype=bool,
+    )
+    observed = pd.to_datetime(observed_raw, utc=True, format="ISO8601", errors="coerce")
     fetched = (
-        pd.to_datetime(df["fetched_at"], utc=True, format="ISO8601", errors="coerce")
+        pd.to_datetime(fetched_raw, utc=True, format="ISO8601", errors="coerce")
         if "fetched_at" in df.columns
         else observed
     )
@@ -83,10 +113,16 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
             "fetched_at": fetched,
             "status": status,
             "source_type": df["source_type"].astype(str) if "source_type" in df.columns else "",
+            "source_record_id": (
+                df["source_record_id"].fillna("").astype(str)
+                if "source_record_id" in df.columns
+                else ""
+            ),
         }
     )
     out = out[
-        out["lot_id"].notna()
+        aware_rows
+        & out["lot_id"].notna()
         & (out["lot_id"] != "")
         & out["observed_at"].notna()
         & out["fetched_at"].notna()
@@ -94,10 +130,24 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
         & (out["status"] != "")
     ].copy()
     out["lot_id"] = out["lot_id"].astype(str)
-    key = ["lot_id", "observed_at"]
-    conflicting = out.groupby(key)["status"].transform("nunique") > 1
-    out = out[~conflicting].sort_values([*key, "fetched_at"]).drop_duplicates(key)
-    return out.reset_index(drop=True)
+    cutoff = (
+        pd.Timestamp(as_of).to_pydatetime()
+        if as_of is not None
+        else datetime.max.replace(tzinfo=UTC)
+    )
+    known = [
+        observation_known_as_of(observed_at.to_pydatetime(), fetched_at.to_pydatetime(), cutoff)
+        for observed_at, fetched_at in zip(out["observed_at"], out["fetched_at"], strict=True)
+    ]
+    out = out.loc[known].copy()
+    version_key = ["lot_id", "observed_at", "fetched_at"]
+    out["conflict"] = out.groupby(version_key, dropna=False)["status"].transform("nunique") > 1
+    identity = [*version_key, "source_record_id", "status", "source_type"]
+    return (
+        out.sort_values([*version_key, "source_record_id", "status", "source_type"], kind="stable")
+        .drop_duplicates(identity)
+        .reset_index(drop=True)
+    )
 
 
 def provenance(obs: pd.DataFrame) -> str:
@@ -176,6 +226,9 @@ def build_examples(
     obs: pd.DataFrame, horizon_minutes: int, issue_stride_minutes: int | None = None
 ) -> pd.DataFrame:
     """Point-in-time supervised rows for one horizon, from ``normalize`` output."""
+    obs = obs[~obs["conflict"]].copy() if "conflict" in obs.columns else obs
+    if obs.empty:
+        return pd.DataFrame()
     horizon = pd.to_timedelta(horizon_minutes, unit="min")
     parts = [_lot_examples(lot, horizon, issue_stride_minutes) for _, lot in obs.groupby("lot_id")]
     rows = pd.concat([p[0] for p in parts], ignore_index=True)
@@ -399,7 +452,7 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
 
 def feature_schema_sha256() -> str:
     schema = {
-        "input_integrity_version": 2,
+        "input_integrity_version": 3,
         "features": FEATURES,
         "labels": LABELS,
         "target_tolerance_seconds": TARGET_TOLERANCE_SECONDS,
@@ -417,22 +470,29 @@ def dataset_sha256(obs: pd.DataFrame) -> str:
 
 
 def run_experiment(
-    df: pd.DataFrame, horizon_minutes: int = 30, issue_stride_minutes: int | None = None
+    df: pd.DataFrame,
+    horizon_minutes: int = 30,
+    issue_stride_minutes: int | None = None,
+    *,
+    as_of: pd.Timestamp | None = None,
 ) -> dict[str, Any]:
-    """Run the tournament for one horizon and bind the report to its inputs."""
+    """Run a tournament, requiring an aware cutoff for real-data experiments."""
     # Inspect raw provenance before filtering can discard synthetic or unproven rows.
     input_origin = provenance(df)
-    obs = normalize(df)
+    obs = normalize(df, as_of=as_of)
     origin = provenance(obs) if input_origin == "real" else input_origin
     base: dict[str, Any] = {
         "provenance": origin,
         "synthetic_only": origin != "real",
         "horizon_minutes": horizon_minutes,
+        "as_of": pd.Timestamp(as_of).tz_convert("UTC").isoformat() if as_of is not None else None,
         "dataset_sha256": dataset_sha256(obs),
         "feature_schema_sha256": feature_schema_sha256(),
         "calibration_verified": False,  # requires independent review of this report
         "independent_review": False,
     }
+    if origin == "real" and as_of is None:
+        return {**base, "error": "real-data experiments require an explicit as_of cutoff"}
     if obs.empty:
         return {**base, "error": "no labelled examples"}
     examples = build_examples(obs, horizon_minutes, issue_stride_minutes)

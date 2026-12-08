@@ -181,21 +181,57 @@ def test_validate_all_uses_supplied_reference_time() -> None:
 def test_deduplicate_collapses_conflicting_provider_rows() -> None:
     observed_at = datetime(2026, 12, 2, 17, 0, tzinfo=UTC)
     rows = [
-        RawObservation("tlv_123", observed_at, "AVAILABLE", gis_timestamp="provider-1"),
-        RawObservation("tlv_123", observed_at, "FULL", gis_timestamp="provider-1"),
+        RawObservation(
+            "tlv_123", observed_at, "AVAILABLE", gis_timestamp="provider-1", fetched_at=observed_at
+        ),
+        RawObservation(
+            "tlv_123", observed_at, "FULL", gis_timestamp="provider-1", fetched_at=observed_at
+        ),
     ]
-    assert deduplicate(rows) == [rows[0]]
+    assert deduplicate(rows) == []
+    assert deduplicate(list(reversed(rows))) == []
 
 
 def test_audit_reports_conflicting_provider_rows() -> None:
     observed_at = datetime(2026, 12, 2, 17, 0, tzinfo=UTC)
     rows = [
-        RawObservation("tlv_123", observed_at, "AVAILABLE", gis_timestamp="provider-1"),
-        RawObservation("tlv_123", observed_at, "FULL", gis_timestamp="provider-1"),
+        RawObservation(
+            "tlv_123", observed_at, "AVAILABLE", gis_timestamp="provider-1", fetched_at=observed_at
+        ),
+        RawObservation(
+            "tlv_123", observed_at, "FULL", gis_timestamp="provider-1", fetched_at=observed_at
+        ),
     ]
     report = audit(rows, now=datetime(2026, 12, 2, 18, 0, tzinfo=UTC))
     assert report.duplicate_observations == 1
     assert report.conflicting_observations == 1
+    assert report.valid_availability_observations == 0
+
+
+def test_audit_excludes_observation_fetched_after_cutoff() -> None:
+    observed_at = datetime(2026, 12, 2, 17, 0, tzinfo=UTC)
+    cutoff = datetime(2026, 12, 2, 18, 0, tzinfo=UTC)
+    rows = [
+        RawObservation(
+            "tlv_123", observed_at, "AVAILABLE", fetched_at=cutoff + timedelta(seconds=1)
+        )
+    ]
+
+    report = audit(rows, now=cutoff)
+
+    assert report.unique_observations == 0
+    assert report.valid_availability_observations == 0
+    assert report.rejected_invalid == 1
+
+
+def test_audit_requires_fetch_timestamp_for_point_in_time_eligibility() -> None:
+    cutoff = datetime(2026, 12, 2, 18, 0, tzinfo=UTC)
+    row = RawObservation("tlv_123", cutoff - timedelta(minutes=1), "AVAILABLE")
+
+    report = audit([row], now=cutoff)
+
+    assert report.unique_observations == 0
+    assert report.rejected_invalid == 1
 
 
 def test_validate_observation_rejects_empty_lot_id() -> None:
@@ -347,7 +383,7 @@ _T1 = datetime(2026, 12, 1, 10, 30, tzinfo=UTC)
 
 
 def _obs(lot: str, t: datetime, status: str = "AVAILABLE") -> RawObservation:
-    return RawObservation(lot_id=lot, observed_at=t, status=status)
+    return RawObservation(lot_id=lot, observed_at=t, status=status, fetched_at=t)
 
 
 def test_deduplicate_removes_exact_duplicates() -> None:
