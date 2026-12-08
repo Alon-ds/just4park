@@ -19,7 +19,7 @@ jobs:
 
       - name: Reject unresolved merge conflict markers
         run: |
-          if rg -n --hidden --glob '!.git/**' --glob '!node_modules/**' --glob '!*.lock' '^(<<<<<<<|=======|>>>>>>>)' .; then
+          if git grep -n -E '^(<<<<<<<|=======|>>>>>>>)' -- . ':!*.lock'; then
             echo 'Unresolved merge conflict markers found.'
             exit 1
           fi

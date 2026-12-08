@@ -59,6 +59,7 @@ def explain_scenario(predict: object, features: dict, reference: dict) -> list[t
         reverse=True,
     )
 
+
 @dataclass(frozen=True)
 class EventActivation:
     """Per-event spatial and temporal activation; never a parking probability adjustment."""
@@ -85,8 +86,14 @@ def distance_to_route_m(lat: float, lon: float, route: tuple[tuple[float, float]
         x2, y2 = lon2 * longitude_scale, lat2 * latitude_scale
         dx, dy = x2 - x1, y2 - y1
         length_squared = dx * dx + dy * dy
-        fraction = 0.0 if length_squared == 0 else max(0.0, min(1.0, ((point_x - x1) * dx + (point_y - y1) * dy) / length_squared))
-        best = min(best, sqrt((point_x - x1 - fraction * dx) ** 2 + (point_y - y1 - fraction * dy) ** 2))
+        fraction = (
+            0.0
+            if length_squared == 0
+            else max(0.0, min(1.0, ((point_x - x1) * dx + (point_y - y1) * dy) / length_squared))
+        )
+        best = min(
+            best, sqrt((point_x - x1 - fraction * dx) ** 2 + (point_y - y1 - fraction * dy) ** 2)
+        )
     return best
 
 
@@ -95,14 +102,19 @@ def event_activation(event: Event, at: datetime, lat: float, lon: float) -> Even
     for value in (event.known_at, event.starts_at, at):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("event timestamps and query time must be timezone-aware")
-    if event.ends_at is not None and (event.ends_at.tzinfo is None or event.ends_at.utcoffset() is None):
+    if event.ends_at is not None and (
+        event.ends_at.tzinfo is None or event.ends_at.utcoffset() is None
+    ):
         raise ValueError("event timestamps and query time must be timezone-aware")
     if event.ends_at is not None and event.ends_at < event.starts_at:
         raise ValueError("event end must not precede event start")
     if event.attendance is not None and event.attendance < 0:
         raise ValueError("expected attendance must be nonnegative")
     uncertain = event.attendance is None
-    radius = 1000.0 if uncertain or event.attendance <= 8000 else 2000.0
+    if event.attendance is None:
+        radius = 1000.0
+    else:
+        radius = 1000.0 if event.attendance <= 8000 else 2000.0
     distance = (
         distance_to_route_m(lat, lon, event.route)
         if event.route is not None
@@ -120,4 +132,6 @@ def event_activation(event: Event, at: datetime, lat: float, lon: float) -> Even
         activation = None
     else:
         activation = float(window_start <= at < window_end and distance <= radius)
-    return EventActivation(event.key, activation, radius, uncertain, distance, window_start, window_end)
+    return EventActivation(
+        event.key, activation, radius, uncertain, distance, window_start, window_end
+    )
