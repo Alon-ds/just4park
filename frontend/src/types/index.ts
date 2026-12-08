@@ -95,6 +95,7 @@ export interface PriceEstimate {
 export interface AvailabilityEvidence {
   tier: "AVAILABLE" | "LIMITED" | "FULL" | "CLOSED" | "UNKNOWN";
   source: "live" | "forecast" | "sample" | "none";
+  observed_at?: string | null;
   is_stale: boolean;
   freshness_minutes: number | null;
   confidence: number;

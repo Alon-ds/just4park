@@ -78,18 +78,23 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
   );
   const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
-  const currentStatus = currentOccupancyLabel(currentOccupancy.tier);
-  const observedAt = formatObservationTime(currentOccupancy.observed_at);
+  const currentStatus = currentOccupancyLabel(currentOccupancy.tier, currentOccupancy.source);
+  const observedAt = currentOccupancy.source === "live"
+    ? formatObservationTime(currentOccupancy.observed_at)
+    : null;
   const hasVerifiedForecastFactors = prediction?.validated_for_production
     && prediction.contributing_factors.length > 0;
   const arrivalMs = lot.parking_arrival_at ? Date.parse(lot.parking_arrival_at) : NaN;
   const requestedExitMs = fixedExitAt ? Date.parse(fixedExitAt) : NaN;
-  const candidateExitAt = fixedExitAt
-    ?? (Number.isFinite(arrivalMs) && durationMinutes
+  const candidateExitAt = fixedExitAt && Number.isFinite(requestedExitMs)
+    ? fixedExitAt
+    : !fixedExitAt && Number.isFinite(arrivalMs) && durationMinutes
       ? new Date(arrivalMs + durationMinutes * 60_000).toISOString()
-      : null);
-  const actualDurationMinutes = Number.isFinite(arrivalMs) && Number.isFinite(requestedExitMs)
-    ? Math.floor((requestedExitMs - arrivalMs) / 60_000)
+      : null;
+  const actualDurationMinutes = fixedExitAt
+    ? Number.isFinite(arrivalMs) && Number.isFinite(requestedExitMs)
+      ? Math.floor((requestedExitMs - arrivalMs) / 60_000)
+      : null
     : durationMinutes ?? null;
 
   return (
@@ -195,7 +200,7 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
         <p className="muted small">
           {he.lot.lastObservedAt}: {observedAt ?? he.lot.observationUnavailable}
         </p>
-        {currentOccupancy.is_stale && (
+        {currentOccupancy.source === "live" && currentOccupancy.is_stale && (
           <p className="warning" role="alert">
             <strong>&#x26A0; {he.lot.stale}</strong>{" "}
             {he.lot.staleDetail(currentOccupancy.freshness_minutes)}

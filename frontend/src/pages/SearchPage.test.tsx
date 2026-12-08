@@ -312,6 +312,30 @@ describe("SearchPage redesigned form", () => {
     await pickDestination(user);
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(3));
+    expect(screen.getByLabelText(he.search.sortBy)).toBeInTheDocument();
+  });
+
+  it("sorts the available recommendations by verified total price", async () => {
+    const makePriced = (id: string, total_agorot: number) => makeRecommendedLot(id, {
+      price: {
+        total_agorot, status: "exact", billed_hours: 1, capped_by_daily_maximum: false,
+        unavailable_reason: null, tariff_source: "fixture", tariff_source_url: null,
+        tariff_verified_at: "2026-11-29T00:00:00Z", tariff_confidence: "verified",
+        tariff_observed_at: "2026-11-29T00:00:00Z", applied_tariff_rules: [], limitations: [],
+      },
+    });
+    searchV2Spy.mockResolvedValue(makeV2Response([
+      makePriced("expensive", 3000), makePriced("cheap", 1000),
+    ]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "price");
+    const cards = screen.getAllByTestId("recommended-lot-card");
+    expect(within(cards[0]).getByRole("heading")).toHaveTextContent("Lot cheap");
+    expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot expensive");
   });
 
   it("does not render or warn about private listings when searching public parking", async () => {

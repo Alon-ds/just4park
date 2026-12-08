@@ -83,14 +83,19 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   },
   {
     label: he.lot.currentOccupancy,
-    get: (lot) => currentOccupancyLabel((lot.current_occupancy ?? lot.availability).tier),
+    get: (lot) => {
+      const current = lot.current_occupancy ?? lot.availability;
+      return currentOccupancyLabel(current.tier, current.source);
+    },
   },
   {
     label: he.lot.currentOccupancyFreshness,
     get: (lot) => {
       const current = lot.current_occupancy ?? lot.availability;
-      const observed = formatObservationTime(current.observed_at) ?? he.lot.observationUnavailable;
-      return current.is_stale ? `${observed} · ${he.lot.stale}` : observed;
+      const observed = current.source === "live"
+        ? formatObservationTime(current.observed_at) ?? he.lot.observationUnavailable
+        : he.lot.observationUnavailable;
+      return current.source === "live" && current.is_stale ? `${observed} · ${he.lot.stale}` : observed;
     },
   },
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? formatMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
@@ -104,7 +109,7 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
     label: he.lot.tariffSource,
     get: formatTariffSource,
   },
-  { label: he.lot.distance, get: (l) => `${Math.round(l.distance_m)} ${he.common.meters}` },
+  { label: he.lot.straightLineDistance, get: (l) => `${Math.round(l.distance_m)} ${he.common.meters}` },
 ];
 
 export function LotComparePanel({ lots, onClose }: Props) {

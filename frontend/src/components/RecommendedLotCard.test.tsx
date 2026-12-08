@@ -69,6 +69,21 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(`${he.common.shekel}15.50`)).toBeInTheDocument();
   });
 
+  it("shows candidate-specific duration and exit time from the result arrival", () => {
+    render(<RecommendedLotCard lot={makeLot()} durationMinutes={90} />);
+    const facts = screen.getByRole("article");
+    expect(facts).toHaveTextContent(he.lot.parkingDuration);
+    expect(facts).toHaveTextContent(he.lot.minutes(90));
+    expect(facts).toHaveTextContent(he.lot.parkingExit);
+    expect(facts).toHaveTextContent("11:00");
+  });
+
+  it("calculates parking duration against a fixed exit time", () => {
+    render(<RecommendedLotCard lot={makeLot()} durationMinutes={120} fixedExitAt="2026-12-03T12:00:00+02:00" />);
+    expect(screen.getByRole("article")).toHaveTextContent(he.lot.minutes(150));
+    expect(screen.getByRole("article")).toHaveTextContent("12:00");
+  });
+
   it("shows free cost for zero agorot", () => {
     render(<RecommendedLotCard lot={makeLot({ price: { ...makeLot().price, total_agorot: 0, billed_hours: 0 } })} rank={1} />);
     expect(screen.getByText(he.lot.freeCost)).toBeInTheDocument();
@@ -108,6 +123,18 @@ describe("RecommendedLotCard", () => {
     })} />);
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(label);
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.observationUnavailable);
+  });
+
+  it("does not present fallback forecast occupancy as a live current observation", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      current_occupancy: { tier: "FULL", source: "forecast", observed_at: null, is_stale: false, freshness_minutes: null, confidence: 0.5 },
+      arrival_prediction: { ...makePrediction(0.95), validated_for_production: true, serving_mode: "production" },
+    })} />);
+    const current = screen.getByTestId("current-occupancy");
+    expect(current).toHaveTextContent(he.lot.currentStatusUnknown);
+    expect(current).toHaveTextContent(he.lot.observationUnavailable);
+    expect(screen.getByText(he.lot.highAvailability)).toBeInTheDocument();
+    expect(current).not.toHaveTextContent(he.lot.fullNow);
   });
 
   it("only offers forecast explanations for validated model factors", async () => {

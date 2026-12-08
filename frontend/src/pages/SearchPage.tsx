@@ -960,7 +960,7 @@ export function SearchPage() {
             <section>
               <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <h2>{he.search.topLotsHeading}</h2>
-                {results.recommendations.length > 3 && (
+                {results.recommendations.length > 1 && (
                   <div className="row" style={{ gap: ".4rem" }}>
                     <label className="inline small">
                       {he.search.sortBy}
@@ -976,9 +976,11 @@ export function SearchPage() {
                         <option value="driving">{he.search.sortDriving}</option>
                       </select>
                     </label>
-                    <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
-                      {showAllLots ? he.search.showTopLots : he.search.showAllLots}
-                    </button>
+                    {results.recommendations.length > 3 && (
+                      <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
+                        {showAllLots ? he.search.showTopLots : he.search.showAllLots}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

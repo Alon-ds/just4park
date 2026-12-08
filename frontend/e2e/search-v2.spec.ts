@@ -38,12 +38,14 @@ const forecastResponse = () => ({
     {
       ...lot,
       name: "Zero chance fixture",
+      parking_arrival_at: "2026-12-08T02:00:00+02:00",
+      destination_arrival_at: "2026-12-08T02:12:00+02:00",
       price: { status: "exact", total_agorot: 2000, billed_hours: 2,
         capped_by_daily_maximum: false, unavailable_reason: null,
         tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
         tariff_verified_at: "2026-12-07T00:00:00Z", tariff_confidence: "verified",
         tariff_observed_at: "2026-12-06T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
-      current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
+      current_occupancy: { tier: "AVAILABLE", source: "live", observed_at: "2026-12-08T00:00:00Z", is_stale: true, freshness_minutes: 15, confidence: 1 },
       arrival_prediction: {
         predicted_status: "FULL", target_arrival_at: "2026-12-08T00:00:00Z",
         issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
@@ -58,12 +60,14 @@ const forecastResponse = () => ({
       ...lot,
       lot_id: "e2e-lot-b",
       name: "Other fixture",
+      parking_arrival_at: "2026-12-08T02:10:00+02:00",
+      destination_arrival_at: "2026-12-08T02:22:00+02:00",
       price: { status: "exact", total_agorot: 4000, billed_hours: 2,
         capped_by_daily_maximum: false, unavailable_reason: null,
         tariff_source: "Synthetic tariff", tariff_source_url: "https://example.test/tariff",
         tariff_verified_at: "2026-12-07T00:00:00Z", tariff_confidence: "verified",
         tariff_observed_at: "2026-12-06T00:00:00Z", applied_tariff_rules: ["Hourly"], limitations: [] },
-      current_occupancy: { tier: "FULL", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 },
+      current_occupancy: { tier: "FULL", source: "live", observed_at: "2026-12-08T00:10:00Z", is_stale: false, freshness_minutes: 2, confidence: 1 },
       arrival_prediction: {
         predicted_status: "AVAILABLE", target_arrival_at: "2026-12-08T00:00:00Z",
         issued_at: "2026-12-07T22:00:00Z", horizon_minutes: 120, model_horizon_minutes: 120,
@@ -124,7 +128,7 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 
-test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }) => {
+test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }, testInfo) => {
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
   }));
@@ -134,6 +138,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: forecastResponse() }));
   await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
   await page.goto("/");
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-search-controls.png"), fullPage: true });
   const destination = page.getByPlaceholder(he.search.addressPlaceholder);
   await destination.fill("\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1");
   await page.getByRole("option").first().click();
@@ -143,7 +148,10 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(cards.first()).toContainText(he.lot.predictedFull);
   await expect(cards.first()).not.toContainText(/\d+%/);
   await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
-  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.status.AVAILABLE}`);
+  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.lot.availableNow}`);
+  await expect(cards.first().getByTestId("current-occupancy")).toContainText(he.lot.stale);
+  await expect(cards.first()).toContainText(he.lot.parkingDuration);
+  await expect(cards.first()).toContainText(he.lot.parkingExit);
   await expect(cards.first()).toContainText("20.00");
   await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveCount(0);
   await expect(cards.nth(1)).toContainText(he.lot.highAvailability);
@@ -157,4 +165,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(comparison).toContainText(he.status.FULL);
   await expect(comparison).toContainText("20.00");
   await expect(comparison).toContainText("40.00");
+  await cards.first().getByRole("button", { name: he.lot.showTariffs }).click();
+  await expect(cards.first().getByRole("note")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-comparison-tariff.png"), fullPage: true });
 });
