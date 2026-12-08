@@ -171,28 +171,39 @@ def load_rules() -> dict[str, Rule]:
 
 
 def normalize_authority(raw: str | None) -> str | None:
-    """Map free text (from the ticket or the user) to a known authority key, or None."""
+    """Map a complete authority label or alias without matching incidental address text."""
     if not raw:
         return None
     value = raw.strip().lower()
     if value in AUTHORITIES:
         return value
     for a in AUTHORITIES.values():
-        if a.name.lower() in value or any(alias in value for alias in a.aliases):
+        if value == a.name.lower() or value in a.aliases:
             return a.key
+    for prefix in ("\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea ", "\u05e2\u05d9\u05e8\u05d9\u05ea "):
+        if value.startswith(prefix):
+            stripped = value[len(prefix) :]
+            for a in AUTHORITIES.values():
+                if stripped == a.name.lower() or stripped in a.aliases:
+                    return a.key
     return None
 
 
 @dataclass(frozen=True)
 class DeadlineCheck:
-    deadline: date
-    days_left: int
-    status: str  # "ok" | "soon" | "passed"
+    deadline: date | None
+    days_left: int | None
+    status: str  # "ok" | "soon" | "passed" | "unknown"
+    basis: str | None = None
+    source: str | None = None
     rule_id: str = "gen-deadline"
 
 
-def check_deadline(violation_date: date, today: date) -> DeadlineCheck:
-    deadline = violation_date + timedelta(days=DEADLINE_DAYS)
+def check_deadline(receipt_date: date | None, today: date) -> DeadlineCheck:
+    """Calculate only from a confirmed receipt date; otherwise leave the deadline unknown."""
+    if receipt_date is None:
+        return DeadlineCheck(None, None, "unknown")
+    deadline = receipt_date + timedelta(days=30)
     days_left = (deadline - today).days
     if days_left < 0:
         status = "passed"
@@ -200,7 +211,13 @@ def check_deadline(violation_date: date, today: date) -> DeadlineCheck:
         status = "soon"
     else:
         status = "ok"
-    return DeadlineCheck(deadline, days_left, status)
+    return DeadlineCheck(
+        deadline,
+        days_left,
+        status,
+        basis="receipt_date",
+        source="https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx",
+    )
 
 
 def relevant_rules(authority: str | None, reason: str | None, ground: str | None) -> list[Rule]:
