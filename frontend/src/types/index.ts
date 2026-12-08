@@ -355,12 +355,37 @@ export interface Appeal {
   facts: string | null;
   evidence: string | null;
   review: {
-    deadline: { deadline: string; days_left: number; status: "ok" | "soon" | "passed" } | null;
+    deadline: {
+      deadline: string | null;
+      days_left: number | null;
+      status: "ok" | "soon" | "passed" | "unknown";
+      basis?: string | null;
+      source?: string | null;
+    } | null;
     route: AppealRule | null;
     rules: AppealRule[];
     questions: AppealQuestion[];
     warnings: string[];
     can_draft: boolean;
+    classification: {
+      fine_type: string;
+      status: string;
+      method: string;
+      evidence: string[];
+      conflicts: string[];
+      requires_confirmation: boolean;
+    } | null;
+    authority_key: string | null;
+    authority_resolution_status: string | null;
+    procedure: {
+      rule_id: string;
+      version: string;
+      source_url: string;
+      available_procedures: string[];
+      source_citations: Record<string, string>[];
+    } | null;
+    legal_source_version: string | null;
+    processing_status: string | null;
   };
   draft: AppealDraft | null;
   document: {
@@ -407,6 +432,7 @@ export interface AppealFieldsUpdate {
   amount?: string | null;
   inspector_note?: string | null;
   payment_deadline?: string | null;
+  receipt_date?: string | null;
 }
 
 export interface AutofillPackage {
