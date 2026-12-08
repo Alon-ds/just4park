@@ -188,7 +188,8 @@ def test_deduplicate_collapses_conflicting_provider_rows() -> None:
             "tlv_123", observed_at, "FULL", gis_timestamp="provider-1", fetched_at=observed_at
         ),
     ]
-    assert deduplicate(rows) == [rows[0]]
+    assert deduplicate(rows) == []
+    assert deduplicate(list(reversed(rows))) == []
 
 
 def test_audit_reports_conflicting_provider_rows() -> None:
@@ -204,6 +205,7 @@ def test_audit_reports_conflicting_provider_rows() -> None:
     report = audit(rows, now=datetime(2026, 12, 2, 18, 0, tzinfo=UTC))
     assert report.duplicate_observations == 1
     assert report.conflicting_observations == 1
+    assert report.valid_availability_observations == 0
 
 
 def test_audit_excludes_observation_fetched_after_cutoff() -> None:

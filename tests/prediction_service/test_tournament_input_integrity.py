@@ -47,6 +47,17 @@ def test_malformed_timestamp_does_not_crash_normalization() -> None:
     assert len(t.normalize(raw)) == 1
 
 
+@pytest.mark.parametrize("column", ["observed_at", "fetched_at"])
+def test_naive_real_timestamp_is_quarantined_before_utc_conversion(column: str) -> None:
+    raw = frame([0, 15])
+    raw[column] = raw[column].dt.tz_localize(None)
+    assert t.normalize(raw).empty
+
+
+def test_missing_real_fetch_timestamp_is_quarantined() -> None:
+    assert t.normalize(frame([0, 15]).drop(columns="fetched_at")).empty
+
+
 def test_empty_normalized_input_has_structured_error() -> None:
     report = t.run_experiment(frame([0]).iloc[:0])
     assert report["error"] == "no labelled examples"

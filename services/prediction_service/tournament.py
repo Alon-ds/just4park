@@ -75,9 +75,32 @@ def normalize(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None) -> pd.Data
         status = df["status"].fillna("").astype(str)
     else:
         status = df["available"].map({0: "FULL", 1: "AVAILABLE"}).fillna("UNKNOWN")
-    observed = pd.to_datetime(df["observed_at"], utc=True, format="ISO8601", errors="coerce")
+
+    def aware(value: object) -> bool:
+        if value is None or pd.isna(value):
+            return False
+        try:
+            stamp = pd.Timestamp(value)
+            return stamp.tzinfo is not None and stamp.utcoffset() is not None
+        except (TypeError, ValueError):
+            return False
+
+    observed_raw = df["observed_at"]
+    has_fetch = "fetched_at" in df.columns
+    fetched_raw = df["fetched_at"] if has_fetch else observed_raw
+    aware_rows = pd.Series(
+        [
+            aware(observed_at) and aware(fetched_at)
+            for observed_at, fetched_at in zip(observed_raw, fetched_raw, strict=True)
+        ],
+        index=df.index,
+        dtype=bool,
+    )
+    if not has_fetch and "source_type" in df.columns:
+        aware_rows &= df["source_type"] != REAL_SOURCE_TYPE
+    observed = pd.to_datetime(observed_raw, utc=True, format="ISO8601", errors="coerce")
     fetched = (
-        pd.to_datetime(df["fetched_at"], utc=True, format="ISO8601", errors="coerce")
+        pd.to_datetime(fetched_raw, utc=True, format="ISO8601", errors="coerce")
         if "fetched_at" in df.columns
         else observed
     )
@@ -96,7 +119,8 @@ def normalize(df: pd.DataFrame, *, as_of: pd.Timestamp | None = None) -> pd.Data
         }
     )
     out = out[
-        out["lot_id"].notna()
+        aware_rows
+        & out["lot_id"].notna()
         & (out["lot_id"] != "")
         & out["observed_at"].notna()
         & out["fetched_at"].notna()

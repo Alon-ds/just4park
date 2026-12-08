@@ -51,8 +51,7 @@ def deduplicate(observations: Sequence[RawObservation]) -> list[RawObservation]:
     """Select the latest known version per observation and provider identity.
 
     Preserves all original records in the caller's store; this function only
-    filters the in-memory list. Tied conflicting statuses remain deterministic
-    and are separately counted by ``audit``.
+    filters the in-memory list. Tied conflicting statuses are quarantined.
     """
     grouped: dict[tuple[str, datetime, str, str], list[RawObservation]] = {}
     for obs in observations:
@@ -67,7 +66,9 @@ def deduplicate(observations: Sequence[RawObservation]) -> list[RawObservation]:
             candidates = [row for row, fetched_at in dated if fetched_at.astimezone(UTC) == latest]
         else:
             candidates = rows
-        result.append(min(candidates, key=lambda row: (row.status, row.source, row.gis_timestamp)))
+        if len({row.status for row in candidates}) != 1:
+            continue
+        result.append(candidates[0])
     return sorted(
         result,
         key=lambda row: (
@@ -177,7 +178,7 @@ def audit(
         report.conflicting_observations += max(0, len(latest_statuses) - 1)
     deduped = deduplicate(valid)
     report.unique_observations = len(deduped)
-    report.duplicate_observations = len(valid) - len(deduped)
+    report.duplicate_observations = sum(len(rows) - 1 for rows in provider_rows.values())
 
     # Availability coverage
     valid_avail = [o for o in deduped if o.status not in ("UNKNOWN", *_EXCLUDABLE_STATUSES)]
