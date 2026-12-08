@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 
 class CalculationStatus(StrEnum):
@@ -20,7 +20,7 @@ class PriceQuoteRequestSchema(BaseModel):
     lot_or_listing_id: str
     arrival_at: AwareDatetime
     exit_at: AwareDatetime
-    tariff_version: str | None = None
+    tariff_version: int | None = Field(default=None, gt=0, strict=True)
 
     @field_validator("exit_at")
     @classmethod
@@ -51,4 +51,7 @@ class PriceQuoteSchema(BaseModel):
     tariff_source_url: str | None = None
     tariff_effective_from: date | None = None
     tariff_effective_until: date | None = None
+    tariff_verified_at: datetime | None = None
+    applied_tariff_rules: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
     calculated_at: datetime | None = None

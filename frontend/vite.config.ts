@@ -13,11 +13,18 @@ const services: Record<string, number> = {
   "/api/cv": 8006,
 };
 
+// Local integration previews may point at an isolated service set (for example
+// 18101-18106) without changing the default developer or production ports.
+const backendPortOffset = Number(process.env.J4P_BACKEND_PORT_OFFSET ?? "0");
+if (!Number.isInteger(backendPortOffset) || backendPortOffset < 0 || backendPortOffset > 20_000) {
+  throw new Error("J4P_BACKEND_PORT_OFFSET must be an integer between 0 and 20000");
+}
+
 const proxy = Object.fromEntries(
   Object.entries(services).map(([prefix, port]) => [
     prefix,
     {
-      target: `http://127.0.0.1:${port}`,
+      target: `http://127.0.0.1:${port + backendPortOffset}`,
       changeOrigin: false,
       rewrite: (path: string) => path.slice(prefix.length),
     },

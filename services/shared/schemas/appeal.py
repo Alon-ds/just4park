@@ -37,7 +37,6 @@ class FieldsUpdate(BaseModel):
     amount: str | None = Field(default=None, max_length=20)
     inspector_note: str | None = Field(default=None, max_length=2000)
     payment_deadline: date | None = None
-    receipt_date: date | None = None
 
 
 class AnswersUpdate(BaseModel):
@@ -86,11 +85,9 @@ class QuestionOut(BaseModel):
 
 
 class DeadlineOut(BaseModel):
-    deadline: date | None
-    days_left: int | None
-    status: Literal["ok", "soon", "passed", "unknown"]
-    basis: str | None = None
-    source: str | None = None
+    deadline: date
+    days_left: int
+    status: Literal["ok", "soon", "passed"]
 
 
 class ReviewOut(BaseModel):
@@ -100,33 +97,6 @@ class ReviewOut(BaseModel):
     questions: list[QuestionOut]
     warnings: list[str]
     can_draft: bool
-    classification: "ClassificationOut | None" = None
-    authority_key: str | None = None
-    authority_resolution_status: str | None = None
-    procedure: "ProcedureOut | None" = None
-    legal_source_version: str | None = None
-    processing_status: str | None = None
-
-
-class ClassificationOut(BaseModel):
-    fine_type: str
-    status: str
-    method: str
-    evidence: list[str]
-    conflicts: list[str]
-    requires_confirmation: bool
-
-
-class ProcedureOut(BaseModel):
-    rule_id: str
-    version: str
-    procedure_type: str
-    description: str
-    deadline_days: int
-    deadline_basis: str
-    selection_status: str
-    source_url: str
-    alternatives: list[str]
 
 
 class CitationOut(BaseModel):

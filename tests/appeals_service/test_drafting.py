@@ -10,7 +10,6 @@ def confirmed(**overrides: str) -> dict[str, dict[str, object]]:
         "ticket_number": "12345678",
         "authority": "tel_aviv",
         "violation_date": "2026-11-20",
-        "receipt_date": "2026-11-20",
         "violation_reason": "\u05d7\u05e0\u05d9\u05d4 \u05d1\u05d0\u05d6\u05d5\u05e8 \u05d0\u05d3\u05d5\u05dd \u05dc\u05d1\u05df",
         "vehicle_plate": "1234567",
         "location": "\u05e8\u05d7\u05d5\u05d1 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3 100",
@@ -42,7 +41,6 @@ def test_authority_normalization() -> None:
         == "tel_aviv"
     )
     assert rules.normalize_authority("Tel Aviv") == "tel_aviv"
-    assert rules.normalize_authority("Street Tel Aviv 12") is None
     assert (
         rules.normalize_authority("\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea \u05d0\u05d9\u05dc\u05ea")
         is None
@@ -51,10 +49,9 @@ def test_authority_normalization() -> None:
 
 def test_deadline_statuses() -> None:
     assert rules.check_deadline(date(2026, 11, 20), TODAY).status == "ok"
-    soon = rules.check_deadline(date(2026, 11, 10), TODAY)
-    assert soon.status == "soon" and soon.days_left == 11
-    assert rules.check_deadline(date(2026, 10, 29), TODAY).status == "passed"
-    assert rules.check_deadline(None, TODAY).status == "unknown"
+    soon = rules.check_deadline(date(2026, 9, 5), TODAY)
+    assert soon.status == "soon" and soon.days_left == 5
+    assert rules.check_deadline(date(2026, 8, 1), TODAY).status == "passed"
 
 
 def test_review_asks_for_ground_then_facts() -> None:
@@ -88,7 +85,9 @@ def test_uncertain_or_missing_field_blocks() -> None:
 
 
 def test_passed_deadline_blocks_drafting() -> None:
-    rv = drafting.review(confirmed(receipt_date="2026-10-29"), "signage_unclear", FACTS, {}, TODAY)
+    rv = drafting.review(
+        confirmed(violation_date="2026-08-01"), "signage_unclear", FACTS, {}, TODAY
+    )
     assert "deadline" in {q.key for q in rv.questions if q.blocking}
 
 
@@ -123,7 +122,7 @@ def test_draft_uses_only_given_facts_and_cites_rules() -> None:
         "\u05de\u05e6\u05d5\u05e8\u05e4\u05d5\u05ea \u05e8\u05d0\u05d9\u05d5\u05ea: \u05e6\u05d9\u05dc\u05d5\u05dd \u05d4\u05ea\u05de\u05e8\u05d5\u05e8"
         in body
     )
-    assert "20/12/2026" in body  # 30 days after the confirmed receipt date
+    assert "18/02/2027" in body  # 90 days after 20/11/2026
     assert {c["id"] for c in citations} == {"gen-signage", "gen-cancel-grounds", "gen-deadline"}
     assert all(c["quote"] for c in citations)
     # The ground text comes from the closed list, the facts only from the user.

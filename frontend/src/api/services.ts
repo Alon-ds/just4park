@@ -85,8 +85,8 @@ export const savedLocationsApi = {
 };
 
 export const lotsApi = {
-  drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at: string) =>
-    http.post<{ arrival_at: string; duration_seconds: number; source?: string; computed_at?: string; traffic_data_available?: boolean }>(`${API.lots}/v1/navigation/driving-eta`, {
+  drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at?: string) =>
+    http.post<{ departure_at?: string; arrival_at: string; duration_seconds: number; source?: string; computed_at?: string; traffic_data_available?: boolean }>(`${API.lots}/v1/navigation/driving-eta`, {
       origin,
       destination,
       departure_at,

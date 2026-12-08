@@ -15,7 +15,18 @@ const baseLot: RecommendedLot = {
   availability: { tier: "AVAILABLE", is_stale: false, freshness_minutes: 2, source: "live", confidence: 0.95 },
   driving: { status: "exact", duration_seconds: 300, provider: null },
   walking: { status: "exact", duration_seconds: 600, provider: null },
-  price: { status: "exact", total_agorot: 1500, billed_hours: null, capped_by_daily_maximum: false, unavailable_reason: null },
+  price: {
+    status: "exact",
+    total_agorot: 1500,
+    billed_hours: null,
+    capped_by_daily_maximum: false,
+    unavailable_reason: null,
+    tariff_source: "Operator sheet",
+    tariff_source_url: null,
+    tariff_verified_at: "2026-12-07T00:00:00Z",
+    applied_tariff_rules: [],
+    limitations: [],
+  },
   parking_arrival_at: "2026-12-03T10:00:00Z",
   destination_arrival_at: "2026-12-03T10:10:00Z",
   ranking: { score: 90, availability_score: 25, price_score: 25, drive_score: 20, walk_score: 10, distance_score: 10, reasons: [], missing: [], limitations: [] },
@@ -41,6 +52,94 @@ describe("LotComparePanel", () => {
     expect(screen.getByText("Lot B")).toBeInTheDocument();
     expect(screen.getByText(he.lot.drivingDuration)).toBeInTheDocument();
     expect(screen.getByText(he.lot.totalCost)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.tariffSource)).toBeInTheDocument();
+    expect(screen.getAllByRole("cell").filter((cell) => cell.textContent?.startsWith("Operator sheet")))
+      .toHaveLength(2);
+  });
+
+  it("shows unavailable when prediction probability is missing", () => {
+    render(<LotComparePanel lots={[baseLot, lot2]} onClose={vi.fn()} />);
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    expect(forecastRow?.textContent).toContain(he.lot.predictionUnavailable);
+    expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
+  });
+
+  it("compares availability probability separately from model confidence", () => {
+    const prediction = {
+      predicted_status: "LIMITED" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: 0,
+      confidence: 0.4,
+      reliability: "low" as const,
+      serving_mode: "experimental" as const,
+      evidence_volume: 12,
+      effective_sample_size: 8.5,
+      contributing_factors: [],
+      model_version: "fixture-v2",
+      source: "fixture",
+      limitations: ["test only"],
+      unavailable_reason: null,
+      validated_for_production: false,
+    };
+    render(<LotComparePanel lots={[
+      { ...baseLot, arrival_prediction: prediction },
+      { ...lot2, arrival_prediction: prediction },
+    ]} onClose={vi.fn()} />);
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    const confidenceRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.forecastReliability),
+    );
+    expect(forecastRow?.textContent).toMatch(/0%/);
+    expect(confidenceRow?.textContent).toMatch(/40%/);
+    expect(screen.getAllByText("fixture-v2")).toHaveLength(2);
+  });
+
+  it.each([
+    [0.1, 10],
+    [0.25, 25],
+    [0.5, 50],
+    [0.75, 75],
+    [1, 100],
+  ])("compares a %s future probability without converting it to confidence", (probability, percentage) => {
+    const prediction = {
+      predicted_status: "AVAILABLE" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: probability,
+      confidence: 0.35,
+      reliability: "medium" as const,
+      serving_mode: "synthetic" as const,
+      evidence_volume: 10,
+      effective_sample_size: 5,
+      contributing_factors: [],
+      model_version: "fixture-v1",
+      source: "synthetic_fixture",
+      limitations: [],
+      unavailable_reason: null,
+      validated_for_production: false,
+    };
+    render(<LotComparePanel lots={[
+      { ...baseLot, arrival_prediction: prediction },
+      { ...lot2, arrival_prediction: prediction },
+    ]} onClose={vi.fn()} />);
+
+    const forecastRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.futureAvailability),
+    );
+    const confidenceRow = screen.getAllByRole("row").find((row) =>
+      row.textContent?.includes(he.lot.forecastReliability),
+    );
+    expect(forecastRow?.textContent).toContain(`${percentage}%`);
+    expect(confidenceRow?.textContent).toContain("35%");
   });
 
   it("calls onClose when clear button is clicked", async () => {

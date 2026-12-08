@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import NoReturn
 
 from sqlalchemy import ColumnElement, func, select, update
@@ -11,6 +12,7 @@ from services.marketplace_service.services.quotes import (
     NOT_AVAILABLE,
     covering_window,
     overlapping_bookings_stmt,
+    package_interval_is_valid,
 )
 from services.shared.config import settings
 from services.shared.errors import CONFLICT, EXPIRED, FORBIDDEN, NOT_FOUND, AppError
@@ -24,7 +26,7 @@ from services.shared.models import (
     PaymentStatus,
     Quote,
 )
-from services.shared.models.booking import BOOKING_NO_OVERLAP
+from services.shared.models.booking import BOOKING_DRIVER_NO_OVERLAP, BOOKING_NO_OVERLAP
 from services.shared.schemas.booking import BookingOut
 
 PAYMENT_PROVIDER = "mock"
@@ -48,11 +50,39 @@ def raise_for_integrity_error(exc: IntegrityError) -> NoReturn:
     name = _constraint_name(exc)
     if name == BOOKING_NO_OVERLAP:
         raise AppError(CONFLICT, "Requested time is already booked", 409) from exc
+    if name == BOOKING_DRIVER_NO_OVERLAP:
+        raise AppError(CONFLICT, "Driver already has an overlapping reservation", 409) from exc
     if name == IDEMPOTENCY_CONSTRAINT:
         raise AppError(
             CONFLICT, "A booking with this idempotency key is already being processed", 409
         ) from exc
     raise exc
+
+
+async def _driver_has_overlap(
+    session: AsyncSession,
+    driver_id: uuid.UUID,
+    start_at: datetime,
+    end_at: datetime,
+) -> bool:
+    conflict = await session.scalar(
+        select(Booking.id)
+        .where(
+            Booking.driver_id == driver_id,
+            Booking.status.in_((BookingStatus.HELD, BookingStatus.CONFIRMED, BookingStatus.IN_USE)),
+            Booking.start_at < end_at,
+            Booking.end_at > start_at,
+        )
+        .limit(1)
+    )
+    return conflict is not None
+
+
+async def _lock_driver_booking_changes(session: AsyncSession, driver_id: uuid.UUID) -> None:
+    """Serialize interval-changing writes for one driver before locking listing/booking rows."""
+    await session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(f"booking-driver:{driver_id}", 0)))
+    )
 
 
 async def _booking_out(session: AsyncSession, booking: Booking) -> BookingOut:
@@ -151,6 +181,7 @@ async def create_booking(
     """Returns ``(booking, created)``; ``created`` is False for an idempotent replay."""
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
+    await _lock_driver_booking_changes(session, driver_id)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)
@@ -188,11 +219,17 @@ async def create_booking(
         .scalars()
         .all()
     )
-    if covering_window(windows, quote.start_at, quote.end_at) is None:
+    window = covering_window(windows, quote.start_at, quote.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, quote.start_at, quote.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
         )
+    if await _driver_has_overlap(session, driver_id, quote.start_at, quote.end_at):
+        await session.rollback()
+        raise AppError(CONFLICT, "Driver already has an overlapping reservation", 409)
     clash = await session.execute(
         overlapping_bookings_stmt(
             [quote.listing_id], quote.start_at, quote.end_at
@@ -234,6 +271,7 @@ async def create_booking_request(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
     """Create a host-approved request without reserving or charging the interval."""
+    await _lock_driver_booking_changes(session, driver_id)
     quote = await session.get(Quote, quote_id)
     if quote is None:
         raise AppError(NOT_FOUND, "Quote not found", 404)
@@ -274,7 +312,10 @@ async def create_booking_request(
         .scalars()
         .all()
     )
-    if covering_window(windows, quote.start_at, quote.end_at) is None:
+    window = covering_window(windows, quote.start_at, quote.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, quote.start_at, quote.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
@@ -330,6 +371,10 @@ async def approve_booking_request(
     # This implementation records a simulated payment, not a verified provider charge.
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Booking confirmation requires verified payment", 403)
+    driver_id = await session.scalar(select(Booking.driver_id).where(Booking.id == booking_id))
+    if driver_id is None:
+        raise AppError(NOT_FOUND, "Booking request not found", 404)
+    await _lock_driver_booking_changes(session, driver_id)
     booking, listing = await _get_host_booking(session, host_id, booking_id)
     if booking.status is BookingStatus.EXPIRED:
         await session.rollback()
@@ -362,11 +407,17 @@ async def approve_booking_request(
         .scalars()
         .all()
     )
-    if covering_window(windows, booking.start_at, booking.end_at) is None:
+    window = covering_window(windows, booking.start_at, booking.end_at)
+    if window is None or not package_interval_is_valid(
+        window.package_type, booking.start_at, booking.end_at
+    ):
         await session.rollback()
         raise AppError(
             NOT_AVAILABLE, "Requested time is no longer within the listing's availability", 422
         )
+    if await _driver_has_overlap(session, booking.driver_id, booking.start_at, booking.end_at):
+        await session.rollback()
+        raise AppError(CONFLICT, "Driver already has an overlapping reservation", 409)
     if (
         await session.execute(
             overlapping_bookings_stmt([booking.listing_id], booking.start_at, booking.end_at)
@@ -374,12 +425,12 @@ async def approve_booking_request(
     ).first():
         await session.rollback()
         raise AppError(CONFLICT, "Requested time is already booked", 409)
-    booking.status = BookingStatus.CONFIRMED
-    payment = (
-        await session.execute(select(Payment).where(Payment.booking_id == booking.id))
-    ).scalar_one()
-    payment.status = PaymentStatus.PAID
     try:
+        booking.status = BookingStatus.CONFIRMED
+        payment = (
+            await session.execute(select(Payment).where(Payment.booking_id == booking.id))
+        ).scalar_one()
+        payment.status = PaymentStatus.PAID
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -427,6 +478,7 @@ async def expire_stale_requests(session: AsyncSession) -> int:
 async def cancel_booking(
     session: AsyncSession, user_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    await _lock_driver_booking_changes(session, user_id)
     booking = (
         await session.execute(select(Booking).where(Booking.id == booking_id).with_for_update())
     ).scalar_one_or_none()

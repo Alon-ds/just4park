@@ -71,7 +71,7 @@ class BookingSpec:
     status: BookingStatus
 
 
-# No two bookings of one listing share a day, so none overlap (the exclusion constraint holds).
+# Demo reservations intentionally remain non-overlapping for both drivers and listings.
 C, D, X, U = (
     BookingStatus.CONFIRMED,
     BookingStatus.COMPLETED,
@@ -84,9 +84,9 @@ BOOKINGS = [
     BookingSpec(1, DRIVER, -2, 8, 4, D),
     BookingSpec(0, DRIVER, 1, 9, 2, C),
     BookingSpec(1, BOTH, 1, 12, 3, C),
-    BookingSpec(2, DRIVER, 2, 9, 8, C),
-    BookingSpec(3, DRIVER, 2, 10, 2, C),
-    BookingSpec(3, DRIVER, 3, 14, 2, X),
+    BookingSpec(2, BOTH, 2, 9, 8, C),
+    BookingSpec(3, BOTH, 3, 10, 2, C),
+    BookingSpec(3, BOTH, 3, 14, 2, X),
     BookingSpec(1, DRIVER, 4, 9, 2, X),
     BookingSpec(2, BOTH, 0, 0, 0, U),  # in use right now (times computed from the clock)
 ]

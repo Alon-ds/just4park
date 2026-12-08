@@ -52,25 +52,11 @@ const extracted: Appeal = {
     amount: field("250"),
     inspector_note: field("\u05e0\u05e8\u05e9\u05de\u05d4 \u05d4\u05e2\u05e8\u05ea \u05e4\u05e7\u05d7", 0.7, true),
     payment_deadline: field("2027-01-31"),
-    receipt_date: field(null, 0, true),
   },
   ground: null,
   facts: null,
   evidence: null,
-  review: {
-    deadline: null,
-    route: null,
-    rules: [],
-    questions: [],
-    warnings: [],
-    can_draft: false,
-    classification: null,
-    authority_key: null,
-    authority_resolution_status: null,
-    procedure: null,
-    legal_source_version: null,
-    processing_status: null,
-  },
+  review: { deadline: null, route: null, rules: [], questions: [], warnings: [], can_draft: false },
   draft: null,
   document: {
     content_type: "image/png",
@@ -169,39 +155,6 @@ describe("AppealsPage", () => {
       expect(control).toHaveValue(field.value ?? "");
     }
     expect(api.updateFields).not.toHaveBeenCalled();
-  });
-
-  it("shows unknown deadlines and allows the user to enter a receipt date", async () => {
-    await openWith({
-      ...extracted,
-      review: {
-        ...extracted.review,
-        deadline: {
-          deadline: null,
-          days_left: null,
-          status: "unknown",
-          basis: null,
-          source: null,
-        },
-      },
-    });
-    expect(screen.getByTestId("field-receipt_date")).toBeInTheDocument();
-    api.updateFields.mockResolvedValue({
-      ...extracted,
-      status: "confirmed",
-      review: {
-        ...extracted.review,
-        deadline: {
-          deadline: null,
-          days_left: null,
-          status: "unknown",
-          basis: null,
-          source: null,
-        },
-      },
-    });
-    await userEvent.click(screen.getByRole("button", { name: t.confirmFields }));
-    expect(await screen.findByTestId("deadline")).toHaveTextContent(t.deadlineUnknown);
   });
 
   it("retries extraction from the stored document", async () => {

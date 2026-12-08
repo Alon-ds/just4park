@@ -73,24 +73,6 @@ class Appeal(Base):
     # Per-field extraction result: {field: {"value", "confidence", "uncertain", "source"}}
     fields: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     extraction_ok: Mapped[bool] = mapped_column(default=False, server_default="false")
-    original_fields: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
-    fine_type: Mapped[str | None] = mapped_column(String(30), default=None)
-    classification_status: Mapped[str | None] = mapped_column(String(30), default=None)
-    classification_method: Mapped[str | None] = mapped_column(String(20), default=None)
-    classification_evidence: Mapped[list[str] | None] = mapped_column(JSONB, default=None)
-    classification_conflicts: Mapped[list[str] | None] = mapped_column(JSONB, default=None)
-    authority_key: Mapped[str | None] = mapped_column(String(50), default=None)
-    authority_resolution_status: Mapped[str | None] = mapped_column(String(30), default=None)
-    classified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    user_confirmed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), default=None
-    )
-    user_corrections: Mapped[dict[str, Any] | None] = mapped_column(JSONB, default=None)
-    knowledge_base_version: Mapped[str | None] = mapped_column(String(50), default=None)
-    procedure_rule_id: Mapped[str | None] = mapped_column(String(100), default=None)
-    procedure_version: Mapped[str | None] = mapped_column(String(100), default=None)
-    legal_source_version: Mapped[str | None] = mapped_column(String(50), default=None)
-    processing_status: Mapped[str | None] = mapped_column(String(30), default=None)
     ground: Mapped[str | None] = mapped_column(String, default=None)
     user_facts: Mapped[str | None] = mapped_column(Text, default=None)
     answers: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
@@ -135,6 +117,5 @@ class AppealDraft(Base):
     # [{"id", "title", "source", "quote"}]
     citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     edited_by_user: Mapped[bool] = mapped_column(default=False, server_default="false")
-    is_obsolete: Mapped[bool] = mapped_column(default=False, server_default="false")
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

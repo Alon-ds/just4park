@@ -27,7 +27,6 @@ FIELDS = (
     "amount",
     "inspector_note",
     "payment_deadline",
-    "receipt_date",
 )
 REQUIRED_FIELDS = ("ticket_number", "authority", "violation_date", "violation_reason")
 
@@ -178,7 +177,6 @@ Required fields:
 - amount
 - inspector_note
 - payment_deadline
-- receipt_date
 
 Rules:
 - Preserve Hebrew text in Hebrew.
@@ -192,7 +190,6 @@ Rules:
 - inspector_note must contain only text actually written or printed as an inspector note.
 - payment_deadline must use YYYY-MM-DD format.
 - Never calculate payment_deadline yourself. Return null unless explicitly printed.
-- receipt_date is the user's confirmed date of receipt; return null unless printed on the ticket.
 - authority must be the Hebrew name of the issuing municipality or authority as printed.
 
 """

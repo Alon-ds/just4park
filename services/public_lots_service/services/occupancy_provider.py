@@ -15,7 +15,9 @@ LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
 STALE_AFTER = timedelta(minutes=10)  # older live readings are flagged is_stale
 SNAPSHOT_MAX_AGE = timedelta(minutes=60)  # older snapshots are ignored (-> forecast)
 FORECAST_AFTER = timedelta(minutes=30)  # a start time further out than this is forecast-only
-FORECAST_CONFIDENCE = 0.6
+FORECAST_BASE_CONFIDENCE = 0.4
+FORECAST_MAX_CONFIDENCE = 0.75
+FORECAST_CONFIDENCE_SCALE = 20
 FULL_THRESHOLD = 0.9
 LIMITED_THRESHOLD = 0.6
 
@@ -60,10 +62,18 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
     )
 
 
+def _forecast_confidence(sample_count: int) -> float:
+    """Bound a data-volume quality score; this value is not an availability probability."""
+    if sample_count <= 0:
+        return 0.0
+    ratio = min(sample_count / FORECAST_CONFIDENCE_SCALE, 1.0)
+    return FORECAST_BASE_CONFIDENCE + ratio * (FORECAST_MAX_CONFIDENCE - FORECAST_BASE_CONFIDENCE)
+
+
 def _forecast_reading(stat: LotStat) -> OccupancyReading:
     return OccupancyReading(
         status=_forecast_status(stat.avg_occupancy),
-        confidence=FORECAST_CONFIDENCE,
+        confidence=_forecast_confidence(stat.sample_count),
         source="forecast",
         is_stale=False,
     )

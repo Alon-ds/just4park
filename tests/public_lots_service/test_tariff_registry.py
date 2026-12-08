@@ -1,5 +1,7 @@
 """Tests for the verified tariff registry (NEXT-012)."""
 
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, date, datetime
 
 import pytest
@@ -99,15 +101,19 @@ def test_exact_tariff_cannot_extend_past_its_effective_dates(entry: RegistryEntr
 
 
 @pytest.mark.parametrize(
-    "changes",
-    [{"night_rate_agorot": 300}, {"shabbat_rate_agorot": 500}, {"free_first_minutes": 15}],
+    "change_rules",
+    [
+        lambda rules: replace(rules, night_rate_agorot=300),
+        lambda rules: replace(rules, shabbat_rate_agorot=500),
+        lambda rules: replace(rules, free_first_minutes=15),
+    ],
 )
 def test_unsupported_rate_rules_do_not_produce_exact_totals(
-    entry: RegistryEntry, monkeypatch: pytest.MonkeyPatch, changes: dict[str, int]
+    entry: RegistryEntry,
+    monkeypatch: pytest.MonkeyPatch,
+    change_rules: Callable[[TariffRules], TariffRules],
 ) -> None:
-    from dataclasses import replace
-
-    varied = replace(entry, rules=replace(entry.rules, **changes))
+    varied = replace(entry, rules=change_rules(entry.rules))
     monkeypatch.setattr(tariff_registry, "_INDEX", {varied.lot_id: [varied]})
     tariff, _ = resolve_tariff(
         varied.lot_id,

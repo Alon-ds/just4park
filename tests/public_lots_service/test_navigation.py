@@ -54,6 +54,16 @@ def test_aws_route_uses_selected_departure_and_traffic() -> None:
     assert duration == 1860
 
 
+def test_aws_route_depart_now_uses_traffic_without_departure_time() -> None:
+    client = RoutesClient()
+
+    assert driving_seconds(client, (31.9, 34.8), (32.1, 34.8), None) == 1860
+    assert client.request is not None
+    assert client.request["DepartNow"] is True
+    assert client.request["Traffic"] == {"Usage": "UseTrafficData"}
+    assert "DepartureTime" not in client.request
+
+
 def test_empty_routes_are_unavailable() -> None:
     with pytest.raises(AppError) as error:
         driving_seconds(RoutesClient({"Routes": []}), (31.9, 34.8), (32.1, 34.8), datetime.now(UTC))
@@ -217,6 +227,38 @@ async def test_authenticated_route_endpoint_uses_aws(
     assert response.status_code == 200
     assert response.json()["arrival_at"] == "2026-12-02T16:31:00Z"
     assert response.json()["source"] == "amazon_location_routes"
+
+
+@pytest.mark.asyncio
+async def test_authenticated_route_endpoint_defaults_to_now(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = RoutesClient()
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(routing_policy, "_client_factory", lambda: client)
+    app.dependency_overrides[get_current_user] = lambda: User(id=uuid.uuid4())
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as authed_client:
+            response = await authed_client.post(
+                "/v1/navigation/driving-eta",
+                json={
+                    "origin": {"lat": 31.9, "lon": 34.8},
+                    "destination": {"lat": 32.1, "lon": 34.8},
+                },
+            )
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+    assert response.status_code == 200
+    assert client.request is not None
+    assert client.request["DepartNow"] is True
+    assert client.request["Traffic"] == {"Usage": "UseTrafficData"}
+    assert "DepartureTime" not in client.request
+    result = response.json()
+    departure = datetime.fromisoformat(result["departure_at"])
+    arrival = datetime.fromisoformat(result["arrival_at"])
+    assert (arrival - departure).total_seconds() == 1860
 
 
 @pytest.mark.asyncio

@@ -74,5 +74,6 @@ async def test_seed_demo_tolerates_existing_user(db_session: AsyncSession, monke
 
 async def test_seed_demo_refuses_production_before_database_access(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ENV", "prod")
-    with pytest.raises(RuntimeError, match="development environment"):
-        await seed_demo.seed(None)
+    async with AsyncSession() as session:
+        with pytest.raises(RuntimeError, match="development environment"):
+            await seed_demo.seed(session)

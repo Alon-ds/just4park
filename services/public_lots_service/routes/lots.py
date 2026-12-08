@@ -10,6 +10,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.prediction_service.serving import PredictionRequest, predict_availability_batch
 from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.geo_query import distance_m
@@ -20,14 +21,18 @@ from services.public_lots_service.services.occupancy_provider import (
     get_occupancies,
     get_occupancy,
 )
-from services.public_lots_service.services.pricing import billable_minutes, calculate_price
+from services.public_lots_service.services.pricing import (
+    applied_tariff_rules,
+    billable_minutes,
+    calculate_price,
+)
 from services.public_lots_service.services.ranking_v2 import CandidateV2 as _CandidateV2
 from services.public_lots_service.services.routing_policy import (
     ROUTES_BUDGET_EXHAUSTED,
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
-from services.public_lots_service.services.tariff_registry import resolve_tariff
+from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -39,9 +44,11 @@ from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, Pr
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
 from services.shared.schemas.search_v2 import (
+    ArrivalPredictionSchema,
     AvailabilityEvidenceSchema,
     AvailabilitySource,
     AvailabilityTier,
+    CurrentOccupancySchema,
     JourneyLegSchema,
     ParkingKind,
     PriceEstimateSchema,
@@ -261,14 +268,14 @@ async def search_v2(
     db_candidates = [(lot, float(d)) for lot, d in rows]
 
     # 2. Batch occupancy.
-    readings = await get_occupancies(
-        session, [lot.id for lot, _ in db_candidates], arrival_time, now=now
+    current_readings = await get_occupancies(
+        session, [lot.id for lot, _ in db_candidates], now, now=now
     )
 
     # 3. Build candidates.
     candidates: list[_CandidateV2] = []
     for lot, dist in db_candidates:
-        reading = readings[lot.id]
+        reading = current_readings[lot.id]
         candidates.append(
             _CandidateV2(
                 lot_id=lot.id,
@@ -317,7 +324,7 @@ async def search_v2(
             lot = lot_lookup[c.lot_id]
             drive_s, walk_s = await asyncio.gather(
                 _estimate(
-                    routing_policy.drive(user.id, origin, (lot.lat, lot.lon), departure),
+                    routing_policy.drive(user.id, origin, (lot.lat, lot.lon), body.departure_at),
                     f"driving ETA unavailable for lot {c.lot_id}",
                 ),
                 _estimate(
@@ -331,6 +338,79 @@ async def search_v2(
 
     elif body.routing_enabled and body.origin:
         degradation_messages.append("routing disabled by server policy")
+
+    candidate_arrivals: dict[str, datetime | None] = {
+        candidate.lot_id: body.arrival_at
+        or (
+            departure + _td(seconds=candidate.drive_seconds)
+            if candidate.drive_seconds is not None
+            else None
+        )
+        for candidate in routed
+    }
+    prediction_requests = [
+        PredictionRequest(
+            lot_id=lot_id,
+            forecast_issue_time=now,
+            target_arrival_time=target,
+            current_status=current_readings[lot_id].status.value,
+            current_source=current_readings[lot_id].source,
+            current_observed_at=current_readings[lot_id].observed_at,
+            current_is_stale=current_readings[lot_id].is_stale,
+        )
+        for lot_id, target in candidate_arrivals.items()
+        if target is not None
+    ]
+    prediction_failed = False
+    try:
+        predictions = predict_availability_batch(prediction_requests)
+    except Exception:
+        predictions = {}
+        prediction_failed = True
+        degradation_messages.append("arrival prediction unavailable")
+    current_by_lot = {lot_id: current_readings[lot_id] for lot_id in candidate_arrivals}
+    trusted_probabilities = {
+        lot_id: result.probability_available
+        for lot_id, result in predictions.items()
+        if (
+            settings.PREDICTION_MODE == "validated_real"
+            and settings.PREDICTION_RELEASE_GATE_PASSED
+            and result.status == "validated_real"
+            and result.probability_available is not None
+        )
+    }
+    routed = [
+        replace(
+            candidate,
+            status=(
+                current_by_lot[candidate.lot_id].status
+                if current_by_lot[candidate.lot_id].source == "live"
+                else LotStatus.UNKNOWN
+            ),
+            confidence=(
+                current_by_lot[candidate.lot_id].confidence
+                if current_by_lot[candidate.lot_id].source == "live"
+                else 0.0
+            ),
+            is_stale=(
+                current_by_lot[candidate.lot_id].is_stale
+                if current_by_lot[candidate.lot_id].source == "live"
+                else False
+            ),
+            source=(
+                current_by_lot[candidate.lot_id].source
+                if current_by_lot[candidate.lot_id].source == "live"
+                else "none"
+            ),
+            freshness_minutes=(
+                current_by_lot[candidate.lot_id].freshness_minutes
+                if current_by_lot[candidate.lot_id].source == "live"
+                else None
+            ),
+            availability_probability=trusted_probabilities.get(candidate.lot_id),
+        )
+        for candidate in routed
+    ]
 
     # A fixed exit that the driver cannot reach in time leaves no parking interval.
     if body.exit_at is not None and body.arrival_at is None:
@@ -349,10 +429,22 @@ async def search_v2(
     priced: list[_CandidateV2] = []
     prices: dict[str, PriceEstimateSchema] = {}
     arrival_times: dict[str, datetime | None] = {}
+    quote_windows: dict[str, tuple[datetime, datetime]] = {}
+    for candidate in routed:
+        arrival = candidate_arrivals[candidate.lot_id]
+        exit_at = body.exit_at
+        if arrival is not None and exit_at is None and body.duration_minutes is not None:
+            exit_at = arrival + _td(minutes=body.duration_minutes)
+        if arrival is not None and exit_at is not None:
+            quote_windows[candidate.lot_id] = (arrival, exit_at)
+    try:
+        batch_tariffs = await resolve_tariffs_for_stays(session, quote_windows)
+    except Exception:
+        batch_tariffs = {}
+        degradation_messages.append("verified tariff quote unavailable")
+
     for c in routed:
-        lot_arrival = body.arrival_at
-        if lot_arrival is None and c.drive_seconds is not None:
-            lot_arrival = departure + _td(seconds=c.drive_seconds)
+        lot_arrival = candidate_arrivals[c.lot_id]
         arrival_times[c.lot_id] = lot_arrival
 
         lot_exit = body.exit_at
@@ -364,15 +456,42 @@ async def search_v2(
                 unavailable_reason="arrival time and parking duration are required",
             )
         else:
-            tariff, _ = resolve_tariff(c.lot_id, lot_arrival, lot_exit)
-            minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
-            calc = calculate_price(duration_minutes=minutes, tariff=tariff)
-            price = PriceEstimateSchema(
-                status=PriceStatus(calc.status),
-                total_agorot=calc.total_agorot,
-                billed_hours=calc.billed_hours if calc.status == "exact" else None,
-                capped_by_daily_maximum=calc.capped_by_daily_maximum,
-                unavailable_reason=calc.reason,
+            try:
+                tariff, tariff_record = batch_tariffs[c.lot_id]
+                minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
+                calc = calculate_price(duration_minutes=minutes, tariff=tariff)
+            except Exception:
+                calc = None
+                degradation_messages.append("verified tariff quote unavailable")
+            price = (
+                PriceEstimateSchema(
+                    status=PriceStatus(calc.status),
+                    total_agorot=calc.total_agorot,
+                    billed_hours=calc.billed_hours if calc.status == "exact" else None,
+                    capped_by_daily_maximum=calc.capped_by_daily_maximum,
+                    unavailable_reason=calc.reason,
+                    tariff_source=tariff_record.source_name if tariff_record else None,
+                    tariff_source_url=tariff_record.source_url if tariff_record else None,
+                    tariff_verified_at=tariff_record.verified_at if tariff_record else None,
+                    applied_tariff_rules=applied_tariff_rules(
+                        duration_minutes=minutes,
+                        tariff=tariff,
+                        calculation=calc,
+                    ),
+                    limitations=(
+                        [
+                            "No user-specific discount is included.",
+                            "Tax treatment is not stated in the source.",
+                        ]
+                        if calc.status == "exact"
+                        else [calc.reason or "No verified tariff rule set is available."]
+                    ),
+                )
+                if calc is not None
+                else PriceEstimateSchema(
+                    status=PriceStatus.unavailable,
+                    unavailable_reason="verified tariff lookup unavailable",
+                )
             )
         prices[c.lot_id] = price
         priced.append(
@@ -404,6 +523,68 @@ async def search_v2(
         if drive_arrival is not None and c.walk_seconds is not None:
             dest_arrival = drive_arrival + _td(seconds=c.walk_seconds)
 
+        current = current_by_lot[c.lot_id]
+        prediction = predictions.get(c.lot_id)
+        current_occupancy = CurrentOccupancySchema(
+            status=_lot_status_to_tier(current.status),
+            source=_availability_source(current.source),
+            observed_at=current.observed_at,
+            freshness_minutes=current.freshness_minutes,
+            is_stale=current.is_stale,
+            confidence=current.confidence,
+        )
+        prediction_mode = (
+            "production"
+            if prediction
+            and prediction.status == "validated_real"
+            and settings.PREDICTION_MODE == "validated_real"
+            and settings.PREDICTION_RELEASE_GATE_PASSED
+            else "synthetic"
+            if prediction and prediction.status == "synthetic_demo"
+            else "shadow"
+            if prediction and prediction.status.startswith("shadow")
+            else "unavailable"
+        )
+        production_probability_is_allowed = (
+            prediction_mode == "production" and prediction and prediction.status == "validated_real"
+        )
+        arrival_prediction = ArrivalPredictionSchema(
+            predicted_status=getattr(prediction, "predicted_status", "UNKNOWN"),
+            target_arrival_at=prediction.target_arrival_time if prediction else None,
+            issued_at=prediction.issued_at if prediction else now,
+            horizon_minutes=prediction.horizon_minutes if prediction else None,
+            model_horizon_minutes=prediction.model_horizon_minutes if prediction else None,
+            availability_probability=(
+                prediction.probability_available
+                if prediction
+                and (prediction_mode == "synthetic" or production_probability_is_allowed)
+                else None
+            ),
+            confidence=getattr(prediction, "confidence", None),
+            reliability=getattr(prediction, "reliability", "insufficient_data"),
+            serving_mode=prediction_mode,
+            evidence_volume=getattr(prediction, "evidence_volume", 0),
+            effective_sample_size=getattr(prediction, "effective_sample_size", None),
+            contributing_factors=list(getattr(prediction, "contributing_factors", ())),
+            model_version=prediction.model_version if prediction else None,
+            source=prediction.source if prediction else None,
+            limitations=list(prediction.limitations) if prediction else [],
+            unavailable_reason=(
+                prediction.unavailable_reason
+                if prediction
+                else (
+                    "prediction provider unavailable"
+                    if prediction_failed
+                    else "candidate parking arrival is unknown"
+                )
+            ),
+            validated_for_production=bool(
+                prediction
+                and prediction.status == "validated_real"
+                and settings.PREDICTION_MODE == "validated_real"
+                and settings.PREDICTION_RELEASE_GATE_PASSED
+            ),
+        )
         return RecommendedLotSchema(
             lot_id=lot.id,
             name=lot.name,
@@ -428,10 +609,13 @@ async def search_v2(
             availability=AvailabilityEvidenceSchema(
                 tier=_lot_status_to_tier(c.status),
                 source=_availability_source(c.source),
+                observed_at=current.observed_at,
                 is_stale=c.is_stale,
                 freshness_minutes=c.freshness_minutes,
                 confidence=c.confidence,
             ),
+            current_occupancy=current_occupancy,
+            arrival_prediction=arrival_prediction,
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(
                 score=sc.score,

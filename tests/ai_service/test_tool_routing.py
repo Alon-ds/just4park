@@ -1,5 +1,6 @@
 import pytest
 from langchain_core.messages import AIMessage
+from typing_extensions import TypedDict
 
 from services.ai_service.agent.context import AgentContext
 from services.ai_service.agent.graph import run_agent
@@ -9,7 +10,14 @@ from tests.ai_service.fakes import LISTING_ID, QUOTE_ID, MockServices, ScriptedC
 
 START, END = "2030-01-02T10:00:00+02:00", "2030-01-02T12:00:00+02:00"
 
-GOLDEN_CASES = [
+
+class GoldenCase(TypedDict):
+    input: str
+    expected_tools: list[str]
+    script: list[AIMessage]
+
+
+GOLDEN_CASES: list[GoldenCase] = [
     {
         "input": "\u05d0\u05e0\u05d9 \u05de\u05d7\u05e4\u05e9 \u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3 \u05de\u05d7\u05e8 \u05d1-10 \u05d1\u05d1\u05d5\u05e7\u05e8",
         "expected_tools": ["search_parking"],
@@ -65,7 +73,7 @@ GOLDEN_CASES = [
 
 
 @pytest.mark.parametrize("case", GOLDEN_CASES, ids=[c["expected_tools"][0] for c in GOLDEN_CASES])
-async def test_tool_routing(case: dict, ctx: AgentContext) -> None:
+async def test_tool_routing(case: GoldenCase, ctx: AgentContext) -> None:
     llm = ScriptedChatModel(script=case["script"])
     result = await run_agent(case["input"], ctx, llm=llm)
     assert result.tools_called == case["expected_tools"]
