@@ -158,14 +158,34 @@ def _lot_examples(
             "status": "target_status",
         }
     )
-    joined = pd.merge_asof(
-        issue,
-        targets,
-        left_on="arrival_at",
-        right_on="target_observed_at",
-        direction="nearest",
-        tolerance=pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s"),
-    )
+    tolerance = pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s")
+    # Resolve each issue independently: choose the nearest eligible observed
+    # time, then its latest version received by the end of the tolerance
+    # window. Never filter to binary statuses before resolving corrections.
+    matched: list[pd.Series] = []
+    for _, candidate in issue.iterrows():
+        delta = (targets["target_observed_at"] - candidate["arrival_at"]).abs()
+        eligible_targets = targets[
+            (delta <= tolerance)
+            & (targets["target_observed_at"] > candidate["as_of"])
+            & (targets["target_fetched_at"] <= candidate["arrival_at"] + tolerance)
+        ].copy()
+        if eligible_targets.empty:
+            unmatched = candidate.copy()
+            unmatched["target_observed_at"] = pd.NaT
+            unmatched["target_fetched_at"] = pd.NaT
+            unmatched["target_status"] = None
+            matched.append(unmatched)
+            continue
+        eligible_targets["_delta"] = delta.loc[eligible_targets.index]
+        nearest = eligible_targets["_delta"].min()
+        selected = eligible_targets[eligible_targets["_delta"] == nearest].sort_values(
+            "target_fetched_at"
+        ).iloc[-1]
+        matched.append(pd.concat([candidate, selected.drop(labels="_delta")]))
+    joined = pd.DataFrame(matched).reset_index(drop=True)
+    for column in ("target_observed_at", "target_fetched_at"):
+        joined[column] = pd.to_datetime(joined[column], utc=True)
     joined = joined[
         joined["target_status"].isin(LABELS) & (joined["target_observed_at"] > joined["as_of"])
     ]

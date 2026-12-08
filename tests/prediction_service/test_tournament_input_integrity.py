@@ -76,6 +76,23 @@ def test_target_fetch_timestamp_is_preserved() -> None:
     assert row["target_fetched_at"] == raw.loc[1, "fetched_at"]
 
 
+def test_target_correction_fetched_after_arrival_is_not_used() -> None:
+    raw = frame([0, 15], status=["AVAILABLE", "FULL"])
+    raw.loc[1, "fetched_at"] = START + pd.to_timedelta(18, unit="min")
+    examples = t.build_examples(t.normalize(raw), 15)
+    assert examples["target"].tolist() == [0]
+
+
+def test_late_unknown_correction_does_not_resurrect_older_binary_label() -> None:
+    raw = frame([0, 15, 15], status=["AVAILABLE", "FULL", "UNKNOWN"])
+    raw.loc[2, "fetched_at"] = START + pd.to_timedelta(18, unit="min")
+    examples = t.build_examples(t.normalize(raw), 15)
+    # At the arrival cutoff the FULL version is still authoritative. Once
+    # the UNKNOWN correction is eligible, it must not fall back to FULL.
+    assert examples["target"].tolist() == [0]
+    assert examples["target_fetched_at"].tolist() == [raw.loc[1, "fetched_at"]]
+
+
 def test_training_label_received_after_split_boundary_is_purged() -> None:
     times = pd.date_range(START, periods=13, freq="2h")
     examples = pd.DataFrame(
