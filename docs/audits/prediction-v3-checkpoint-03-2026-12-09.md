@@ -92,7 +92,22 @@ The source dataset has only six local dates and no weekends. A real-data tournam
 
 At 10 minutes, the random forest's holdout calibration error was 0.01432 and false-availability rate 1.39%; persistence was Brier 0.02619 and false-availability 1.39%. At 30 minutes Markov false-availability was 3.58%; at 60 minutes it was 2.99%. These metrics are based on a single small chronological holdout and highly overlapping lot/time observations. Existing candidates include persistence, seasonal mean, Markov, logistic regression, random forest and histogram gradient boosting. The tournament does not yet implement the requested global empirical or recency-weighted baselines. No independent event-period matched comparison was possible, and no causal effect or event penalty is estimated.
 
-The requested 10/20/30/60/120/180/360/720/1440/2880 minute persistence/transition profile is still pending. No confidence intervals are reported because the repeated overlapping lot/time rows are not independent. Weather remains excluded.
+The requested persistence profile was measured on leakage-safe issue/target pairs (10-minute issue stride). It uses the current binary state as a deterministic persistence forecast; rows overlap in time and are not independent.
+
+| Horizon | Matched pairs | Lots | Target availability rate | Persistence accuracy | Persistence Brier | False availability among predicted available |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 min | 4,867 | 54 | 89.17% | 96.18% | 0.0382 | 2.01% |
+| 20 min | 4,643 | 54 | 89.38% | 95.33% | 0.0467 | 2.35% |
+| 30 min | 4,348 | 54 | 89.70% | 94.48% | 0.0552 | 2.71% |
+| 60 min | 3,406 | 54 | 90.40% | 93.10% | 0.0690 | 3.38% |
+| 120 min | 2,794 | 54 | 90.41% | 91.91% | 0.0809 | 4.07% |
+| 180 min | 2,362 | 54 | 90.52% | 91.07% | 0.0893 | 4.91% |
+| 360 min | 1,241 | 54 | 91.38% | 89.69% | 0.1031 | 4.85% |
+| 720 min | 1,102 | 54 | 88.93% | 83.30% | 0.1670 | 8.54% |
+| 1,440 min | 1,385 | 54 | 87.08% | 86.79% | 0.1321 | 6.76% |
+| 2,880 min | 1,013 | 54 | 94.37% | 94.08% | 0.0592 | 1.93% |
+
+The apparently stronger 2,880-minute result is a sparse-data composition effect, not evidence that persistence recovers at 48 hours. It comes from only four weekday dates and availability is highly imbalanced. No confidence intervals are reported because repeated overlapping lot/time rows are not independent. Reproduction: `scripts/analyze_prediction_transitions.py` writes `transition_research.csv` into protected staging. Weather remains excluded.
 
 During this work an additional AS-OF integrity defect was fixed: when `fetched_at` is absent, normalization previously substituted `observed_at`, creating invented availability-time provenance. Missing fetch time now becomes null and is dropped by normalization. A regression first failed against the old behavior, then passed with the fix.
 
@@ -138,7 +153,7 @@ The previously reported 208-test suite was run with these additions: `tests/test
 | PRED-007 | Partial | 136 venue-session associations generated; event-history matched-control research unavailable. |
 | PRED-008 | Partial | 79 municipal point disruption rows staged; no route access, delay, diversion or entrance effect integration. |
 | PRED-009 | Partial | Current-as-of event/closure metadata staged separately; full historical point-in-time feature join not built. |
-| PRED-010 | Pending | Requested transition/persistence analysis at all ten horizons not yet documented. |
+| PRED-010 | Partial | Descriptive persistence profile measured at all ten horizons; transitions by lot/hour/day, uncertainty intervals and matched baselines remain outstanding. |
 | PRED-011 | Partial | Short horizon models measured; global and recency-weighted baselines plus full per-lot diagnostics missing. |
 | PRED-012 | Complete as null abstention artifact | 15,552 10-minute rows over 54 lots; every probability null; no production serving. |
 | PRED-013 | Partial | 236 combined relevant tests passed before final AS-OF correction; rerun required. |
