@@ -42,7 +42,7 @@ Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines
 
 ## Development branch and promotion
 
-**`main1` (without a hyphen) is the owner's primary stable release branch and the GitHub default branch**, verified on 2026-12-09. The sole active development branch is `devloper`. The separate `main-1` branch, the old `main` branch and all earlier integration/agent branches are historical; preserve them, but do not use them as promotion or deployment targets. Do not create or rename branches to resolve spelling differences. Existing PR #115 and older automation/instructions may still target `main-1`; reconcile those references before any release. This README records the intended policy, not proof that all release automation has been migrated.
+**`main-1` (with a hyphen) is the owner's primary website/release branch and the sole release promotion target.** The active development branch is `devloper`. The distinct `main1` (without a hyphen), legacy `main`, and earlier integration/agent branches are historical; preserve them but do not use them for release or deployment. Do not create or rename branches to resolve spelling differences. GitHub's current default-branch setting was verified as `main1` on 2026-12-09; an administrator must change it to `main-1`. PR #115 already targets `main-1`. The live hosting branch must be verified separately in AWS before any production deployment.
 
 
 The active development branch is `devloper`. Make Just4Park development changes
@@ -89,8 +89,8 @@ These inventory commands do not provision resources. Never share credential valu
 **Near-term priority (through Friday, 2026-12-11 evening, Israel time):** activate continuous real GIS data collection on existing AWS infrastructure, independent of the owner's Mac. The current local collector uses a 600-second interval; evaluate the proposed two-minute cloud interval against source freshness, permission and cost before activation. Verify successful consecutive collection cycles and durable storage. Preserve existing observations, distinguish source timestamps from retrieval timestamps, and retain provenance and missingness. Develop the 90-day synthetic research dataset separately from real observations; do not treat synthetic data as real production-validation evidence. Do not enable production forecasts or deploy the full site merely to collect data. Cloud collection is not confirmed active until runtime evidence is available.
 
 Run the relevant tests and checks before pushing changes to `devloper`. The owner
-reviews and tests the development branch, then promotes it to `main1` when ready.
-Open release PRs with base `main1` and compare `devloper`. Verify the exact-head CI and integration checks before promotion; keep `devloper` after merge. Agents must not merge to `main1` or deploy without the owner's explicit approval. No force pushes. If branches diverge, reconcile the differences on `devloper` before promotion.
+reviews and tests the development branch, then promotes it to `main-1` when ready.
+Open release PRs with base `main-1` and compare `devloper`. Verify the exact-head CI and integration checks before promotion; keep `devloper` after merge. Agents must not merge to `main-1` or deploy without the owner's explicit approval. No force pushes. If branches diverge, reconcile the differences on `devloper` before promotion.
 The [release handoff](docs/engineering/release-readiness-2026-12-04.md) remains
 historical acceptance evidence; it does not define a second active development
 branch.

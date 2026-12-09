@@ -2,7 +2,7 @@
 
 ## Active workspace and branch
 
-- The only active branches are `devloper` for all development and testing, and `main-1` for stable releases. `main` and all other branches are historical; preserve them, but never use them for development, merge/sync/push from them, or deploy from them. GitHub's default-branch setting is separate and must point to `main-1` once an administrator configures it.
+- The only active branches are `devloper` for all development and testing, and `main-1` for stable releases. `main1` (without a hyphen), `main` and all other branches are historical; preserve them, but never use them for development, merge/sync/push from them, or deploy from them. GitHub's default-branch setting is separate and must point to `main-1` once an administrator configures it. The live hosting branch must also be verified in AWS; do not deploy or modify hosting settings without separate owner approval.
 - All release PRs use base `main-1` and head `devloper`. Preserve both branches, require exact-head CI and owner approval before promotion; never force-push. If the two branches diverge, reconcile on `devloper` and test the resulting commit before promotion.
 
 - Owner's only active local checkout: `/Users/alon/just4park` (`~/just4park`).
