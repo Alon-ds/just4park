@@ -182,10 +182,12 @@ def _validate_compose_identity(
         raise ValueError("Compose working directory is not the active checkout")
     if compose.service != POSTGRES_SERVICE or compose.container_name != POSTGRES_CONTAINER:
         raise ValueError("Compose PostgreSQL container identity is not the authorized target")
-    if require_revision and (
-        target.git_revision != expected_revision or compose.source_revision != expected_revision
-    ):
-        raise ValueError("Git or Compose source revision does not match the migration checkout")
+    if target.git_revision != expected_revision:
+        raise ValueError("Git source revision does not match the migration checkout")
+    # PostgreSQL uses a revision-neutral upstream image. If Compose provides a
+    # source label, require it to match; a missing label is not code provenance.
+    if require_revision and compose.source_revision and compose.source_revision != expected_revision:
+        raise ValueError("Compose source revision does not match the migration checkout")
 
     try:
         server_ip = ipaddress.ip_address(target.server_address.split("/")[0])

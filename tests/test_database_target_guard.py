@@ -39,6 +39,17 @@ def test_migration_guard_accepts_exact_active_development_target() -> None:
     )
 
 
+def test_migration_guard_accepts_revision_neutral_active_postgres_image() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(
+        compose=replace(_development_target().compose, source_revision="")
+    )
+    validate_migration_target(
+        target, repository_root="/workspace/just4park", expected_revision="abc1234"
+    )
+
+
 def test_migration_guard_rejects_historical_database_target() -> None:
     from scripts.database_target_guard import validate_migration_target
 
