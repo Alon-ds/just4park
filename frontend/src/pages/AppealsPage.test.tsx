@@ -308,10 +308,12 @@ describe("AppealsPage", () => {
       ...extracted,
       status: "confirmed" as const,
       fields: Object.fromEntries(
-        Object.entries(extracted.fields).map(([key, value]) => {
-          const { validation_status: _validationStatus, ...legacyField } = value;
-          return [key, legacyField];
-        }),
+        Object.entries(extracted.fields).map(([key, value]) => [
+          key,
+          Object.fromEntries(
+            Object.entries(value).filter(([fieldName]) => fieldName !== "validation_status"),
+          ),
+        ]),
       ),
       review: { ...extracted.review, questionnaire: undefined },
       evidence_documents: undefined,
