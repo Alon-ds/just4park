@@ -18,6 +18,7 @@ from services.appeals_service.services.rules import (
     normalize_authority,
 )
 from services.shared.auth import get_current_user
+from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, AppError
 from services.shared.models import Appeal, User
@@ -191,6 +192,12 @@ async def meta() -> AppealsMeta:
     return AppealsMeta(
         grounds=[Option(key=g.key, label=g.label) for g in GROUNDS.values()],
         authorities=[Option(key="tel_aviv", label=AUTHORITIES["tel_aviv"].name)],
+        drafting_provider=(
+            "bedrock"
+            if settings.APPEALS_BEDROCK_DRAFTING_ENABLED
+            and settings.APPEALS_DRAFTING_PROVIDER == "bedrock"
+            else "deterministic"
+        ),
     )
 
 

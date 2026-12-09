@@ -595,9 +595,9 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <button
             type="button"
             disabled={busy || !rv.can_draft}
-            onClick={() => run(() => appealsApi.createDraft(appeal.id))}
+            onClick={() => run(() => appealsApi.createDraft(appeal.id, meta.drafting_provider ?? "deterministic"))}
           >
-            {t.makeDraft}
+            {busy ? t.draftingProgress : t.makeDraft}
           </button>
         </div>
       </form>
@@ -607,6 +607,14 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
 
 function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
+  const generationProvider = draft.generation_metadata?.provider;
+  const generationStatus = draft.edited_by_user || draft.generation_metadata?.edited_by_user
+    ? t.draftManuallyEdited
+    : generationProvider === "bedrock"
+      ? t.draftAiGenerated
+      : generationProvider === "deterministic_fallback"
+        ? t.draftFallback
+        : t.draftDeterministic;
   const storageKey = `appeal-draft-${appeal.id}`;
   const [body, setBody] = useState(() => {
     try {
@@ -648,6 +656,13 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   return (
     <div className="card stack">
       <h2>{t.stepDraft}</h2>
+      <p className="muted small" role="status">{generationStatus}</p>
+      {draft.generation_metadata?.requires_user_confirmation && (
+        <p className="warning" role="alert">יש לבדוק ולאשר את הניסוח והעובדות לפני המשך.</p>
+      )}
+      {[...(draft.generation_metadata?.conflicts ?? []), ...(draft.generation_metadata?.missing_information ?? []), ...(draft.generation_metadata?.warnings ?? [])].map((warning, index) => (
+        <p className="warning" key={`${index}-${warning}`} role="status">{warning}</p>
+      ))}
       <p className="muted small">{t.draftHint}{autoSaved && <> · {t.autoSaved}</>}</p>
       <textarea
         aria-label={t.stepDraft}

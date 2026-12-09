@@ -226,4 +226,5 @@ class Option(BaseModel):
 class AppealsMeta(BaseModel):
     grounds: list[Option]
     authorities: list[Option]
+    drafting_provider: Literal["deterministic", "bedrock"] = "deterministic"
     disclaimer: str = DISCLAIMER

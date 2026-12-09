@@ -16,6 +16,7 @@ class LegalRecord:
     last_verified: date
     review_status: str
     version: int = 1
+    verified_text: str | None = None
 
 
 # URLs were checked against the issuing authority on 2026-12-09. This catalog is research

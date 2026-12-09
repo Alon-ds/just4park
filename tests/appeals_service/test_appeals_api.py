@@ -35,6 +35,7 @@ async def test_meta_lists_grounds_and_authorities(client: httpx.AsyncClient) -> 
     assert "signage_unclear" in {g["key"] for g in body["grounds"]}
     assert "tel_aviv" in {a["key"] for a in body["authorities"]}
     assert {a["key"] for a in body["authorities"]} == {"tel_aviv"}
+    assert body["drafting_provider"] == "deterministic"
     assert (
         "\u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05e2\u05e6\u05de\u05da"
         in body["disclaimer"]
@@ -500,6 +501,8 @@ async def test_full_flow_to_user_submission(
     assert drafted["status"] == "drafted"
     draft = drafted["draft"]
     assert draft["version"] == 1 and draft["approved"] is False
+    assert draft["generation_metadata"]["provider"] == "deterministic"
+    assert draft["generation_metadata"]["requested_provider"] == "deterministic"
     assert draft["unfilled_placeholders"] == []
     assert drafted["review"]["route"]["id"] == "tlv-route"
     assert drafted["review"]["deadline"] is None
@@ -649,6 +652,52 @@ async def test_editing_draft_clears_approval(
         f"/v1/appeals/{aid}/approve", json={"draft_id": old["id"], "text_hash": old["text_hash"]}
     )
     assert resp.status_code == 409 and resp.json()["error"]["code"] == "DRAFT_CHANGED"
+
+
+async def test_duplicate_draft_generation_returns_same_version(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    original = await to_draft(client)
+    response = await client.post(f"/v1/appeals/{original['id']}/drafts")
+    assert response.status_code == 201, response.text
+    retry = response.json()["draft"]
+    assert retry["id"] == original["draft"]["id"]
+    assert retry["version"] == original["draft"]["version"]
+
+
+async def test_bedrock_failure_uses_accurately_labelled_fallback_once(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor, monkeypatch
+) -> None:
+    from services.appeals_service.services import drafting
+    from services.shared.config import settings
+
+    original = await to_draft(client)
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
+    monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
+
+    async def fail(*_args, **_kwargs):
+        raise drafting.DraftingFailure("provider_timeout")
+
+    monkeypatch.setattr(drafting, "build_ai_draft", fail)
+    fallback_response = await client.post(
+        f"/v1/appeals/{original['id']}/drafts", json={"provider": "bedrock"}
+    )
+    assert fallback_response.status_code == 201, fallback_response.text
+    fallback = fallback_response.json()["draft"]
+    assert fallback["generation_metadata"]["provider"] == "deterministic_fallback"
+    assert fallback["generation_metadata"]["requested_provider"] == "bedrock"
+    assert fallback["generation_metadata"]["fallback_reason"] == "provider_timeout"
+    assert fallback["body"] == original["draft"]["body"]
+
+    async def unexpected_second_call(*_args, **_kwargs):
+        raise AssertionError("duplicate generation must reuse the prior result")
+
+    monkeypatch.setattr(drafting, "build_ai_draft", unexpected_second_call)
+    duplicate = await client.post(
+        f"/v1/appeals/{original['id']}/drafts", json={"provider": "bedrock"}
+    )
+    assert duplicate.status_code == 201
+    assert duplicate.json()["draft"]["id"] == fallback["id"]
 
 
 async def test_changing_fields_after_approval_requires_new_draft(

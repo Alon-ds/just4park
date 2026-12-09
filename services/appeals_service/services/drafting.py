@@ -4,16 +4,17 @@ The letter is assembled from a fixed Hebrew template. Its facts come only from f
 confirmed and text the user typed; its grounds only from the closed list in ``rules.GROUNDS``;
 its citations only from the rules corpus. Nothing here calls a model, so nothing can be invented."""
 
+import asyncio
 import hashlib
 import json
 import re
-import asyncio
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from services.appeals_service.services.legal_registry import active_records
 from services.appeals_service.services.rules import (
     AUTHORITIES,
     GROUNDS,
@@ -24,7 +25,6 @@ from services.appeals_service.services.rules import (
     relevant_rules,
 )
 from services.shared.config import settings
-from services.appeals_service.services.legal_registry import active_records
 
 PLACEHOLDER = re.compile(
     r"\[[^\]]*(\u05e9\u05dd|\u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea|\u05d4\u05e9\u05dc\u05dd)[^\]]*\]"
@@ -431,8 +431,15 @@ def build_draft(
 
 class DraftSourceQuote(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    fact_id: str = Field(min_length=1, max_length=100)
+    fact_id: str | None = Field(default=None, max_length=100)
+    source_id: str | None = Field(default=None, max_length=100)
     quote: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def exactly_one_source(self) -> "DraftSourceQuote":
+        if bool(self.fact_id) == bool(self.source_id):
+            raise ValueError("each quote must refer to one fact or one legal source")
+        return self
 
 
 class DraftClaim(BaseModel):
@@ -496,6 +503,7 @@ _STATUTORY_CITATION = re.compile(
     r"(?:\u05e1\u05e2\u05d9\u05e3\s+\d+|\u05d7\u05d5\u05e7\s+[^,.\n]{2,60}|\u05ea\u05e7\u05d3\u05d9\u05dd\s+\u05e2\u05de\u05d5\u05d3\s+\d+)",
     re.I,
 )
+_SECTION_CITATION = re.compile(r"\u05e1\u05e2\u05d9\u05e3\s+([\w./-]+)", re.I)
 _UNSUPPORTED_ALLEGATION = {
     "violence": re.compile(r"\b(?:\u05d0\u05dc\u05d9\u05dd|\u05ea\u05e7\u05e3|\u05d4\u05db\u05d4)\b"),
     "threat": re.compile(r"\b(?:\u05d0\u05d9\u05d9\u05dd|\u05d0\u05d9\u05d5\u05dd)\b"),
@@ -503,7 +511,18 @@ _UNSUPPORTED_ALLEGATION = {
     "abuse_of_authority": re.compile(r"\b(?:\u05d7\u05e8\u05d2\s+\u05de\u05e1\u05de\u05db\u05d5\u05ea|\u05e9\u05d9\u05de\u05d5\u05e9\s+\u05dc\u05e8\u05e2\u05d4\s+\u05d1\u05e1\u05de\u05db\u05d5\u05ea)\b"),
 }
 _WORD_STOPLIST = {"היה", "הייתה", "ולא", "לא", "לי", "את", "של", "על", "עם", "מה", "אני"}
-_PARAPHRASE_EQUIVALENTS = (("אגרסיבי", "תקיף"), ("לא נתן", "לא אפשר"))
+_EDITORIAL_WORDS = {
+    "אבקש", "לבחון", "בחינה", "נבחן", "בקשה", "הבקשה", "הדברים", "תיאור", "האירוע",
+    "נסיבות", "המקרה", "מסרתי", "לדבריי", "המתואר", "כפי", "שנמסר", "הנוגע", "לדוח",
+    "הדוח", "רישום", "העניין", "בעניין", "נקט", "גישה", "תקיפה", "אפשר", "הציג",
+    "הציגו", "דבריי", "עמדתי", "נמסר", "תומכים", "לצרף", "בבקשה", "לבקשה", "לאפשר",
+    "על", "פי", "העירונית", "העירוני", "החניה", "החנייה", "ביטול", "דוח", "חניה",
+}
+_PARAPHRASE_EQUIVALENTS = {
+    "אגרסיבי": {"תקיף", "תקיפה", "גישה", "נקט"},
+    "לא נתן": {"לא", "אפשר", "הציג", "להציג", "דבריי", "עמדתי"},
+}
+BEDROCK_DRAFT_TIMEOUT_SECONDS = 40
 
 
 def build_drafting_input(
@@ -520,10 +539,11 @@ def build_drafting_input(
         if key in _PERSONAL_FIELD_IDS or not isinstance(item, dict):
             continue
         value = item.get("value")
-        if isinstance(value, (str, int, float)) and str(value).strip():
+        if isinstance(value, str | int | float) and str(value).strip():
             fact_values[f"ticket.{key}"] = str(value).strip()
-    if user_facts.strip():
-        fact_values["user.narrative"] = user_facts
+    narrative = _redact_identity_values(user_facts.strip())
+    if narrative:
+        fact_values["user.narrative"] = narrative
     raw_responses = answers.get("responses")
     response_values = {
         f"answer.{key}": value.strip()
@@ -553,9 +573,13 @@ def build_drafting_input(
             "effective_from": record.effective_from.isoformat() if record.effective_from else None,
             "effective_to": record.effective_to.isoformat() if record.effective_to else None,
             "section": record.section,
+            "verified_text": record.verified_text,
         }
         for record in approved
         if record.review_status == "approved"
+        and isinstance(record.verified_text, str)
+        and record.verified_text.strip()
+        and record.jurisdiction in {"Tel Aviv-Yafo", "Israel"}
     }
     narrative = fact_values.get("user.narrative", "")
     return DraftingInput(
@@ -566,6 +590,32 @@ def build_drafting_input(
         questionnaire_answers=response_values,
         evidence_descriptions=descriptions,
     )
+
+
+def _redact_identity_values(text: str) -> str:
+    """Remove explicit identity-number strings from narrative sent to the drafting provider."""
+    labeled = re.compile(
+        r"(?:\u05ea\.?\s*\u05d6\.?|\u05ea\u05e2\u05d5\u05d3\u05ea\s+\u05d4?\u05d6\u05d4\u05d5\u05ea(?:\s+\u05e9\u05dc\u05d9)?|"
+        r"\u05de\u05e1\u05e4\u05e8\s+\u05d6\u05d4\u05d5\u05ea)\s*[:#-]?\s*\d{5,9}",
+        re.I,
+    )
+    redacted = labeled.sub("פרטי זיהוי הושמטו", text)
+    redacted = re.sub(r"(?<!\d)\d{9}(?!\d)", "מספר זיהוי הושמט", redacted)
+    redacted = re.sub(
+        r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "פרטי קשר הושמטו", redacted
+    )
+    redacted = re.sub(
+        r"(?<!\d)(?:\+?972[- ]?|0)5\d(?:[- ]?\d){7,8}(?!\d)",
+        "פרטי קשר הושמטו",
+        redacted,
+    )
+    redacted = re.sub(
+        r"(?:\u05e9\u05de\u05d9|\u05d4\u05e9\u05dd\s+\u05e9\u05dc\u05d9)\s+"
+        r"[\u0590-\u05ff]+(?:\s+[\u0590-\u05ff]+){0,2}",
+        "פרטי שם הושמטו",
+        redacted,
+    )
+    return redacted
 
 
 def drafting_input_hash(drafting_input: DraftingInput) -> str:
@@ -584,31 +634,51 @@ def _normalized_words(value: str) -> set[str]:
     return {word.lower() for word in _FACT_WORDS.findall(value) if len(word) > 1}
 
 
-def _validate_claim_support(claim: DraftClaim, facts: dict[str, str]) -> None:
+def _validate_claim_support(
+    claim: DraftClaim,
+    facts: dict[str, str],
+    legal_sources: dict[str, dict[str, Any]],
+) -> None:
     if claim.kind in {"fact", "argument"} and not claim.supporting_fact_ids:
         raise DraftingFailure("claim_without_fact_support")
     if claim.kind == "legal" and not claim.supporting_source_ids:
         raise DraftingFailure("legal_claim_without_source")
     if not claim.supporting_fact_ids and not claim.supporting_source_ids:
         raise DraftingFailure("claim_without_support")
-    quote_by_id = {quote.fact_id: quote.quote for quote in claim.source_quotes}
+    quote_texts: list[str] = []
     for fact_id in claim.supporting_fact_ids:
         source = facts.get(fact_id)
-        quote = quote_by_id.get(fact_id)
+        quote = next(
+            (item.quote for item in claim.source_quotes if item.fact_id == fact_id), None
+        )
         if source is None or not quote or quote not in source:
             raise DraftingFailure("unsupported_fact_quote")
-        claim_words = _normalized_words(claim.text)
-        quote_words = _normalized_words(quote)
-        equivalents = set()
-        for left, right in _PARAPHRASE_EQUIVALENTS:
-            if left in quote:
-                equivalents.update(_normalized_words(right))
-            if right in claim.text:
-                equivalents.update(_normalized_words(left))
-        meaningful_quote_words = quote_words - _WORD_STOPLIST
-        overlap = meaningful_quote_words & (claim_words | equivalents)
-        if meaningful_quote_words and not overlap:
-            raise DraftingFailure("claim_not_lexically_grounded")
+        quote_texts.append(quote)
+    for source_id in claim.supporting_source_ids:
+        source = legal_sources[source_id].get("verified_text")
+        quote = next(
+            (item.quote for item in claim.source_quotes if item.source_id == source_id), None
+        )
+        if not isinstance(source, str) or not quote or quote not in source:
+            raise DraftingFailure("unsupported_legal_source_quote")
+        quote_texts.append(quote)
+    claim_words = _normalized_words(claim.text)
+    quote_words = set().union(*(_normalized_words(quote) for quote in quote_texts))
+    equivalents = set()
+    for quote in quote_texts:
+        for source_phrase, synonyms in _PARAPHRASE_EQUIVALENTS.items():
+            if source_phrase in quote:
+                for synonym in synonyms:
+                    equivalents.update(_normalized_words(synonym))
+    meaningful_quote_words = quote_words - _WORD_STOPLIST
+    allowed_claim_words = meaningful_quote_words | equivalents | _EDITORIAL_WORDS | _WORD_STOPLIST
+    if meaningful_quote_words and not (meaningful_quote_words & (claim_words | equivalents)):
+        raise DraftingFailure("claim_not_lexically_grounded")
+    if claim_words - allowed_claim_words:
+        raise DraftingFailure("claim_contains_unsupported_terms")
+    negation = re.compile(r"\b(?:לא|אין|בלי|אינו|אינה|אינם|אינן)\b")
+    if len(quote_texts) == 1 and bool(negation.search(claim.text)) != bool(negation.search(quote_texts[0])):
+        raise DraftingFailure("claim_negation_conflicts_with_source")
 
 
 def validate_structured_draft(
@@ -633,18 +703,35 @@ def validate_structured_draft(
         raise DraftingFailure("unknown_fact_identifier")
     if sources_used - drafting_input.legal_sources.keys():
         raise DraftingFailure("unknown_or_unapproved_source_identifier")
+    statutory_sections = set(_SECTION_CITATION.findall(body))
+    if statutory_sections:
+        allowed_sections = {
+            str(drafting_input.legal_sources[source_id]["section"])
+            for source_id in sources_used
+            if drafting_input.legal_sources[source_id].get("section")
+        }
+        if not sources_used or not statutory_sections <= allowed_sections:
+            raise DraftingFailure("unsupported_statutory_citation")
     for claim in result.claims:
         if set(claim.supporting_fact_ids) - drafting_input.facts.keys():
             raise DraftingFailure("unknown_fact_identifier")
         if set(claim.supporting_source_ids) - drafting_input.legal_sources.keys():
             raise DraftingFailure("unknown_or_unapproved_source_identifier")
-        if {quote.fact_id for quote in claim.source_quotes} != set(claim.supporting_fact_ids):
+        fact_quotes = {quote.fact_id for quote in claim.source_quotes if quote.fact_id}
+        legal_quotes = {quote.source_id for quote in claim.source_quotes if quote.source_id}
+        if fact_quotes != set(claim.supporting_fact_ids) or legal_quotes != set(
+            claim.supporting_source_ids
+        ):
             raise DraftingFailure("source_quote_identifier_mismatch")
-        _validate_claim_support(claim, drafting_input.facts)
-    if _STATUTORY_CITATION.search(body) and not sources_used:
-        raise DraftingFailure("unsupported_statutory_citation")
+        _validate_claim_support(claim, drafting_input.facts, drafting_input.legal_sources)
     source_text = "\n".join(drafting_input.facts.values())
     source_numbers = set(re.findall(r"\d+", source_text))
+    for source_id in sources_used:
+        source_numbers.update(
+            re.findall(
+                r"\d+", str(drafting_input.legal_sources[source_id].get("section") or "")
+            )
+        )
     if set(re.findall(r"\d+", body)) - source_numbers:
         raise DraftingFailure("unsupported_numeric_claim")
     for kind, pattern in _UNSUPPORTED_ALLEGATION.items():
@@ -657,15 +744,22 @@ def validate_structured_draft(
         drafting_input.original_user_narrative
         and drafting_input.original_user_narrative not in body
     )
-    citations = [
-        {
-            "id": record_id,
-            "title": record_id,
-            "source": str(drafting_input.legal_sources[record_id]["url"]),
-            "quote": "",
-        }
-        for record_id in sorted(sources_used)
-    ]
+    citations = []
+    for record_id in sorted(sources_used):
+        quote = next(
+            source_quote.quote
+            for claim in result.claims
+            for source_quote in claim.source_quotes
+            if source_quote.source_id == record_id
+        )
+        citations.append(
+            {
+                "id": record_id,
+                "title": record_id,
+                "source": str(drafting_input.legal_sources[record_id]["url"]),
+                "quote": quote,
+            }
+        )
     return ValidatedAIDraft(
         body=body,
         claims=[claim.model_dump(mode="json") for claim in result.claims],
@@ -688,8 +782,8 @@ def _invoke_bedrock(prompt: str) -> dict[str, Any]:
         region_name=settings.AWS_REGION,
         config=Config(
             connect_timeout=5,
-            read_timeout=35,
-            retries={"total_max_attempts": 2, "mode": "standard"},
+            read_timeout=30,
+            retries={"total_max_attempts": 1, "mode": "standard"},
         ),
     )
     return client.converse(
@@ -747,7 +841,7 @@ async def build_ai_draft(
     )
     try:
         response = await asyncio.wait_for(
-            asyncio.to_thread(_invoke_bedrock, prompt), timeout=40
+            asyncio.to_thread(_invoke_bedrock, prompt), timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
         raise DraftingFailure("provider_timeout") from exc

@@ -370,6 +370,14 @@ export interface AppealDraft {
   edited_by_user: boolean;
   approved: boolean;
   unfilled_placeholders: string[];
+  generation_metadata?: {
+    provider?: string;
+    edited_by_user?: boolean;
+    requires_user_confirmation?: boolean;
+    warnings?: string[];
+    missing_information?: string[];
+    conflicts?: string[];
+  };
 }
 
 export interface Appeal {
@@ -442,6 +450,7 @@ export interface AppealsMeta {
   grounds: { key: string; label: string }[];
   authorities: { key: string; label: string }[];
   disclaimer: string;
+  drafting_provider?: "deterministic" | "bedrock";
 }
 
 export interface AppealFieldsUpdate {
