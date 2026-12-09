@@ -34,7 +34,14 @@ const meta: AppealsMeta = {
 };
 
 function field(value: string | null, confidence = 0.95, uncertain = false) {
-  return { value, confidence, uncertain, problem: null, source: "extracted" as const };
+  return {
+    value,
+    confidence,
+    uncertain,
+    problem: null,
+    source: "extracted" as const,
+    validation_status: value === null ? "missing" as const : uncertain ? "low_confidence" as const : "valid" as const,
+  };
 }
 
 const extracted: Appeal = {
@@ -219,12 +226,14 @@ describe("AppealsPage", () => {
           uncertain: true,
           problem: null,
           source: "inferred_location" as const,
+          validation_status: "inferred" as const,
         },
       },
     };
     await openWith(inferred);
     const authorityField = screen.getByTestId("field-authority");
     expect(authorityField).toHaveTextContent(t.inferredLocation);
+    expect(authorityField).not.toHaveTextContent(/\d+%/);
     const options = within(authorityField).getAllByRole("option");
     expect(options.map((option) => (option as HTMLOptionElement).value)).toEqual(["", "tel_aviv"]);
   });

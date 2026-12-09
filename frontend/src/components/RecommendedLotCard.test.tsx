@@ -69,6 +69,16 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(`${he.common.shekel}15.50`)).toBeInTheDocument();
   });
 
+  it("exposes the favorite toggle only when a save handler is available", async () => {
+    const user = userEvent.setup();
+    const onToggleFavorite = vi.fn();
+    render(<RecommendedLotCard lot={makeLot()} favorite={false} onToggleFavorite={onToggleFavorite} />);
+    const save = screen.getByRole("button", { name: he.lot.saveFavorite });
+    expect(save).toHaveAttribute("aria-pressed", "false");
+    await user.click(save);
+    expect(onToggleFavorite).toHaveBeenCalledOnce();
+  });
+
   it("shows an explicitly experimental forecast as a label without exposing its probability", () => {
     const prediction = {
       ...makePrediction(0.65),
@@ -310,7 +320,10 @@ describe("RecommendedLotCard", () => {
     render(<RecommendedLotCard lot={lot} rank={1} />);
     expect(screen.getByText(he.lot.tariffConfidenceLabel)).toBeInTheDocument();
     expect(screen.getByText(he.lot.tariffConfidence.published_estimate)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.estimatedCost}: ${he.common.shekel}15.50`)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.estimatedCost}: כ־15.50 ${he.common.shekel}`)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
+    expect(screen.getByText(he.lot.estimateDisclaimer)).toBeInTheDocument();
   });
 
   it("fires compare toggle callback", async () => {

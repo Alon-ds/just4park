@@ -1,0 +1,80 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+from services.public_lots_service.services.pricing import calculate_price
+from services.public_lots_service.services.tariff_repository import _select_published_estimate
+
+OPERATOR_RULES = [
+    {
+        "type": "hourly_window",
+        "amount_agorot": 2400,
+        "weekdays": [6, 0, 1, 2, 3],
+        "start_local": "07:00",
+        "end_local": "18:00",
+        "billing": "actual_minutes",
+        "continues_after_end": True,
+    },
+    {
+        "type": "fixed_entry_window",
+        "amount_agorot": 3600,
+        "weekdays": [6, 0, 1, 2, 3],
+        "start_local": "18:00",
+        "end_local": "07:00",
+        "overnight": True,
+        "valid_until_local": "07:00",
+    },
+    {"type": "free_stay", "minutes": 15},
+]
+
+
+def make_record(*, source_name: str, source_url: str, operator_id: str | None, rules: list[dict]):
+    return SimpleNamespace(
+        lot_id="tlv_12",
+        source_name=source_name,
+        source_url=source_url,
+        operator_id=operator_id,
+        verification_status="unverified",
+        version=1,
+        collected_at=datetime(2026, 12, 9, tzinfo=UTC),
+        rules=rules,
+    )
+
+
+def test_operator_estimate_retains_and_discloses_conflicting_gis_observation() -> None:
+    operator = make_record(
+        source_name="Ahuzot HaHof operator page",
+        source_url="https://www.ahuzot.co.il/parking/parkingdetails/?id=16",
+        operator_id="ahuzot_hahof",
+        rules=OPERATOR_RULES,
+    )
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[{"type": "gis_legacy_tariff", "amount_agorot": 1600}],
+    )
+
+    selected, estimate = _select_published_estimate([operator, gis], "tlv_12")
+
+    assert selected is operator
+    assert estimate is not None and estimate.estimate_only and not estimate.verified
+    assert any("conflicting" in limitation.lower() for limitation in estimate.estimate_limitations)
+    quote = calculate_price(
+        duration_minutes=120,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-09T10:00:00+02:00"),
+    )
+    assert quote.status == "estimated"
+    assert quote.total_agorot == 4800
+
+
+def test_gis_record_alone_cannot_be_used_as_operator_published_estimate() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=OPERATOR_RULES,
+    )
+    selected, estimate = _select_published_estimate([gis], "tlv_12")
+    assert selected is None
+    assert estimate is None

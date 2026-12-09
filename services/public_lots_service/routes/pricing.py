@@ -45,7 +45,11 @@ async def quote(
     )
     elapsed = request.exit_at.astimezone(UTC) - request.arrival_at.astimezone(UTC)
     minutes = billable_minutes(elapsed)
-    calculation = calculate_price(duration_minutes=minutes, tariff=tariff)
+    calculation = calculate_price(
+        duration_minutes=minutes,
+        tariff=tariff,
+        arrival_at=request.arrival_at,
+    )
     requested_version_unavailable = request.tariff_version is not None and entry is None
     tariff_confidence = (
         TariffConfidence.verified
@@ -85,7 +89,7 @@ async def quote(
         exit_at=request.exit_at,
         total_agorot=supported_total,
         line_items=line_items,
-        tariff_source=entry.source_name if entry else "No verified tariff source",
+        tariff_source=entry.source_name if entry else "No published tariff source",
         tariff_source_url=entry.source_url if entry else None,
         tariff_effective_from=entry.effective_from if entry else None,
         tariff_effective_until=entry.effective_until if entry else None,
@@ -96,15 +100,17 @@ async def quote(
             calculation=calculation,
         ),
         limitations=(
-            ["No user-specific discount is included.", "Tax treatment is not stated in the source."]
+            list(tariff.estimate_limitations)
+            if calculation.status == "estimated"
+            else ["No user-specific discount is included.", "Tax treatment is not stated in the source."]
             if calculation.status == "exact"
-            else [calculation.reason or "No verified tariff rule set is available."]
+            else [calculation.reason or "No supported tariff rule set is available."]
         ),
         duration_minutes=minutes,
         billing_policy=(
             "entry" if tariff.billing_unit == "entry" else tariff.cap_policy or "hourly"
         )
-        if calculation.status == "exact"
+        if calculation.status in {"exact", "estimated"}
         else None,
         calculated_at=now,
         spans_midnight=first_day != last_day,

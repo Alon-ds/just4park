@@ -347,6 +347,7 @@ async def test_manual_correction_marks_user_source(
         "uncertain": False,
         "problem": None,
         "source": "user",
+        "validation_status": "user_confirmed",
     }
     assert fields["ticket_number"]["source"] == "extracted"  # unchanged, but now confirmed
     assert fields["ticket_number"]["uncertain"] is False

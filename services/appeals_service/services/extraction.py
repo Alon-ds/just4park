@@ -406,6 +406,11 @@ def _validate(
         if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
             return value, min(conf, 0.3), "format"
         return value, conf, None
+    if name == "vehicle_plate":
+        normalized = re.sub(r"[\s-]", "", value)
+        if not re.fullmatch(r"\d{7,8}", normalized):
+            return value, min(conf, 0.3), "format"
+        return normalized, conf, None
     if name == "payment_deadline":
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             return value, min(conf, 0.3), "format"
@@ -418,7 +423,10 @@ def _validate(
         amount_text = re.sub(r"(?:₪|ש\"ח|שקל(?:ים)?)", "", value, flags=re.IGNORECASE).strip()
         if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?", amount_text):
             return value, min(conf, 0.3), "format"
-        return amount_text.replace(",", ""), conf, None
+        normalized_amount = amount_text.replace(",", "")
+        if float(normalized_amount) <= 0:
+            return normalized_amount, min(conf, 0.3), "non_positive"
+        return normalized_amount, conf, None
     return value, conf, None
 
 

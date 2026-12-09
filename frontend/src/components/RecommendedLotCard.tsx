@@ -49,7 +49,13 @@ function formatPrice(lot: RecommendedLot): string {
   const amount = total_agorot === 0
     ? he.lot.freeCost
     : `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
-  return status === "estimated" ? `${he.lot.estimatedCost}: ${amount}` : amount;
+  if (status === "estimated") {
+    const approximate = total_agorot === 0
+      ? he.lot.freeCost
+      : `כ־${(total_agorot / 100).toFixed(2)} ${he.common.shekel}`;
+    return `${he.lot.estimatedCost}: ${approximate}`;
+  }
+  return amount;
 }
 
 interface Props {
@@ -64,6 +70,10 @@ interface Props {
   compareDisabled?: boolean;
   walkingDestination?: { lat: number; lon: number } | null;
   onShowWalkingRoute?: () => void;
+  favorite?: boolean;
+  favoriteBusy?: boolean;
+  favoriteDisabled?: boolean;
+  onToggleFavorite?: () => void;
 }
 
 function formatDuration(minutes: number | null): string | null {
@@ -71,7 +81,7 @@ function formatDuration(minutes: number | null): string | null {
   return he.lot.minutes(minutes);
 }
 
-export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute }: Props) {
+export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const [showForecastFactors, setShowForecastFactors] = useState(false);
   const prediction = lot.arrival_prediction;
@@ -267,6 +277,17 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
             {comparing ? he.lot.removeFromCompare : he.lot.addToCompare}
           </button>
         )}
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className="secondary"
+            disabled={favoriteBusy || favoriteDisabled}
+            aria-pressed={favorite === true}
+            onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
+          >
+            {favoriteBusy ? he.common.loading : favorite ? he.lot.removeFavorite : he.lot.saveFavorite}
+          </button>
+        )}
         <button
           type="button"
           className="secondary"
@@ -317,7 +338,14 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
               <ul>{lot.price.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
             </>
           )}
-          {lot.price.unavailable_reason && <span>{lot.price.unavailable_reason}</span>}
+          {lot.price.status === "estimated" && (
+            <p>{he.lot.estimateDisclaimer}</p>
+          )}
+          {lot.price.unavailable_reason && (
+            <span>{lot.price.unavailable_reason === "tariff provenance is not verified"
+              ? "אין תעריף מאומת"
+              : lot.price.unavailable_reason}</span>
+          )}
         </div>
       )}
     </article>

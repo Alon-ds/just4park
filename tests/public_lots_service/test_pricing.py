@@ -1,9 +1,11 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import cast
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from services.public_lots_service.services.pricing import (
+    PricingWindow,
     Tariff,
     billable_minutes,
     calculate_price,
@@ -16,6 +18,21 @@ VERIFIED = dict(
     currency="ILS",
     billing_unit="hour",
     billing_increment_minutes=60,
+)
+
+TEL_AVIV = ZoneInfo("Asia/Jerusalem")
+HAARAD_ESTIMATE = Tariff(
+    hourly_agorot=None,
+    source="https://www.ahuzot.co.il/parking/parkingdetails/?id=16",
+    currency="ILS",
+    billing_unit="hour",
+    free_stay_minutes=15,
+    estimate_only=True,
+    pricing_windows=(
+        PricingWindow((6, 0, 1, 2, 3), 7 * 60, 18 * 60, hourly_agorot=2400),
+        PricingWindow((6, 0, 1, 2, 3), 18 * 60, 7 * 60, fixed_entry_agorot=3600, overnight=True),
+    ),
+    estimate_limitations=("Published operator information is non-binding.",),
 )
 
 
@@ -71,6 +88,57 @@ def test_partial_provenance_is_still_unverified() -> None:
     )
 
     assert quote.status == "unavailable"
+
+
+@pytest.mark.parametrize(("entry_hour", "exit_hour", "expected"), [(10, 12, 4800), (17, 19, 4800), (19, 21, 3600)])
+def test_haarad_published_weekday_estimates_use_entry_window(
+    entry_hour: int, exit_hour: int, expected: int
+) -> None:
+    arrival = datetime(2026, 12, 9, entry_hour, tzinfo=TEL_AVIV)
+    quote = calculate_price(
+        duration_minutes=(exit_hour - entry_hour) * 60,
+        tariff=HAARAD_ESTIMATE,
+        arrival_at=arrival,
+    )
+    assert quote.status == "estimated"
+    assert quote.total_agorot == expected
+
+
+def test_haarad_ten_minute_stay_is_free_without_deducting_grace_from_longer_stays() -> None:
+    arrival = datetime(2026, 12, 9, 10, tzinfo=TEL_AVIV)
+    free = calculate_price(duration_minutes=10, tariff=HAARAD_ESTIMATE, arrival_at=arrival)
+    paid = calculate_price(duration_minutes=30, tariff=HAARAD_ESTIMATE, arrival_at=arrival)
+    assert (free.status, free.total_agorot) == ("estimated", 0)
+    assert (paid.status, paid.total_agorot) == ("estimated", 1200)
+
+
+@pytest.mark.parametrize(("entry_hour", "expected"), [(7, 2400), (17, 2400), (18, 3600)])
+def test_haarad_entry_time_boundaries(entry_hour: int, expected: int) -> None:
+    arrival = datetime(2026, 12, 9, entry_hour, tzinfo=TEL_AVIV)
+    quote = calculate_price(duration_minutes=60, tariff=HAARAD_ESTIMATE, arrival_at=arrival)
+    assert quote.total_agorot == expected
+
+
+def test_published_estimate_abstains_for_weekends_and_missing_source() -> None:
+    saturday = datetime(2026, 12, 12, 10, tzinfo=TEL_AVIV)
+    unsupported = calculate_price(duration_minutes=60, tariff=HAARAD_ESTIMATE, arrival_at=saturday)
+    no_source = calculate_price(
+        duration_minutes=120,
+        arrival_at=datetime(2026, 12, 9, 10, tzinfo=TEL_AVIV),
+        tariff=Tariff(hourly_agorot=None, currency="ILS", estimate_only=True, pricing_windows=HAARAD_ESTIMATE.pricing_windows),
+    )
+    assert unsupported.status == "unavailable"
+    assert no_source.status == "unavailable"
+
+
+def test_estimate_never_becomes_exact_or_verified() -> None:
+    quote = calculate_price(
+        duration_minutes=120,
+        tariff=HAARAD_ESTIMATE,
+        arrival_at=datetime(2026, 12, 9, 10, tzinfo=TEL_AVIV),
+    )
+    assert quote.status == "estimated"
+    assert HAARAD_ESTIMATE.verified is False
 
 
 # ---------------------------------------------------------------------------

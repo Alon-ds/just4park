@@ -19,7 +19,7 @@ function formatPrice(lot: RecommendedLot): string {
     ? he.lot.freeCost
     : `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
   return status === "estimated" && tariff_confidence === "published_estimate"
-    ? `${he.lot.estimatedCost}: ${amount}`
+    ? `${he.lot.estimatedCost}: ${total_agorot === 0 ? he.lot.freeCost : `כ־${(total_agorot / 100).toFixed(2)} ${he.common.shekel}`}`
     : status === "exact" && tariff_confidence === "verified"
       ? amount
       : he.lot.unknownCost;

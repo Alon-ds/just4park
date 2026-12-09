@@ -160,6 +160,9 @@ export function SearchPage() {
   const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
+  const [savedLocationsReady, setSavedLocationsReady] = useState(false);
+  const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
+  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
@@ -224,14 +227,54 @@ export function SearchPage() {
   }, []);
 
   useEffect(() => {
+    setSavedLocationsReady(false);
+    setSavedLocations([]);
     if (!user) return;
     let cancelled = false;
     savedLocationsApi
       .list()
-      .then((r) => !cancelled && setSavedLocations(r))
-      .catch(() => {});
+      .then((r) => {
+        if (!cancelled) {
+          setSavedLocations(r);
+          setSavedLocationsReady(true);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSavedLocationsReady(false);
+      });
     return () => { cancelled = true; };
   }, [user]);
+
+  async function toggleFavoriteLot(lot: RecommendedLot) {
+    if (!user || favoritePendingId) return;
+    const existing = savedLocations.find((location) =>
+      location.slot === null
+      && location.name === lot.name
+      && location.lat === lot.lat
+      && location.lon === lot.lon,
+    );
+    setFavoritePendingId(lot.lot_id);
+    setFavoriteError(null);
+    try {
+      if (existing) {
+        await savedLocationsApi.remove(existing.id);
+        setSavedLocations((locations) => locations.filter((location) => location.id !== existing.id));
+      } else {
+        const saved = await savedLocationsApi.create({
+          slot: null,
+          name: lot.name,
+          address: lot.address ?? "",
+          lat: lot.lat,
+          lon: lot.lon,
+        });
+        setSavedLocations((locations) => [...locations, saved]);
+      }
+    } catch {
+      setFavoriteError("לא ניתן לעדכן את רשימת המועדפים. נסו שוב.");
+    } finally {
+      setFavoritePendingId(null);
+    }
+  }
 
   // Use server-side enabled flag; filter disabled routines
   const suggestion = useMemo(() => {
@@ -1049,6 +1092,7 @@ export function SearchPage() {
 
       {results && (
         <div className="results">
+          {favoriteError && <p className="error" role="alert">{favoriteError}</p>}
           {(results.lotsFailed || results.listingsFailed) && (
             <p className="warning" role="alert">
               {results.lotsFailed ? he.search.v2Failed : he.search.partialListings}
@@ -1117,6 +1161,10 @@ export function SearchPage() {
                       setSelected(`lot:${r.lot_id}`);
                       setWalkingRouteId(r.lot_id);
                     }}
+                    favorite={savedLocations.some((location) => location.slot === null && location.name === r.name && location.lat === r.lat && location.lon === r.lon)}
+                    favoriteBusy={favoritePendingId === r.lot_id}
+                    favoriteDisabled={favoritePendingId !== null}
+                    onToggleFavorite={user && savedLocationsReady ? () => void toggleFavoriteLot(r) : undefined}
                   />
                 ))}
               </div>
@@ -1140,6 +1188,10 @@ export function SearchPage() {
                     fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}
+                    favorite={savedLocations.some((location) => location.slot === null && location.name === lot.name && location.lat === lot.lat && location.lon === lot.lon)}
+                    favoriteBusy={favoritePendingId === lot.lot_id}
+                    favoriteDisabled={favoritePendingId !== null}
+                    onToggleFavorite={user && savedLocationsReady ? () => void toggleFavoriteLot(lot) : undefined}
                   />
                 ))}
               </div>

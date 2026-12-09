@@ -9,10 +9,10 @@ from datetime import UTC, date, datetime
 from typing import cast
 from urllib.parse import urlsplit
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.public_lots_service.services.pricing import CapPolicy, Tariff
+from services.public_lots_service.services.pricing import CapPolicy, PricingWindow, Tariff
 from services.public_lots_service.services.tariff_registry import stay_dates
 from services.shared.models import ParkingOperator, ParkingTariff, PublicLot
 
@@ -243,11 +243,16 @@ async def resolve_tariff_for_stay(
                 await session.scalars(
                     select(ParkingTariff).where(
                         ParkingTariff.lot_id == lot_id,
-                        ParkingTariff.verification_status == "verified",
-                        ParkingTariff.effective_from <= last_day,
-                        (
-                            ParkingTariff.effective_until.is_(None)
-                            | (ParkingTariff.effective_until >= first_day)
+                        or_(
+                            ParkingTariff.verification_status == "unverified",
+                            and_(
+                                ParkingTariff.verification_status == "verified",
+                                ParkingTariff.effective_from <= last_day,
+                                (
+                                    ParkingTariff.effective_until.is_(None)
+                                    | (ParkingTariff.effective_until >= first_day)
+                                ),
+                            ),
                         ),
                     )
                 )
@@ -255,6 +260,11 @@ async def resolve_tariff_for_stay(
         )
     record = _select_current_tariff(_records, first_day)
     if record is None:
+        if tariff_version is not None:
+            return Tariff(hourly_agorot=None), None
+        estimate_record, estimate_tariff = _select_published_estimate(_records, lot_id)
+        if estimate_record is not None and estimate_tariff is not None:
+            return estimate_tariff, estimate_record
         return Tariff(hourly_agorot=None), None
     if tariff_version is not None and record.version != tariff_version:
         return Tariff(hourly_agorot=None), None
@@ -384,6 +394,98 @@ async def resolve_tariff_for_stay(
     )
 
 
+def _select_published_estimate(
+    records: list[ParkingTariff], lot_id: str
+) -> tuple[ParkingTariff | None, Tariff | None]:
+    """Resolve only an explicitly modeled operator-published estimate, never exact."""
+    candidates = [
+        record
+        for record in records
+        if record.lot_id == lot_id
+        and record.verification_status == "unverified"
+        and record.operator_id is not None
+    ]
+    candidates.sort(key=lambda record: (record.collected_at, record.version), reverse=True)
+    for record in candidates:
+        if not record.source_url.startswith("https://"):
+            continue
+        rules = record.rules
+        hourly = [rule for rule in rules if rule.get("type") == "hourly_window"]
+        fixed = [rule for rule in rules if rule.get("type") == "fixed_entry_window"]
+        free = [rule for rule in rules if rule.get("type") == "free_stay"]
+        if len(hourly) != 1 or len(fixed) != 1 or len(free) != 1 or len(rules) != 3:
+            continue
+        hour_rule, fixed_rule, free_rule = hourly[0], fixed[0], free[0]
+        if (
+            set(hour_rule) != {
+                "type", "amount_agorot", "weekdays", "start_local", "end_local",
+                "billing", "continues_after_end",
+            }
+            or set(fixed_rule) != {
+                "type", "amount_agorot", "weekdays", "start_local", "end_local",
+                "overnight", "valid_until_local",
+            }
+            or set(free_rule) != {"type", "minutes"}
+            or hour_rule.get("billing") != "actual_minutes"
+            or hour_rule.get("continues_after_end") is not True
+            or fixed_rule.get("overnight") is not True
+            or hour_rule.get("weekdays") != fixed_rule.get("weekdays")
+            or hour_rule.get("weekdays") != [6, 0, 1, 2, 3]
+            or hour_rule.get("start_local") != "07:00"
+            or hour_rule.get("end_local") != "18:00"
+            or fixed_rule.get("start_local") != "18:00"
+            or fixed_rule.get("end_local") != "07:00"
+            or fixed_rule.get("valid_until_local") != "07:00"
+        ):
+            continue
+        hourly_amount = hour_rule.get("amount_agorot")
+        entry_amount = fixed_rule.get("amount_agorot")
+        free_minutes = free_rule.get("minutes")
+        if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in (hourly_amount, entry_amount, free_minutes)):
+            continue
+        conflicts = any(
+            other.lot_id == lot_id
+            and other.verification_status == "unverified"
+            and (other.source_url != record.source_url or other.source_name != record.source_name)
+            and other.rules != record.rules
+            for other in records
+        )
+        limitations = [
+            "Published operator information is non-binding; entrance signage controls.",
+            "Resident discounts are excluded because eligibility is unknown.",
+            "Holiday calendars are not evaluated; this estimate applies only to the published weekday windows.",
+        ]
+        if conflicts:
+            limitations.append("Conflicting undated municipal GIS tariff evidence is retained.")
+        windows = (
+            PricingWindow(
+                weekdays=(6, 0, 1, 2, 3),
+                start_minute=7 * 60,
+                end_minute=18 * 60,
+                hourly_agorot=hourly_amount,
+            ),
+            PricingWindow(
+                weekdays=(6, 0, 1, 2, 3),
+                start_minute=18 * 60,
+                end_minute=7 * 60,
+                fixed_entry_agorot=entry_amount,
+                overnight=True,
+            ),
+        )
+        return record, Tariff(
+            hourly_agorot=None,
+            verified=False,
+            source=record.source_url,
+            currency="ILS",
+            billing_unit="hour",
+            free_stay_minutes=free_minutes,
+            estimate_only=True,
+            pricing_windows=windows,
+            estimate_limitations=tuple(limitations),
+        )
+    return None, None
+
+
 async def resolve_tariffs_for_stays(
     session: AsyncSession,
     stays: dict[str, tuple[datetime, datetime]],
@@ -399,11 +501,16 @@ async def resolve_tariffs_for_stays(
             await session.scalars(
                 select(ParkingTariff).where(
                     ParkingTariff.lot_id.in_(tuple(stays)),
-                    ParkingTariff.verification_status == "verified",
-                    ParkingTariff.effective_from <= last_day,
-                    (
-                        ParkingTariff.effective_until.is_(None)
-                        | (ParkingTariff.effective_until >= first_day)
+                    or_(
+                        ParkingTariff.verification_status == "unverified",
+                        and_(
+                            ParkingTariff.verification_status == "verified",
+                            ParkingTariff.effective_from <= last_day,
+                            (
+                                ParkingTariff.effective_until.is_(None)
+                                | (ParkingTariff.effective_until >= first_day)
+                            ),
+                        ),
                     ),
                 )
             )

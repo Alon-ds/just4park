@@ -508,7 +508,11 @@ async def search_v2(
             try:
                 tariff, tariff_record = batch_tariffs[c.lot_id]
                 minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
-                calc = calculate_price(duration_minutes=minutes, tariff=tariff)
+                calc = calculate_price(
+                    duration_minutes=minutes,
+                    tariff=tariff,
+                    arrival_at=lot_arrival,
+                )
             except Exception:
                 calc = None
                 degradation_messages.append("verified tariff quote unavailable")
@@ -542,7 +546,9 @@ async def search_v2(
                         calculation=calc,
                     ),
                     limitations=(
-                        [
+                        list(tariff.estimate_limitations)
+                        if calc.status == "estimated"
+                        else [
                             "No user-specific discount is included.",
                             "Tax treatment is not stated in the source.",
                         ]

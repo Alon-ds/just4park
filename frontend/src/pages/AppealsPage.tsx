@@ -300,6 +300,9 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       }}
     >
       <h2>{t.stepFields}</h2>
+      <p className="muted" role="status">
+        {t.populatedFields(FIELD_ORDER.filter((key) => Boolean(values[key])).length, FIELD_ORDER.length)}
+      </p>
       {FIELD_ORDER.map((k) => {
         const f = appeal.fields[k];
         const isMissingRequired = REQUIRED.has(k) && !values[k];
@@ -313,12 +316,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {f?.source === "inferred_location" && (
                 <span className="muted small">{t.inferredLocation}</span>
               )}
-              {f && f.source === "extracted" && f.value !== null && (
-                <span className="muted small">
-                  {" "}
-                  {t.confidence} {Math.round(f.confidence * 100)}%
-                </span>
-              )}
+              {f && <span className="muted small">{t.fieldStatus[f.validation_status]}</span>}
             </span>
             {k === "authority" ? (
               <select

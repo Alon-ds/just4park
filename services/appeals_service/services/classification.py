@@ -17,6 +17,7 @@ class TicketKind(StrEnum):
     BUS_LANE = "public_transportation_lane_ticket"
     MUNICIPAL = "municipal_enforcement_ticket"
     ADMINISTRATIVE_FINE = "administrative_fine"
+    POLICE = "police_ticket"
     UNKNOWN = "unknown"
     UNSUPPORTED = "unsupported"
 
@@ -35,6 +36,10 @@ class Classification:
     candidates: tuple[TicketKind, ...]
     normalized_authority: str | None
     conflicts: tuple[str, ...]
+    evidence: tuple[str, ...] = ()
+    provenance: str = "deterministic_rules"
+    uncertain: bool = True
+    supported: bool = False
     legal_procedure: None = None
 
 
@@ -51,6 +56,10 @@ _PATTERNS: tuple[tuple[TicketKind, re.Pattern[str]], ...] = (
         re.compile(r"\b(?:administrative\s*fine|קנס\s*מינהלי)\b", re.I),
     ),
     (
+        TicketKind.POLICE,
+        re.compile(r"\bpolice(?:\s+ticket|-issued\s+ticket)?\b|משטרת\s*ישראל|דוח\s*משטרה", re.I),
+    ),
+    (
         TicketKind.PARKING,
         re.compile(r"\b(?:parking(?:\s*ticket|\s*violation)?|דוח\s*חניה)\b|חניה", re.I),
     ),
@@ -65,34 +74,66 @@ def classify_ticket(
     authority: str | None = None,
     violation_reason: str | None = None,
     vehicle_type: str | None = None,
+    offense_code: str | None = None,
+    inspector_note: str | None = None,
+    notice_type: str | None = None,
+    location: str | None = None,
 ) -> Classification:
     """Return a conservative type label; conflicting hints remain unresolved."""
     from services.appeals_service.services.rules import normalize_authority
 
-    evidence = "\n".join((document_text, violation_reason or "", vehicle_type or ""))
-    candidates = tuple(kind for kind, pattern in _PATTERNS if pattern.search(evidence))
+    sources = {
+        "document": document_text,
+        "violation_reason": violation_reason or "",
+        "offense_code": offense_code or "",
+        "inspector_note": inspector_note or "",
+        "notice_type": notice_type or "",
+        "vehicle_type": vehicle_type or "",
+    }
+    evidence_text = "\n".join(sources.values())
+    candidates = tuple(kind for kind, pattern in _PATTERNS if pattern.search(evidence_text))
+    evidence_items = tuple(
+        f"{source}:{kind.value}"
+        for kind, pattern in _PATTERNS
+        for source, value in sources.items()
+        if value and pattern.search(value)
+    )
     normalized = normalize_authority(authority)
+    if authority:
+        evidence_items = (
+            f"authority:{normalized or 'unmapped'}",
+            *evidence_items,
+        )
     conflicts: list[str] = []
 
-    if _UNSUPPORTED.search(evidence):
+    if _UNSUPPORTED.search(evidence_text):
         return Classification(
             ClassificationStatus.UNSUPPORTED,
             TicketKind.UNSUPPORTED,
             candidates,
             normalized,
             ("unsupported_document_family",),
+            evidence_items,
+            uncertain=True,
         )
     if len(candidates) > 1:
         conflicts.append("multiple_ticket_families")
     if authority and normalized is None:
         conflicts.append("unknown_authority")
+    if location and authority and normalized != "tel_aviv":
+        from services.appeals_service.services.rules import location_identifies_tel_aviv
+
+        if location_identifies_tel_aviv(location):
+            conflicts.append("authority_location_conflict")
     if conflicts:
         return Classification(
             ClassificationStatus.CONFLICT,
-            TicketKind.UNKNOWN,
+            candidates[0] if len(candidates) == 1 else TicketKind.UNKNOWN,
             candidates,
             normalized,
             tuple(conflicts),
+            evidence_items,
+            uncertain=True,
         )
     if not candidates:
         return Classification(
@@ -101,13 +142,19 @@ def classify_ticket(
             (),
             normalized,
             (),
+            evidence_items,
+            uncertain=True,
         )
+    supported = candidates[0] is TicketKind.PARKING and normalized == "tel_aviv"
     return Classification(
         ClassificationStatus.CLASSIFIED,
         candidates[0],
         candidates,
         normalized,
         (),
+        evidence_items,
+        uncertain=False,
+        supported=supported,
     )
 
 
@@ -119,5 +166,9 @@ def classification_dict(result: Classification) -> dict[str, Any]:
         "candidates": [candidate.value for candidate in result.candidates],
         "normalized_authority": result.normalized_authority,
         "conflicts": list(result.conflicts),
+        "evidence": list(result.evidence),
+        "provenance": result.provenance,
+        "uncertain": result.uncertain,
+        "supported": result.supported,
         "legal_procedure": None,
     }

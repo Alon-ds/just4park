@@ -25,7 +25,7 @@ def test_confident_fields_are_normalized_and_certain() -> None:
 def test_low_confidence_is_marked_uncertain() -> None:
     fields = extraction.build_fields(GOOD_RAW)
     assert fields["vehicle_plate"]["uncertain"] is True  # 0.6 < 0.8
-    assert fields["vehicle_plate"]["value"] == "12-345-67"
+    assert fields["vehicle_plate"]["value"] == "1234567"
 
 
 @pytest.mark.parametrize(
@@ -86,6 +86,8 @@ def test_tel_aviv_inference_does_not_override_existing_authority() -> None:
     ("name", "value", "problem"),
     [
         ("ticket_number", "12AB", "format"),
+        ("vehicle_plate", "12-34", "format"),
+        ("amount", "0", "non_positive"),
         (
             "authority",
             "\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea \u05d0\u05d9\u05dc\u05ea",

@@ -46,6 +46,29 @@ def _rule(r: object) -> RuleOut:
     return RuleOut(id=r.id, title=r.title, text=r.text, source=r.source)  # type: ignore[attr-defined]
 
 
+def _field_out(data: dict[str, Any], *, conflicting: bool = False) -> FieldOut:
+    value = data.get("value")
+    source = data.get("source")
+    problem = data.get("problem")
+    if conflicting:
+        status = "conflicting"
+    elif source == "user":
+        status = "user_confirmed"
+    elif source == "inferred_location":
+        status = "inferred"
+    elif value is None:
+        status = "missing"
+    elif problem == "unknown_authority":
+        status = "unsupported"
+    elif problem:
+        status = "invalid"
+    elif data.get("uncertain"):
+        status = "low_confidence"
+    else:
+        status = "valid"
+    return FieldOut(**data, validation_status=status)
+
+
 async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     status = getattr(appeal.status, "value", appeal.status)
     if status not in {
@@ -65,6 +88,9 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     classification = classify_ticket(
         authority=authority_value if isinstance(authority_value, str) else None,
         violation_reason=reason_value if isinstance(reason_value, str) else None,
+        offense_code=((fields.get("violation_code") or {}).get("value") or None),
+        inspector_note=((fields.get("inspector_note") or {}).get("value") or None),
+        location=((fields.get("location") or {}).get("value") or None),
     )
     location_value = (fields.get("location") or {}).get("value")
     issuer_key = normalize_authority(authority_value if isinstance(authority_value, str) else None)
@@ -83,7 +109,10 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     return AppealOut(
         id=appeal.id,
             status=status,
-        fields={k: FieldOut(**v) for k, v in fields.items()},
+        fields={
+            k: _field_out(v, conflicting=k == "authority" and location_conflict)
+            for k, v in fields.items()
+        },
         classification=classification_dict(classification),
         ground=appeal.ground,
         facts=appeal.user_facts,

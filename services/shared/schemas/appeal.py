@@ -18,6 +18,16 @@ class FieldOut(BaseModel):
     uncertain: bool
     problem: str | None = None
     source: Literal["extracted", "user", "inferred_location"]
+    validation_status: Literal[
+        "valid",
+        "low_confidence",
+        "missing",
+        "invalid",
+        "conflicting",
+        "inferred",
+        "user_confirmed",
+        "unsupported",
+    ] = "missing"
 
 
 class FieldsUpdate(BaseModel):
@@ -134,12 +144,17 @@ class TicketClassificationOut(BaseModel):
         "public_transportation_lane_ticket",
         "municipal_enforcement_ticket",
         "administrative_fine",
+        "police_ticket",
         "unknown",
         "unsupported",
     ]
     candidates: list[str]
     normalized_authority: str | None
     conflicts: list[str]
+    evidence: list[str]
+    provenance: Literal["deterministic_rules"]
+    uncertain: bool
+    supported: bool
     legal_procedure: None = None
 
 

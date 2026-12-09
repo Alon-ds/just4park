@@ -50,3 +50,21 @@ def test_serialized_contract_never_selects_legal_procedure() -> None:
     data = classification_dict(classify_ticket(document_text="דוח חניה"))
     assert data["legal_procedure"] is None
     assert data["kind"] == TicketKind.PARKING.value
+    assert data["provenance"] == "deterministic_rules"
+    assert data["uncertain"] is False
+    assert data["supported"] is False
+
+
+def test_tel_aviv_municipal_parking_is_the_only_supported_workflow() -> None:
+    result = classify_ticket(document_text="דוח חניה", authority="Tel Aviv")
+    assert result.supported is True
+    assert result.evidence
+    assert result.provenance == "deterministic_rules"
+
+
+def test_police_ticket_is_recognized_but_not_supported() -> None:
+    result = classify_ticket(document_text="police-issued ticket", authority="משטרת ישראל")
+    assert result.kind is TicketKind.POLICE
+    assert result.status is ClassificationStatus.CONFLICT
+    assert result.supported is False
+    assert "unknown_authority" in result.conflicts

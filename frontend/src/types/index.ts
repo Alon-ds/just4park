@@ -324,10 +324,19 @@ export type AppealStatus =
 
 export interface AppealField {
   value: string | null;
-  confidence: number;
+  confidence: number | null;
   uncertain: boolean;
   problem: string | null;
   source: "extracted" | "user" | "inferred_location";
+  validation_status:
+    | "valid"
+    | "low_confidence"
+    | "missing"
+    | "invalid"
+    | "conflicting"
+    | "inferred"
+    | "user_confirmed"
+    | "unsupported";
 }
 
 export interface AppealRule {

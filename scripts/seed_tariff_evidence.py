@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
@@ -26,7 +26,7 @@ DATABASE_URL = os.environ.get(
     "postgresql+asyncpg://postgres:postgres@localhost:5433/just4park",
 )
 
-COLLECTED_AT = datetime(2026, 12, 8, 9, 40, 0, tzinfo=UTC)
+COLLECTED_AT = datetime.now(UTC)
 
 AHUZOT_OPERATOR = {
     "operator_id": "ahuzot_hahof",
@@ -37,6 +37,64 @@ AHUZOT_OPERATOR = {
 # Evidence from operator pages fetched 2026-12-08.
 # All classified unverified: operator states entrance signage controls actual charge.
 TARIFF_EVIDENCE: list[dict] = [
+    {
+        "lot_id": "tlv_12",
+        "source_name": "Ahuzot HaHof operator page",
+        "source_url": "https://www.ahuzot.co.il/parking/parkingdetails/?id=16",
+        "raw_source_text": (
+            "HaArad, HaArad 2, Tel Aviv-Yafo. Published on the operator page when collected. "
+            "Sunday-Thursday 07:00-18:00: ILS 24 per hour, billed by actual elapsed minutes. "
+            "Vehicles entering under the hourly tariff continue under that tariff when exiting "
+            "after 18:00. Sunday-Thursday 18:00-07:00: ILS 36 fixed entry fee. Friday, Saturday, "
+            "holiday eves and holidays have separate fixed-entry rules. Stays up to 15 minutes "
+            "are free. Eligible Tel Aviv-Yafo residents receive a 75% discount. The operator "
+            "states that entrance signage controls. GIS retains conflicting undated tariff text."
+        ),
+        "rules": [
+            {
+                "type": "hourly_window",
+                "amount_agorot": 2400,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "07:00",
+                "end_local": "18:00",
+                "billing": "actual_minutes",
+                "continues_after_end": True,
+            },
+            {
+                "type": "fixed_entry_window",
+                "amount_agorot": 3600,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "18:00",
+                "end_local": "07:00",
+                "overnight": True,
+                "valid_until_local": "07:00",
+            },
+            {"type": "free_stay", "minutes": 15},
+        ],
+        "discount_conditions": [
+            {"type": "resident_discount", "percent": 75, "eligibility": "Tel Aviv-Yafo residents"}
+        ],
+    },
+    {
+        "lot_id": "tlv_12",
+        "source_name": "Tel Aviv GIS layer 970",
+        "source_url": "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        "raw_source_text": (
+            "HaArad, source code 12, HaArad 2. Undated GIS tariff text: Sunday-Thursday "
+            "07:00-16:00 first hour or part ILS 16; each additional quarter-hour or part ILS 4; "
+            "from 16:00 to 07:00 one-time entry ILS 24. Up to 15 minutes free; resident discount "
+            "75%. GIS import timestamp was unavailable in the inspected database observation."
+        ),
+        "rules": [
+            {"type": "gis_first_hour", "amount_agorot": 1600, "weekdays": [6, 0, 1, 2, 3], "start_local": "07:00", "end_local": "16:00"},
+            {"type": "gis_increment", "amount_agorot": 400, "increment_minutes": 15},
+            {"type": "gis_fixed_entry", "amount_agorot": 2400, "start_local": "16:00", "end_local": "07:00"},
+            {"type": "free_stay", "minutes": 15},
+        ],
+        "discount_conditions": [
+            {"type": "resident_discount", "percent": 75, "eligibility": "Tel Aviv-Yafo residents"}
+        ],
+    },
     {
         "lot_id": "tlv_21",
         "source_name": "Ahuzot HaHof operator page",
@@ -192,7 +250,7 @@ async def main() -> None:
                     source_name=evidence["source_name"],
                     source_url=evidence["source_url"],
                     raw_source_text=evidence["raw_source_text"],
-                    effective_from=date(2026, 1, 1),
+                    effective_from=None,
                     effective_until=None,
                     verification_status="unverified",
                     rules=evidence["rules"],

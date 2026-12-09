@@ -62,6 +62,20 @@ describe("LotComparePanel", () => {
       .toHaveLength(2);
   });
 
+  it("uses the same published estimate wording as the result card", () => {
+    const estimated = {
+      ...baseLot,
+      price: {
+        ...baseLot.price,
+        status: "estimated" as const,
+        total_agorot: 4800,
+        tariff_confidence: "published_estimate" as const,
+      },
+    };
+    render(<LotComparePanel lots={[estimated, lot2]} onClose={vi.fn()} />);
+    expect(screen.getByText(`${he.lot.estimatedCost}: כ־48.00 ${he.common.shekel}`)).toBeInTheDocument();
+  });
+
   it("shows unavailable when prediction probability is missing", () => {
     render(<LotComparePanel lots={[baseLot, lot2]} onClose={vi.fn()} />);
     const forecastRow = screen.getAllByRole("row").find((row) =>

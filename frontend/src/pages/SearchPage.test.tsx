@@ -20,7 +20,7 @@ vi.mock("../api/services", () => ({
     create: vi.fn(),
     remove: vi.fn(),
   },
-  savedLocationsApi: { list: () => listSavedLocations() },
+  savedLocationsApi: { list: () => listSavedLocations(), create: vi.fn(), remove: vi.fn() },
   lotsApi: {
     searchV2: (p: unknown) => searchV2Spy(p),
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),

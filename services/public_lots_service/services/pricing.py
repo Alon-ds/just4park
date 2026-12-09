@@ -3,10 +3,25 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Literal
+from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 CapPolicy = Literal["rolling_24_hours", "entry"]
+LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
+
+
+@dataclass(frozen=True)
+class PricingWindow:
+    """Entry-time pricing window for a source-backed published estimate."""
+
+    weekdays: tuple[int, ...]
+    start_minute: int
+    end_minute: int
+    hourly_agorot: int | None = None
+    fixed_entry_agorot: int | None = None
+    overnight: bool = False
 
 
 @dataclass(frozen=True)
@@ -29,6 +44,9 @@ class Tariff:
     entry_fee_agorot: int | None = None
     entry_valid_minutes: int | None = None
     free_stay_minutes: int = 0
+    estimate_only: bool = False
+    pricing_windows: tuple[PricingWindow, ...] = ()
+    estimate_limitations: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -45,10 +63,18 @@ def billable_minutes(duration: timedelta) -> int:
     return -(-duration // timedelta(minutes=1))
 
 
-def calculate_price(*, duration_minutes: int, tariff: Tariff) -> PriceCalculation:
+def calculate_price(
+    *, duration_minutes: int, tariff: Tariff, arrival_at: datetime | None = None
+) -> PriceCalculation:
     """Calculate a conservative estimate; unknown tariffs never become free."""
     if duration_minutes <= 0:
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
+    if tariff.estimate_only:
+        return _calculate_published_estimate(
+            duration_minutes=duration_minutes,
+            arrival_at=arrival_at,
+            tariff=tariff,
+        )
     if not tariff.verified or not _has_exact_evidence(tariff):
         return PriceCalculation("unavailable", None, 0, False, "tariff provenance is not verified")
     if tariff.entry_fee_agorot is not None:
@@ -120,6 +146,73 @@ def calculate_price(*, duration_minutes: int, tariff: Tariff) -> PriceCalculatio
     return PriceCalculation("exact", total, billed_hours, total < hourly_total)
 
 
+def _calculate_published_estimate(
+    *, duration_minutes: int, arrival_at: datetime | None, tariff: Tariff
+) -> PriceCalculation:
+    """Calculate only explicit published entry-time rules; never mark them exact."""
+    parsed_source = urlsplit(tariff.source or "")
+    if (
+        parsed_source.scheme != "https"
+        or not parsed_source.hostname
+        or tariff.currency != "ILS"
+        or arrival_at is None
+        or arrival_at.tzinfo is None
+        or not tariff.pricing_windows
+        or tariff.free_stay_minutes < 0
+    ):
+        return PriceCalculation("unavailable", None, 0, False, "published tariff evidence is incomplete")
+
+    local_arrival = arrival_at.astimezone(LOCAL_TZ)
+    minute = local_arrival.hour * 60 + local_arrival.minute
+    window: PricingWindow | None = None
+    for candidate in tariff.pricing_windows:
+        if not 0 <= candidate.start_minute < 1440 or not 0 <= candidate.end_minute < 1440:
+            continue
+        if candidate.overnight:
+            matches = (
+                minute >= candidate.start_minute and local_arrival.weekday() in candidate.weekdays
+            ) or (
+                minute < candidate.end_minute
+                and (local_arrival.weekday() - 1) % 7 in candidate.weekdays
+            )
+        else:
+            matches = (
+                local_arrival.weekday() in candidate.weekdays
+                and candidate.start_minute <= minute < candidate.end_minute
+            )
+        if matches:
+            window = candidate
+            break
+    if window is None:
+        return PriceCalculation("unavailable", None, 0, False, "published tariff does not cover this calendar window")
+
+    if duration_minutes <= tariff.free_stay_minutes:
+        return PriceCalculation("estimated", 0, 0, False)
+
+    if window.hourly_agorot is not None and window.fixed_entry_agorot is None:
+        if window.hourly_agorot < 0:
+            return PriceCalculation("unavailable", None, 0, False, "published hourly tariff is invalid")
+        total = (window.hourly_agorot * duration_minutes + 59) // 60
+        return PriceCalculation("estimated", total, (duration_minutes + 59) // 60, False)
+
+    if window.fixed_entry_agorot is not None and window.hourly_agorot is None:
+        next_day = local_arrival.date() + timedelta(days=1)
+        limit = datetime.combine(
+            next_day,
+            datetime.min.time().replace(
+                hour=window.end_minute // 60,
+                minute=window.end_minute % 60,
+            ),
+            tzinfo=LOCAL_TZ,
+        )
+        local_exit = (arrival_at.astimezone(LOCAL_TZ) + timedelta(minutes=duration_minutes))
+        if window.fixed_entry_agorot < 0 or local_exit > limit:
+            return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
+        return PriceCalculation("estimated", window.fixed_entry_agorot, (duration_minutes + 59) // 60, False)
+
+    return PriceCalculation("unavailable", None, 0, False, "published tariff rule is ambiguous")
+
+
 def _has_exact_evidence(tariff: Tariff) -> bool:
     """Require source evidence plus exactly described hourly or entry billing."""
     hourly_billing = (
@@ -152,8 +245,12 @@ def applied_tariff_rules(
     *, duration_minutes: int, tariff: Tariff, calculation: PriceCalculation
 ) -> list[str]:
     """Describe the verified rules used by an exact calculation."""
-    if calculation.status != "exact":
+    if calculation.status not in {"exact", "estimated"}:
         return []
+    if calculation.status == "estimated":
+        if tariff.billing_unit == "entry":
+            return ["Published fixed entry fee selected by local entry time."]
+        return ["Published hourly rate billed by actual elapsed minutes from entry time."]
     if tariff.billing_unit == "entry":
         if duration_minutes <= tariff.free_stay_minutes:
             return [
