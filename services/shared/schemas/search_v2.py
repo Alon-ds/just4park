@@ -76,6 +76,7 @@ class SearchRequestV2(BaseModel):
 
     # Spatial
     radius_m: int = Field(default=1000, ge=50, le=5000)
+    max_walking_distance_m: int | None = Field(default=None, ge=1, le=10000)
     city: str = DEFAULT_CITY
 
     # Constraints
@@ -131,6 +132,8 @@ class JourneyLegSchema(BaseModel):
     duration_seconds: int | None = None
     status: RouteStatus
     provider: str | None = None
+    distance_meters: float | None = Field(default=None, ge=0)
+    calculated_at: datetime | None = None
 
 
 class PriceEstimateSchema(BaseModel):

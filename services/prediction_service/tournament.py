@@ -34,7 +34,17 @@ from sklearn.preprocessing import StandardScaler
 from services.prediction_service.forecast import evaluate_model
 
 HORIZONS_MINUTES = (15, 30, 60, 120)
-BASELINES = ("persistence", "seasonal_mean", "markov")
+BASELINES = (
+    "always_available",
+    "global_empirical",
+    "per_lot_empirical",
+    "weekday_hour_empirical",
+    "recency_weighted",
+    "hierarchical_smoothed",
+    "persistence",
+    "seasonal_mean",
+    "markov",
+)
 CANDIDATES = (*BASELINES, "logistic_regression", "random_forest", "hgb")
 PARTITIONS = ("train", "validation", "calibration", "holdout")
 PARTITION_FRACTIONS = (0.5, 1 / 6, 1 / 6, 1 / 6)  # 45/15/15/15 days of a 90-day set
@@ -56,7 +66,13 @@ TEMPORAL_FEATURES = [
     "target_is_saturday",
     "cur_available",
 ]
-FEATURES = [*TEMPORAL_FEATURES, "cur_limited", "age_seconds", "recent_available_share"]
+FEATURES = [
+    *TEMPORAL_FEATURES,
+    "cur_limited",
+    "age_seconds",
+    "status_duration_seconds",
+    "recent_available_share",
+]
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
@@ -135,6 +151,7 @@ def _lot_examples(
     state = pd.DataFrame(
         {
             "fetched_at": by_fetch["fetched_at"],
+            "state_fetched_at": by_fetch["fetched_at"],
             "state_observed_at": known["observed_at"],
             "state_status": known["status"],
             "recent_available_share": recent.to_numpy(),
@@ -143,16 +160,26 @@ def _lot_examples(
 
     issue = lot
     if stride_minutes:
-        slot = lot["observed_at"].dt.floor(f"{stride_minutes}min")
+        # An issue can occur on each confirmed poll even when the provider's
+        # status-change timestamp is unchanged across multiple fetches.
+        slot = lot["fetched_at"].dt.floor(f"{stride_minutes}min")
         issue = lot[~slot.duplicated()]
     issue = pd.DataFrame(
         {"as_of": issue["fetched_at"] + pd.to_timedelta(ISSUE_OFFSET_SECONDS, unit="s")}
     ).sort_values("as_of")
     issue = pd.merge_asof(issue, state, left_on="as_of", right_on="fetched_at")
     slots = len(issue)
-    age = (issue["as_of"] - issue["state_observed_at"]).dt.total_seconds()
-    issue = issue.assign(age_seconds=age)
-    issue = issue[issue["state_status"].isin(LABELS) & age.between(0, MAX_STATE_AGE_SECONDS)]
+    freshness_age = (issue["as_of"] - issue["state_fetched_at"]).dt.total_seconds()
+    status_duration = (issue["as_of"] - issue["state_observed_at"]).dt.total_seconds()
+    issue = issue.assign(
+        age_seconds=freshness_age,
+        status_duration_seconds=status_duration,
+    )
+    issue = issue[
+        issue["state_status"].isin(LABELS)
+        & issue["age_seconds"].between(0, MAX_STATE_AGE_SECONDS)
+        & (issue["status_duration_seconds"] >= 0)
+    ]
     eligible = len(issue)
 
     issue = issue.assign(arrival_at=issue["as_of"] + horizon).sort_values("arrival_at")
@@ -231,6 +258,7 @@ def build_examples(
             "cur_available": rows["state_status"].map(LABELS).astype(int),
             "cur_limited": (rows["state_status"] == "LIMITED").astype(int),
             "age_seconds": rows["age_seconds"],
+            "status_duration_seconds": rows["status_duration_seconds"],
             "recent_available_share": rows["recent_available_share"],
             "target": rows["target_status"].map(LABELS).astype(int),
         }
@@ -284,6 +312,8 @@ class _Frequency:
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         probs = np.full(len(df), self.overall)
+        if not self.levels:
+            return probs
         for keys, table in zip(self.levels, self.tables, strict=True):
             index = pd.MultiIndex.from_frame(df[keys]) if len(keys) > 1 else df[keys[0]]
             found = table.reindex(index).to_numpy(dtype=float)
@@ -294,6 +324,38 @@ class _Frequency:
 class _Persistence:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         return df["cur_available"].to_numpy(dtype=float)
+
+
+class _AlwaysAvailable:
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        return np.ones(len(df), dtype=float)
+
+
+class _RecencyFrequency:
+    """Exponentially weighted empirical rate with global fallback."""
+
+    def __init__(self, keys: list[str], half_life_days: float = 14.0) -> None:
+        self.keys = keys
+        self.half_life_days = half_life_days
+
+    def fit(self, train: pd.DataFrame) -> _RecencyFrequency:
+        latest = train["as_of"].max()
+        age_days = (latest - train["as_of"]).dt.total_seconds() / 86400
+        weights = np.power(0.5, age_days / self.half_life_days)
+        work = train[self.keys + ["target"]].copy()
+        work["weighted_positive"] = work["target"].to_numpy() * weights
+        work["weight"] = weights
+        self.overall = float(work["weighted_positive"].sum() / work["weight"].sum())
+        self.table = work.groupby(self.keys).agg(
+            weighted_positive=("weighted_positive", "sum"), weight=("weight", "sum")
+        )
+        self.table["rate"] = self.table["weighted_positive"] / self.table["weight"]
+        return self
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        index = pd.MultiIndex.from_frame(df[self.keys]) if len(self.keys) > 1 else df[self.keys[0]]
+        rates = self.table["rate"].reindex(index).to_numpy(dtype=float)
+        return np.where(np.isnan(rates), self.overall, rates)
 
 
 class _Classifier:
@@ -323,6 +385,14 @@ def _hgb(features: list[str]) -> _Classifier:
 
 def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
     return {
+        "always_available": _AlwaysAvailable(),
+        "global_empirical": _Frequency([]).fit(train),
+        "per_lot_empirical": _Frequency([["lot_id"]]).fit(train),
+        "weekday_hour_empirical": _Frequency([["target_weekday", "target_hour"]]).fit(train),
+        "recency_weighted": _RecencyFrequency(["lot_id"]).fit(train),
+        "hierarchical_smoothed": _Frequency(
+            [["target_weekday", "target_hour"], ["lot_id"], ["lot_id", "target_weekday", "target_hour"]]
+        ).fit(train),
         "persistence": _Persistence(),
         "seasonal_mean": _Frequency([["lot_id"], ["lot_id", "target_weekday", "target_hour"]]).fit(
             train
@@ -434,12 +504,13 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
 
 def feature_schema_sha256() -> str:
     schema = {
-        "input_integrity_version": 2,
+        "input_integrity_version": 3,
         "features": FEATURES,
         "labels": LABELS,
         "target_tolerance_seconds": TARGET_TOLERANCE_SECONDS,
         "issue_offset_seconds": ISSUE_OFFSET_SECONDS,
         "max_state_age_seconds": MAX_STATE_AGE_SECONDS,
+        "freshness_basis": "fetched_at; provider status duration remains observed_at based",
         "recent_window": RECENT_WINDOW,
         "timezone": TIMEZONE,
     }

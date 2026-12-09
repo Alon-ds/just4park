@@ -213,7 +213,7 @@ def aggregate_event_impact(
             "pre"
             if arrival_at < event.starts_at
             else "post"
-            if arrival_at >= event.ends_at
+            if event.ends_at is not None and arrival_at >= event.ends_at
             else "during"
         )
         confirmed.append((event, distance, phase))
@@ -224,7 +224,7 @@ def aggregate_event_impact(
         if active_count
         else (None if uncertain_nearby or not source_coverage_verified else False)
     )
-    phase = min(confirmed, key=lambda item: item[1])[2] if confirmed else None
+    nearest_phase = min(confirmed, key=lambda item: item[1])[2] if confirmed else None
     nearest_upcoming = min(upcoming, default=None)
     nearest_ended = min(recent_ended, default=None)
     known_attendance = sum(event.attendance or 0 for event, _, _ in confirmed)
@@ -236,7 +236,7 @@ def aggregate_event_impact(
             event.attendance is not None and event.attendance > 8000 for event, _, _ in confirmed
         ),
         nearest_event_distance_m=min(nearby_distances) if nearby_distances else None,
-        event_phase=phase,
+        event_phase=nearest_phase,
         minutes_to_event_start=nearest_upcoming[0] if nearest_upcoming else None,
         minutes_since_event_end=nearest_ended[0] if nearest_ended else None,
         total_known_expected_attendance=known_attendance,

@@ -26,7 +26,7 @@ export interface Lot {
   /** "live" | "sample" (demo data) | "forecast" | "none" (see occupancy provider) */
   source: string;
   freshness_minutes: number | null;
-  observed_at?: string | null;
+  calculated_at?: string | null;
   fetched_at?: string | null;
   is_stale: boolean;
   tariff_day: number | null;
@@ -64,6 +64,7 @@ export interface SearchRequestV2 {
   exit_at?: string | null;
   duration_minutes?: number | null;
   radius_m?: number;
+  max_walking_distance_m?: number | null;
   city?: string;
   max_total_agorot?: number | null;
   include_unknown_price_alternatives?: boolean;
@@ -75,6 +76,8 @@ export interface JourneyLeg {
   duration_seconds: number | null;
   status: "exact" | "unavailable";
   provider: string | null;
+  distance_meters?: number | null;
+  observed_at?: string | null;
 }
 
 export interface PriceEstimate {
@@ -491,6 +494,7 @@ export interface SearchFormState {
   exitAt: string; // datetime-local value
   durationMinutes: number; // used when exitTimeFixed is false
   radiusM: number;
+  maxWalkingDistanceM: number | null;
   maxPrice: string;
   includeUnknownPriceAlternatives: boolean;
   parkingKind: ParkingKind;

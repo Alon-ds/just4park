@@ -16,6 +16,25 @@ def test_default_city_uses_canonical_database_identifier() -> None:
     request = SearchRequestV2(destination=CoordV2(lat=32.08, lon=34.78))
 
     assert request.city == DEFAULT_CITY
+    assert request.max_walking_distance_m is None
+
+
+@pytest.mark.parametrize("distance", [250, 500, 800, 1200, 2000, 10000])
+def test_search_v2_accepts_maximum_walking_distance(distance: int) -> None:
+    request = SearchRequestV2(
+        destination=CoordV2(lat=32.08, lon=34.78),
+        max_walking_distance_m=distance,
+    )
+    assert request.max_walking_distance_m == distance
+
+
+@pytest.mark.parametrize("distance", [0, -1, 10001])
+def test_search_v2_rejects_invalid_maximum_walking_distance(distance: int) -> None:
+    with pytest.raises(ValidationError):
+        SearchRequestV2(
+            destination=CoordV2(lat=32.08, lon=34.78),
+            max_walking_distance_m=distance,
+        )
 
 
 def test_coordinates_must_be_finite() -> None:

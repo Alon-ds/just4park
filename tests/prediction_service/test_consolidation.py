@@ -94,3 +94,28 @@ def test_distribution_report_does_not_claim_continuous_coverage() -> None:
     assert report["missing_weekdays_monday_zero"] == [0, 2, 3, 4, 5, 6]
     assert report["availability_rate_verified_source_binary_only"] == 1
     assert report["lot_coverage"]["tlv_1"]["continuous_24_7_coverage_claimed"] is False
+
+
+def test_consolidation_distinguishes_manifest_declared_from_unverified_lineage() -> None:
+    base = {
+        "lot_id": "tlv_21",
+        "observed_at": "2026-12-01T10:00:00+00:00",
+        "fetched_at": "2026-12-01T10:01:00+00:00",
+        "status": "AVAILABLE",
+        "source": "live",
+        "source_dataset": "archive",
+    }
+    rows, counts = consolidate(
+        [
+            {**base, "source_type": "real_gis", "source_dataset": "declared_csv"},
+            {**base, "lot_id": "tlv_22", "source_dataset": "dec8_dump"},
+        ]
+    )
+    declared = next(row for row in rows if row["source_lot_id"] == "tlv_21")
+    unverified = next(row for row in rows if row["source_lot_id"] == "tlv_22")
+    assert declared["provenance_class"] == "manifest_declared"
+    assert declared["training_eligible"] == "true"
+    assert unverified["provenance_class"] == "unverified"
+    assert unverified["training_eligible"] == "false"
+    assert counts["provenance_manifest_declared"] == 1
+    assert counts["provenance_unverified"] == 1

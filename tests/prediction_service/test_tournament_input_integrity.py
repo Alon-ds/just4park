@@ -59,6 +59,28 @@ def test_lot_without_a_fresh_binary_issue_state_returns_no_examples() -> None:
     assert examples.empty
 
 
+def test_fresh_refetch_separates_poll_freshness_from_status_duration() -> None:
+    raw = pd.DataFrame(
+        {
+            "lot_id": ["lot-a", "lot-a", "lot-a"],
+            "observed_at": [START, START, START + pd.to_timedelta(21, unit="min")],
+            "fetched_at": [
+                START + pd.to_timedelta(20, unit="s"),
+                START + pd.to_timedelta(10 * 60 + 20, unit="s"),
+                START + pd.to_timedelta(21 * 60 + 20, unit="s"),
+            ],
+            "status": ["AVAILABLE", "AVAILABLE", "FULL"],
+            "source_type": "real_gis",
+        }
+    )
+    examples = t.build_examples(t.normalize(raw), horizon_minutes=10, issue_stride_minutes=10)
+
+    assert len(examples) == 1
+    assert examples.iloc[0]["cur_available"] == 1
+    assert examples.iloc[0]["age_seconds"] == pytest.approx(60)
+    assert examples.iloc[0]["status_duration_seconds"] == pytest.approx(680)
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_synthetic_duplicate_cannot_become_real(reverse: bool) -> None:
     raw = frame([0, 15, 15], source_type=["real_gis", "real_gis", "synthetic"])
@@ -172,3 +194,35 @@ def test_synthetic_tournament_still_runs_all_models() -> None:
     assert report["calibration_verified"] is False
     assert set(report["results"]) == set(t.CANDIDATES)
     assert all(0 <= item["brier_score"] <= 1 for item in report["results"].values())
+
+
+def test_baseline_candidates_cover_global_lot_time_recency_and_smoothing() -> None:
+    train = pd.DataFrame(
+        {
+            "lot_id": ["a", "a", "b", "b"],
+            "target_weekday": [0, 0, 1, 1],
+            "target_hour": [8, 8, 9, 9],
+            "as_of": pd.date_range(START, periods=4, freq="D"),
+            "target": [1, 1, 0, 0],
+            "cur_available": [1, 0, 1, 0],
+            "cur_limited": [0, 0, 0, 0],
+            **{feature: [0.0] * 4 for feature in t.FEATURES if feature not in {
+                "cur_available", "cur_limited"
+            }},
+        }
+    )
+    models = t._fit_candidates(train)
+    required = {
+        "always_available",
+        "global_empirical",
+        "per_lot_empirical",
+        "weekday_hour_empirical",
+        "recency_weighted",
+        "hierarchical_smoothed",
+    }
+    assert required <= set(models)
+    probe = train.iloc[[0]].copy()
+    probe.loc[:, "lot_id"] = "unseen"
+    assert models["always_available"].predict(probe).tolist() == [1.0]
+    assert models["global_empirical"].predict(probe).tolist() == [0.5]
+    assert all(0 <= models[name].predict(probe)[0] <= 1 for name in required)

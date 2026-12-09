@@ -5,6 +5,7 @@ import type { RecommendedLot } from "../api/services";
 import { statusLabel } from "./LotCard";
 import { forecastLabel as availabilityLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel, formatObservationTime } from "../lib/currentOccupancy";
+import { walkingDistanceCategory } from "../lib/walkingDistance";
 
 function formatMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
@@ -61,6 +62,7 @@ interface Props {
   comparing?: boolean;
   onToggleCompare?: () => void;
   compareDisabled?: boolean;
+  walkingDestination?: { lat: number; lon: number } | null;
 }
 
 function formatDuration(minutes: number | null): string | null {
@@ -68,14 +70,13 @@ function formatDuration(minutes: number | null): string | null {
   return he.lot.minutes(minutes);
 }
 
-export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled }: Props) {
+export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const [showForecastFactors, setShowForecastFactors] = useState(false);
   const prediction = lot.arrival_prediction;
   const probability = prediction?.availability_probability;
-  const showProbability = probability !== null && probability !== undefined && (
-    prediction?.validated_for_production || prediction?.serving_mode === "synthetic"
-  );
+  const showProbability = prediction?.validated_for_production === true
+    && probability !== null && probability !== undefined;
   const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(currentOccupancy.tier, currentOccupancy.source);
@@ -115,10 +116,7 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
-        {prediction?.serving_mode === "synthetic" && (
-          <p className="note small">{he.lot.syntheticPrediction}</p>
-        )}
-        {prediction?.predicted_status !== undefined && prediction.predicted_status !== "UNKNOWN" && (
+        {prediction?.validated_for_production && prediction.predicted_status !== "UNKNOWN" && (
           <p className="muted small">
             {he.lot.predictedStatus}: {statusLabel(prediction.predicted_status)}
           </p>
@@ -167,6 +165,8 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
         <dd>{lot.driving.status === "exact" ? formatMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
         <dt>{he.lot.walkingDuration}</dt>
         <dd>{lot.walking.status === "exact" ? formatMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
+        <dt>{he.lot.walkingDistance}</dt>
+        <dd>{lot.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(lot.walking.distance_meters)} ${he.common.meters} · ${he.lot.walkingDistanceCategories[walkingDistanceCategory(lot.walking.distance_meters)]}`}</dd>
         <dt>{he.lot.straightLineDistance}</dt>
         <dd dir="ltr">{Math.round(lot.distance_m)} {he.common.meters}</dd>
         {lot.address && (
@@ -232,6 +232,11 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
       )}
 
       <div className="booking-actions">
+        {walkingDestination && lot.walking.status === "exact" && (
+          <a className="btn secondary" href={`https://www.google.com/maps/dir/?api=1&origin=${lot.lat},${lot.lon}&destination=${walkingDestination.lat},${walkingDestination.lon}&travelmode=walking`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+            {he.lot.walkingRoute}
+          </a>
+        )}
         {onSelect && (
           <button
             type="button"

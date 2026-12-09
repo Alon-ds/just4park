@@ -27,7 +27,9 @@ from services.shared.models import User
 class RoutesClient:
     def __init__(self, response: dict | None = None, error: Exception | None = None) -> None:
         self.response = (
-            response if response is not None else {"Routes": [{"Summary": {"Duration": 1860}}]}
+            response
+            if response is not None
+            else {"Routes": [{"Summary": {"Duration": 1860, "Distance": 1.0}}]}
         )
         self.request: dict | None = None
         self.error = error
@@ -131,8 +133,10 @@ def test_walking_route_requests_summary() -> None:
         "Origin": [34.8, 32.1],
         "Destination": [34.9, 32.2],
         "TravelMode": "Pedestrian",
+        "DistanceUnit": "Kilometers",
+        "LegAdditionalFeatures": ["Summary"],
     }
-    assert duration == 1860
+    assert duration == (1860, 1000.0)
 
 
 @pytest.mark.parametrize(
@@ -289,20 +293,30 @@ async def test_authenticated_route_endpoint_is_disabled_by_server_policy(
 # ---------------------------------------------------------------------------
 
 _PEDESTRIAN_NESTED = {
-    "Routes": [{"Legs": [{"PedestrianLegDetails": {"Summary": {"Overview": {"Duration": 420}}}}]}]
+    "Routes": [
+        {
+            "Legs": [
+                {
+                    "PedestrianLegDetails": {
+                        "Summary": {"Overview": {"Duration": 420, "Distance": 0.48}}
+                    }
+                }
+            ]
+        }
+    ]
 }
 
-_PEDESTRIAN_TOP_LEVEL = {"Routes": [{"Summary": {"Duration": 300}}]}
+_PEDESTRIAN_TOP_LEVEL = {"Routes": [{"Summary": {"Duration": 300, "Distance": 0.32}}]}
 
 
 def test_walking_extracts_nested_pedestrian_duration() -> None:
     client = RoutesClient(_PEDESTRIAN_NESTED)
-    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == 420
+    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == (420, 480.0)
 
 
 def test_walking_prefers_top_level_summary_when_present() -> None:
     client = RoutesClient(_PEDESTRIAN_TOP_LEVEL)
-    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == 300
+    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == (300, 320.0)
 
 
 def test_walking_rejects_zero_nested_duration() -> None:
@@ -325,13 +339,17 @@ def test_walking_rejects_invalid_duration_values(
             "Routes": [
                 {
                     "Legs": [
-                        {"PedestrianLegDetails": {"Summary": {"Overview": {"Duration": duration}}}}
+                        {
+                            "PedestrianLegDetails": {
+                                "Summary": {"Overview": {"Duration": duration, "Distance": 0.2}}
+                            }
+                        }
                     ]
                 }
             ]
         }
     else:
-        response = {"Routes": [{"Summary": {"Duration": duration}}]}
+        response = {"Routes": [{"Summary": {"Duration": duration, "Distance": 0.2}}]}
     with pytest.raises(AppError) as error:
         walking_seconds(RoutesClient(response), (32.1, 34.8), (32.2, 34.9))
     assert error.value.code == "ROUTES_UNAVAILABLE"

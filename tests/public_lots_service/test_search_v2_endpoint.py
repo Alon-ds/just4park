@@ -274,7 +274,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         return 900
 
     async def walk(_user_id, _origin, _destination):
-        return 300
+        return (300, 450.0)
 
     monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
     monkeypatch.setattr(routing_policy, "drive", drive)

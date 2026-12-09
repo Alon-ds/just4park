@@ -50,7 +50,7 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
     label: he.lot.futureAvailability,
     get: (lot) => {
       const prediction = lot.arrival_prediction;
-      if (!prediction || (!prediction.validated_for_production && prediction.serving_mode !== "synthetic")) {
+      if (!prediction?.validated_for_production) {
         return he.lot.predictionUnavailable;
       }
       return forecastLabel(prediction.availability_probability);
@@ -100,6 +100,7 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   },
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? formatMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
   { label: he.lot.walkingDuration, get: (l) => l.walking.status === "exact" ? formatMinutes(l.walking.duration_seconds) : he.lot.routeUnavailable },
+  { label: he.lot.walkingDistance, get: (l) => l.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(l.walking.distance_meters)} ${he.common.meters}` },
   { label: he.lot.totalCost, get: formatPrice },
   {
     label: he.lot.tariffConfidenceLabel,

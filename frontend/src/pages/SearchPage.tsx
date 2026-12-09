@@ -69,6 +69,7 @@ function initialFormState(): SearchFormState {
     exitAt,
     durationMinutes: DEFAULT_DURATION_MINUTES,
     radiusM: 800,
+    maxWalkingDistanceM: null,
     maxPrice: "",
     includeUnknownPriceAlternatives: false,
     parkingKind: "both",
@@ -97,12 +98,12 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "price" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "price" | "walkDistance" | "walking" | "driving";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
-  const sorted = [...lots];
-  sorted.sort((a, b) => {
+  const sorted = lots.map((lot, index) => ({ lot, index }));
+  sorted.sort(({ lot: a, index: ai }, { lot: b, index: bi }) => {
     if (key === "availability") {
       const ap = a.arrival_prediction?.validated_for_production
         ? a.arrival_prediction.availability_probability ?? -1
@@ -122,11 +123,16 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       const bw = b.walking.duration_seconds ?? Infinity;
       return aw - bw;
     }
+    if (key === "walkDistance") {
+      const ad = a.walking.distance_meters ?? Infinity;
+      const bd = b.walking.distance_meters ?? Infinity;
+      return ad - bd || ai - bi;
+    }
     const ad = a.driving.duration_seconds ?? Infinity;
     const bd = b.driving.duration_seconds ?? Infinity;
-    return ad - bd;
+    return ad - bd || ai - bi;
   });
-  return sorted;
+  return sorted.map(({ lot }) => lot);
 }
 
 export function SearchPage() {
@@ -481,6 +487,35 @@ export function SearchPage() {
     );
   }
 
+  function resetFilters() {
+    invalidatePendingSearch();
+    setSortBy("recommended");
+    setShowAllLots(false);
+    const resetForm: SearchFormState = {
+      ...form,
+      radiusM: 800,
+      maxWalkingDistanceM: null,
+      maxPrice: "",
+      includeUnknownPriceAlternatives: false,
+      parkingKind: "both",
+    };
+    setForm(() => resetForm);
+    if (confirmedDest) {
+      void runSearch(
+        confirmedDest,
+        resetForm.departureAt,
+        resetForm.arrivalAt,
+        resetForm.exitAt,
+        resetForm.parkingKind,
+        origin,
+        resetForm.exitTimeFixed,
+        arrivalConfirmed,
+        resetForm.arrivalIsManual,
+        resetForm,
+      );
+    }
+  }
+
   // The driver declares they arrive when they leave: apply it and search right away.
   function searchWithDepartureAsArrival() {
     if (!confirmedDest || mapPinTarget !== null) {
@@ -567,6 +602,7 @@ export function SearchPage() {
     exitTimeFixed: boolean,
     confirmedArrival: boolean,
     manualArrival: boolean = form.arrivalIsManual,
+      searchOptions: SearchFormState = form,
   ) {
     if (!arrivalLocal || !exitLocal) {
       setError(he.search.invalidRange);
@@ -598,7 +634,7 @@ export function SearchPage() {
     const shouldSearchListings = wantsListings && confirmedArrival;
 
     const durationMinutes = Math.ceil((exitMs - arrivalMs) / 60_000);
-    const maxTotalAgorot = shekelsToAgorot(form.maxPrice);
+    const maxTotalAgorot = shekelsToAgorot(searchOptions.maxPrice);
 
     const [lotsRes, listingsRes] = await Promise.allSettled([
       shouldSearchLots
@@ -609,9 +645,10 @@ export function SearchPage() {
             arrival_at: manualArrival ? startAt : undefined,
             exit_at: exitTimeFixed ? endAt : undefined,
             duration_minutes: exitTimeFixed ? undefined : durationMinutes,
-            radius_m: form.radiusM,
+            radius_m: searchOptions.radiusM,
+            max_walking_distance_m: searchOptions.maxWalkingDistanceM,
             max_total_agorot: maxTotalAgorot,
-            include_unknown_price_alternatives: maxTotalAgorot !== null && form.includeUnknownPriceAlternatives,
+            include_unknown_price_alternatives: maxTotalAgorot !== null && searchOptions.includeUnknownPriceAlternatives,
             parking_kind: parkingKind === "both" ? "public" : parkingKind,
             routing_enabled: originAtSearch !== null,
           })
@@ -620,11 +657,11 @@ export function SearchPage() {
         ? marketplaceApi.searchListings({
             lat: target.lat,
             lon: target.lon,
-            radius_m: form.radiusM,
+            radius_m: searchOptions.radiusM,
             vehicle_type: "car" as const,
             start_at: startAt,
             end_at: endAt,
-            ...(form.maxPrice !== "" ? { max_price: Number(form.maxPrice) } : {}),
+            ...(searchOptions.maxPrice !== "" ? { max_price: Number(searchOptions.maxPrice) } : {}),
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
@@ -862,6 +899,21 @@ export function SearchPage() {
           </div>
           {/* Budget */}
           <label>
+            {he.search.maxWalkingDistance}
+            <select
+              value={form.maxWalkingDistanceM ?? ""}
+              onChange={(e) => {
+                invalidatePendingSearch();
+                setForm((f) => ({ ...f, maxWalkingDistanceM: e.target.value ? Number(e.target.value) : null }));
+              }}
+            >
+              <option value="">{he.search.noLimit}</option>
+              {[250, 500, 800, 1200, 2000].map((meters) => (
+                <option key={meters} value={meters}>{meters} {he.common.meters}</option>
+              ))}
+            </select>
+          </label>
+          <label>
             {he.search.maxPrice}
             <input
               type="number"
@@ -890,6 +942,9 @@ export function SearchPage() {
           )}
           <button type="submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
+          </button>
+          <button type="button" className="secondary" onClick={resetFilters}>
+            {he.search.resetFilters}
           </button>
           {!confirmedDest && !busy && (
             <p className="muted small">{he.search.destinationRequired}</p>
@@ -972,6 +1027,7 @@ export function SearchPage() {
                         <option value="recommended">{he.search.sortRecommended}</option>
                         <option value="availability">{he.search.sortAvailability}</option>
                         <option value="price">{he.search.sortPrice}</option>
+                        <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
                       </select>
@@ -1006,6 +1062,7 @@ export function SearchPage() {
                           : ids.length < 3 ? [...ids, r.lot_id] : ids,
                       )
                     }
+                    walkingDestination={confirmedDest}
                   />
                 ))}
               </div>

@@ -120,7 +120,7 @@ def driving_seconds(
     return round(seconds)
 
 
-def _extract_pedestrian_duration(result: dict[str, Any]) -> int:
+def _extract_pedestrian_summary(result: dict[str, Any]) -> tuple[int, float]:
     """Extract duration from a pedestrian route response.
 
     Amazon Location Routes v2 nests the pedestrian summary differently from car
@@ -132,21 +132,27 @@ def _extract_pedestrian_duration(result: dict[str, Any]) -> int:
     """
     route = result["Routes"][0]
     if "Summary" in route:
-        duration = route["Summary"]["Duration"]
+        summary = route["Summary"]
+        duration = summary["Duration"]
+        distance_km = summary["Distance"]
     else:
         leg = route["Legs"][0]
-        duration = leg["PedestrianLegDetails"]["Summary"]["Overview"]["Duration"]
+        summary = leg["PedestrianLegDetails"]["Summary"]["Overview"]
+        duration = summary["Duration"]
+        distance_km = summary["Distance"]
     if type(duration) is not int or not 0 < duration <= 7200:
         raise ValueError("Invalid walking duration")
-    return duration
+    if type(distance_km) not in (int, float) or not 0 < distance_km <= 100:
+        raise ValueError("Invalid walking distance")
+    return duration, float(distance_km) * 1000
 
 
 def walking_seconds(
     client: RoutesClient,
     origin: tuple[float, float],
     destination: tuple[float, float],
-) -> int:
-    """Blocking pedestrian duration from lot to destination.
+) -> tuple[int, float]:
+    """Blocking pedestrian duration and route distance (seconds, meters).
 
     Raises AppError("ROUTES_UNAVAILABLE") - never derives a duration from straight-line
     distance.
@@ -156,8 +162,10 @@ def walking_seconds(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
             TravelMode="Pedestrian",
+            DistanceUnit="Kilometers",
+            LegAdditionalFeatures=["Summary"],
         )
-        seconds = _extract_pedestrian_duration(result)
+        seconds, distance_meters = _extract_pedestrian_summary(result)
         if not 0 < seconds <= 7200:
             raise ValueError("Invalid walking duration")
     except (
@@ -170,4 +178,4 @@ def walking_seconds(
         TypeError,
     ) as exc:
         raise _provider_failure(exc) from exc
-    return round(seconds)
+    return round(seconds), distance_meters

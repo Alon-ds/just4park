@@ -365,6 +365,14 @@ def false_availability_rate(y_true: np.ndarray, probs: np.ndarray) -> float:
     return float((y_true[predicted] == 0).mean())
 
 
+def false_unavailability_rate(y_true: np.ndarray, probs: np.ndarray) -> float:
+    """Share of 'unavailable' predictions (p < 0.5) where the lot was available."""
+    predicted = probs < 0.5
+    if not predicted.any():
+        return float("nan")
+    return float((y_true[predicted] == 1).mean())
+
+
 def evaluate_model(
     name: str,
     y_true: np.ndarray,
@@ -390,6 +398,7 @@ def evaluate_model(
         "pr_auc_full": pr_auc(1 - y_true, 1 - probs),
         "calibration_error": calibration_error(y_true, probs),
         "false_availability_rate": false_availability_rate(y_true, probs),
+        "false_unavailability_rate": false_unavailability_rate(y_true, probs),
         "baseline_improvement": baseline_improvement,
         "n_test": int(len(y_true)),
     }

@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from typing import cast
 
 import boto3
 from botocore import UNSIGNED
@@ -143,7 +144,7 @@ class _ApiKeyRoutesClient:
 
 @dataclass
 class _Shared:
-    task: "asyncio.Task[int]"
+    task: "asyncio.Task[object]"
     waiters: int = 0
 
 
@@ -168,25 +169,33 @@ class RoutingPolicy:
         self._user_calls: dict[uuid.UUID, deque[float]] = {}
         self._budget: deque[float] = deque()
         self._metrics: Counter[str] = Counter()
-        self._running_past_deadline: set[Future[int]] = set()
+        self._running_past_deadline: set[Future[object]] = set()
 
     async def drive(
         self, user_id: uuid.UUID, origin: Point, destination: Point, departure: datetime | None
     ) -> int:
         """Traffic-aware duration; None requests departure now from AWS."""
         exact_departure = departure.astimezone(UTC) if departure is not None else None
-        return await self._run(
-            user_id,
-            ("car", origin, destination, exact_departure),
-            lambda client: driving_seconds(client, origin, destination, departure),
+        return cast(
+            int,
+            await self._run(
+                user_id,
+                ("car", origin, destination, exact_departure),
+                lambda client: driving_seconds(client, origin, destination, departure),
+            ),
         )
 
-    async def walk(self, user_id: uuid.UUID, origin: Point, destination: Point) -> int:
-        """Pedestrian duration in seconds."""
-        return await self._run(
-            user_id,
-            ("pedestrian", origin, destination),
-            lambda client: walking_seconds(client, origin, destination),
+    async def walk(
+        self, user_id: uuid.UUID, origin: Point, destination: Point
+    ) -> tuple[int, float]:
+        """Pedestrian duration in seconds and route distance in meters."""
+        return cast(
+            tuple[int, float],
+            await self._run(
+                user_id,
+                ("pedestrian", origin, destination),
+                lambda client: walking_seconds(client, origin, destination),
+            ),
         )
 
     def usage(self) -> dict[str, object]:
@@ -237,8 +246,8 @@ class RoutingPolicy:
         self,
         user_id: uuid.UUID,
         key: tuple[object, ...],
-        call: Callable[[RoutesClient], int],
-    ) -> int:
+        call: Callable[[RoutesClient], object],
+    ) -> object:
         if not settings.SEARCH_V2_ROUTING_ENABLED:
             raise AppError(ROUTES_DISABLED, "Route estimation is disabled by server policy", 503)
         # Coalescing is intentionally per user: cross-user coalescing would let a
@@ -261,14 +270,14 @@ class RoutingPolicy:
             if shared.waiters == 0 and not shared.task.done():
                 shared.task.cancel()
 
-    def _forget(self, key: tuple[object, ...], task: "asyncio.Task[int]") -> None:
+    def _forget(self, key: tuple[object, ...], task: "asyncio.Task[object]") -> None:
         shared = self._inflight.get(key)
         if shared is not None and shared.task is task:
             del self._inflight[key]
         if not task.cancelled():
             task.exception()  # mark retrieved; waiters receive it through shield()
 
-    async def _execute(self, call: Callable[[RoutesClient], int], stamp: float) -> int:
+    async def _execute(self, call: Callable[[RoutesClient], object], stamp: float) -> object:
         """Run one call on the bounded pool under a deadline covering queue, init and call.
 
         The pool size is the cross-request concurrency limit. A thread cannot be
@@ -282,7 +291,7 @@ class RoutingPolicy:
         expires = time.monotonic() + timeout
         reached_provider = False
 
-        def job() -> int:
+        def job() -> object:
             nonlocal reached_provider
             if self._client is None:
                 self._client = self._client_factory()

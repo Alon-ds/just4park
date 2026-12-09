@@ -143,6 +143,40 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 
+test("reset filters clears optional criteria and searches again while preserving destination", async ({ page }) => {
+  const searchBodies: Record<string, unknown>[] = [];
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
+  }));
+  await page.route("**/api/users/v1/routines", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/marketplace/v1/listings/search**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => {
+    searchBodies.push(route.request().postDataJSON());
+    return route.fulfill({ json: response("Reset fixture") });
+  });
+  await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
+  await page.goto("/");
+  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
+  await destination.fill("איכילוב");
+  await page.getByRole("option").first().click();
+  await page.getByRole("spinbutton", { name: he.search.maxPrice }).fill("20");
+  await page.getByLabel(he.search.maxWalkingDistance).selectOption("500");
+  await page.locator("form button[type='submit']").click();
+  await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
+  expect(searchBodies[0].max_total_agorot).toBe(2000);
+  expect(searchBodies[0].max_walking_distance_m).toBe(500);
+
+  await page.getByRole("button", { name: he.search.resetFilters }).click();
+  await expect.poll(() => searchBodies.length).toBe(2);
+  await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
+  expect(searchBodies[1].max_total_agorot).toBeNull();
+  expect(searchBodies[1].max_walking_distance_m).toBeNull();
+  expect(searchBodies[1].radius_m).toBe(800);
+  expect(destination).toHaveValue(/איכילוב/);
+  await expect(page.getByRole("spinbutton", { name: he.search.maxPrice })).toHaveValue("");
+});
+
 test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }, testInfo) => {
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },

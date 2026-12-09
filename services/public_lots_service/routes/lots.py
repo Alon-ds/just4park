@@ -4,6 +4,7 @@ from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import UTC, datetime
 from datetime import timedelta as _td
+from typing import cast
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
@@ -313,7 +314,7 @@ async def search_v2(
         origin = (body.origin.lat, body.origin.lon)
         destination = (body.destination.lat, body.destination.lon)
 
-        async def _estimate(call: Awaitable[int], unavailable: str) -> int | None:
+        async def _estimate(call: Awaitable[object], unavailable: str) -> object | None:
             # INT-016: any provider failure or policy refusal degrades, never crashes.
             try:
                 return await call
@@ -326,7 +327,7 @@ async def search_v2(
 
         async def _route_lot(c: _CandidateV2) -> _CandidateV2:
             lot = lot_lookup[c.lot_id]
-            drive_s, walk_s = await asyncio.gather(
+            drive_s, walk_result = await asyncio.gather(
                 _estimate(
                     routing_policy.drive(user.id, origin, (lot.lat, lot.lon), body.departure_at),
                     f"driving ETA unavailable for lot {c.lot_id}",
@@ -336,12 +337,34 @@ async def search_v2(
                     f"walking ETA unavailable for lot {c.lot_id}",
                 ),
             )
-            return replace(c, drive_seconds=drive_s, walk_seconds=walk_s)
+            drive_seconds = cast(int | None, drive_s)
+            walking_seconds, walking_distance = cast(tuple[int, float] | None, walk_result) or (
+                None,
+                None,
+            )
+            return replace(
+                c,
+                drive_seconds=drive_seconds,
+                walk_seconds=walking_seconds,
+                walk_distance_m=walking_distance,
+            )
 
         routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
 
     elif body.routing_enabled and body.origin:
         degradation_messages.append("routing disabled by server policy")
+
+    if body.max_walking_distance_m is not None:
+        before_filter = len(routed)
+        routed = [
+            c
+            for c in routed
+            if c.walk_distance_m is not None and c.walk_distance_m <= body.max_walking_distance_m
+        ]
+        if len(routed) != before_filter:
+            constraint_messages.append(
+                "lots without a verified walking route or beyond the walking distance limit were excluded"
+            )
 
     candidate_arrivals: dict[str, datetime | None] = {
         candidate.lot_id: body.arrival_at
@@ -636,6 +659,8 @@ async def search_v2(
                 duration_seconds=c.walk_seconds,
                 status=RouteStatus.exact if c.walk_seconds is not None else RouteStatus.unavailable,
                 provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
+                distance_meters=c.walk_distance_m,
+                calculated_at=now if c.walk_distance_m is not None else None,
             ),
             price=prices[c.lot_id],
             availability=AvailabilityEvidenceSchema(

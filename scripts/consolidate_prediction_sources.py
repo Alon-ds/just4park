@@ -34,6 +34,7 @@ OUTPUT_COLUMNS = (
     "status",
     "binary_target",
     "source_revision",
+    "provenance_class",
     "observation_age",
     "source_dataset",
     "feature_eligible",
@@ -176,6 +177,18 @@ def consolidate(rows: Iterable[dict[str, str]]) -> tuple[list[dict[str, str]], d
         quality: list[str] = []
         valid_time = bool(observed_dt and fetched_dt and observed_dt <= fetched_dt)
         verified_source = chosen.get("source_type") == "real_gis"
+        explicit_synthetic = chosen.get("source_type") == "synthetic" or bool(
+            re.match(r"(?i)^(synthetic|syn[-_])", lot)
+        )
+        provenance_class = (
+            "synthetic"
+            if explicit_synthetic
+            else "manifest_declared"
+            if verified_source
+            else "unverified"
+            if chosen.get("source_dataset")
+            else "unknown"
+        )
         if not verified_source:
             quality.append("source_provenance_unverified")
         if status not in LABELS:
@@ -206,6 +219,7 @@ def consolidate(rows: Iterable[dict[str, str]]) -> tuple[list[dict[str, str]], d
             "status": status,
             "binary_target": str(LABELS[status]) if status in LABELS else "",
             "source_revision": "",
+            "provenance_class": provenance_class,
             "observation_age": str(age) if age is not None else "",
             "source_dataset": chosen["source_dataset"],
             "feature_eligible": str(feature_eligible).lower(),
@@ -225,6 +239,16 @@ def consolidate(rows: Iterable[dict[str, str]]) -> tuple[list[dict[str, str]], d
         row["feature_eligible"] == "true" for row in output
     )
     counts["training_eligible_records"] = sum(row["training_eligible"] == "true" for row in output)
+    for provenance_class in (
+        "independently_verified",
+        "manifest_declared",
+        "unverified",
+        "synthetic",
+        "unknown",
+    ):
+        counts[f"provenance_{provenance_class}"] = sum(
+            row["provenance_class"] == provenance_class for row in output
+        )
     return output, dict(counts)
 
 
@@ -315,6 +339,13 @@ def write_dataset(
         "feature_schema_version": "prediction-v3-asof-1",
         "asof_policy_version": "observed_at_le_fetched_at; source observation key lot_id+observed_at+source; earliest real_gis fetch wins",
         "row_counts": counts,
+        "provenance_policy": {
+            "independently_verified": "requires original provider payload or independently checkable provider record identity; no recovered source currently meets this threshold",
+            "manifest_declared": "source_type=real_gis in source export metadata; declaration is not independently verified",
+            "unverified": "recovered database/archive row with source dataset but no qualifying lineage declaration",
+            "synthetic": "explicit synthetic source type or synthetic lot identifier",
+            "unknown": "no source dataset evidence",
+        },
         "dataset_rows": len(rows),
         "dataset_sha256": _sha256(dataset_path),
         "sources": {
