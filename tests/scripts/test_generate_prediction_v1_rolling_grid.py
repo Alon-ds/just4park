@@ -1,0 +1,89 @@
+from datetime import UTC, datetime, timedelta
+
+from services.prediction_service.v1 import HistoricalParkingModel, Observation
+from scripts.generate_prediction_v1_rolling_grid import rolling_forecast_rows, summarize_grid
+
+
+def _model() -> HistoricalParkingModel:
+    start = datetime(2026, 11, 4, 8, tzinfo=UTC)
+    rows = []
+    for day in range(5):
+        issue = start + timedelta(days=7 * day)
+        rows.extend(
+            [
+                Observation("lot", issue, issue, "FULL", False),
+                Observation(
+                    "lot", issue + timedelta(minutes=10), issue + timedelta(minutes=10), "FULL", False
+                ),
+                Observation(
+                    "lot", issue + timedelta(minutes=30), issue + timedelta(minutes=30), "FULL", False
+                ),
+                Observation(
+                    "lot", issue + timedelta(minutes=60), issue + timedelta(minutes=60), "FULL", False
+                ),
+                Observation(
+                    "lot", issue + timedelta(minutes=120), issue + timedelta(minutes=120), "FULL", False
+                ),
+            ]
+        )
+    return HistoricalParkingModel(tuple(rows), "a" * 64, "1.0.0")
+
+
+def test_rolling_grid_emits_exact_ten_minute_slots_and_explicit_gate_fields():
+    model = _model()
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    lot = {
+        "lot_id": "lot",
+        "name": "Test",
+        "latitude": 32.0,
+        "longitude": 34.0,
+        "issue_at": issue,
+        "current_status": "FULL",
+        "current_source": "live",
+        "current_observed_at": issue,
+        "current_fetched_at": issue,
+    }
+
+    rows = rolling_forecast_rows(model, [lot], horizons=(10, 20, 30))
+
+    assert len(rows) == 3
+    assert [row["actual_arrival_at"] for row in rows] == [
+        (issue + timedelta(minutes=n)).isoformat() for n in (10, 20, 30)
+    ]
+    assert [row["rounded_horizon_minutes"] for row in rows] == [10, 20, 30]
+    assert all(row["validated_for_production"] is False for row in rows)
+    assert all(row["forecast_status"] == "issued" for row in rows)
+    assert rows[0]["configured_current_occupancy_weight"] == 0.45
+    assert rows[0]["effective_current_occupancy_weight"] == 0.45
+    assert rows[2]["experimental_probability"] is not None
+
+
+def test_rolling_grid_summary_keeps_nulls_and_groups_by_horizon_and_reason():
+    summary = summarize_grid(
+        [
+            {
+                "lot_id": "a",
+                "actual_arrival_at": "2026-12-11T08:00:00+00:00",
+                "rounded_horizon_minutes": 10,
+                "experimental_probability": 0.0,
+                "fallback_level": 1,
+                "unavailable_reason": None,
+            },
+            {
+                "lot_id": "a",
+                "actual_arrival_at": "2026-12-11T08:10:00+00:00",
+                "rounded_horizon_minutes": 20,
+                "experimental_probability": None,
+                "fallback_level": 5,
+                "unavailable_reason": "insufficient evidence",
+            },
+        ]
+    )
+
+    assert summary["total_slots"] == 2
+    assert summary["supported_slots"] == 1
+    assert summary["unsupported_slots"] == 1
+    assert summary["coverage_percentage"] == 50.0
+    assert summary["coverage_by_horizon"]["10"]["supported"] == 1
+    assert summary["coverage_by_horizon"]["20"]["unsupported"] == 1
+    assert summary["abstention_reasons"] == {"insufficient evidence": 1}
