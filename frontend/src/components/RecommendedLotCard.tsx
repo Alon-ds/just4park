@@ -232,6 +232,15 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
       )}
 
       <div className="booking-actions">
+        {onSelect && (
+          <button
+            type="button"
+            className="secondary"
+            onClick={(e) => { e.stopPropagation(); onSelect(); }}
+          >
+            {he.lot.showOnMap}
+          </button>
+        )}
         {onToggleCompare && (
           <button
             type="button"

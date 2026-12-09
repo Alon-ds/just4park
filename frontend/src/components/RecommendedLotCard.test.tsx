@@ -320,6 +320,14 @@ describe("RecommendedLotCard", () => {
     expect(link).toHaveAttribute("target", "_blank");
   });
 
+  it("offers a show-on-map action for a result when selection is available", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(<RecommendedLotCard lot={makeLot()} rank={1} onSelect={onSelect} />);
+    await user.click(screen.getByRole("button", { name: he.lot.showOnMap }));
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
   it("hides address when null", () => {
     render(<RecommendedLotCard lot={makeLot({ address: null })} rank={1} />);
     expect(screen.queryByText(he.lot.address)).not.toBeInTheDocument();

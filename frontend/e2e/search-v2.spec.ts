@@ -78,6 +78,21 @@ const forecastResponse = () => ({
         validated_for_production: false,
       },
     },
+    {
+      ...lot,
+      lot_id: "e2e-lot-c",
+      name: "Unavailable forecast fixture",
+      parking_arrival_at: "2026-12-08T02:20:00+02:00",
+      price: { ...lot.price },
+      current_occupancy: { tier: "UNKNOWN", source: "none", observed_at: null, is_stale: false, freshness_minutes: null, confidence: 0 },
+      arrival_prediction: {
+        ...lot.arrival_prediction,
+        predicted_status: "UNKNOWN",
+        availability_probability: null,
+        serving_mode: "unavailable",
+        unavailable_reason: "fixture unavailable",
+      },
+    },
   ],
 });
 
@@ -138,6 +153,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: forecastResponse() }));
   await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
   await page.goto("/");
+  await expect(page.getByRole("heading", { name: he.search.title })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-search-controls.png"), fullPage: true });
   const destination = page.getByPlaceholder(he.search.addressPlaceholder);
   await destination.fill("\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1");
@@ -145,6 +161,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await page.locator("form button[type='submit']").click();
 
   const cards = page.getByTestId("recommended-lot-card");
+  await expect(cards).toHaveCount(3);
   await expect(cards.first()).toContainText(he.lot.predictedFull);
   await expect(cards.first()).not.toContainText(/\d+%/);
   await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
@@ -155,9 +172,19 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(cards.first()).toContainText("20.00");
   await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveCount(0);
   await expect(cards.nth(1)).toContainText(he.lot.highAvailability);
+  await expect(cards.nth(2)).toContainText(he.lot.predictionUnavailable);
+  await expect(cards.nth(2)).toContainText(he.lot.unknownCost);
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-result-cards-current-occupancy.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-missing-forecast.png"), fullPage: true });
+  await expect(cards.first().getByRole("link", { name: he.lot.navigateLot })).toHaveAttribute(
+    "href", /destination=32\.08,34\.79/,
+  );
+  await cards.nth(1).getByRole("button", { name: he.lot.showOnMap }).click();
   await cards.nth(0).getByRole("button", { name: he.lot.addToCompare }).click();
   await cards.nth(1).getByRole("button", { name: he.lot.addToCompare }).click();
+  await cards.nth(2).getByRole("button", { name: he.lot.addToCompare }).click();
   const comparison = page.getByRole("region", { name: he.lot.compareSelected });
+  await expect(comparison.locator("thead th")).toHaveCount(4);
   await expect(comparison).toContainText(he.lot.predictedFull);
   await expect(comparison).toContainText(he.lot.highAvailability);
   await expect(comparison).not.toContainText(/\d+%/);
@@ -165,7 +192,16 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(comparison).toContainText(he.status.FULL);
   await expect(comparison).toContainText("20.00");
   await expect(comparison).toContainText("40.00");
+  await expect(comparison).toContainText(he.lot.predictionUnavailable);
+  await expect(comparison).toContainText(he.lot.unknownCost);
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-three-lot-comparison.png"), fullPage: true });
+  await cards.first().getByRole("button", { name: he.lot.removeFromCompare }).click();
+  await expect(comparison.locator("thead th")).toHaveCount(3);
+  await cards.first().getByRole("button", { name: he.lot.addToCompare }).click();
+  await expect(comparison.locator("thead th")).toHaveCount(4);
+  await comparison.getByRole("button", { name: he.lot.clearCompare }).click();
+  await expect(page.getByRole("region", { name: he.lot.compareSelected })).toHaveCount(0);
   await cards.first().getByRole("button", { name: he.lot.showTariffs }).click();
   await expect(cards.first().getByRole("note")).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-comparison-tariff.png"), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-tariff-breakdown.png"), fullPage: true });
 });

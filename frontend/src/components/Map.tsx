@@ -54,6 +54,19 @@ function Recenter({ center }: { center: [number, number] }) {
   return null;
 }
 
+function FocusSelectedMarker({ selectedId, latitude, longitude }: {
+  selectedId?: string | null;
+  latitude?: number;
+  longitude?: number;
+}) {
+  const map = useMap();
+  useEffect(() => {
+    if (!selectedId || latitude === undefined || longitude === undefined) return;
+    map.flyTo([latitude, longitude], Math.max(map.getZoom(), 16), { animate: false });
+  }, [map, selectedId, latitude, longitude]);
+  return null;
+}
+
 function pinIcon(color: string, selected: boolean): L.DivIcon {
   const size = selected ? 26 : 20;
   return L.divIcon({
@@ -92,6 +105,11 @@ export function Map({
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
       <Recenter center={center} />
+      <FocusSelectedMarker
+        selectedId={selectedId}
+        latitude={markers.find((marker) => marker.id === selectedId)?.lat}
+        longitude={markers.find((marker) => marker.id === selectedId)?.lon}
+      />
       {onMapClick && <ClickHandler onClick={onMapClick} />}
       {pin && (
         <CircleMarker
