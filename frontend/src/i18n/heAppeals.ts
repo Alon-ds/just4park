@@ -1,0 +1,20 @@
+export const heAppeals = {
+  questionnaireOptions: {
+    yes: "כן",
+    no: "לא",
+    vehicle: "מספר הרכב",
+    location: "מיקום",
+    date: "תאריך",
+    time: "שעה",
+    other: "אחר",
+    sold: "נמכר",
+    transferred: "הועבר",
+    rented: "הושכר",
+    stolen: "נגנב",
+  },
+  caseSummary: "סיכום העובדות שמסרת",
+  supportingEvidence: "מסמכים וראיות תומכים",
+  uploadEvidence: "העלה מסמך תומך",
+  deleteEvidence: "מחק מסמך",
+  evidenceUploaded: "המסמך נשמר באופן מוצפן ויימחק לאחר 90 יום",
+} as const;

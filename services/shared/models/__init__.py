@@ -2,8 +2,8 @@ from services.shared.models.appeal import (
     APPEAL_ACTIVE_UNIQUE,
     Appeal,
     AppealDocument,
-    AppealEvidenceDocument,
     AppealDraft,
+    AppealEvidenceDocument,
     AppealStatus,
 )
 from services.shared.models.booking import (

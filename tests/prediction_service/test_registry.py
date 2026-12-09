@@ -55,6 +55,7 @@ def test_registry_metadata_freezes_artifact_identity_and_weight_configuration():
     assert metadata.model_version == "1.0.0"
     assert metadata.artifact_sha256 == "b" * 64
     assert metadata.dataset_sha256 == "a" * 64
+    assert metadata.trained_at == datetime(2026, 12, 2, tzinfo=UTC)
     assert metadata.supported_lots == ["tlv_10"]
     assert metadata.calibration_metadata["status"] == "not_calibrated"
     assert metadata.calibration_metadata["weight_configuration"] == artifact["config"]

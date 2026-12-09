@@ -64,7 +64,6 @@ def test_review_asks_for_ground_then_facts() -> None:
         "questionnaire:sign_visible",
         "questionnaire:restriction_clear",
         "questionnaire:sign_photos",
-        "classification:unsupported",
     }
     assert not rv.can_draft
 
@@ -116,6 +115,7 @@ def test_uncertain_or_missing_field_blocks() -> None:
     assert keys == {
         "field:ticket_number",
         "field:violation_reason",
+        "classification:unsupported",
         "questionnaire:sign_visible",
         "questionnaire:restriction_clear",
         "questionnaire:sign_photos",

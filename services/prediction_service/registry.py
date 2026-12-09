@@ -34,7 +34,7 @@ class RegisteredModel:
     feature_schema_sha256: str
     configuration_sha256: str
     training_cutoff: datetime | None
-    trained_at: str
+    trained_at: datetime
     supported_horizons: list[int]
     supported_lots: list[str]
     source_provenance_class: str
@@ -102,7 +102,7 @@ def registered_v1_metadata(
         feature_schema_sha256=str(artifact["feature_schema_sha256"]),
         configuration_sha256=str(artifact["config_sha256"]),
         training_cutoff=cutoff,
-        trained_at=created.isoformat(),
+        trained_at=created,
         supported_horizons=[int(value) for value in artifact["supported_horizons"]],
         supported_lots=[str(value) for value in artifact["supported_lots"]],
         source_provenance_class=str(artifact["source_provenance_class"]),
@@ -286,7 +286,7 @@ LIMIT 1
         feature_schema_sha256=row["feature_schema_sha256"].strip(),
         configuration_sha256=row["configuration_sha256"].strip(),
         training_cutoff=row["training_cutoff"],
-        trained_at=row["trained_at"].isoformat(),
+        trained_at=row["trained_at"],
         supported_horizons=list(row["supported_horizons"]),
         supported_lots=list(row["supported_lots"]),
         source_provenance_class=row["source_provenance_class"],

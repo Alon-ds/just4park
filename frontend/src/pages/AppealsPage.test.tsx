@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
+import { heAppeals } from "../i18n/heAppeals";
 import type { Appeal, AppealsMeta } from "../types";
 import { AppealsPage } from "./AppealsPage";
 
@@ -282,7 +283,7 @@ describe("AppealsPage", () => {
   it("uploads supporting evidence and refreshes the stored document list", async () => {
     await openWith({ ...extracted, status: "confirmed" });
     const file = new File(["%PDF-1.4"], "receipt.pdf", { type: "application/pdf" });
-    await userEvent.upload(screen.getByLabelText(t.uploadEvidence), file);
+    await userEvent.upload(screen.getByLabelText(heAppeals.uploadEvidence), file);
     const withEvidence = {
       ...extracted,
       status: "confirmed" as const,
@@ -297,7 +298,7 @@ describe("AppealsPage", () => {
     };
     api.uploadEvidence.mockResolvedValue({ id: "e1" });
     api.get.mockResolvedValue(withEvidence);
-    await userEvent.click(screen.getByRole("button", { name: t.uploadEvidence }));
+    await userEvent.click(screen.getByRole("button", { name: heAppeals.uploadEvidence }));
     expect(api.uploadEvidence).toHaveBeenCalledWith("ap1", file);
     expect(await screen.findByText(/application\/pdf/)).toBeInTheDocument();
   });

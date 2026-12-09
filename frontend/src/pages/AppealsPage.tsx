@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { API, errorMessage } from "../api/client";
 import { appealsApi } from "../api/services";
 import { he } from "../i18n/he";
+import { heAppeals } from "../i18n/heAppeals";
 import type { Appeal, AppealsMeta, AppealSummary } from "../types";
 
 const t = he.appeals;
@@ -492,7 +493,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
                 <option value="">—</option>
                 {question.options.map((option) => (
                   <option key={option} value={option}>
-                    {t.questionnaireOptions[option as keyof typeof t.questionnaireOptions] ?? option}
+                    {heAppeals.questionnaireOptions[option as keyof typeof heAppeals.questionnaireOptions] ?? option}
                   </option>
                 ))}
               </select>
@@ -508,14 +509,14 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
         ))}
         {appeal.case_summary && (
           <div className="note" data-testid="case-summary">
-            <strong>{t.caseSummary}</strong>
+            <strong>{heAppeals.caseSummary}</strong>
             <pre>{appeal.case_summary}</pre>
           </div>
         )}
-        <section className="stack" aria-label={t.supportingEvidence}>
-          <h3>{t.supportingEvidence}</h3>
+        <section className="stack" aria-label={heAppeals.supportingEvidence}>
+          <h3>{heAppeals.supportingEvidence}</h3>
           <label>
-            <span className="label">{t.uploadEvidence}</span>
+            <span className="label">{heAppeals.uploadEvidence}</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp,application/pdf"
@@ -534,7 +535,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
               });
             }}
           >
-            {t.uploadEvidence}
+            {heAppeals.uploadEvidence}
           </button>
           {appeal.evidence_documents.map((document) => (
             <div className="row" key={document.id}>
@@ -561,13 +562,13 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
                       return appealsApi.get(appeal.id);
                     })}
                   >
-                    {t.deleteEvidence}
+                    {heAppeals.deleteEvidence}
                   </button>
                 </>
               )}
             </div>
           ))}
-          <p className="muted small">{t.evidenceUploaded}</p>
+          <p className="muted small">{heAppeals.evidenceUploaded}</p>
         </section>
         <div className="booking-actions">
           <button type="submit" disabled={busy || !ground}>
