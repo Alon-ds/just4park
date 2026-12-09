@@ -7,6 +7,7 @@ lower confidence for values that fail validation, and any field that is missing 
 import base64
 import logging
 import re
+import threading
 from datetime import date
 from typing import Any, Protocol
 
@@ -119,6 +120,7 @@ class BedrockExtractor:
 
         self._boto3 = boto3
         self._session = boto3.Session()
+        self._refresh_lock = threading.Lock()
         self._client = self._make_client()
         self._model = model or settings.BEDROCK_MODEL
 
@@ -206,25 +208,30 @@ Rules:
 """
 
         def call_bedrock() -> dict[str, Any]:
+            client = self._client
             try:
-                return self._invoke(media_block, prompt)
+                return self._invoke(media_block, prompt, client)
             except ClientError as exc:
                 aws_code = exc.response.get("Error", {}).get("Code", "")
                 if aws_code in self._EXPIRED_CODES:
                     logger.warning("bedrock_credentials_expired, refreshing client")
-                    # Rebuild the session as well as the client so the default provider chain
-                    # can resolve refreshed environment, profile, container, or role credentials.
-                    self._session = self._boto3.Session()
-                    self._client = self._make_client()
-                    return self._invoke(media_block, prompt)
+                    with self._refresh_lock:
+                        if self._client is client:
+                            # Rebuild once for all concurrent callers that observed this client.
+                            self._session = self._boto3.Session()
+                            self._client = self._make_client()
+                        refreshed_client = self._client
+                    return self._invoke(media_block, prompt, refreshed_client)
                 raise
 
         return await asyncio.to_thread(call_bedrock)
 
-    def _invoke(self, media_block: dict[str, Any], prompt: str) -> dict[str, Any]:
+    def _invoke(
+        self, media_block: dict[str, Any], prompt: str, client: Any | None = None
+    ) -> dict[str, Any]:
         import json
 
-        response = self._client.converse(
+        response = (client or self._client).converse(
             modelId=self._model,
             messages=[
                 {
@@ -321,6 +328,8 @@ def _validate(
             return value, min(conf, 0.4), "unknown_authority"
         return key, conf, None
     if name == "violation_date":
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            return value, min(conf, 0.3), "format"
         try:
             parsed = date.fromisoformat(value)
         except ValueError:
@@ -328,11 +337,23 @@ def _validate(
         if parsed > today:
             return parsed.isoformat(), min(conf, 0.3), "future_date"
         return parsed.isoformat(), conf, None
-    if name == "amount":
-        num = re.sub(r"[^\d.]", "", value)
-        if not num:
+    if name == "violation_time":
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
             return value, min(conf, 0.3), "format"
-        return num, conf, None
+        return value, conf, None
+    if name == "payment_deadline":
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+            return value, min(conf, 0.3), "format"
+        try:
+            parsed = date.fromisoformat(value)
+        except ValueError:
+            return value, min(conf, 0.3), "format"
+        return parsed.isoformat(), conf, None
+    if name == "amount":
+        amount_text = re.sub(r"(?:₪|ש\"ח|שקל(?:ים)?)", "", value, flags=re.IGNORECASE).strip()
+        if not re.fullmatch(r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?", amount_text):
+            return value, min(conf, 0.3), "format"
+        return amount_text.replace(",", ""), conf, None
     return value, conf, None
 
 

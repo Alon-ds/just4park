@@ -187,10 +187,10 @@ class RoutingPolicy:
 
     async def walk(
         self, user_id: uuid.UUID, origin: Point, destination: Point
-    ) -> tuple[int, float]:
-        """Pedestrian duration in seconds and route distance in meters."""
+    ) -> tuple[int, float | None, list[Point] | None]:
+        """Pedestrian duration, route distance in meters, and path coordinates."""
         return cast(
-            tuple[int, float],
+            tuple[int, float | None, list[Point] | None],
             await self._run(
                 user_id,
                 ("pedestrian", origin, destination),

@@ -75,10 +75,33 @@ def test_fresh_refetch_separates_poll_freshness_from_status_duration() -> None:
     )
     examples = t.build_examples(t.normalize(raw), horizon_minutes=10, issue_stride_minutes=10)
 
+    row = examples.loc[
+        examples["as_of"] == START + pd.to_timedelta(11 * 60 + 20, unit="s")
+    ]
+    assert len(row) == 1
+    assert row.iloc[0]["cur_available"] == 1
+    assert row.iloc[0]["age_seconds"] == pytest.approx(60)
+    assert row.iloc[0]["status_duration_seconds"] == pytest.approx(680)
+
+
+def test_repeated_poll_samples_can_label_state_without_provider_status_change() -> None:
+    raw = pd.DataFrame(
+        {
+            "lot_id": ["lot-a", "lot-a", "lot-a"],
+            "observed_at": [START, START, START],
+            "fetched_at": [
+                START + pd.to_timedelta(20, unit="s"),
+                START + pd.to_timedelta(10 * 60 + 20, unit="s"),
+                START + pd.to_timedelta(11 * 60 + 20, unit="s"),
+            ],
+            "status": ["AVAILABLE", "AVAILABLE", "FULL"],
+            "source_type": "real_gis",
+        }
+    )
+    examples = t.build_examples(t.normalize(raw), horizon_minutes=10, issue_stride_minutes=10)
     assert len(examples) == 1
-    assert examples.iloc[0]["cur_available"] == 1
-    assert examples.iloc[0]["age_seconds"] == pytest.approx(60)
-    assert examples.iloc[0]["status_duration_seconds"] == pytest.approx(680)
+    assert examples.iloc[0]["target"] == 0
+    assert examples.iloc[0]["target_sampled_at"] == START + pd.to_timedelta(11 * 60 + 20, unit="s")
 
 
 @pytest.mark.parametrize("reverse", [False, True])

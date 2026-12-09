@@ -76,6 +76,7 @@ class CandidateV2:
     drive_seconds: int | None = None
     walk_seconds: int | None = None
     walk_distance_m: float | None = None
+    walk_geometry: list[tuple[float, float]] | None = None
 
     # Total parking cost — None means tariff unverified.
     total_cost_agorot: int | None = None

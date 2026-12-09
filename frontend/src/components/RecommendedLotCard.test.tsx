@@ -49,7 +49,7 @@ function makePrediction(
     availability_probability,
     confidence: null,
     reliability: "medium",
-    serving_mode: "synthetic",
+    serving_mode: "production",
     evidence_volume: 10,
     effective_sample_size: 5,
     contributing_factors: [],
@@ -57,7 +57,7 @@ function makePrediction(
     source: "synthetic_fixture",
     limitations: ["synthetic fixture only"],
     unavailable_reason: null,
-    validated_for_production: false,
+    validated_for_production: true,
   };
 }
 
@@ -191,9 +191,9 @@ describe("RecommendedLotCard", () => {
       current_occupancy: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 1, confidence: 1 },
     })} />);
 
-    expect(screen.getByText(he.lot.predictedFull)).toBeInTheDocument();
-    expect(screen.getByText(he.lot.syntheticPrediction)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
+    expect(screen.queryByText(he.lot.syntheticPrediction)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).not.toBeInTheDocument();
     expect(screen.queryByText(/35%/)).not.toBeInTheDocument();
     expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.availableNow);

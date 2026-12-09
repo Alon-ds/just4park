@@ -1,6 +1,7 @@
 """Amazon Location Routes v2 boundary for traffic aware driving estimates."""
 
 import logging
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -120,7 +121,9 @@ def driving_seconds(
     return round(seconds)
 
 
-def _extract_pedestrian_summary(result: dict[str, Any]) -> tuple[int, float]:
+def _extract_pedestrian_route(
+    result: dict[str, Any],
+) -> tuple[int, float | None, list[tuple[float, float]] | None]:
     """Extract duration from a pedestrian route response.
 
     Amazon Location Routes v2 nests the pedestrian summary differently from car
@@ -134,25 +137,60 @@ def _extract_pedestrian_summary(result: dict[str, Any]) -> tuple[int, float]:
     if "Summary" in route:
         summary = route["Summary"]
         duration = summary["Duration"]
-        distance_km = summary["Distance"]
     else:
         leg = route["Legs"][0]
         summary = leg["PedestrianLegDetails"]["Summary"]["Overview"]
         duration = summary["Duration"]
-        distance_km = summary["Distance"]
     if type(duration) is not int or not 0 < duration <= 7200:
         raise ValueError("Invalid walking duration")
-    if type(distance_km) not in (int, float) or not 0 < distance_km <= 100:
-        raise ValueError("Invalid walking distance")
-    return duration, float(distance_km) * 1000
+    line = route["Legs"][0].get("Geometry", {}).get("LineString")
+    geometry: list[tuple[float, float]] | None = None
+    distance_meters: float | None = None
+    if isinstance(line, list) and len(line) >= 2:
+        geometry = []
+        for position in line:
+            if not isinstance(position, list) or len(position) != 2:
+                raise ValueError("Invalid walking route geometry")
+            longitude, latitude = position
+            if (
+                type(longitude) not in (int, float)
+                or type(latitude) not in (int, float)
+                or not math.isfinite(longitude)
+                or not math.isfinite(latitude)
+                or not -180 <= longitude <= 180
+                or not -90 <= latitude <= 90
+            ):
+                raise ValueError("Invalid walking route geometry")
+            geometry.append((float(latitude), float(longitude)))
+        distance_meters = sum(
+            _surface_distance_m(start, end) for start, end in zip(geometry, geometry[1:])
+        )
+        if not math.isfinite(distance_meters) or distance_meters <= 0:
+            raise ValueError("Invalid walking route distance")
+    return duration, distance_meters, geometry
+
+
+def _surface_distance_m(
+    start: tuple[float, float], end: tuple[float, float]
+) -> float:
+    """Great-circle segment length in meters between route-geometry coordinates."""
+    lat1, lon1 = map(math.radians, start)
+    lat2, lon2 = map(math.radians, end)
+    delta_lat = lat2 - lat1
+    delta_lon = lon2 - lon1
+    half_chord = (
+        math.sin(delta_lat / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin(delta_lon / 2) ** 2
+    )
+    return 6_371_008.8 * 2 * math.asin(math.sqrt(min(1.0, half_chord)))
 
 
 def walking_seconds(
     client: RoutesClient,
     origin: tuple[float, float],
     destination: tuple[float, float],
-) -> tuple[int, float]:
-    """Blocking pedestrian duration and route distance (seconds, meters).
+) -> tuple[int, float | None, list[tuple[float, float]] | None]:
+    """Blocking pedestrian duration, route distance (meters), and path geometry.
 
     Raises AppError("ROUTES_UNAVAILABLE") - never derives a duration from straight-line
     distance.
@@ -162,10 +200,10 @@ def walking_seconds(
             Origin=[origin[1], origin[0]],
             Destination=[destination[1], destination[0]],
             TravelMode="Pedestrian",
-            DistanceUnit="Kilometers",
+            LegGeometryFormat="Simple",
             LegAdditionalFeatures=["Summary"],
         )
-        seconds, distance_meters = _extract_pedestrian_summary(result)
+        seconds, distance_meters, geometry = _extract_pedestrian_route(result)
         if not 0 < seconds <= 7200:
             raise ValueError("Invalid walking duration")
     except (
@@ -178,4 +216,4 @@ def walking_seconds(
         TypeError,
     ) as exc:
         raise _provider_failure(exc) from exc
-    return round(seconds), distance_meters
+    return round(seconds), distance_meters, geometry

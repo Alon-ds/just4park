@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 from typing import Any
 
@@ -338,6 +339,7 @@ def test_bedrock_response_is_object_or_empty(body: str, expected: str | None) ->
 async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import threading
     from unittest.mock import Mock
 
     from botocore.exceptions import ClientError
@@ -358,6 +360,7 @@ async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     )
     ex._client = first
     ex._model = "test-model"
+    ex._refresh_lock = threading.Lock()
     refreshed_session = SimpleNamespace(client=Mock(return_value=second))
     ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed_session))
     ex._session = SimpleNamespace(client=Mock(return_value=first))
@@ -393,6 +396,89 @@ def test_bedrock_client_uses_bounded_timeout_and_adaptive_retry() -> None:
     assert config.connect_timeout == 5
     assert config.read_timeout == 60
     assert config.retries == {"total_max_attempts": 3, "mode": "adaptive"}
+
+
+async def test_concurrent_expired_bedrock_requests_share_one_refresh(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import threading
+    from unittest.mock import Mock
+
+    from botocore.exceptions import ClientError
+
+    expired = ClientError({"Error": {"Code": "ExpiredToken", "Message": "expired"}}, "Converse")
+    barrier = threading.Barrier(2)
+
+    def fail_together(**_: object) -> dict[str, object]:
+        barrier.wait(timeout=3)
+        raise expired
+
+    old = SimpleNamespace(converse=Mock(side_effect=fail_together))
+    new = SimpleNamespace(
+        converse=Mock(
+            return_value={
+                "output": {
+                    "message": {"content": [{"text": '{"ticket_number":{"value":"00012345"}}'}]}
+                }
+            }
+        )
+    )
+    refreshed = SimpleNamespace(client=Mock(return_value=new))
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "test-model"
+    ex._client = old
+    ex._session = SimpleNamespace(client=Mock(return_value=old))
+    ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed))
+    ex._refresh_lock = threading.Lock()
+    monkeypatch.setattr("services.shared.config.settings.AWS_REGION", "us-east-1")
+
+    results = await asyncio.gather(
+        ex.extract("image/png", PNG),
+        ex.extract("image/png", PNG),
+    )
+    assert all(result["ticket_number"]["value"] == "00012345" for result in results)
+    ex._boto3.Session.assert_called_once()
+    refreshed.client.assert_called_once()
+    assert old.converse.call_count == 2
+    assert new.converse.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "problem"),
+    [
+        ("ticket_number", "12AB45", "format"),
+        ("authority", "unmapped issuer", "unknown_authority"),
+        ("violation_date", "31/11/2026", "format"),
+        ("violation_time", "25:61", "format"),
+        ("violation_reason", "", "missing"),
+        ("violation_code", ["bad"], "invalid_type"),
+        ("vehicle_plate", True, "invalid_type"),
+        ("location", 14, "invalid_type"),
+        ("amount", "2,5x0 ₪", "format"),
+        ("inspector_note", {"note": "x"}, "invalid_type"),
+        ("payment_deadline", "2026-02-30", "format"),
+    ],
+)
+def test_each_extraction_field_rejects_invalid_or_missing_values(name, value, problem) -> None:
+    raw = {**GOOD_RAW, name: {"value": value, "confidence": 0.99}}
+    field = extraction.build_fields(raw)[name]
+    assert field["problem"] == problem
+    assert field["uncertain"]
+
+
+def test_extraction_normalizes_amount_and_preserves_ticket_identifier_formatting() -> None:
+    raw = {
+        **GOOD_RAW,
+        "ticket_number": {"value": "00-012 345", "confidence": 0.99},
+        "amount": {"value": "1,250.50 ₪", "confidence": 0.99},
+        "violation_time": {"value": "07:05", "confidence": 0.99},
+        "payment_deadline": {"value": "2027-01-31", "confidence": 0.99},
+    }
+    fields = extraction.build_fields(raw)
+    assert fields["ticket_number"]["value"] == "00012345"
+    assert fields["amount"]["value"] == "1250.50"
+    assert fields["violation_time"]["value"] == "07:05"
+    assert fields["payment_deadline"]["value"] == "2027-01-31"
 
 
 @pytest.mark.parametrize(

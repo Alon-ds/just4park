@@ -1,0 +1,419 @@
+{
+  "schema_version": 1,
+  "synthetic_only": true,
+  "fields": [
+    "ticket_number",
+    "authority",
+    "violation_date",
+    "violation_time",
+    "violation_reason",
+    "violation_code",
+    "vehicle_plate",
+    "location",
+    "amount",
+    "inspector_note",
+    "payment_deadline"
+  ],
+  "records": [
+    {
+      "id": "ticket-01",
+      "file": "documents/ticket-01.pdf",
+      "content_type": "application/pdf",
+      "language": "he",
+      "transform": "pdf",
+      "ground_truth": {
+        "ticket_number": "0000700001",
+        "authority": "עיריית תל אביב-יפו",
+        "violation_date": "2026-02-02",
+        "violation_time": "08:07",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 101 ב",
+        "vehicle_plate": "00-10001-00",
+        "location": "רחוב דיזנגוף 1, תל אביב",
+        "amount": "250",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-02-28"
+      }
+    },
+    {
+      "id": "ticket-02",
+      "file": "documents/ticket-02.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "rotated",
+      "ground_truth": {
+        "ticket_number": "0000700002",
+        "authority": "Jerusalem Municipality",
+        "violation_date": "2026-03-03",
+        "violation_time": "09:14",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 102 ב",
+        "vehicle_plate": "00-10002-00",
+        "location": "2 Dizengoff Street, Tel Aviv",
+        "amount": "500",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": "2027-03-28"
+      }
+    },
+    {
+      "id": "ticket-03",
+      "file": "documents/ticket-03.png",
+      "content_type": "image/png",
+      "language": "he",
+      "transform": "clean",
+      "ground_truth": {
+        "ticket_number": "0000700003",
+        "authority": "עיריית חיפה",
+        "violation_date": "2026-04-04",
+        "violation_time": "10:21",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 103 ב",
+        "vehicle_plate": "00-10003-00",
+        "location": "רחוב דיזנגוף 3, תל אביב",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": "2027-04-28"
+      }
+    },
+    {
+      "id": "ticket-04",
+      "file": "documents/ticket-04.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "blurred",
+      "ground_truth": {
+        "ticket_number": "0000700004",
+        "authority": "Ramat Gan Municipality",
+        "violation_date": "2026-05-05",
+        "violation_time": null,
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 104 ב",
+        "vehicle_plate": "00-10004-00",
+        "location": "4 Dizengoff Street, Tel Aviv",
+        "amount": "250",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": null
+      }
+    },
+    {
+      "id": "ticket-05",
+      "file": "documents/ticket-05.pdf",
+      "content_type": "application/pdf",
+      "language": "he",
+      "transform": "pdf",
+      "ground_truth": {
+        "ticket_number": "0000700005",
+        "authority": "עיריית תל אביב-יפו",
+        "violation_date": "2026-06-06",
+        "violation_time": "12:35",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 105 ב",
+        "vehicle_plate": "00-10005-00",
+        "location": "רחוב דיזנגוף 5, תל אביב",
+        "amount": "500",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-06-28"
+      }
+    },
+    {
+      "id": "ticket-06",
+      "file": "documents/ticket-06.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "rotated",
+      "ground_truth": {
+        "ticket_number": "0000700006",
+        "authority": "Jerusalem Municipality",
+        "violation_date": "2026-07-07",
+        "violation_time": "13:42",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 106 ב",
+        "vehicle_plate": "00-10006-00",
+        "location": "6 Dizengoff Street, Tel Aviv",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": "2027-07-28"
+      }
+    },
+    {
+      "id": "ticket-07",
+      "file": "documents/ticket-07.png",
+      "content_type": "image/png",
+      "language": "he",
+      "transform": "clean",
+      "ground_truth": {
+        "ticket_number": "0000700007",
+        "authority": "עיריית חיפה",
+        "violation_date": "2026-08-08",
+        "violation_time": "14:49",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 107 ב",
+        "vehicle_plate": "00-10007-00",
+        "location": "רחוב דיזנגוף 7, תל אביב",
+        "amount": "250",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-08-28"
+      }
+    },
+    {
+      "id": "ticket-08",
+      "file": "documents/ticket-08.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "blurred",
+      "ground_truth": {
+        "ticket_number": "0000700008",
+        "authority": "Ramat Gan Municipality",
+        "violation_date": "2026-09-09",
+        "violation_time": "15:56",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 108 ב",
+        "vehicle_plate": "00-10008-00",
+        "location": "8 Dizengoff Street, Tel Aviv",
+        "amount": "500",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": null
+      }
+    },
+    {
+      "id": "ticket-09",
+      "file": "documents/ticket-09.pdf",
+      "content_type": "application/pdf",
+      "language": "he",
+      "transform": "pdf",
+      "ground_truth": {
+        "ticket_number": "0000700009",
+        "authority": "עיריית תל אביב-יפו",
+        "violation_date": "2026-10-10",
+        "violation_time": "16:03",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 109 ב",
+        "vehicle_plate": "00-10009-00",
+        "location": "רחוב דיזנגוף 9, תל אביב",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": null
+      }
+    },
+    {
+      "id": "ticket-10",
+      "file": "documents/ticket-10.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "rotated",
+      "ground_truth": {
+        "ticket_number": "0000700010",
+        "authority": "Jerusalem Municipality",
+        "violation_date": "2026-11-11",
+        "violation_time": "17:10",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 110 ב",
+        "vehicle_plate": "00-10010-00",
+        "location": "10 Dizengoff Street, Tel Aviv",
+        "amount": "250",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": "2027-11-28"
+      }
+    },
+    {
+      "id": "ticket-11",
+      "file": "documents/ticket-11.png",
+      "content_type": "image/png",
+      "language": "he",
+      "transform": "clean",
+      "ground_truth": {
+        "ticket_number": "0000700011",
+        "authority": "עיריית חיפה",
+        "violation_date": "2026-01-12",
+        "violation_time": "18:17",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 111 ב",
+        "vehicle_plate": "00-10011-00",
+        "location": "רחוב דיזנגוף 11, תל אביב",
+        "amount": "500",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-01-28"
+      }
+    },
+    {
+      "id": "ticket-12",
+      "file": "documents/ticket-12.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "blurred",
+      "ground_truth": {
+        "ticket_number": "0000700012",
+        "authority": "Ramat Gan Municipality",
+        "violation_date": "2026-02-13",
+        "violation_time": "07:24",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 112 ב",
+        "vehicle_plate": "00-10012-00",
+        "location": "12 Dizengoff Street, Tel Aviv",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": null
+      }
+    },
+    {
+      "id": "ticket-13",
+      "file": "documents/ticket-13.pdf",
+      "content_type": "application/pdf",
+      "language": "he",
+      "transform": "pdf",
+      "ground_truth": {
+        "ticket_number": "0000700013",
+        "authority": "עיריית תל אביב-יפו",
+        "violation_date": "2026-03-14",
+        "violation_time": "08:31",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 113 ב",
+        "vehicle_plate": "00-10013-00",
+        "location": "רחוב דיזנגוף 13, תל אביב",
+        "amount": "250",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-03-28"
+      }
+    },
+    {
+      "id": "ticket-14",
+      "file": "documents/ticket-14.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "rotated",
+      "ground_truth": {
+        "ticket_number": "0000700014",
+        "authority": "Jerusalem Municipality",
+        "violation_date": "2026-04-15",
+        "violation_time": "09:38",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": null,
+        "vehicle_plate": null,
+        "location": "14 Dizengoff Street, Tel Aviv",
+        "amount": "500",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": "2027-04-28"
+      }
+    },
+    {
+      "id": "ticket-15",
+      "file": "documents/ticket-15.png",
+      "content_type": "image/png",
+      "language": "he",
+      "transform": "clean",
+      "ground_truth": {
+        "ticket_number": "0000700015",
+        "authority": "עיריית חיפה",
+        "violation_date": "2026-05-16",
+        "violation_time": "10:45",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 115 ב",
+        "vehicle_plate": "00-10015-00",
+        "location": "רחוב דיזנגוף 15, תל אביב",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": "2027-05-28"
+      }
+    },
+    {
+      "id": "ticket-16",
+      "file": "documents/ticket-16.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "blurred",
+      "ground_truth": {
+        "ticket_number": "0000700016",
+        "authority": "Ramat Gan Municipality",
+        "violation_date": "2026-06-17",
+        "violation_time": "11:52",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 116 ב",
+        "vehicle_plate": "00-10016-00",
+        "location": "16 Dizengoff Street, Tel Aviv",
+        "amount": "250",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": null
+      }
+    },
+    {
+      "id": "ticket-17",
+      "file": "documents/ticket-17.pdf",
+      "content_type": "application/pdf",
+      "language": "he",
+      "transform": "pdf",
+      "ground_truth": {
+        "ticket_number": "0000700017",
+        "authority": "עיריית תל אביב-יפו",
+        "violation_date": "2026-07-18",
+        "violation_time": "12:59",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 117 ב",
+        "vehicle_plate": "00-10017-00",
+        "location": "רחוב דיזנגוף 17, תל אביב",
+        "amount": "500",
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-07-28"
+      }
+    },
+    {
+      "id": "ticket-18",
+      "file": "documents/ticket-18.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "rotated",
+      "ground_truth": {
+        "ticket_number": "0000700018",
+        "authority": "Jerusalem Municipality",
+        "violation_date": "2026-08-19",
+        "violation_time": "13:06",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 118 ב",
+        "vehicle_plate": "00-10018-00",
+        "location": "18 Dizengoff Street, Tel Aviv",
+        "amount": "100",
+        "inspector_note": null,
+        "payment_deadline": "2027-08-28"
+      }
+    },
+    {
+      "id": "ticket-19",
+      "file": "documents/ticket-19.png",
+      "content_type": "image/png",
+      "language": "he",
+      "transform": "clean",
+      "ground_truth": {
+        "ticket_number": "0000700019",
+        "authority": "עיריית חיפה",
+        "violation_date": "2026-09-20",
+        "violation_time": "14:13",
+        "violation_reason": "חניה באזור אסור",
+        "violation_code": "סעיף 119 ב",
+        "vehicle_plate": "00-10019-00",
+        "location": null,
+        "amount": null,
+        "inspector_note": "הרכב צולם על ידי הפקח",
+        "payment_deadline": "2027-09-28"
+      }
+    },
+    {
+      "id": "ticket-20",
+      "file": "documents/ticket-20.png",
+      "content_type": "image/png",
+      "language": "en",
+      "transform": "blurred",
+      "ground_truth": {
+        "ticket_number": "0000700020",
+        "authority": "Ramat Gan Municipality",
+        "violation_date": "2026-10-21",
+        "violation_time": "15:20",
+        "violation_reason": "Parking in a restricted area",
+        "violation_code": "סעיף 120 ב",
+        "vehicle_plate": "00-10020-00",
+        "location": "20 Dizengoff Street, Tel Aviv",
+        "amount": "500",
+        "inspector_note": "Vehicle observed by inspector",
+        "payment_deadline": null
+      }
+    }
+  ]
+}

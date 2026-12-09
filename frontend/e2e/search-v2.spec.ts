@@ -196,16 +196,16 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
 
   const cards = page.getByTestId("recommended-lot-card");
   await expect(cards).toHaveCount(3);
-  await expect(cards.first()).toContainText(he.lot.predictedFull);
+  await expect(cards.first()).toContainText(he.lot.predictionUnavailable);
   await expect(cards.first()).not.toContainText(/\d+%/);
-  await expect(cards.first()).toContainText(he.lot.syntheticPrediction);
+  await expect(cards.first()).not.toContainText(he.lot.syntheticPrediction);
   await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.lot.availableNow}`);
   await expect(cards.first().getByTestId("current-occupancy")).toContainText(he.lot.stale);
   await expect(cards.first()).toContainText(he.lot.parkingDuration);
   await expect(cards.first()).toContainText(he.lot.parkingExit);
   await expect(cards.first()).toContainText("20.00");
   await expect(cards.first().getByTestId("forecast-availability-scale")).toHaveCount(0);
-  await expect(cards.nth(1)).toContainText(he.lot.highAvailability);
+  await expect(cards.nth(1)).toContainText(he.lot.predictionUnavailable);
   await expect(cards.nth(2)).toContainText(he.lot.predictionUnavailable);
   await expect(cards.nth(2)).toContainText(he.lot.unknownCost);
   await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-result-cards-current-occupancy.png"), fullPage: true });
@@ -219,8 +219,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await cards.nth(2).getByRole("button", { name: he.lot.addToCompare }).click();
   const comparison = page.getByRole("region", { name: he.lot.compareSelected });
   await expect(comparison.locator("thead th")).toHaveCount(4);
-  await expect(comparison).toContainText(he.lot.predictedFull);
-  await expect(comparison).toContainText(he.lot.highAvailability);
+  await expect(comparison).toContainText(he.lot.predictionUnavailable);
   await expect(comparison).not.toContainText(/\d+%/);
   await expect(comparison).toContainText(he.status.AVAILABLE);
   await expect(comparison).toContainText(he.status.FULL);

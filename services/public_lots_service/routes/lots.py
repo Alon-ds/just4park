@@ -309,9 +309,13 @@ async def search_v2(
     routing_active = False
     routed: list[_CandidateV2] = list(shortlist)
 
-    if body.routing_enabled and body.origin and settings.SEARCH_V2_ROUTING_ENABLED:
+    if (
+        body.routing_enabled
+        and (body.origin is not None or body.max_walking_distance_m is not None)
+        and settings.SEARCH_V2_ROUTING_ENABLED
+    ):
         routing_active = True
-        origin = (body.origin.lat, body.origin.lon)
+        origin = (body.origin.lat, body.origin.lon) if body.origin is not None else None
         destination = (body.destination.lat, body.destination.lon)
 
         async def _estimate(call: Awaitable[object], unavailable: str) -> object | None:
@@ -327,18 +331,26 @@ async def search_v2(
 
         async def _route_lot(c: _CandidateV2) -> _CandidateV2:
             lot = lot_lookup[c.lot_id]
-            drive_s, walk_result = await asyncio.gather(
+            drive_call = (
                 _estimate(
                     routing_policy.drive(user.id, origin, (lot.lat, lot.lon), body.departure_at),
                     f"driving ETA unavailable for lot {c.lot_id}",
-                ),
+                )
+                if origin is not None
+                else asyncio.sleep(0, result=None)
+            )
+            drive_s, walk_result = await asyncio.gather(
+                drive_call,
                 _estimate(
                     routing_policy.walk(user.id, (lot.lat, lot.lon), destination),
                     f"walking ETA unavailable for lot {c.lot_id}",
                 ),
             )
             drive_seconds = cast(int | None, drive_s)
-            walking_seconds, walking_distance = cast(tuple[int, float] | None, walk_result) or (
+            walking_seconds, walking_distance, walking_geometry = cast(
+                tuple[int, float | None, list[tuple[float, float]] | None] | None, walk_result
+            ) or (
+                None,
                 None,
                 None,
             )
@@ -347,11 +359,12 @@ async def search_v2(
                 drive_seconds=drive_seconds,
                 walk_seconds=walking_seconds,
                 walk_distance_m=walking_distance,
+                walk_geometry=walking_geometry,
             )
 
         routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
 
-    elif body.routing_enabled and body.origin:
+    elif body.routing_enabled and (body.origin or body.max_walking_distance_m is not None):
         degradation_messages.append("routing disabled by server policy")
 
     if body.max_walking_distance_m is not None:
@@ -661,6 +674,11 @@ async def search_v2(
                 provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
                 distance_meters=c.walk_distance_m,
                 calculated_at=now if c.walk_distance_m is not None else None,
+                geometry=(
+                    [CoordV2(lat=lat, lon=lon) for lat, lon in c.walk_geometry]
+                    if c.walk_geometry is not None
+                    else None
+                ),
             ),
             price=prices[c.lot_id],
             availability=AvailabilityEvidenceSchema(

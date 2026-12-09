@@ -58,7 +58,9 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   },
   {
     label: he.lot.predictedStatus,
-    get: (lot) => statusLabel(lot.arrival_prediction?.predicted_status ?? "UNKNOWN"),
+    get: (lot) => lot.arrival_prediction?.validated_for_production
+      ? statusLabel(lot.arrival_prediction.predicted_status)
+      : he.lot.predictionUnavailable,
   },
   {
     label: he.lot.forecastReliability,

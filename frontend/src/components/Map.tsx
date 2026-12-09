@@ -1,6 +1,7 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo } from "react";
+import type { ReactNode } from "react";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { LotStatus } from "../types";
@@ -15,7 +16,7 @@ export interface MapMarker {
   lat: number;
   lon: number;
   kind: MarkerKind;
-  label: string;
+  label: ReactNode;
 }
 
 export const MARKER_COLORS: Record<MarkerKind, string> = {
@@ -139,7 +140,7 @@ export function Map({
           icon={icons[m.id === selectedId ? `${m.kind}:sel` : m.kind]}
           eventHandlers={{ click: () => onMarkerClick?.(m.id) }}
         >
-          <Popup>{m.label}</Popup>
+          <Popup><div>{m.label}</div></Popup>
         </Marker>
       ))}
     </MapContainer>

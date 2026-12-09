@@ -14,6 +14,8 @@ import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
+import { forecastLabel } from "../lib/forecastLabel";
+import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
@@ -650,7 +652,7 @@ export function SearchPage() {
             max_total_agorot: maxTotalAgorot,
             include_unknown_price_alternatives: maxTotalAgorot !== null && searchOptions.includeUnknownPriceAlternatives,
             parking_kind: parkingKind === "both" ? "public" : parkingKind,
-            routing_enabled: originAtSearch !== null,
+            routing_enabled: originAtSearch !== null || searchOptions.maxWalkingDistanceM !== null,
           })
         : Promise.resolve(null),
       shouldSearchListings
@@ -707,8 +709,21 @@ export function SearchPage() {
       id: `lot:${r.lot_id}`,
       lat: r.lat,
       lon: r.lon,
-      kind: r.availability.tier,
-      label: r.name,
+      kind: r.arrival_prediction?.validated_for_production
+        ? r.arrival_prediction.predicted_status
+        : (r.current_occupancy ?? r.availability).tier,
+      label: (
+        <div>
+          <strong>{r.name}</strong>
+          <p><strong>{he.lot.futureAvailability}</strong>: {r.arrival_prediction?.validated_for_production
+            ? forecastLabel(r.arrival_prediction.availability_probability)
+            : he.lot.predictionUnavailable}</p>
+          <p><strong>{he.lot.currentOccupancy}</strong>: {currentOccupancyLabel(
+            (r.current_occupancy ?? r.availability).tier,
+            (r.current_occupancy ?? r.availability).source,
+          )}</p>
+        </div>
+      ),
     })),
     ...(results?.listings ?? []).map((l) => ({
       id: `listing:${l.id}`,

@@ -134,6 +134,7 @@ class JourneyLegSchema(BaseModel):
     provider: str | None = None
     distance_meters: float | None = Field(default=None, ge=0)
     calculated_at: datetime | None = None
+    geometry: list[CoordV2] | None = None
 
 
 class PriceEstimateSchema(BaseModel):

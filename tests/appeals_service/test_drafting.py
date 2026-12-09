@@ -85,6 +85,14 @@ def test_unknown_deadline_does_not_block_drafting_and_explains_uncertainty() -> 
     rv = drafting.review(confirmed(), "signage_unclear", FACTS, {}, TODAY)
     assert rv.deadline is None
     assert rv.can_draft
+    assert any(
+        "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e7\u05d1\u05d5\u05e2 \u05de\u05d5\u05e2\u05d3 \u05d4\u05d2\u05e9\u05d4"
+        in warning
+        for warning in rv.warnings
+    )
+    body, citations = drafting.build_draft(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    assert "90" not in body
+    assert all("deadline" not in citation["id"] for citation in citations)
 
 
 def test_unknown_authority_warns_without_route() -> None:

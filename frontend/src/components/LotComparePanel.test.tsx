@@ -130,7 +130,7 @@ describe("LotComparePanel", () => {
       availability_probability: 0,
       confidence: 0.4,
       reliability: "low" as const,
-      serving_mode: "synthetic" as const,
+      serving_mode: "production" as const,
       evidence_volume: 12,
       effective_sample_size: 8.5,
       contributing_factors: [],
@@ -138,7 +138,7 @@ describe("LotComparePanel", () => {
       source: "fixture",
       limitations: ["test only"],
       unavailable_reason: null,
-      validated_for_production: false,
+      validated_for_production: true,
     };
     render(<LotComparePanel lots={[
       { ...baseLot, arrival_prediction: prediction },
@@ -173,7 +173,7 @@ describe("LotComparePanel", () => {
       availability_probability: probability,
       confidence: 0.35,
       reliability: "medium" as const,
-      serving_mode: "synthetic" as const,
+      serving_mode: "production" as const,
       evidence_volume: 10,
       effective_sample_size: 5,
       contributing_factors: [],
@@ -181,7 +181,7 @@ describe("LotComparePanel", () => {
       source: "synthetic_fixture",
       limitations: [],
       unavailable_reason: null,
-      validated_for_production: false,
+      validated_for_production: true,
     };
     render(<LotComparePanel lots={[
       { ...baseLot, arrival_prediction: prediction },

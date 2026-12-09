@@ -29,7 +29,12 @@ class RoutesClient:
         self.response = (
             response
             if response is not None
-            else {"Routes": [{"Summary": {"Duration": 1860, "Distance": 1.0}}]}
+            else {
+                "Routes": [{
+                    "Summary": {"Duration": 1860},
+                    "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
+                }]
+            }
         )
         self.request: dict | None = None
         self.error = error
@@ -127,16 +132,18 @@ def test_route_rejects_out_of_range_or_non_finite_coordinates(coordinate: dict[s
 def test_walking_route_requests_summary() -> None:
     client = RoutesClient()
 
-    duration = walking_seconds(client, (32.1, 34.8), (32.2, 34.9))
+    duration, distance_m, geometry = walking_seconds(client, (32.1, 34.8), (32.2, 34.9))
 
     assert client.request == {
         "Origin": [34.8, 32.1],
         "Destination": [34.9, 32.2],
         "TravelMode": "Pedestrian",
-        "DistanceUnit": "Kilometers",
+        "LegGeometryFormat": "Simple",
         "LegAdditionalFeatures": ["Summary"],
     }
-    assert duration == (1860, 1000.0)
+    assert duration == 1860
+    assert distance_m == pytest.approx(942.0, rel=0.01)
+    assert geometry == [(32.1, 34.8), (32.1, 34.81)]
 
 
 @pytest.mark.parametrize(
@@ -297,26 +304,36 @@ _PEDESTRIAN_NESTED = {
         {
             "Legs": [
                 {
-                    "PedestrianLegDetails": {
-                        "Summary": {"Overview": {"Duration": 420, "Distance": 0.48}}
-                    }
+                    "PedestrianLegDetails": {"Summary": {"Overview": {"Duration": 420}}},
+                    "Geometry": {"LineString": [[34.8, 32.1], [34.805, 32.1]]},
                 }
             ]
         }
     ]
 }
 
-_PEDESTRIAN_TOP_LEVEL = {"Routes": [{"Summary": {"Duration": 300, "Distance": 0.32}}]}
+_PEDESTRIAN_TOP_LEVEL = {
+    "Routes": [{
+        "Summary": {"Duration": 300},
+        "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.802, 32.1]]}}],
+    }]
+}
 
 
 def test_walking_extracts_nested_pedestrian_duration() -> None:
     client = RoutesClient(_PEDESTRIAN_NESTED)
-    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == (420, 480.0)
+    duration, distance, geometry = walking_seconds(client, (32.1, 34.8), (32.2, 34.9))
+    assert duration == 420
+    assert distance == pytest.approx(471.0, rel=0.01)
+    assert geometry == [(32.1, 34.8), (32.1, 34.805)]
 
 
 def test_walking_prefers_top_level_summary_when_present() -> None:
     client = RoutesClient(_PEDESTRIAN_TOP_LEVEL)
-    assert walking_seconds(client, (32.1, 34.8), (32.2, 34.9)) == (300, 320.0)
+    duration, distance, geometry = walking_seconds(client, (32.1, 34.8), (32.2, 34.9))
+    assert duration == 300
+    assert distance == pytest.approx(188.0, rel=0.02)
+    assert geometry == [(32.1, 34.8), (32.1, 34.802)]
 
 
 def test_walking_rejects_zero_nested_duration() -> None:
@@ -341,15 +358,21 @@ def test_walking_rejects_invalid_duration_values(
                     "Legs": [
                         {
                             "PedestrianLegDetails": {
-                                "Summary": {"Overview": {"Duration": duration, "Distance": 0.2}}
-                            }
+                            "Summary": {"Overview": {"Duration": duration}},
+                            "Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]},
+                        }
                         }
                     ]
                 }
             ]
         }
     else:
-        response = {"Routes": [{"Summary": {"Duration": duration, "Distance": 0.2}}]}
+        response = {
+            "Routes": [{
+                "Summary": {"Duration": duration},
+                "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
+            }]
+        }
     with pytest.raises(AppError) as error:
         walking_seconds(RoutesClient(response), (32.1, 34.8), (32.2, 34.9))
     assert error.value.code == "ROUTES_UNAVAILABLE"

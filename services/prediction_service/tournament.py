@@ -138,22 +138,18 @@ def _lot_examples(
 ) -> tuple[pd.DataFrame, int, int]:
     """Examples of one lot, the number of issue slots and the number with a known state."""
     by_fetch = lot.sort_values(["fetched_at", "observed_at"]).reset_index(drop=True)
-    # For each fetch, the row with the newest observation known by then.
-    newest = by_fetch["observed_at"] == by_fetch["observed_at"].cummax()
-    latest_row = pd.Series(np.where(newest, by_fetch.index, np.nan)).ffill().astype(int)
     labels = by_fetch["status"].map(LABELS)
     recent = (
         pd.Series(labels.to_numpy(dtype=float), index=pd.DatetimeIndex(by_fetch["fetched_at"]))
         .rolling(RECENT_WINDOW, min_periods=1)
         .mean()
     )
-    known = by_fetch.loc[latest_row, ["observed_at", "status"]].reset_index(drop=True)
     state = pd.DataFrame(
         {
             "fetched_at": by_fetch["fetched_at"],
             "state_fetched_at": by_fetch["fetched_at"],
-            "state_observed_at": known["observed_at"],
-            "state_status": known["status"],
+            "state_observed_at": by_fetch["observed_at"],
+            "state_status": by_fetch["status"],
             "recent_available_share": recent.to_numpy(),
         }
     )
@@ -190,22 +186,26 @@ def _lot_examples(
             "status": "target_status",
         }
     )
+    targets["target_sampled_at"] = targets["target_fetched_at"]
     tolerance = pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s")
-    # Resolve each issue independently: choose the nearest eligible observed
+    # GIS snapshots sample the displayed state at fetched_at; observed_at is
+    # the provider's last status-change time and may remain unchanged for hours.
+    # Resolve each issue independently: choose the nearest eligible sample
     # time, then its latest version received by the end of the tolerance
     # instant. Never filter to binary statuses before resolving corrections.
     matched: list[pd.Series] = []
     for _, candidate in issue.iterrows():
-        delta = (targets["target_observed_at"] - candidate["arrival_at"]).abs()
+        delta = (targets["target_sampled_at"] - candidate["arrival_at"]).abs()
         eligible_targets = targets[
             (delta <= tolerance)
-            & (targets["target_observed_at"] > candidate["as_of"])
+            & (targets["target_sampled_at"] > candidate["as_of"])
             & (targets["target_fetched_at"] <= candidate["arrival_at"])
         ].copy()
         if eligible_targets.empty:
             unmatched = candidate.copy()
             unmatched["target_observed_at"] = pd.NaT
             unmatched["target_fetched_at"] = pd.NaT
+            unmatched["target_sampled_at"] = pd.NaT
             unmatched["target_status"] = None
             matched.append(unmatched)
             continue
@@ -225,11 +225,12 @@ def _lot_examples(
         joined = issue.copy()
         joined["target_observed_at"] = pd.Series(dtype="datetime64[ns, UTC]")
         joined["target_fetched_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_sampled_at"] = pd.Series(dtype="datetime64[ns, UTC]")
         joined["target_status"] = pd.Series(dtype="object")
-    for column in ("target_observed_at", "target_fetched_at"):
+    for column in ("target_observed_at", "target_fetched_at", "target_sampled_at"):
         joined[column] = pd.to_datetime(joined[column], utc=True)
     joined = joined[
-        joined["target_status"].isin(LABELS) & (joined["target_observed_at"] > joined["as_of"])
+        joined["target_status"].isin(LABELS) & (joined["target_sampled_at"] > joined["as_of"])
     ]
     return joined.assign(lot_id=lot["lot_id"].iat[0]), slots, eligible
 
@@ -249,6 +250,7 @@ def build_examples(
             "as_of": rows["as_of"],
             "target_observed_at": rows["target_observed_at"],
             "target_fetched_at": rows["target_fetched_at"],
+            "target_sampled_at": rows["target_sampled_at"],
             "target_hour": local.dt.hour,
             "target_weekday": local.dt.weekday,
             "target_hour_sin": np.sin(2 * np.pi * hour / 24),
@@ -279,13 +281,18 @@ def split_by_time(
     start, end = examples["as_of"].min(), examples["as_of"].max()
     cumulative = np.cumsum((0.0, *PARTITION_FRACTIONS[:-1]))
     bounds = [start + (end - start) * float(f) for f in cumulative]
+    target_time = (
+        examples["target_sampled_at"]
+        if "target_sampled_at" in examples.columns
+        else examples["target_observed_at"]
+    )
     parts: dict[str, pd.DataFrame] = {}
     for i, name in enumerate(PARTITIONS):
         inside = examples["as_of"] >= bounds[i]
         if i + 1 < len(PARTITIONS):
             limit = bounds[i + 1]
             inside &= examples["as_of"] < limit - pd.to_timedelta(embargo_minutes, unit="min")
-            inside &= examples["target_observed_at"] < limit
+            inside &= target_time < limit
             # A label not received by the next partition boundary is unavailable for fitting.
             inside &= examples["target_fetched_at"] < limit
         parts[name] = examples[inside].reset_index(drop=True)
@@ -473,7 +480,11 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
         }
     baseline_brier = results[best_baseline]["brier_score"]
     for metrics in results.values():
-        metrics["baseline_improvement"] = 1 - metrics["brier_score"] / max(baseline_brier, 1e-12)
+        skill = 1 - metrics["brier_score"] / max(baseline_brier, 1e-12)
+        metrics["baseline_improvement"] = skill
+        metrics["brier_skill_score_vs_best_baseline"] = skill
+        metrics["holdout_available_rate"] = float(y.mean())
+        metrics["holdout_full_rate"] = float(1 - y.mean())
 
     artifact = pickle.dumps((models[best_model], calibrators[best_model]), protocol=5)
     return {

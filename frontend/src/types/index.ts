@@ -77,7 +77,8 @@ export interface JourneyLeg {
   status: "exact" | "unavailable";
   provider: string | null;
   distance_meters?: number | null;
-  observed_at?: string | null;
+  calculated_at?: string | null;
+  geometry?: CoordV2[] | null;
 }
 
 export interface PriceEstimate {
