@@ -21,11 +21,14 @@ done
 python3 "${ROOT_DIR}/scripts/refresh_aws_routing_credentials.py" \
   --directory "${ROUTING_DIR}" --profile default
 
-export JUST4PARK_SOURCE_REVISION="$(git -C "${ROOT_DIR}" rev-parse --short HEAD)"
+SOURCE_REVISION="$(git -C "${ROOT_DIR}" rev-parse --short HEAD)"
 cd "${ROOT_DIR}"
+git -C "${ROOT_DIR}" archive --format=tar HEAD | docker build \
+  --build-arg "SOURCE_REVISION=${SOURCE_REVISION}" \
+  -t just4park-public-lots-service -
 docker compose -p just4park \
   -f docker-compose.yml \
   -f docker-compose.override.yml \
   -f "${ROUTING_DIR}/compose.routing.yaml" \
   -f "${SECRETS_DIR}/compose.location-key.yaml" \
-  up -d --build --no-deps public-lots-service
+  up -d --no-build --no-deps public-lots-service
