@@ -51,6 +51,78 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def registered_v1_metadata(
+    artifact: dict[str, Any],
+    *,
+    artifact_path: str,
+    artifact_sha256: str,
+    registered_at: datetime | None = None,
+) -> RegisteredModel:
+    """Build immutable registry metadata from the frozen V1 JSON manifest."""
+    if artifact.get("format") != "just4park-json-model-v1":
+        raise ValueError("unsupported V1 model artifact")
+    cutoff_raw = artifact.get("training_cutoff")
+    if not isinstance(cutoff_raw, str):
+        raise ValueError("V1 artifact is missing its training cutoff")
+    cutoff = datetime.fromisoformat(cutoff_raw.replace("Z", "+00:00"))
+    if cutoff.tzinfo is None:
+        raise ValueError("V1 training cutoff must be timezone-aware")
+    required = (
+        "model_id",
+        "model_version",
+        "model_type",
+        "dataset_sha256",
+        "feature_schema_version",
+        "feature_schema_sha256",
+        "config_sha256",
+        "supported_horizons",
+        "supported_lots",
+        "source_provenance_class",
+        "limitations",
+    )
+    if any(key not in artifact for key in required):
+        raise ValueError("V1 artifact metadata is incomplete")
+    config = artifact.get("config")
+    if not isinstance(config, dict):
+        raise ValueError("V1 artifact configuration is missing")
+    actual_config_sha = hashlib.sha256(
+        json.dumps(config, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    if actual_config_sha != artifact["config_sha256"]:
+        raise ValueError("V1 configuration checksum mismatch")
+    created = registered_at or datetime.now(cutoff.tzinfo)
+    return RegisteredModel(
+        model_id=str(artifact["model_id"]),
+        model_version=str(artifact["model_version"]),
+        model_family=str(artifact["model_type"]),
+        artifact_path=artifact_path,
+        artifact_sha256=artifact_sha256,
+        dataset_sha256=str(artifact["dataset_sha256"]),
+        feature_schema_version=str(artifact["feature_schema_version"]),
+        feature_schema_sha256=str(artifact["feature_schema_sha256"]),
+        configuration_sha256=str(artifact["config_sha256"]),
+        training_cutoff=cutoff,
+        trained_at=created.isoformat(),
+        supported_horizons=[int(value) for value in artifact["supported_horizons"]],
+        supported_lots=[str(value) for value in artifact["supported_lots"]],
+        source_provenance_class=str(artifact["source_provenance_class"]),
+        limitations=[str(value) for value in artifact["limitations"]],
+        calibration_metadata={
+            "status": "not_calibrated",
+            "weight_configuration": config,
+            "occupancy_weight_anchors": [
+                [10, 0.45],
+                [20, 0.375],
+                [30, 0.30],
+                [60, 0.15],
+                [90, 0.10],
+                [120, 0.05],
+                [180, 0.0],
+            ],
+        },
+    )
+
+
 def load_trusted_json_artifact(
     artifact_path: str | Path, *, expected_sha256: str, allowed_root: str | Path
 ) -> dict[str, Any]:

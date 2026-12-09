@@ -50,9 +50,7 @@ def test_experimental_v1_preview_is_local_only_and_never_validated(monkeypatch) 
         current_observed_at=issue - timedelta(days=1),
         current_fetched_at=issue - timedelta(minutes=2),
     )
-    result = predict_availability_batch(
-        [request], experimental_v1_model=model
-    )["lot"]
+    result = predict_availability_batch([request], experimental_v1_model=model)["lot"]
     assert result.status == "experimental_v1"
     assert result.model_horizon_minutes == 30
     assert result.target_arrival_time == issue + timedelta(minutes=27)
@@ -288,11 +286,12 @@ def test_per_horizon_metrics_ignore_synthetic_and_compute_proper_scores() -> Non
 
     results = evaluate_horizon_rows(rows)
 
-    first = results[0]
+    first = next(item for item in results if item["model_horizon_minutes"] == 15)
     assert first["sample_count"] == 2
     assert first["brier_score"] == pytest.approx(0.1)
     assert first["log_loss"] is not None
     assert first["pr_auc"] == 1.0
     assert first["false_availability_rate"] == 0.0
-    assert results[1]["sample_count"] == 0
-    assert results[1]["brier_score"] is None
+    thirty_minute = next(item for item in results if item["model_horizon_minutes"] == 30)
+    assert thirty_minute["sample_count"] == 0
+    assert thirty_minute["brier_score"] is None

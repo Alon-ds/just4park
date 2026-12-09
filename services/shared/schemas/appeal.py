@@ -17,7 +17,7 @@ class FieldOut(BaseModel):
     confidence: float
     uncertain: bool
     problem: str | None = None
-    source: Literal["extracted", "user"]
+    source: Literal["extracted", "user", "inferred_location"]
 
 
 class FieldsUpdate(BaseModel):

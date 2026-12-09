@@ -13,7 +13,10 @@ from datetime import date
 from typing import Any, Protocol
 
 from services.appeals_service.services import clock
-from services.appeals_service.services.rules import normalize_authority
+from services.appeals_service.services.rules import (
+    location_identifies_tel_aviv,
+    normalize_authority,
+)
 from services.shared.config import settings
 
 UNCERTAIN_BELOW = 0.85
@@ -432,6 +435,20 @@ def build_fields(raw: dict[str, Any]) -> FieldMap:
             "problem": problem,
             "source": "extracted",
         }
+    # Location can resolve only a missing/empty authority. Preserve any directly detected
+    # authority, including unsupported issuers, so the user can review it.
+    authority = out["authority"]
+    location = out["location"].get("value")
+    if authority.get("value") is None and location_identifies_tel_aviv(
+        location if isinstance(location, str) else None
+    ):
+        authority.update(
+            value="tel_aviv",
+            confidence=0.0,
+            uncertain=True,
+            problem=None,
+            source="inferred_location",
+        )
     return out
 
 

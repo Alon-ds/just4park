@@ -2,6 +2,7 @@
 authority). Every rule the draft cites comes from these files, never from a model."""
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cache
@@ -179,6 +180,25 @@ def normalize_authority(raw: str | None) -> str | None:
         if a.name.lower() in value or any(alias in value for alias in a.aliases):
             return a.key
     return None
+
+
+_TEL_AVIV_CITY = re.compile(
+    r"(?<![\w\u0590-\u05ff])(?:"
+    r"תל\s*[-־–—]?\s*אביב(?:\s*[-־–—]?\s*יפו)?|"
+    r"ת[\"׳״']?א|"
+    r"tel\s*[-‐‑‒–—]?\s*aviv(?:\s*[-‐‑‒–—]?\s*yafo)?"
+    r")(?![\w\u0590-\u05ff])",
+    re.IGNORECASE,
+)
+
+
+def location_identifies_tel_aviv(location: str | None) -> bool:
+    """Recognize explicit city names in an address, never street names alone."""
+    if not location:
+        return False
+    normalized = unicodedata.normalize("NFKC", location).replace("׳", "'").replace("״", '"')
+    normalized = re.sub(r"\s+", " ", normalized).strip()
+    return bool(_TEL_AVIV_CITY.search(normalized))
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,12 @@ from services.appeals_service.services import appeals as svc
 from services.appeals_service.services import drafting, storage
 from services.appeals_service.services.autofill import PROFILES
 from services.appeals_service.services.classification import classification_dict, classify_ticket
-from services.appeals_service.services.rules import AUTHORITIES, GROUNDS
+from services.appeals_service.services.rules import (
+    AUTHORITIES,
+    GROUNDS,
+    location_identifies_tel_aviv,
+    normalize_authority,
+)
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
 from services.shared.models import Appeal, User
@@ -50,6 +55,17 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         authority=authority_value if isinstance(authority_value, str) else None,
         violation_reason=reason_value if isinstance(reason_value, str) else None,
     )
+    location_value = (fields.get("location") or {}).get("value")
+    issuer_key = normalize_authority(authority_value if isinstance(authority_value, str) else None)
+    location_conflict = bool(
+        isinstance(location_value, str)
+        and location_identifies_tel_aviv(location_value)
+        and issuer_key is not None
+        and issuer_key != "tel_aviv"
+    )
+    warnings = list(rv.warnings)
+    if location_conflict and "authority_location_conflict" not in warnings:
+        warnings.append("authority_location_conflict")
     draft = await svc.current_draft(session, appeal.id)
     doc = await svc.get_document(session, appeal.id)
     return AppealOut(
@@ -71,7 +87,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
             route=_rule(rv.route) if rv.route else None,
             rules=[_rule(r) for r in rv.rules],
             questions=[QuestionOut(**q.__dict__) for q in rv.questions],
-            warnings=rv.warnings,
+            warnings=warnings,
             can_draft=rv.can_draft,
         ),
         draft=DraftOut(
@@ -108,7 +124,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
 async def meta() -> AppealsMeta:
     return AppealsMeta(
         grounds=[Option(key=g.key, label=g.label) for g in GROUNDS.values()],
-        authorities=[Option(key=a.key, label=a.name) for a in AUTHORITIES.values()],
+        authorities=[Option(key="tel_aviv", label=AUTHORITIES["tel_aviv"].name)],
     )
 
 

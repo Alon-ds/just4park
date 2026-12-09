@@ -1,14 +1,13 @@
-"""Per-horizon evaluation summaries for matured, real shadow outcomes."""
+"""Point-in-time outcome matching and metrics for real prospective forecasts."""
 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import UTC, datetime
 from math import log
 
-from services.prediction_service.serving import SUPPORTED_MODEL_HORIZONS_MINUTES
-
 OUTCOME_TOLERANCE_SECONDS = 300
+EVALUATION_HORIZONS_MINUTES = (10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880)
 _BINARY_OUTCOMES = {"AVAILABLE": True, "FULL": False, "CLOSED": False}
 
 
@@ -18,7 +17,14 @@ def match_outcome(
     *,
     tolerance_seconds: int = OUTCOME_TOLERANCE_SECONDS,
 ) -> dict[str, object] | None:
-    """Choose the nearest eligible real observation; ties go to the earlier fetch."""
+    """Choose the nearest real outcome fetched at/after target; ties use earlier fetch.
+
+    Provider observations collected before the target are excluded even if their
+    observed timestamp happens to fall inside the matching window.
+    """
+    if target_at.tzinfo is None or tolerance_seconds < 0:
+        raise ValueError("target timestamp must be aware and tolerance nonnegative")
+    target = target_at.astimezone(UTC)
     candidates = []
     for observation in observations:
         observed_at = observation.get("observed_at")
@@ -28,16 +34,36 @@ def match_outcome(
         if (
             not isinstance(observed_at, datetime)
             or not isinstance(fetched_at, datetime)
+            or observed_at.tzinfo is None
+            or fetched_at.tzinfo is None
             or provenance not in {"live", "cv"}
             or not isinstance(status, str)
         ):
             continue
-        offset = int((observed_at - target_at).total_seconds())
-        if abs(offset) <= tolerance_seconds:
-            candidates.append((abs(offset), fetched_at, observed_at, offset, status, provenance))
+        observed_utc, fetched_utc = observed_at.astimezone(UTC), fetched_at.astimezone(UTC)
+        offset = int((observed_utc - target).total_seconds())
+        if (
+            abs(offset) <= tolerance_seconds
+            and fetched_utc >= target
+            and observed_utc <= fetched_utc
+        ):
+            cycle_id = observation.get("collection_cycle_id")
+            candidates.append(
+                (
+                    abs(offset),
+                    fetched_utc,
+                    observed_utc,
+                    offset,
+                    status.upper(),
+                    provenance,
+                    cycle_id,
+                )
+            )
     if not candidates:
         return None
-    _, fetched_at, observed_at, offset, status, provenance = min(candidates)
+    _, fetched_at, observed_at, offset, status, provenance, cycle_id = min(
+        candidates, key=lambda item: (item[0], item[1])
+    )
     return {
         "actual_status": status,
         "actual_binary_outcome": _BINARY_OUTCOMES.get(status),
@@ -46,91 +72,165 @@ def match_outcome(
         "matching_quality": "exact" if offset == 0 else "within_tolerance",
         "matching_offset_seconds": offset,
         "source_provenance": provenance,
+        "collection_cycle_id": cycle_id,
+    }
+
+
+def _cohort_metrics(
+    pairs: list[tuple[float, int]],
+    *,
+    persistence: list[float] | None = None,
+    historical: list[float] | None = None,
+) -> dict[str, object]:
+    count = len(pairs)
+    if not count:
+        return {
+            "sample_count": 0,
+            "positive_rate": None,
+            "brier_score": None,
+            "log_loss": None,
+            "pr_auc": None,
+            "balanced_accuracy": None,
+            "calibration_error": None,
+            "false_availability_rate": None,
+            "false_unavailability_rate": None,
+            "forecast_coverage": None,
+            "outcome_matching_coverage": None,
+            "brier_skill_vs_persistence": None,
+            "brier_skill_vs_historical": None,
+        }
+    brier = sum((p - y) ** 2 for p, y in pairs) / count
+    logloss = (
+        -sum(
+            y * log(min(max(p, 1e-15), 1 - 1e-15))
+            + (1 - y) * log(1 - min(max(p, 1e-15), 1 - 1e-15))
+            for p, y in pairs
+        )
+        / count
+    )
+    ece = 0.0
+    for index in range(10):
+        bucket = [
+            (p, y)
+            for p, y in pairs
+            if index / 10 <= p < (index + 1) / 10 or (index == 9 and p == 1)
+        ]
+        if bucket:
+            ece += (
+                len(bucket)
+                / count
+                * abs(
+                    sum(p for p, _ in bucket) / len(bucket)
+                    - sum(y for _, y in bucket) / len(bucket)
+                )
+            )
+    positives = sum(y for _, y in pairs)
+    negatives = count - positives
+    pr_auc = None
+    if positives and negatives:
+        ranked = sorted(pairs, key=lambda pair: pair[0], reverse=True)
+        curve = [(0.0, 1.0)]
+        true_positive = false_positive = 0
+        index = 0
+        while index < len(ranked):
+            threshold = ranked[index][0]
+            end = index
+            while end < len(ranked) and ranked[end][0] == threshold:
+                true_positive += ranked[end][1]
+                false_positive += 1 - ranked[end][1]
+                end += 1
+            curve.append(
+                (true_positive / positives, true_positive / (true_positive + false_positive))
+            )
+            index = end
+        pr_auc = sum(
+            (recall2 - recall1) * (precision1 + precision2) / 2
+            for (recall1, precision1), (recall2, precision2) in zip(curve, curve[1:], strict=False)
+        )
+    predicted_positive = [(p, y) for p, y in pairs if p >= 0.5]
+    predicted_negative = [(p, y) for p, y in pairs if p < 0.5]
+    sensitivity = sum(y for _, y in predicted_positive) / positives if positives else None
+    specificity = sum(1 - y for _, y in predicted_negative) / negatives if negatives else None
+    balanced_accuracy = (
+        (sensitivity + specificity) / 2
+        if sensitivity is not None and specificity is not None
+        else None
+    )
+
+    def baseline_skill(values: list[float] | None) -> float | None:
+        if values is None or len(values) != count:
+            return None
+        baseline = sum((p - y) ** 2 for p, (_, y) in zip(values, pairs, strict=True)) / count
+        return 1 - brier / baseline if baseline > 0 else None
+
+    return {
+        "sample_count": count,
+        "positive_rate": positives / count,
+        "brier_score": brier,
+        "log_loss": logloss,
+        "pr_auc": pr_auc,
+        "balanced_accuracy": balanced_accuracy,
+        "calibration_error": ece,
+        "false_availability_rate": (
+            sum(1 - y for _, y in predicted_positive) / len(predicted_positive)
+            if predicted_positive
+            else None
+        ),
+        "false_unavailability_rate": (
+            sum(y for _, y in predicted_negative) / len(predicted_negative)
+            if predicted_negative
+            else None
+        ),
+        "forecast_coverage": None,
+        "outcome_matching_coverage": None,
+        "brier_skill_vs_persistence": baseline_skill(persistence),
+        "brier_skill_vs_historical": baseline_skill(historical),
     }
 
 
 def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, object]]:
-    """Calculate proper scores and calibration from matured binary outcomes only."""
-    materialized = [row for row in rows if row.get("outcome_available") in (True, False)]
-    output: list[dict[str, object]] = []
-    for horizon in SUPPORTED_MODEL_HORIZONS_MINUTES:
+    """Score only eligible binary real outcomes; immature and LIMITED rows are excluded."""
+    materialized = list(rows)
+    output = []
+    for horizon in EVALUATION_HORIZONS_MINUTES:
         cohort = [
             row
             for row in materialized
-            if row.get("model_horizon_minutes") == horizon
-            and row.get("source") in {"validated_model", "real_occupancy_persistence"}
+            if row.get("model_horizon_minutes", row.get("horizon_minutes")) == horizon
+            and row.get("source", row.get("source_provenance"))
+            in {
+                "experimental_v1",
+                "validated_model",
+                "manifest_declared_real_gis_training_candidates",
+            }
         ]
-        if not cohort:
-            output.append(
-                {
-                    "model_horizon_minutes": horizon,
-                    "model_version": None,
-                    "sample_count": 0,
-                    "positive_rate": None,
-                    "brier_score": None,
-                    "log_loss": None,
-                    "pr_auc": None,
-                    "calibration_error": None,
-                    "false_availability_rate": None,
-                }
-            )
-            continue
-        pairs: list[tuple[float, int]] = []
+        pairs = []
+        persistence = []
+        historical = []
+        issued = 0
+        matched = 0
         for row in cohort:
-            probability = row.get("probability_available")
-            outcome = row.get("outcome_available")
-            if (
-                isinstance(probability, int | float)
-                and 0 <= probability <= 1
-                and isinstance(outcome, bool)
-            ):
-                pairs.append((float(probability), int(outcome)))
-        if not pairs:
-            continue
-        brier = sum((p - y) ** 2 for p, y in pairs) / len(pairs)
-        clipped = [min(max(p, 1e-15), 1 - 1e-15) for p, _ in pairs]
-        logloss = -sum(
-            y * log(p) + (1 - y) * log(1 - p) for p, (_, y) in zip(clipped, pairs, strict=False)
-        ) / len(pairs)
-        # Ten fixed bins. This is expected calibration error, not a calibrated model itself.
-        ece = 0.0
-        for index in range(10):
-            lower, upper = index / 10, (index + 1) / 10
-            bucket = [(p, y) for p, y in pairs if lower <= p < upper or (index == 9 and p == 1.0)]
-            if bucket:
-                ece += (
-                    len(bucket)
-                    / len(pairs)
-                    * abs(
-                        sum(p for p, _ in bucket) / len(bucket)
-                        - sum(y for _, y in bucket) / len(bucket)
-                    )
-                )
-        positive_count = sum(y for _, y in pairs)
-        negative_count = len(pairs) - positive_count
-        if positive_count and negative_count:
-            ranked = sorted(pairs, key=lambda pair: pair[0], reverse=True)
-            precision_recall: list[tuple[float, float]] = [(0.0, 1.0)]
-            tp = fp = 0
-            index = 0
-            while index < len(ranked):
-                threshold = ranked[index][0]
-                end = index
-                while end < len(ranked) and ranked[end][0] == threshold:
-                    tp += ranked[end][1]
-                    fp += 1 - ranked[end][1]
-                    end += 1
-                precision_recall.append((tp / positive_count, tp / (tp + fp)))
-                index = end
-            pr_auc = sum(
-                (r2 - r1) * (p1 + p2) / 2
-                for (r1, p1), (r2, p2) in zip(precision_recall, precision_recall[1:], strict=False)
-            )
-        else:
-            pr_auc = None
-        false_availability = sum(p >= 0.5 and y == 0 for p, y in pairs) / max(
-            sum(p >= 0.5 for p, _ in pairs), 1
+            probability = row.get("probability_available", row.get("experimental_probability"))
+            outcome = row.get("outcome_available", row.get("actual_binary_outcome"))
+            if isinstance(probability, int | float) and 0 <= probability <= 1:
+                issued += 1
+            if outcome not in (True, False):
+                continue
+            if not isinstance(probability, int | float) or not 0 <= probability <= 1:
+                continue
+            matched += 1
+            pairs.append((float(probability), int(outcome)))
+            if isinstance(row.get("persistence_probability"), int | float):
+                persistence.append(float(row["persistence_probability"]))
+            if isinstance(row.get("historical_probability"), int | float):
+                historical.append(float(row["historical_probability"]))
+        metrics = _cohort_metrics(
+            pairs,
+            persistence=persistence if len(persistence) == len(pairs) else None,
+            historical=historical if len(historical) == len(pairs) else None,
         )
+        metrics["forecast_coverage"] = issued / len(cohort) if cohort else None
+        metrics["outcome_matching_coverage"] = matched / issued if issued else None
         output.append(
             {
                 "model_horizon_minutes": horizon,
@@ -138,14 +238,9 @@ def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, o
                     sorted(
                         {str(row["model_version"]) for row in cohort if row.get("model_version")}
                     )
-                ),
-                "sample_count": len(pairs),
-                "positive_rate": positive_count / len(pairs),
-                "brier_score": brier,
-                "log_loss": logloss,
-                "pr_auc": pr_auc,
-                "calibration_error": ece,
-                "false_availability_rate": false_availability,
+                )
+                or None,
+                **metrics,
             }
         )
     return output

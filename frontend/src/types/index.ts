@@ -327,7 +327,7 @@ export interface AppealField {
   confidence: number;
   uncertain: boolean;
   problem: string | null;
-  source: "extracted" | "user";
+  source: "extracted" | "user" | "inferred_location";
 }
 
 export interface AppealRule {

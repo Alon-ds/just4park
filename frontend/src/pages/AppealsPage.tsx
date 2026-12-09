@@ -310,6 +310,9 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {isMissingRequired && <span className="badge status-FULL">{t.requiredMissing}</span>}
               {f?.uncertain && !isMissingRequired && <span className="badge status-LIMITED">{t.uncertain}</span>}
               {f?.source === "user" && <span className="muted small">{t.byUser}</span>}
+              {f?.source === "inferred_location" && (
+                <span className="muted small">נבחר אוטומטית לפי מיקום העבירה</span>
+              )}
               {f && f.source === "extracted" && f.value !== null && (
                 <span className="muted small">
                   {" "}
@@ -329,9 +332,6 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
                     {a.label}
                   </option>
                 ))}
-                {values[k] && !meta.authorities.some((a) => a.key === values[k]) && (
-                  <option value={values[k]}>{values[k]}</option>
-                )}
               </select>
             ) : (
               <input
@@ -351,6 +351,16 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
           </label>
         );
       })}
+      {appeal.review.warnings.includes("authority_location_conflict") && (
+        <p className="warning" role="alert">
+          רשות מנפיקה ומיקום העבירה אינם תואמים. יש לבדוק ולאשר את הרשות לפני ההמשך.
+        </p>
+      )}
+      {values.authority && !meta.authorities.some((a) => a.key === values.authority) && (
+        <p className="warning" role="alert">
+          הרשות שזוהתה ({values.authority}) אינה נתמכת כרגע. ניתן לבחור רק בעיריית תל אביב-יפו; יש לבדוק את פרטי הדוח.
+        </p>
+      )}
       <div className="booking-actions">
         <button type="submit" disabled={busy}>
           {t.confirmFields}
