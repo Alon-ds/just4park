@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import appeals as svc
 from services.appeals_service.services import drafting, storage
-from services.appeals_service.services.classification import classify_ticket, classification_dict
 from services.appeals_service.services.autofill import PROFILES
+from services.appeals_service.services.classification import classification_dict, classify_ticket
 from services.appeals_service.services.rules import AUTHORITIES, GROUNDS
 from services.shared.auth import get_current_user
 from services.shared.database import get_session

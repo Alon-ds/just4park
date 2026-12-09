@@ -342,9 +342,7 @@ async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> N
     ex = object.__new__(extraction.BedrockExtractor)
     ex._model = "test-model"
     client = SimpleNamespace(
-        converse=Mock(
-            return_value={"output": {"message": {"content": [{"text": "{}"}]}}}
-        )
+        converse=Mock(return_value={"output": {"message": {"content": [{"text": "{}"}]}}})
     )
     ex._client = client
     await ex.extract("image/png", PNG)

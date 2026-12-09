@@ -1,12 +1,21 @@
+import json
+import os
+import subprocess
 from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
+from sqlalchemy import text
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from scripts.database_target_guard import expected_source_revision
 from services.appeals_service.main import app
 from services.appeals_service.services import clock, extraction
+from services.shared.database import Base
 from services.shared.models import User
 
 NOW = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
@@ -86,6 +95,103 @@ async def client(
 ) -> AsyncGenerator[httpx.AsyncClient]:
     async with authed_client_factory(app, driver) as c:
         yield c
+
+
+_SPRINT02_CONTAINER = "appeals-sprint02-test-postgres-1"
+_SPRINT02_PROJECT = "appeals-sprint02-test"
+_SPRINT02_DATABASE = "appeals_sprint02_test"
+_SPRINT02_ROLE = "appeals_sprint02_runner"
+_SPRINT02_PORT = 55463
+
+
+def _verify_sprint02_target(database_url: str) -> None:
+    url = make_url(database_url)
+    root = Path(__file__).resolve().parents[2]
+    revision = os.environ.get("APPEALS_SPRINT02_SOURCE_REVISION", "")
+    if revision != expected_source_revision(root):
+        raise RuntimeError("Appeals test database source revision does not match this checkout")
+    if (
+        url.host != "127.0.0.1"
+        or url.port != _SPRINT02_PORT
+        or url.database != _SPRINT02_DATABASE
+        or url.username != _SPRINT02_ROLE
+    ):
+        raise RuntimeError("Appeals tests require the dedicated Sprint 02 test database and role")
+    try:
+        raw = subprocess.run(
+            ["docker", "inspect", _SPRINT02_CONTAINER],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        container = json.loads(raw)[0]
+    except (OSError, subprocess.CalledProcessError, IndexError, json.JSONDecodeError) as exc:
+        raise RuntimeError("Cannot verify disposable Appeals Compose database identity") from exc
+    labels = container.get("Config", {}).get("Labels") or {}
+    published = container.get("NetworkSettings", {}).get("Ports", {}).get("5432/tcp") or []
+    if (
+        labels.get("com.docker.compose.project") != _SPRINT02_PROJECT
+        or Path(labels.get("com.docker.compose.project.working_dir", "/invalid")).resolve() != root
+        or labels.get("com.docker.compose.service") != "postgres"
+        or labels.get("org.opencontainers.image.revision") != revision
+        or not any(
+            item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == str(_SPRINT02_PORT)
+            for item in published
+        )
+        or "/var/lib/postgresql/data" not in container.get("HostConfig", {}).get("Tmpfs", {})
+    ):
+        raise RuntimeError("Appeals test Compose labels, source, port, or tmpfs do not match")
+
+
+async def _verify_sprint02_identity(connection, database_url: str) -> None:
+    url = make_url(database_url)
+    row = (
+        await connection.execute(
+            text(
+                """SELECT current_database(), current_user, role.rolsuper,
+                          pg_get_userbyid(database.datdba), inet_server_addr()::text,
+                          inet_server_port()
+                   FROM pg_database AS database
+                   JOIN pg_roles AS role ON role.rolname = current_user
+                   WHERE database.datname = current_database()"""
+            )
+        )
+    ).one()
+    database, user, is_superuser, owner, address, port = row
+    if (
+        database != url.database
+        or user != url.username
+        or database != _SPRINT02_DATABASE
+        or user != _SPRINT02_ROLE
+        or is_superuser
+        or owner != _SPRINT02_ROLE
+        or not address
+        or port != 5432
+    ):
+        raise RuntimeError("Appeals test connection identity does not match disposable target")
+
+
+@pytest.fixture
+async def db_session() -> AsyncGenerator[AsyncSession]:
+    """Override the shared fixture with a fresh test-only tmpfs database, never the dev DB."""
+    database_url = os.environ.get("APPEALS_ISOLATED_TEST_DATABASE_URL")
+    if not database_url:
+        raise RuntimeError("Set APPEALS_ISOLATED_TEST_DATABASE_URL to the disposable test database")
+    _verify_sprint02_target(database_url)
+    engine = create_async_engine(database_url)
+    try:
+        async with engine.begin() as connection:
+            await _verify_sprint02_identity(connection, database_url)
+            await connection.run_sync(Base.metadata.drop_all)
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            yield session
+        async with engine.begin() as connection:
+            await _verify_sprint02_identity(connection, database_url)
+            await connection.run_sync(Base.metadata.drop_all)
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture
