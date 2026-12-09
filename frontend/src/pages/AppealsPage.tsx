@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { API, errorMessage } from "../api/client";
+import { errorMessage } from "../api/client";
 import { appealsApi } from "../api/services";
 import { he } from "../i18n/he";
 import { heAppeals } from "../i18n/heAppeals";
@@ -368,6 +368,9 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
           רשות מנפיקה ומיקום העבירה אינם תואמים. יש לבדוק ולאשר את הרשות לפני ההמשך.
         </p>
       )}
+      {appeal.fields.authority?.source === "inferred_location" && (
+        <p className="muted small" role="status">{heAppeals.inferredAuthority}</p>
+      )}
       {values.authority && !meta.authorities.some((a) => a.key === values.authority) && (
         <p className="warning" role="alert">
           הרשות שזוהתה ({values.authority}) אינה נתמכת כרגע. ניתן לבחור רק בעיריית תל אביב-יפו; יש לבדוק את פרטי הדוח.
@@ -596,7 +599,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <p className="muted small">{heAppeals.evidenceUploaded}</p>
         </section>}
         <div className="booking-actions">
-          <button type="submit" disabled={busy || grounds.length === 0}>
+            <button type="submit" disabled={busy || grounds.length === 0}>
             {t.saveAnswers}
           </button>
           <button
@@ -664,9 +667,9 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         value={body}
         onChange={(e) => setBody(e.target.value)}
       />
-      {draft.unfilled_placeholders.length > 0 && (
+      {(draft.unfilled_placeholders ?? []).length > 0 && (
         <p className="warning" data-testid="placeholders">
-          {t.placeholders} {draft.unfilled_placeholders.join(", ")}
+          {t.placeholders} {(draft.unfilled_placeholders ?? []).join(", ")}
         </p>
       )}
       <div className="booking-actions">
@@ -683,7 +686,7 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         </button>
         <button
           type="button"
-          disabled={busy || dirty || draft.approved || draft.unfilled_placeholders.length > 0}
+          disabled={busy || dirty || draft.approved || (draft.unfilled_placeholders ?? []).length > 0}
           onClick={() => run(() => appealsApi.approve(appeal.id, draft.id, draft.text_hash))}
         >
           {t.approve}
@@ -696,9 +699,7 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
 
 function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
-  const [target, setTarget] = useState<"demo" | "authority">(
-    (appeal.autofill_target as "demo" | "authority" | null) ?? "demo",
-  );
+  const target = "authority" as const;
   const [fullName, setFullName] = useState("");
   const [idNumber, setIdNumber] = useState("");
   const [consent, setConsent] = useState(false);
@@ -723,15 +724,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
     <div className="card stack">
       <h2>{t.stepSend}</h2>
       <p className="note">{t.sendIntro}</p>
-      <fieldset>
-        <legend className="label">{t.target}</legend>
-        {appeal.autofill_sites.map((s) => (
-          <label key={s} className="inline">
-            <input type="radio" name="target" checked={target === s} onChange={() => setTarget(s)} />
-            {s === "demo" ? t.targetDemo : t.targetAuthority}
-          </label>
-        ))}
-      </fieldset>
+      <p className="label">{t.targetAuthority}</p>
       <label>
         <span className="label">{t.fullName}</span>
         <input value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
@@ -772,14 +765,12 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {prepared && (
         <div className="stack">
           <p className="small">
-            {t.runHint} <code dir="ltr">python scripts/appeal_autofill.py {fileName}</code>
+            {t.runHint}
           </p>
           <p className="muted small" dir="rtl">
             {t.runSetup}
           </p>
-          <a href={`${API.appeals}/v1/appeals/demo-form`} target="_blank" rel="noreferrer">
-            {t.openDemo}
-          </a>
+          {target === "authority" && <a href="https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx" target="_blank" rel="noreferrer">פתיחת טופס עיריית תל אביב-יפו</a>}
           <form
             className="stack"
             onSubmit={(e) => {

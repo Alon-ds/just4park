@@ -1,3 +1,4 @@
+import subprocess
 from dataclasses import replace
 
 
@@ -188,6 +189,106 @@ def test_migration_guard_accepts_only_the_isolated_ci_test_database() -> None:
         assert "environment classification" in str(exc)
     else:
         raise AssertionError("CI migrations must reject the development database")
+
+
+def test_ci_candidate_image_uses_embedded_source_revision_without_git(
+    monkeypatch,
+) -> None:
+    from scripts import database_target_guard
+
+    def missing_git(*args, **kwargs):
+        raise subprocess.CalledProcessError(128, args[0], stderr="not a git repository")
+
+    monkeypatch.setattr(database_target_guard.subprocess, "run", missing_git)
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("JUST4PARK_SOURCE_REVISION", "abc1234-dirty")
+    assert database_target_guard.expected_source_revision("/app") == "abc1234-dirty"
+
+
+def test_non_ci_migration_guard_does_not_trust_embedded_revision_without_git(
+    monkeypatch,
+) -> None:
+    from scripts import database_target_guard
+
+    def missing_git(*args, **kwargs):
+        raise subprocess.CalledProcessError(128, args[0], stderr="not a git repository")
+
+    monkeypatch.setattr(database_target_guard.subprocess, "run", missing_git)
+    monkeypatch.setenv("CI", "false")
+    monkeypatch.setenv("JUST4PARK_SOURCE_REVISION", "abc1234-dirty")
+    try:
+        database_target_guard.expected_source_revision("/app")
+    except ValueError as exc:
+        assert "cannot verify" in str(exc)
+    else:
+        raise AssertionError("non-CI migrations must require a verifiable Git checkout")
+
+
+def _public_parking_rehearsal_target(**changes):
+    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+
+    target = MigrationTarget(
+        environment="migration_rehearsal",
+        url_host="127.0.0.1",
+        url_port=55440,
+        url_database="public_parking_sprint11_test",
+        url_username="public_parking_sprint11_runner",
+        database_name="public_parking_sprint11_test",
+        database_user="public_parking_sprint11_runner",
+        server_address="172.30.0.2",
+        server_port=5432,
+        git_revision="abc1234-dirty",
+        schema_revision="b7c9d1e4f602",
+        known_schema_revisions=frozenset({"b7c9d1e4f602"}),
+        compose=ComposeTarget(
+            project="just4park-sprint11-pricing",
+            working_dir="/workspace/just4park",
+            service="postgres",
+            container_name="just4park-sprint11-pricing-postgres-1",
+            source_revision="abc1234-dirty",
+            network_addresses=("172.30.0.2",),
+            published_endpoints=(("127.0.0.1", 55440, 5432),),
+            volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park-sprint11-pricing-data"),),
+        ),
+        git_branch="devloper",
+        is_superuser=False,
+        database_owner="public_parking_sprint11_runner",
+    )
+    return replace(target, **changes)
+
+
+def test_migration_guard_accepts_only_isolated_pricing_rehearsal_target() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    validate_migration_target(
+        _public_parking_rehearsal_target(),
+        repository_root="/workspace/just4park",
+        expected_revision="abc1234-dirty",
+    )
+
+
+def test_migration_guard_rejects_wrong_pricing_rehearsal_port_user_and_volume() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    for target in (
+        _public_parking_rehearsal_target(url_port=55441),
+        _public_parking_rehearsal_target(url_username="postgres"),
+        _public_parking_rehearsal_target(
+            compose=replace(
+                _public_parking_rehearsal_target().compose,
+                volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park_pgdata"),),
+            )
+        ),
+    ):
+        try:
+            validate_migration_target(
+                target,
+                repository_root="/workspace/just4park",
+                expected_revision="abc1234-dirty",
+            )
+        except ValueError:
+            continue
+        raise AssertionError("migration rehearsal must reject a mismatched DB endpoint or volume")
 
 
 def _local_test_target(**changes):

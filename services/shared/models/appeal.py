@@ -133,5 +133,7 @@ class AppealDraft(Base):
     # [{"id", "title", "source", "quote"}]
     citations: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     edited_by_user: Mapped[bool] = mapped_column(default=False, server_default="false")
+    # Persist provenance for each immutable draft version without claiming model confidence.
+    generation_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

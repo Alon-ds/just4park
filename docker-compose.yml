@@ -69,6 +69,7 @@ services:
       context: .
       args:
         SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
+        SOURCE_BRANCH: ${JUST4PARK_SOURCE_BRANCH:-unknown}
     command: uvicorn services.public_lots_service.main:app --host 0.0.0.0 --port 8002
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:
@@ -89,6 +90,7 @@ services:
       context: .
       args:
         SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
+        SOURCE_BRANCH: ${JUST4PARK_SOURCE_BRANCH:-unknown}
     command: python -m scripts.poll_gis
     env_file: ${JUST4PARK_ENV_FILE:-.env}
     environment:

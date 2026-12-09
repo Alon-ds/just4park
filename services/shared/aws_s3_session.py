@@ -1,4 +1,4 @@
-"""Isolated Boto3 session for S3's host-refreshed credential_process profile.
+"""Isolated Boto3 session for the scoped S3 role over credential_process.
 
 This deliberately leaves process-wide AWS environment variables alone so the
 Amazon Location routing client can keep its separate authentication path.
@@ -24,7 +24,7 @@ def create_s3_session(
     config_file: str | Path | None = None,
     credentials_file: str | Path | None = None,
 ) -> boto3.Session:
-    """Create a private session reading only the approved credential_process config."""
+    """Create a private session reading only the approved S3 role/profile config."""
     selected_profile = profile or settings.AWS_S3_CREDENTIAL_PROFILE
     selected_config = Path(config_file or settings.AWS_S3_CONFIG_FILE)
     selected_credentials = Path(credentials_file or settings.AWS_S3_CREDENTIALS_FILE)
@@ -50,6 +50,9 @@ def s3_credentials_status(session: boto3.Session | None = None) -> dict[str, Any
     credentials = selected.get_credentials()
     if credentials is None:
         return {"available": False, "provider": None, "expires_at": None}
+    # Resolve deferred process/assume-role credentials now, while discarding the
+    # frozen value. This makes readiness prove acquisition without exposing keys.
+    credentials.get_frozen_credentials()
     expiry: datetime | None = getattr(credentials, "_expiry_time", None)
     return {
         "available": True,
@@ -66,6 +69,12 @@ def create_s3_client(*, region: str | None = None, session: boto3.Session | None
         config=Config(retries={"total_max_attempts": 5, "mode": "standard"}),
     )
     status = s3_credentials_status(selected)
-    if not status["available"] or status["provider"] != "custom-process":
-        raise RuntimeError("S3 session did not resolve the approved custom-process credentials")
+    expected_role = settings.AWS_S3_EXPECTED_ROLE_NAME.strip()
+    accepted_providers = {"assume-role"} if expected_role else {"custom-process", "assume-role"}
+    if not status["available"] or status["provider"] not in accepted_providers:
+        raise RuntimeError("S3 session did not resolve the approved scoped credentials")
+    if expected_role:
+        identity = selected.client("sts", region_name=region or settings.AWS_REGION).get_caller_identity()
+        if f":assumed-role/{expected_role}/" not in identity.get("Arn", ""):
+            raise RuntimeError("S3 session resolved credentials for an unexpected IAM role")
     return client

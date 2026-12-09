@@ -4,8 +4,8 @@ import gzip
 import hashlib
 import io
 import json
-from datetime import UTC, datetime
 import uuid
+from datetime import UTC, datetime
 
 import pyarrow.parquet as pq
 import pytest

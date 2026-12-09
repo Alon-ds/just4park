@@ -52,6 +52,24 @@ def test_unverified_deadline_is_unknown() -> None:
     assert rules.check_deadline(date(2026, 11, 20), TODAY) is None
 
 
+def test_location_city_variants_and_boundaries() -> None:
+    for value in (
+        "תל אביב",
+        "תל-אביב",
+        "תל אביב-יפו",
+        "תל אביב יפו",
+        'ת״א',
+        'ת"א',
+        "Tel Aviv",
+        "Tel-Aviv",
+        "Tel Aviv-Yafo",
+    ):
+        assert rules.location_identifies_tel_aviv(value)
+    assert not rules.location_identifies_tel_aviv("רחוב תל אביבי 12")
+    assert not rules.location_identifies_tel_aviv("רחוב ירושלים 12")
+    assert not rules.location_identifies_tel_aviv(None)
+
+
 def test_review_asks_for_ground_then_facts() -> None:
     rv = drafting.review(confirmed(), None, None, {}, TODAY)
     assert [q.key for q in rv.questions] == ["ground"]
@@ -170,14 +188,34 @@ def test_draft_uses_only_given_facts_and_cites_rules() -> None:
     assert "20/11/2026" in body
     assert FACTS in body
     assert (
-        "\u05de\u05e6\u05d5\u05e8\u05e4\u05d5\u05ea \u05e8\u05d0\u05d9\u05d5\u05ea: \u05e6\u05d9\u05dc\u05d5\u05dd \u05d4\u05ea\u05de\u05e8\u05d5\u05e8"
+        "מסמכים וראיות שציינתי: \u05e6\u05d9\u05dc\u05d5\u05dd \u05d4\u05ea\u05de\u05e8\u05d5\u05e8"
         in body
     )
     assert "18/02/2027" not in body
     assert "לא ניתן לקבוע" not in body  # guidance belongs in review UI, not the appeal letter
     assert citations == []  # Unreviewed corpus entries are not presented as legal citations.
-    # The ground text comes from the closed list, the facts only from the user.
-    assert rules.GROUNDS["signage_unclear"].label in body
+
+
+def test_draft_has_no_unrequested_section_four_or_unverified_legal_claims() -> None:
+    body, citations = drafting.build_draft(
+        confirmed(), "signage_unclear", FACTS, {"grounds": ["signage_unclear"]}, TODAY
+    )
+    assert "4." not in body
+    assert "אבקש לבחון את הבקשה" in body
+    assert "אבקש לבטל את הדוח" not in body
+    assert citations == []
+
+
+def test_draft_section_numbering_accounts_for_optional_officer_and_evidence() -> None:
+    body, _ = drafting.build_draft(
+        confirmed(),
+        "inspector_conduct",
+        FACTS,
+        {"grounds": ["inspector_conduct"], "evidence": "תצלום"},
+        TODAY,
+    )
+    assert "4. בנפרד" in body
+    assert "5. מסמכים וראיות" in body
     assert drafting.unfilled_placeholders(body) == []
 
 
@@ -203,9 +241,7 @@ def test_multiple_grounds_merge_questionnaires_and_preserve_narrative_exactly() 
     keys = {item.key for item in rv.questionnaire}
     assert {"paid", "app_name", "app_error"} <= keys
     assert drafting.case_summary(narrative, {}) == narrative
-    body, citations = drafting.build_draft(
-        confirmed(), "paid", narrative, responses, TODAY
-    )
+    body, citations = drafting.build_draft(confirmed(), "paid", narrative, responses, TODAY)
     assert narrative in body
     assert "שילמתי עבור החניה בזמן הדוח" in body
     assert "ניסיתי לשלם אך נתקלתי בתקלה באפליקציה" in body
@@ -221,13 +257,29 @@ def test_unreviewed_legal_sources_are_catalogued_but_never_activated() -> None:
     assert active_records(category="municipal_fine_notice", on_date=TODAY) == []
 
 
+async def test_bedrock_drafting_is_independently_disabled_by_default(monkeypatch) -> None:
+    from services.shared.config import settings
+
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", False)
+    try:
+        await drafting.build_ai_draft(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    except RuntimeError as exc:
+        assert "disabled" in str(exc)
+    else:
+        raise AssertionError("Bedrock drafting must be opt-in")
+
+
 def test_inspector_conduct_is_separate_from_cancellation_ground() -> None:
     only_complaint = drafting.review(
         confirmed(), "inspector_conduct", FACTS, {}, TODAY, ["inspector_conduct"]
     )
     assert "separate_inspector_complaint" in {question.key for question in only_complaint.questions}
     body, _ = drafting.build_draft(
-        confirmed(), "signage_unclear", FACTS, {"grounds": ["signage_unclear", "inspector_conduct"]}, TODAY
+        confirmed(),
+        "signage_unclear",
+        FACTS,
+        {"grounds": ["signage_unclear", "inspector_conduct"]},
+        TODAY,
     )
     assert rules.GROUNDS["signage_unclear"].label in body
-    assert "בנפרד מבקשת ביטול הדוח" in body
+    assert "בנפרד מבקשת הביטול" in body

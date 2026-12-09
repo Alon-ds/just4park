@@ -122,6 +122,14 @@ _APPEALS_TEST_PROFILES = (
         "appeals_sprint04_final_recheck_runner",
         55474,
     ),
+    (
+        "APPEALS_SPRINT05B_SOURCE_REVISION",
+        "appeals-sprint05b-test-postgres-1",
+        "appeals-sprint05b-test",
+        "appeals_sprint05b_api",
+        "appeals_sprint05b_api_runner",
+        55476,
+    ),
 )
 
 

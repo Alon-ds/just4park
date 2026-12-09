@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     AWS_S3_CREDENTIAL_PROFILE: str = "default"
     AWS_S3_CONFIG_FILE: str = "/run/j4p-aws/routing-config"
     AWS_S3_CREDENTIALS_FILE: str = "/dev/null"
+    AWS_S3_EXPECTED_ROLE_NAME: str = ""
     # Path to a file containing an Amazon Location API key.  When set the routing
     # provider uses key-based auth (unsigned requests) instead of IAM/STS credentials.
     # The key is never logged, committed or exposed to the frontend.
@@ -58,6 +59,9 @@ class Settings(BaseSettings):
     SEARCH_V2_ROUTE_CALLS_PER_DAY: int = Field(default=2000, ge=0)
     BEDROCK_MODEL: str = "us.anthropic.claude-sonnet-5-5"
     APPEALS_EXTRACTION_PROVIDER: str = "disabled"
+    # Drafting has an independent explicit opt-in. Extraction provider settings do not enable it.
+    APPEALS_DRAFTING_PROVIDER: str = "deterministic"
+    APPEALS_BEDROCK_DRAFTING_ENABLED: bool = False
     # Fernet key (urlsafe base64, 32 bytes) for ticket files at rest. Required when ENV != 'dev'.
     # Generate with:
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

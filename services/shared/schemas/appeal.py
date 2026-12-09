@@ -61,6 +61,10 @@ class DraftEdit(BaseModel):
     body: str = Field(min_length=20, max_length=10000)
 
 
+class DraftCreate(BaseModel):
+    provider: Literal["deterministic", "bedrock"] = "deterministic"
+
+
 class ApproveRequest(BaseModel):
     draft_id: uuid.UUID
     text_hash: str = Field(min_length=64, max_length=64)
@@ -137,6 +141,7 @@ class DraftOut(BaseModel):
     edited_by_user: bool
     approved: bool
     unfilled_placeholders: list[str]
+    generation_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DocumentOut(BaseModel):

@@ -307,7 +307,9 @@ async def _next_version(session: AsyncSession, appeal_id: uuid.UUID) -> int:
     return int(top.scalar() or 0) + 1
 
 
-async def generate_draft(session: AsyncSession, appeal: Appeal) -> AppealDraft:
+async def generate_draft(
+    session: AsyncSession, appeal: Appeal, *, provider: str = "deterministic"
+) -> AppealDraft:
     _require_editable(appeal)
     if appeal.status in (AppealStatus.UPLOADED, AppealStatus.EXTRACTED):
         raise AppError(INVALID_STATE, "Confirm the ticket fields before drafting", 409)
@@ -320,9 +322,46 @@ async def generate_draft(session: AsyncSession, appeal: Appeal) -> AppealDraft:
             {"questions": [q.__dict__ for q in rv.questions if q.blocking]},
         )
     assert appeal.ground is not None and appeal.user_facts is not None
-    body, citations = drafting.build_draft(
-        appeal.fields, appeal.ground, appeal.user_facts, appeal.answers or {}, clock.utcnow().date()
-    )
+    if provider not in {"deterministic", "bedrock"}:
+        raise AppError(VALIDATION, "Unknown drafting provider", 422)
+    if provider == "bedrock":
+        from services.shared.config import settings
+
+        if not settings.APPEALS_BEDROCK_DRAFTING_ENABLED:
+            raise AppError(VALIDATION, "AI drafting is not enabled", 409)
+        if settings.APPEALS_DRAFTING_PROVIDER != "bedrock":
+            raise AppError(VALIDATION, "Bedrock drafting provider is not configured", 409)
+        try:
+            body, citations = await drafting.build_ai_draft(
+                appeal.fields,
+                appeal.ground,
+                appeal.user_facts,
+                appeal.answers or {},
+                clock.utcnow().date(),
+            )
+        except Exception:
+            # Do not log ticket/user content or provider exception details.
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "Bedrock drafting failed; using deterministic draft"
+            )
+            body, citations = drafting.build_draft(
+                appeal.fields,
+                appeal.ground,
+                appeal.user_facts,
+                appeal.answers or {},
+                clock.utcnow().date(),
+            )
+            provider = "deterministic_fallback"
+    else:
+        body, citations = drafting.build_draft(
+            appeal.fields,
+            appeal.ground,
+            appeal.user_facts,
+            appeal.answers or {},
+            clock.utcnow().date(),
+        )
     draft = AppealDraft(
         appeal_id=appeal.id,
         version=await _next_version(session, appeal.id),
@@ -330,6 +369,11 @@ async def generate_draft(session: AsyncSession, appeal: Appeal) -> AppealDraft:
         text_hash=drafting.text_hash(body),
         citations=citations,
         edited_by_user=False,
+        generation_metadata={
+            "provider": provider,
+            "source": "confirmed_user_facts",
+            "legal_sources": "approved_only",
+        },
     )
     session.add(draft)
     appeal.status = AppealStatus.DRAFTED
@@ -349,6 +393,7 @@ async def edit_draft(session: AsyncSession, appeal: Appeal, body: str) -> Appeal
         text_hash=drafting.text_hash(body),
         citations=prev.citations,
         edited_by_user=True,
+        generation_metadata={**(prev.generation_metadata or {}), "edited_by_user": True},
     )
     session.add(draft)
     appeal.status = AppealStatus.DRAFTED  # an edit always needs a fresh approval

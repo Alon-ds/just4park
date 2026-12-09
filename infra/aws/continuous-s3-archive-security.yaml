@@ -37,6 +37,10 @@ Resources:
                 Resource:
                   - arn:aws:s3:::just4park-data-prod/raw/gis/*
                   - arn:aws:s3:::just4park-data-prod/analytics/gis/*
+              - Sid: ReadPinnedPredictionV1Artifact
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: arn:aws:s3:::just4park-data-prod/models/parking-availability-v1/1.0.0/parking-v1.json
       Tags:
         - Key: Project
           Value: just4park
@@ -49,7 +53,7 @@ Resources:
     Type: AWS::IAM::Role
     Properties:
       RoleName: just4park-postgres-backup-writer
-      Description: Temporary-credential writer for Just4Park PostgreSQL backup objects.
+      Description: Temporary-credential writer for allowlisted parking analytics exports only.
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -58,38 +62,26 @@ Resources:
               AWS: !Ref OwnerPrincipalArn
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: postgres-backup-prefix-access
+        - PolicyName: parking-analytics-backup-prefix-access
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
-              - Sid: VerifyBackupBucketConfiguration
-                Effect: Allow
-                Action:
-                  - s3:GetBucketLocation
-                  - s3:GetBucketVersioning
-                  - s3:GetBucketPolicy
-                  - s3:GetBucketPublicAccessBlock
-                  - s3:GetBucketOwnershipControls
-                  - s3:GetEncryptionConfiguration
-                  - s3:ListBucket
-                Resource: arn:aws:s3:::just4park-backups-prod
-              - Sid: WriteAndVerifyPostgresBackupObjects
+              - Sid: WriteAndVerifyParkingAnalyticsObjects
                 Effect: Allow
                 Action:
                   - s3:PutObject
-                  - s3:AbortMultipartUpload
                   - s3:GetObjectVersion
-                Resource: arn:aws:s3:::just4park-backups-prod/postgresql/*
+                Resource: arn:aws:s3:::just4park-backups-prod/parking-analytics/backups/*
       Tags:
         - Key: Project
           Value: just4park
         - Key: Purpose
-          Value: postgres-backup
+          Value: parking-analytics-backup
         - Key: Environment
           Value: development
 
 Outputs:
   GisArchiveWorkerRoleArn:
     Value: !GetAtt GisArchiveWorkerRole.Arn
-  PostgresBackupWriterRoleArn:
+  ParkingAnalyticsBackupRoleArn:
     Value: !GetAtt PostgresBackupWriterRole.Arn

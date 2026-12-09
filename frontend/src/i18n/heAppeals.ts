@@ -17,4 +17,5 @@ export const heAppeals = {
   uploadEvidence: "העלה מסמך תומך",
   deleteEvidence: "מחק מסמך",
   evidenceUploaded: "המסמך נשמר באופן מוצפן ויימחק לאחר 90 יום",
+  inferredAuthority: "נבחר אוטומטית לפי מיקום העבירה",
 } as const;

@@ -227,7 +227,7 @@ export const appealsApi = {
     http.get<Blob>(`${appealsBase}/${id}/evidence/${documentId}`, { responseType: "blob" }).then((r) => r.data),
   deleteEvidence: (id: string, documentId: string) =>
     http.delete(`${appealsBase}/${id}/evidence/${documentId}`).then((r) => r.data),
-  createDraft: (id: string) => http.post<Appeal>(`${appealsBase}/${id}/drafts`).then((r) => r.data),
+  createDraft: (id: string, provider: "deterministic" | "bedrock" = "deterministic") => http.post<Appeal>(`${appealsBase}/${id}/drafts`, { provider }).then((r) => r.data),
   editDraft: (id: string, body: string) =>
     http.put<Appeal>(`${appealsBase}/${id}/drafts/current`, { body }).then((r) => r.data),
   approve: (id: string, draft_id: string, text_hash: string) =>

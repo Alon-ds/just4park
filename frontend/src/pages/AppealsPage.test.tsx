@@ -367,7 +367,7 @@ describe("AppealsPage", () => {
     await userEvent.click(prepare);
     expect(api.autofill).toHaveBeenCalledWith("ap1", {
       text_hash: HASH,
-      target: "demo",
+      target: "authority",
       confirm: true,
       full_name: undefined,
       id_number: undefined,

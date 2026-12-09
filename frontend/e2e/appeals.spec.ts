@@ -44,7 +44,7 @@ const appeal = (status: string, extractionOk: boolean) => ({
   document: { content_type: "image/png", size_bytes: 512, uploaded_at: "2026-12-09T10:00:00Z",
     purge_after: "2027-03-09T10:00:00Z", deleted: false },
   evidence_documents: [],
-  extraction_ok: extractionOk, autofill_target: null, autofill_sites: ["demo"],
+  extraction_ok: extractionOk, autofill_target: null, autofill_sites: ["authority"],
   submission_reference: null, submitted_at: null, created_at: "2026-12-09T10:00:00Z",
   disclaimer: meta.disclaimer,
 });
@@ -133,7 +133,7 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
   await expect(page.getByTestId("deadline-unknown")).toContainText("לא ניתן לקבוע מועד הגשה");
   await expect(page.getByText(unknownDeadlineWarning, { exact: true })).toHaveCount(1);
 
-  await page.getByRole("radio", { name: "השילוט לא ברור" }).check();
+  await page.getByRole("checkbox", { name: "השילוט לא ברור" }).check();
   await page.getByLabel(appeals.facts).fill("התמרור היה מוסתר בעת החניה.");
   await page.getByRole("button", { name: appeals.saveAnswers }).click();
   await page.getByRole("button", { name: appeals.makeDraft }).click();
@@ -144,6 +144,7 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
   await page.reload();
   await expect(page.getByTestId("appeal-row")).toContainText("0000123456");
   await page.getByRole("button", { name: appeals.open }).click();
+  await page.getByRole("button", { name: appeals.editTicket }).click();
   await expect(page.getByTestId("field-vehicle_plate").locator("input")).toHaveValue("12-345-67");
   await expect(page.getByTestId("field-location").locator("input")).toHaveValue("רחוב דיזנגוף 10, תל אביב");
   await expect(page.getByLabel(appeals.stepDraft)).toContainText("טיוטה סינתטית");
@@ -169,6 +170,7 @@ test("Appeals opens a historical confirmed appeal without optional fields", asyn
   await installApiMock(page, { legacyResponse: true });
   await page.goto("/appeals");
   await page.getByRole("button", { name: appeals.open }).click();
+  await page.getByRole("button", { name: appeals.editTicket }).click();
   await expect(page.getByTestId("field-ticket_number").locator("input")).toHaveValue("0000123456");
   await expect(page.getByTestId("field-authority").locator("select")).toHaveValue("tel_aviv");
   await expect(page.getByTestId("deadline-unknown")).toBeVisible();

@@ -303,6 +303,7 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     drafted = await client.post(f"/v1/appeals/{aid}/drafts")
     assert drafted.status_code == 201, drafted.text
     draft_body = drafted.json()["draft"]["body"]
+    assert drafted.json()["draft"]["generation_metadata"]["provider"] == "deterministic"
     assert "17:28" in draft_body
     assert "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)" in draft_body
     assert (
@@ -499,28 +500,22 @@ async def test_full_flow_to_user_submission(
     assert drafted["status"] == "drafted"
     draft = drafted["draft"]
     assert draft["version"] == 1 and draft["approved"] is False
-    assert draft["unfilled_placeholders"] == [
-        "[\u05e9\u05dd \u05de\u05dc\u05d0]",
-        "[\u05de\u05e1\u05e4\u05e8 \u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea]",
-    ]
+    assert draft["unfilled_placeholders"] == []
     assert drafted["review"]["route"]["id"] == "tlv-route"
     assert drafted["review"]["deadline"] is None
     assert drafted["autofill_sites"] == ["demo", "authority"]
 
-    # Cannot approve with placeholders left.
+    # The online narrative contains no identity placeholders; identity remains in form fields.
     aid = drafted["id"]
     resp = await client.post(
         f"/v1/appeals/{aid}/approve",
         json={"draft_id": draft["id"], "text_hash": draft["text_hash"]},
     )
-    assert resp.status_code == 422 and resp.json()["error"]["code"] == "PLACEHOLDERS_REMAIN"
-    assert (await client.post(f"/v1/appeals/{aid}/cancel")).status_code == 200
-
-    approved = await to_approved(client, PNG + b"-2")
-    aid = approved["id"]
+    assert resp.status_code == 200, resp.text
+    approved = resp.json()
     assert approved["status"] == "approved"
     final = approved["draft"]
-    assert final["edited_by_user"] is True and final["approved"] is True
+    assert final["edited_by_user"] is False and final["approved"] is True
 
     # Cannot report a submission before the form was opened.
     report = {"idempotency_key": "k1", "confirmation_number": "DEMO-123456", "confirm": True}

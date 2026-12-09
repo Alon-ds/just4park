@@ -5,5 +5,16 @@ services:
     environment:
       S3_DATA_BUCKET: just4park-data-prod
       S3_ARCHIVE_ENABLED: "true"
-      AWS_S3_CONFIG_FILE: /run/j4p-aws/routing-config
+      S3_MODEL_STORAGE_ENABLED: "true"
+      S3_MODEL_KEY: models/parking-availability-v1/1.0.0/parking-v1.json
+      S3_MODEL_VERSION_ID: fR2UYOY0dYeQy6iAjP5iUKLPudk.llhH
+      PREDICTION_MODE: experimental_preview
+      PREDICTION_MODEL_VERSION: 1.0.0
+      PREDICTION_RELEASE_GATE_PASSED: "false"
+      PREDICTION_SHADOW_LEDGER_ENABLED: "false"
+      PREDICTION_V1_PREVIEW_ENABLED: "true"
+      PREDICTION_V1_ARTIFACT_SHA256: 6888f6a838a6b64d52157f29c2d75c2b4c3149ebc6e6aca8b0cb2d4563874216
+      AWS_S3_CREDENTIAL_PROFILE: just4park-gis-archive-worker
+      AWS_S3_EXPECTED_ROLE_NAME: just4park-gis-archive-worker
+      AWS_S3_CONFIG_FILE: /run/j4p-aws/s3-archive-config
       AWS_S3_CREDENTIALS_FILE: /dev/null
