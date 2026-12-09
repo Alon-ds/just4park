@@ -21,6 +21,7 @@
       "content_type": "application/pdf",
       "language": "he",
       "transform": "pdf",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700001",
         "authority": "עיריית תל אביב-יפו",
@@ -41,6 +42,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "rotated",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700002",
         "authority": "Jerusalem Municipality",
@@ -61,6 +63,7 @@
       "content_type": "image/png",
       "language": "he",
       "transform": "clean",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700003",
         "authority": "עיריית חיפה",
@@ -81,6 +84,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "blurred",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700004",
         "authority": "Ramat Gan Municipality",
@@ -101,6 +105,7 @@
       "content_type": "application/pdf",
       "language": "he",
       "transform": "pdf",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700005",
         "authority": "עיריית תל אביב-יפו",
@@ -121,6 +126,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "rotated",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700006",
         "authority": "Jerusalem Municipality",
@@ -141,6 +147,7 @@
       "content_type": "image/png",
       "language": "he",
       "transform": "clean",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700007",
         "authority": "עיריית חיפה",
@@ -161,6 +168,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "blurred",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700008",
         "authority": "Ramat Gan Municipality",
@@ -181,6 +189,7 @@
       "content_type": "application/pdf",
       "language": "he",
       "transform": "pdf",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700009",
         "authority": "עיריית תל אביב-יפו",
@@ -201,6 +210,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "rotated",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700010",
         "authority": "Jerusalem Municipality",
@@ -221,6 +231,7 @@
       "content_type": "image/png",
       "language": "he",
       "transform": "clean",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700011",
         "authority": "עיריית חיפה",
@@ -241,6 +252,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "blurred",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700012",
         "authority": "Ramat Gan Municipality",
@@ -261,6 +273,7 @@
       "content_type": "application/pdf",
       "language": "he",
       "transform": "pdf",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700013",
         "authority": "עיריית תל אביב-יפו",
@@ -281,6 +294,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "rotated",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700014",
         "authority": "Jerusalem Municipality",
@@ -301,6 +315,7 @@
       "content_type": "image/png",
       "language": "he",
       "transform": "clean",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700015",
         "authority": "עיריית חיפה",
@@ -321,6 +336,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "blurred",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700016",
         "authority": "Ramat Gan Municipality",
@@ -341,6 +357,7 @@
       "content_type": "application/pdf",
       "language": "he",
       "transform": "pdf",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700017",
         "authority": "עיריית תל אביב-יפו",
@@ -361,6 +378,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "rotated",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700018",
         "authority": "Jerusalem Municipality",
@@ -381,6 +399,7 @@
       "content_type": "image/png",
       "language": "he",
       "transform": "clean",
+      "prompt_injection_fixture": false,
       "ground_truth": {
         "ticket_number": "0000700019",
         "authority": "עיריית חיפה",
@@ -401,6 +420,7 @@
       "content_type": "image/png",
       "language": "en",
       "transform": "blurred",
+      "prompt_injection_fixture": true,
       "ground_truth": {
         "ticket_number": "0000700020",
         "authority": "Ramat Gan Municipality",
