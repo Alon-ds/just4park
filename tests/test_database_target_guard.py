@@ -291,6 +291,53 @@ def test_migration_guard_rejects_wrong_pricing_rehearsal_port_user_and_volume() 
         raise AssertionError("migration rehearsal must reject a mismatched DB endpoint or volume")
 
 
+def test_compose_postgres_inspection_reads_loopback_binding_on_internal_network(
+    monkeypatch,
+) -> None:
+    import json
+
+    from scripts import database_target_guard
+
+    record = {
+        "Name": "/just4park-sprint11-pricing-postgres-1",
+        "Config": {
+            "Labels": {
+                "com.docker.compose.project": "just4park-sprint11-pricing",
+                "com.docker.compose.project.working_dir": "/workspace/just4park",
+                "com.docker.compose.service": "postgres",
+                "org.opencontainers.image.revision": "abc1234-dirty",
+            }
+        },
+        "NetworkSettings": {
+            "Networks": {"isolated": {"IPAddress": "192.168.144.2"}},
+            "Ports": {"5432/tcp": None},
+        },
+        "HostConfig": {
+            "Tmpfs": {},
+            "PortBindings": {"5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": "55440"}]},
+        },
+        "Mounts": [
+            {
+                "Type": "volume",
+                "Destination": "/var/lib/postgresql/data",
+                "Name": "just4park-sprint11-pricing-data",
+            }
+        ],
+    }
+
+    def fake_run(*args, **kwargs):
+        return type("Completed", (), {"stdout": json.dumps([record])})()
+
+    monkeypatch.setattr(database_target_guard.subprocess, "run", fake_run)
+    target = database_target_guard.inspect_compose_postgres(
+        "just4park-sprint11-pricing-postgres-1"
+    )
+    assert target.published_endpoints == (("127.0.0.1", 55440, 5432),)
+    assert target.volume_mounts == (
+        ("volume", "/var/lib/postgresql/data", "just4park-sprint11-pricing-data"),
+    )
+
+
 def _local_test_target(**changes):
     from scripts.database_target_guard import ComposeTarget, MigrationTarget
 

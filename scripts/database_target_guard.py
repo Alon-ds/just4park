@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -51,6 +52,21 @@ APPEALS_SERVICE_TEST = (
     "appeals-sprint03-verify-v2-postgres-1",
     55466,
 )
+APPEALS_SPRINT05B_TEST = (
+    "appeals-sprint05b-test",
+    "appeals_sprint05b_migration",
+    "appeals_sprint05b_migration_runner",
+    "appeals-sprint05b-test-postgres-1",
+    55476,
+)
+PUBLIC_PARKING_SPRINT11_REHEARSAL = (
+    "just4park-sprint11-pricing",
+    "public_parking_sprint11_test",
+    "public_parking_sprint11_runner",
+    "just4park-sprint11-pricing-postgres-1",
+    55440,
+    "just4park-sprint11-pricing-data",
+)
 
 
 @dataclass(frozen=True)
@@ -63,6 +79,7 @@ class ComposeTarget:
     network_addresses: tuple[str, ...]
     published_endpoints: tuple[tuple[str, int, int], ...]
     tmpfs_paths: tuple[str, ...] = ()
+    volume_mounts: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -102,6 +119,9 @@ def expected_source_revision(repository_root: str | Path) -> str:
             text=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as exc:
+        image_revision = os.environ.get("JUST4PARK_SOURCE_REVISION")
+        if os.environ.get("CI", "").lower() == "true" and image_revision:
+            return image_revision
         raise ValueError("cannot verify the current Git revision") from exc
     return f"{revision}-dirty" if dirty else revision
 
@@ -115,6 +135,9 @@ def current_git_branch(repository_root: str | Path) -> str:
             text=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as exc:
+        image_branch = os.environ.get("JUST4PARK_SOURCE_BRANCH")
+        if os.environ.get("CI", "").lower() == "true" and image_branch:
+            return image_branch
         raise ValueError("cannot verify the current Git branch") from exc
 
 
@@ -134,6 +157,11 @@ def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> Compos
     labels = record.get("Config", {}).get("Labels") or {}
     networks = record.get("NetworkSettings", {}).get("Networks") or {}
     ports = record.get("NetworkSettings", {}).get("Ports") or {}
+    if not any(ports.values()):
+        # Docker may omit published bindings from NetworkSettings.Ports on an
+        # internal bridge network even when HostConfig retains the loopback
+        # binding. Read the configured binding to validate that endpoint.
+        ports = record.get("HostConfig", {}).get("PortBindings") or {}
     addresses = tuple(
         sorted(
             str(network["IPAddress"]) for network in networks.values() if network.get("IPAddress")
@@ -157,6 +185,16 @@ def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> Compos
         network_addresses=addresses,
         published_endpoints=published,
         tmpfs_paths=tuple(sorted((record.get("HostConfig", {}).get("Tmpfs") or {}).keys())),
+        volume_mounts=tuple(
+            sorted(
+                (
+                    str(mount.get("Type", "")),
+                    str(mount.get("Destination", "")),
+                    str(mount.get("Name", "")),
+                )
+                for mount in record.get("Mounts", [])
+            )
+        ),
     )
 
 
@@ -248,6 +286,48 @@ def validate_migration_target(
             raise ValueError("Git revision does not match the CI migration checkout")
         return
 
+    if target.environment == "migration_rehearsal" and not ci:
+        project, database, username, container, port, volume = (
+            PUBLIC_PARKING_SPRINT11_REHEARSAL
+        )
+        if target.git_branch != "devloper":
+            raise ValueError("migration rehearsal is restricted to branch devloper")
+        if (
+            target.url_host != "127.0.0.1"
+            or target.url_port != port
+            or target.url_database != database
+            or target.url_username != username
+            or target.database_name != database
+            or target.database_user != username
+            or target.is_superuser
+            or target.database_owner != username
+        ):
+            raise ValueError("migration rehearsal requires its isolated non-superuser database")
+        compose = target.compose
+        if compose is None:
+            raise ValueError("migration rehearsal requires verified Compose identity")
+        if (
+            compose.project != project
+            or Path(compose.working_dir).resolve() != Path(repository_root).resolve()
+            or compose.service != POSTGRES_SERVICE
+            or compose.container_name != container
+            or compose.source_revision != expected_revision
+            or compose.tmpfs_paths
+            or compose.volume_mounts != (("volume", "/var/lib/postgresql/data", volume),)
+            or target.git_revision != expected_revision
+        ):
+            raise ValueError("migration rehearsal Compose identity, revision, or volume is not approved")
+        try:
+            server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
+            network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
+        except ValueError as exc:
+            raise ValueError("migration rehearsal database address is invalid") from exc
+        if server_ip not in network_ips:
+            raise ValueError("migration rehearsal DB address is outside its Compose network")
+        if compose.published_endpoints != (("127.0.0.1", port, 5432),):
+            raise ValueError("migration rehearsal must use only its dedicated loopback port")
+        return
+
     if target.environment == "appeals_test" and not ci:
         profiles = (
             (
@@ -261,6 +341,7 @@ def validate_migration_target(
             APPEALS_MIGRATION_TEST_V2,
             APPEALS_RUNTIME_MIGRATION_REHEARSAL,
             APPEALS_SERVICE_TEST,
+            APPEALS_SPRINT05B_TEST,
         )
         profile = next(
             (

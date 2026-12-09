@@ -30,6 +30,7 @@ from services.shared.schemas.appeal import (
     AutofillRequest,
     DeadlineOut,
     DocumentOut,
+    DraftCreate,
     DraftEdit,
     DraftOut,
     EvidenceDocumentOut,
@@ -152,6 +153,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
             edited_by_user=draft.edited_by_user,
             approved=draft.approved_at is not None,
             unfilled_placeholders=drafting.unfilled_placeholders(draft.body),
+            generation_metadata=draft.generation_metadata or {},
         )
         if draft
         else None,
@@ -354,11 +356,12 @@ async def put_answers(
 @router.post("/{appeal_id}/drafts", response_model=AppealOut, status_code=201)
 async def create_draft(
     appeal_id: uuid.UUID,
+    body: DraftCreate | None = None,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
     appeal = await svc.get_owned(session, user.id, appeal_id)
-    await svc.generate_draft(session, appeal)
+    await svc.generate_draft(session, appeal, provider=(body.provider if body else "deterministic"))
     return await _out(session, appeal)
 
 
