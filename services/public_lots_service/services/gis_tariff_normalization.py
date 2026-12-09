@@ -99,11 +99,37 @@ def _append_rule(
     component: str,
     window_text: str,
 ) -> None:
-    rule["source_component"] = component
+    comparable = {
+        key: value for key, value in rule.items()
+        if key not in {"source_component", "window_text", "source_components", "window_texts"}
+    }
+    for existing in rules:
+        existing_comparable = {
+            key: value for key, value in existing.items()
+            if key not in {"source_component", "window_text", "source_components", "window_texts"}
+        }
+        if existing_comparable != comparable:
+            continue
+        components = list(existing.get("source_components", []))
+        if existing.get("source_component") and existing["source_component"] not in components:
+            components.append(existing["source_component"])
+        if component not in components:
+            components.append(component)
+        windows = list(existing.get("window_texts", []))
+        if existing.get("window_text") and existing["window_text"] not in windows:
+            windows.append(existing["window_text"])
+        if window_text and window_text not in windows:
+            windows.append(window_text)
+        existing.pop("source_component", None)
+        existing.pop("window_text", None)
+        existing["source_components"] = components
+        if windows:
+            existing["window_texts"] = windows
+        return
+    rule["source_components"] = [component]
     if window_text:
-        rule["window_text"] = window_text
-    if rule not in rules:
-        rules.append(rule)
+        rule["window_texts"] = [window_text]
+    rules.append(rule)
 
 
 def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:

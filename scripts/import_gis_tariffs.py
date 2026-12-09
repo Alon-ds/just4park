@@ -315,6 +315,7 @@ def _write_coverage_csv(path: Path, observations: list[SourceObservation]) -> No
                 "missing_rules",
                 "estimated_calculation_ready",
             ),
+            lineterminator="\n",
         )
         writer.writeheader()
         for item in observations:

@@ -61,7 +61,7 @@ def test_normalizes_actual_minute_hourly_rate_and_daily_maximum() -> None:
     assert next(rule for rule in parsed.rules if rule["type"] == "daily_max")[
         "amount_agorot"
     ] == 5200
-    assert "window_text" in parsed.rules[0] or "window_text" in parsed.rules[1]
+    assert "window_texts" in parsed.rules[0] or "window_texts" in parsed.rules[1]
     assert parsed.estimated_calculation_ready is False
 
 
@@ -109,3 +109,20 @@ def test_unknown_billing_semantics_remain_ambiguous_and_source_text_is_preserved
     assert "recognized pricing rule" in parsed.missing_rules
     assert "tariff_day_text=20 ₪" in source
     assert "effective_from" not in source
+
+
+def test_duplicate_fixed_entry_text_merges_without_losing_source_windows() -> None:
+    parsed = normalize_gis_tariff(
+        {
+            "tariff_night_text": "למחרת כניסה חד פעמית 24 ש\"ח",
+            "tariff_night_window": (
+                "תעריף לכניסה חד פעמית 24 ₪, תקף בימים א`- ה` "
+                "בין השעות 22:00 עד 07:00 למחרת"
+            ),
+        }
+    )
+    entries = [rule for rule in parsed.rules if rule["type"] == "fixed_entry"]
+    assert len(entries) == 1
+    assert entries[0]["amount_agorot"] == 2400
+    assert entries[0]["source_components"] == ["tariff_night_text", "tariff_night_window"]
+    assert len(entries[0]["window_texts"]) == 1
