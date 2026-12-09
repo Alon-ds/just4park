@@ -119,7 +119,7 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
   await page.getByTestId("field-location").locator("input").fill("רחוב דיזנגוף 10, תל אביב");
   await page.getByRole("button", { name: appeals.confirmFields }).click();
   await expect(page.getByTestId("deadline-unknown")).toContainText("לא ניתן לקבוע מועד הגשה");
-  await expect(page.getByText(unknownDeadlineWarning)).toBeVisible();
+  await expect(page.getByText(unknownDeadlineWarning, { exact: true })).toHaveCount(1);
 
   await page.getByRole("radio", { name: "השילוט לא ברור" }).check();
   await page.getByLabel(appeals.facts).fill("התמרור היה מוסתר בעת החניה.");

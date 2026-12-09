@@ -394,7 +394,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           {t.deadlineUnknown}
         </p>
       )}
-      {rv.warnings.map((w) => (
+      {rv.warnings.filter((w) => w !== t.deadlineUnknown).map((w) => (
         <p key={w} className="warning">
           {w}
         </p>
