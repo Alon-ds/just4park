@@ -3,8 +3,10 @@
 **Date:** 2026-12-09 (Asia/Jerusalem)  
 **Checkout:** `/Users/alon/just4park`  
 **Branch:** `devloper`  
-**HEAD:** `380728fcc98f8a610bd4699a59ab4706d2027b58`  
+**HEAD:** `d68291ea840852e8bb08ed7b5b097b6c4ca9dbb8`
 **Scope:** source reconciliation, database safety, current GIS collection verification, event/context preparation, exploratory tournament and null-preserving 48-hour forecast artifact.
+
+The owner-authored `d68291e` commit is present at `origin/devloper`. No additional commit or push was initiated during this final verification pass; the report updates and formatter-only edit listed in the working-tree status remain local.
 
 This checkpoint leaves the production prediction gate unchanged. Experimental forecast probabilities are null because the evidence does not support a 48-hour model. Raw datasets and retrieved feature payloads remain in protected staging outside Git.
 
@@ -18,7 +20,7 @@ This checkpoint leaves the production prediction gate unchanged. Experimental fo
 - Current official venue schedules supplied 17 session starts in the issuance-to-48-hour window. Eleven overlapping GIS 852 spans are recorded with their reported geometry/time envelopes, but broad/umbrella spans are not treated as confirmed sessions. A separate association CSV covers only the 17 official venue sessions.
 - Municipal GIS 853 returned 79 point records whose reported time envelopes intersect the 48-hour window; 49 have a typed lane/road restriction field. None supplies verified route-specific delay, parking entrance blockage or lot-access effect.
 - A 54-lot, 15,552-row 48-hour/10-minute experimental artifact was created with all probabilities/status predictions null. It is metadata for abstention, not an inference product.
-- Focused checks: 146 passed before the final missing-`fetched_at` regression; the targeted tournament integrity suite then passed 23. The expanded prediction/GIS/database regression suite is rerun after the final patch and recorded below when available.
+- Focused checks: 146 passed before the final missing-`fetched_at` regression; the targeted tournament integrity suite then passed 23. After that correction the expanded prediction/GIS/database regression suite passed 236 tests.
 
 ## Database incident and protections
 
@@ -71,7 +73,7 @@ The event registry and source payload checksums are in protected staging. The 48
 
 The registry holds 17 individual official venue session starts and 11 relevant GIS spans, all with source/retrieval evidence and explicit unknown end/attendance/capacity fields. GIS records with multi-day or umbrella timing are provenance-only and are not marked activation eligible. Free-text crowd text is not converted into typed attendance. The venue calendars do not publish verified end time, attendance or capacity.
 
-`event_to_parking_associations.csv` contains 136 lot associations for those 17 identifiable venue sessions, inclusive of the provisional 1 km radius for unknown attendance. Distances are geodesic venue-to-lot distance, sorted by distance per session. For example, the rows include nearby verified lots around Habima, Cameri and Opera; exact rows, status/freshness, historical availability, and limitations are machine-readable in that private file. Current status, last valid occupancy and unknown stale states are separate fields. Research eligibility is false for all rows because matched historical event periods are unavailable. Expo has no session-level lot activation calculation. The radius is a conservative feature policy, not a forecast penalty or full-lot claim.
+`event_to_parking_associations.csv` contains 136 lot associations for those 17 identifiable venue sessions, inclusive of the provisional 1 km radius for unknown attendance. Each session has eight affected lots; four Cameri/Opera-associated lots or five Habima-associated lots have historical binary observations and recent valid occupancy within two hours. Research eligibility is false for all rows because matched historical event periods are unavailable. Distances are geodesic venue-to-lot distance, sorted by distance per session. Exact per-lot status/freshness, historical availability, and limitations are machine-readable in that private file. Current status, last valid occupancy and unknown stale states are separate fields. Expo has no session-level lot activation calculation. The radius is a conservative feature policy, not a forecast penalty or full-lot claim.
 
 The event feature aggregator in `services/prediction_service/context.py` supports point-in-time coverage, per-event activation, known/unknown attendance, overlap counts, distance, phase and affected capacity. It was not used to adjust probabilities. Tests cover exact policy boundaries, inclusive spatial radius, unknown coverage/end and multi-event overlap.
 
@@ -117,15 +119,22 @@ The protected `experimental_forecast_48h.csv` contains 54 lots with at least one
 
 ## Verification
 
-Before the final missing-fetch correction, the focused command against the protected test database reported **146 passed**. The TDD regression then failed as expected against the unsafe fallback; after the fix, `tests/prediction_service/test_tournament_input_integrity.py` reported **23 passed**. `ruff check .`, formatting for the touched Python modules, and `git diff --check` passed at that point. The final expanded test run is pending re-execution after the last patch; results will be appended before this checkpoint is considered complete.
+The missing-fetch regression first failed against the unsafe fallback, then `tests/prediction_service/test_tournament_input_integrity.py` reported **23 passed** after the fix. The final expanded command, against the protected `just4park_test` database, was:
 
-The previously reported 208-test suite was run with these additions: `tests/test_database_target_guard.py`, `tests/test_database_safety.py`, and `tests/prediction_service/test_consolidation.py`. That combined run reported **236 passed**, no failures/setup errors/skips, in 30.64s; it preceded the final missing-fetch correction. No complete repository-wide suite was run.
+```text
+.venv/bin/pytest -q --tb=short tests/prediction_service tests/public_lots_service/test_forecast_training.py tests/public_lots_service/test_context_forecast.py tests/public_lots_service/test_occupancy_provider.py tests/public_lots_service/test_gis_client.py tests/public_lots_service/test_gis_freshness.py tests/test_gis_poller.py tests/test_export_occupancy.py tests/test_database_target_guard.py tests/test_database_safety.py
+```
+
+Result: **236 passed**, 0 failures, 0 setup errors, 0 skips, in 50.53 seconds. `ruff check .`, targeted `ruff format --check`, and `git diff --check` passed after the correction. This includes the same 208 prediction/GIS/export tests cited by Checkpoint 02 plus the database guard/safety and consolidation tests. No full repository-wide suite was run.
+
+The final 236-test run includes the Checkpoint 02 set and the added database guard/safety and consolidation regression tests. No complete repository-wide suite was run.
 
 ## Files changed
 
 - `.github/workflows/ci.yml`
 - `alembic/env.py`
 - `scripts/dev_runtime.sh`
+- `scripts/analyze_prediction_transitions.py`
 - `scripts/consolidate_prediction_sources.py` (new)
 - `scripts/database_target_guard.py` (new)
 - `services/prediction_service/context.py`
@@ -156,7 +165,7 @@ The previously reported 208-test suite was run with these additions: `tests/test
 | PRED-010 | Partial | Descriptive persistence profile measured at all ten horizons; transitions by lot/hour/day, uncertainty intervals and matched baselines remain outstanding. |
 | PRED-011 | Partial | Short horizon models measured; global and recency-weighted baselines plus full per-lot diagnostics missing. |
 | PRED-012 | Complete as null abstention artifact | 15,552 10-minute rows over 54 lots; every probability null; no production serving. |
-| PRED-013 | Partial | 236 combined relevant tests passed before final AS-OF correction; rerun required. |
+| PRED-013 | Partial | 236 combined prediction/GIS/database tests passed on the corrected working tree; full repository-wide suite not run. |
 | PRED-014 | Partial | This audit and artifacts documented; selected-lot curves/report and full progress-tracker update pending. |
 | PRED-015 | Pending | No matched event/non-event historical evidence. |
 | PRED-016 | Partial | Existing route ETA is traffic aware; city traffic/closure features not integrated. |
@@ -170,4 +179,4 @@ The previously reported 208-test suite was run with these additions: `tests/test
 4. Several venue schedules, event end times and expected attendance are unavailable. Municipal road work data does not establish access effects.
 5. Global/recency baselines, all requested transition horizons, event matched controls, full integrated point-in-time feature dataset and selected-lot forecast visualization remain outstanding.
 
-No formula, event coefficient, production probability adjustment, migration, runtime restart, poller restart, historical DB write, commit, push, merge, or deployment occurred. No further owner decision is needed to preserve the experimental artifacts. Owner review is required before changing forecast weights, activating serving, or scheduling runtime rebuild/migration work.
+No formula, event coefficient, production probability adjustment, migration, runtime restart, poller restart, historical DB write, merge, or deployment occurred. The owner-authored `d68291e` commit is the current pushed head; I did not create an additional commit or push. No further owner decision is needed to preserve the experimental artifacts. Owner review is required before changing forecast weights, activating serving, or scheduling runtime rebuild/migration work.

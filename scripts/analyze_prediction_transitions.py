@@ -14,7 +14,9 @@ from services.prediction_service.tournament import build_examples, normalize
 DEFAULT_HORIZONS = (10, 20, 30, 60, 120, 180, 360, 720, 1440, 2880)
 
 
-def summarize(path: Path, horizons: tuple[int, ...] = DEFAULT_HORIZONS) -> list[dict[str, int | float]]:
+def summarize(
+    path: Path, horizons: tuple[int, ...] = DEFAULT_HORIZONS
+) -> list[dict[str, int | float]]:
     raw = pd.read_csv(path)
     if "fetched_at" not in raw.columns:
         raise ValueError("fetched_at is required; the analysis will not infer retrieval time")
@@ -26,9 +28,7 @@ def summarize(path: Path, horizons: tuple[int, ...] = DEFAULT_HORIZONS) -> list[
     for horizon in horizons:
         examples = build_examples(observations, horizon, issue_stride_minutes=10)
         if examples.empty:
-            report.append(
-                {"horizon_minutes": horizon, "examples": 0, "lots": 0}
-            )
+            report.append({"horizon_minutes": horizon, "examples": 0, "lots": 0})
             continue
         target = examples["target"].to_numpy(dtype=float)
         persistence = examples["cur_available"].to_numpy(dtype=float)
@@ -52,7 +52,9 @@ def summarize(path: Path, horizons: tuple[int, ...] = DEFAULT_HORIZONS) -> list[
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, type=Path, help="Analysis CSV with real provenance and fetched_at")
+    parser.add_argument(
+        "--input", required=True, type=Path, help="Analysis CSV with real provenance and fetched_at"
+    )
     parser.add_argument("--output", required=True, type=Path, help="Output summary CSV")
     args = parser.parse_args()
     report = summarize(args.input)
