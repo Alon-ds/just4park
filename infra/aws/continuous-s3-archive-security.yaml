@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Scoped Just4Park S3 archive and backup identities.
+Parameters:
+  OwnerPrincipalArn:
+    Type: String
+    Default: arn:aws:iam::228281126655:user/alon
+    Description: Exact owner principal allowed to assume the local worker roles.
+Resources:
+  GisArchiveWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: just4park-gis-archive-worker
+      Description: Temporary-credential writer for Just4Park GIS archive prefixes.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OwnerPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: gis-archive-prefix-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadAndVerifyArchiveObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource:
+                  - arn:aws:s3:::just4park-data-prod/raw/gis/*
+                  - arn:aws:s3:::just4park-data-prod/analytics/gis/*
+              - Sid: WriteArchiveObjects
+                Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - arn:aws:s3:::just4park-data-prod/raw/gis/*
+                  - arn:aws:s3:::just4park-data-prod/analytics/gis/*
+      Tags:
+        - Key: Project
+          Value: just4park
+        - Key: Purpose
+          Value: gis-s3-archive
+        - Key: Environment
+          Value: development
+
+  PostgresBackupWriterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: just4park-postgres-backup-writer
+      Description: Temporary-credential writer for Just4Park PostgreSQL backup objects.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OwnerPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: postgres-backup-prefix-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: VerifyBackupBucketConfiguration
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                  - s3:GetBucketVersioning
+                  - s3:GetBucketPolicy
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:GetBucketOwnershipControls
+                  - s3:GetEncryptionConfiguration
+                  - s3:ListBucket
+                Resource: arn:aws:s3:::just4park-backups-prod
+              - Sid: WriteAndVerifyPostgresBackupObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:AbortMultipartUpload
+                  - s3:GetObjectVersion
+                Resource: arn:aws:s3:::just4park-backups-prod/postgresql/*
+      Tags:
+        - Key: Project
+          Value: just4park
+        - Key: Purpose
+          Value: postgres-backup
+        - Key: Environment
+          Value: development
+
+Outputs:
+  GisArchiveWorkerRoleArn:
+    Value: !GetAtt GisArchiveWorkerRole.Arn
+  PostgresBackupWriterRoleArn:
+    Value: !GetAtt PostgresBackupWriterRole.Arn
