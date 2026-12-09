@@ -1,4 +1,5 @@
 from datetime import UTC, date, datetime, timedelta
+import uuid
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -10,7 +11,7 @@ from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.config import settings
-from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
+from services.shared.models import GISArchiveOutbox, LotStatus, OccupancySnapshot, PublicLot
 from tests.public_lots_service.conftest import CENTER, add_lot, add_snapshot
 
 SEARCH = "/v1/lots/search"
@@ -251,6 +252,39 @@ async def test_ingest_upserts_lots_and_snapshots(
     )
     assert unknown is not None and unknown.confidence == 0.0 and unknown.source == "live"
     assert datetime.now(UTC) - unknown.fetched_at < timedelta(minutes=1)
+
+
+async def test_ingest_retry_with_same_cycle_returns_committed_result_without_refetch(
+    anon_client: httpx.AsyncClient, db_session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(settings, "INTERNAL_API_KEY", "s3cret")
+    monkeypatch.setattr(settings, "S3_ARCHIVE_ENABLED", True)
+    cycle_id = uuid.uuid4()
+    scheduled_at = datetime.now(UTC).isoformat()
+    raws = [GISLotRaw("retry-lot", "Retry lot", *CENTER, LotStatus.AVAILABLE)]
+    fetch_count = 0
+
+    async def fake_fetch() -> list[GISLotRaw]:
+        nonlocal fetch_count
+        fetch_count += 1
+        if fetch_count > 1:
+            raise AssertionError("a committed collection cycle must not be fetched again")
+        return raws
+
+    monkeypatch.setattr(lots_routes, "fetch_layer_970", fake_fetch)
+    headers = {
+        "X-Internal-Key": "s3cret",
+        "X-Collection-Cycle-Id": str(cycle_id),
+        "X-Scheduled-At": scheduled_at,
+    }
+    first = await anon_client.post("/v1/lots/ingest", headers=headers)
+    retry = await anon_client.post("/v1/lots/ingest", headers=headers)
+
+    assert first.status_code == retry.status_code == 200
+    assert retry.json() == first.json()
+    assert fetch_count == 1
+    assert await db_session.scalar(select(func.count()).select_from(OccupancySnapshot)) == 1
+    assert await db_session.scalar(select(func.count()).select_from(GISArchiveOutbox)) == 1
 
 
 async def test_stale_available_ranks_below_fresh_available(

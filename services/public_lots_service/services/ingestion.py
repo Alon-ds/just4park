@@ -123,6 +123,7 @@ async def ingest_lots(
             "collection_cycle_id": str(collection_cycle_id),
             "scheduled_at": (scheduled_at or now).astimezone(UTC).isoformat(),
             "fetched_at": now.astimezone(UTC).isoformat(),
+            "forecast_bin_count": stats,
             "source": "tel_aviv_gis_layer_970",
             "records": [
                 {**asdict(raw), "status": raw.status.value}

@@ -417,6 +417,23 @@ def _select_published_estimate(
         and record.raw_source_text.strip()
     ]
     if gis_candidates:
+        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        for candidate in gis_candidates:
+            key = (candidate.source_name, candidate.source_url)
+            old = latest_by_source.get(key)
+            if old is None or (candidate.collected_at, candidate.version) > (old.collected_at, old.version):
+                latest_by_source[key] = candidate
+        signatures = {
+            json.dumps((candidate.rules, candidate.discount_conditions), sort_keys=True)
+            for candidate in latest_by_source.values()
+        }
+        # Unsupported GIS observations remain in history; an independently
+        # published official operator estimate may serve as the documented fallback.
+        if len(signatures) != 1 or not _gis_estimate_supported(max(
+            latest_by_source.values(), key=lambda item: (item.collected_at, item.version)
+        )):
+            gis_candidates = []
+    if gis_candidates:
         # Keep the latest observation from each GIS endpoint. If independent GIS
         # sources disagree, fail closed rather than choosing whichever is newer.
         latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
@@ -450,7 +467,7 @@ def _select_published_estimate(
         # A GIS time-window field means the pattern is conditional. Until its
         # calendar semantics are parsed, do not apply it to an arbitrary arrival.
         selected = (hourly or fixed)[0]
-        if selected.get("window_texts") or selected.get("window_text"):
+        if _has_calendar_window(selected):
             return None, None
         metadata = {"source_component", "source_components", "window_texts", "window_text"}
         if hourly:
@@ -466,16 +483,25 @@ def _select_published_estimate(
                 or not isinstance(increment, int) or isinstance(increment, bool) or increment <= 0 or increment > 60
             ):
                 return None, None
+            limitations = [
+                "Published municipal GIS tariff is an estimate; no effective date is published.",
+                "Resident discounts are excluded unless profile eligibility is verified.",
+                "Entrance signage controls if it differs from the published source.",
+            ]
+            if any(
+                other.lot_id == lot_id
+                and other.verification_status == "unverified"
+                and not _is_gis_source(other)
+                and other.rules != record.rules
+                for other in records
+            ):
+                limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
             estimate = Tariff(
                 hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
                 billing_unit="first_hour_increment", billing_increment_minutes=increment,
                 first_hour_agorot=first, incremental_agorot=amount,
                 free_stay_minutes=free_minutes, estimate_only=True,
-                estimate_limitations=(
-                    "Published municipal GIS tariff is an estimate; no effective date is published.",
-                    "Resident discounts are excluded unless profile eligibility is verified.",
-                    "Entrance signage controls if it differs from the published source.",
-                ),
+                estimate_limitations=tuple(limitations),
             )
             return record, estimate
         rule = fixed[0]
@@ -487,15 +513,24 @@ def _select_published_estimate(
             or not isinstance(valid, int) or isinstance(valid, bool) or valid <= 0
         ):
             return None, None
+        limitations = [
+            "Published municipal GIS tariff is an estimate; no effective date is published.",
+            "Resident discounts are excluded unless profile eligibility is verified.",
+            "Entrance signage controls if it differs from the published source.",
+        ]
+        if any(
+            other.lot_id == lot_id
+            and other.verification_status == "unverified"
+            and not _is_gis_source(other)
+            and other.rules != record.rules
+            for other in records
+        ):
+            limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
         estimate = Tariff(
             hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
             billing_unit="entry", entry_fee_agorot=amount, entry_valid_minutes=valid,
             free_stay_minutes=free_minutes, estimate_only=True,
-            estimate_limitations=(
-                "Published municipal GIS tariff is an estimate; no effective date is published.",
-                "Resident discounts are excluded unless profile eligibility is verified.",
-                "Entrance signage controls if it differs from the published source.",
-            ),
+            estimate_limitations=tuple(limitations),
         )
         return record, estimate
 
@@ -593,6 +628,54 @@ def _select_published_estimate(
             estimate_limitations=tuple(limitations),
         )
     return None, None
+
+
+def _gis_estimate_supported(record: ParkingTariff) -> bool:
+    rules = record.rules
+    free = [rule for rule in rules if rule.get("type") == "free_stay"]
+    hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
+    fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
+    if len(free) > 1 or len(hourly) + len(fixed) != 1 or len(rules) != len(free) + 1:
+        return False
+    if free and (
+        not isinstance(free[0].get("minutes"), int)
+        or isinstance(free[0].get("minutes"), bool)
+        or free[0]["minutes"] < 0
+        or set(free[0]) - {"type", "minutes"}
+    ):
+        return False
+    rule = (hourly or fixed)[0]
+    metadata = {"source_component", "source_components", "window_texts", "window_text"}
+    if _has_calendar_window(rule):
+        return False
+    if hourly:
+        return (
+            not (set(rule) - metadata - {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"})
+            and set(rule) - metadata == {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
+            and all(
+                isinstance(rule.get(key), int) and not isinstance(rule.get(key), bool) and rule[key] >= 0
+                for key in ("first_hour_agorot", "increment_minutes", "increment_agorot")
+            )
+            and 1 <= rule["increment_minutes"] <= 60
+        )
+    return (
+        not (set(rule) - metadata - {"type", "amount_agorot", "valid_minutes"})
+        and set(rule) - metadata == {"type", "amount_agorot", "valid_minutes"}
+        and isinstance(rule.get("amount_agorot"), int)
+        and not isinstance(rule.get("amount_agorot"), bool)
+        and rule["amount_agorot"] >= 0
+        and isinstance(rule.get("valid_minutes"), int)
+        and not isinstance(rule.get("valid_minutes"), bool)
+        and rule["valid_minutes"] > 0
+    )
+
+
+def _has_calendar_window(rule: dict[str, object]) -> bool:
+    values = [rule.get("window_text", "")]
+    windows = rule.get("window_texts", [])
+    if isinstance(windows, list | tuple):
+        values.extend(windows)
+    return any(isinstance(value, str) and any(char.isalnum() for char in value) for value in values)
 
 
 async def resolve_tariffs_for_stays(

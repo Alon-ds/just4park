@@ -105,6 +105,14 @@ def test_budget_removes_too_expensive_candidate() -> None:
     assert any("exceeds budget" in r for _, r in result.removed)
 
 
+def test_estimates_participate_in_budget_only_at_or_below_limit() -> None:
+    within = make("estimate_within", total_cost_agorot=2000, cost_status="estimated")
+    over = make("estimate_over", total_cost_agorot=2001, cost_status="estimated")
+    result = apply_hard_constraints([within, over], max_total_agorot=2000)
+    assert [candidate.lot_id for candidate in result.passed] == ["estimate_within"]
+    assert any(candidate.lot_id == "estimate_over" for candidate, _ in result.removed)
+
+
 def test_unknown_price_is_removed_by_budget_constraint() -> None:
     no_price = make("no_price", total_cost_agorot=None, cost_status="unavailable")
 

@@ -326,6 +326,19 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(he.lot.estimateDisclaimer)).toBeInTheDocument();
   });
 
+  it("does not present an estimated zero quote as guaranteed free parking", () => {
+    const lot = makeLot({
+      price: {
+        ...makeLot().price,
+        total_agorot: 0,
+        status: "estimated",
+        tariff_confidence: "published_estimate",
+      },
+    });
+    render(<RecommendedLotCard lot={lot} rank={1} />);
+    expect(screen.getByText(`${he.lot.estimatedCost}: כ־0.00 ${he.common.shekel}`)).toBeInTheDocument();
+  });
+
   it("fires compare toggle callback", async () => {
     const toggle = vi.fn();
     const user = userEvent.setup();

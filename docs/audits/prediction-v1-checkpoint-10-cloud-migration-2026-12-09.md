@@ -107,3 +107,45 @@ Live paginated S3 listing returned zero objects under both `analytics/gis/` and 
 The host 5-minute `com.just4park.routing-credentials` LaunchAgent reported 66 runs and last exit code 0; its log records repeated refreshed credential expirations. The S3 prefix query using the mounted custom-process profile succeeded. This confirms host refresh and current custom-process access, not automatic refresh exercised by the older running public-lots image.
 
 An opt-in `compose.s3-archive-activation.yml` overlay and [activation review](continuous-s3-ingestion-activation-review-2026-12-09.md) were prepared and rendered with `docker compose config`; the overlay is not in the active `COMPOSE_FILE`. The running poller/service image revision remains `ed403fe-dirty`, while the current checkout contains the cycle-ID and transactional outbox implementation. Active database migration and replacement of the two existing service containers remain owner-approval gates. The activation review records exact commands and the two-cycle post-activation evidence checklist. No active service, database, local observation, or S3 object was changed in this follow-up.
+
+
+## Authorized local archive cleanup — executed
+
+**Completed:** 2026-12-09, after the owner explicitly authorized removal of verified redundant local parking analytics files. The exact unlink timestamp was not captured; all removals completed before the next observed live GIS commit at `2026-12-09T15:05:53.478408Z`.
+
+- Removed **30 exact local files** totaling **67,166,993 logical bytes** (64.05 MiB). Their pre-delete allocated block total was 67,219,456 bytes. Every file had a matching migration-manifest record, was a regular non-symlink, was outside Git, was not open by a process, was not mounted in a running container, and passed a fresh local SHA-256 check. Each corresponding exact S3 VersionId was read back and matched the local byte count and SHA-256. All 30 exact versions were then restored to temporary storage in the running container, checked byte-for-byte by size and SHA-256, and that temporary restore directory was removed.
+- `df -k /Users/alon/just4park` available blocks increased from **7,954,348 KiB** immediately before unlink to **8,025,248 KiB** after restoration validation and temp removal: **70,900 KiB / 69.24 MiB** observed additional free space. Report the measured filesystem delta rather than assuming it equals logical file sizes.
+- Retained all Git-tracked files, app source, active V1 model/cache, all database dumps, and Docker data. No container, volume, service, local poller, or Docker cache was stopped, pruned, or removed. Cleanup manifest now records every removed path, S3 key/version, hash, logical/allocated bytes, and restore verification.
+- After cleanup: frontend HTTP **200** at port 5199; public-lots health HTTP **200** with `db=up`; Postgres `pg_isready` accepted connections. The sole root Compose GIS poller remained up and logged a successful cycle at `2026-12-09T15:05:54.247531Z`, committing 94 snapshots. Current occupancy table then contained 8,651 rows, 8,099 distinct `(lot_id, observed_at, source)` identities, and 145 lots. Cleanup did not modify Search V2, prediction code/model, AWS routing, or production prediction gate. An authenticated Search V2 journey and an actual AWS ETA request were not performed as part of file cleanup.
+
+Exact deleted local paths:
+- `/Users/alon/.just4park-backups/occupancy_live.csv.gz`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-02-staging/eligible_source_rows.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/gis_layer_410_retrieval_20261209.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/gis_layer_852_retrieval_20261209.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/gis_layer_853_retrieval_20261209.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/gis_layer_970_retrieval_20261209.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/gis_layer_970_checkpoint04.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/current_lots.tsv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/event_source_registry.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/event_to_parking_associations.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/municipal_road_disruptions_next48h.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/transition_research.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/experimental_forecast_48h.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/prediction_v3_consolidated_analysis.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/prediction_v3_consolidated_manifest.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-03-staging/prediction_v3_distribution_report.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/consolidated-v2/prediction_v3_consolidated_analysis.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/consolidated-v2/prediction_v3_consolidated_manifest.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/consolidated-v2/prediction_v3_distribution_report.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/current_occupancy_context.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/experimental-v3/experimental_forecast_48h_checkpoint04.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/experimental-v3/experimental_forecast_48h_checkpoint04.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/experimental-v3/prediction-v3-exp-10m-f7dd24490bff.pkl`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/experimental-v3/prediction-v3-exp-30m-f7dd24490bff.pkl`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/experimental-v3/prediction-v3-exp-60m-f7dd24490bff.pkl`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/prospective_event_study_plan_checkpoint04.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/selected_lot_forecast_checkpoint04.csv`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/selected_lot_forecast_checkpoint04.svg`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/tournament_checkpoint04.json`
+- `/Users/alon/.just4park-backups/prediction-v3-checkpoint-04-staging/transition_research_checkpoint04.csv`

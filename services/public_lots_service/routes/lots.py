@@ -1,5 +1,7 @@
 import asyncio
 import hmac
+import logging
+import time
 import uuid
 from collections.abc import Awaitable
 from dataclasses import replace
@@ -41,6 +43,7 @@ from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import LotStatus, PublicLot, User
+from services.shared.models.s3_archive import GISArchiveOutbox
 from services.shared.models.user import DEFAULT_CITY
 from services.shared.schemas.pricing_contract import (
     PriceQuoteRequestSchema,
@@ -68,6 +71,7 @@ from services.shared.schemas.search_v2 import (
 )
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
+logger = logging.getLogger(__name__)
 _RouteValue = TypeVar("_RouteValue")
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
@@ -119,16 +123,56 @@ async def ingest(
     x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
     x_scheduled_at: Annotated[AwareDatetime | None, Header()] = None,
 ) -> dict[str, int]:
+    started = time.perf_counter()
+    cycle_id = x_collection_cycle_id
+    if settings.S3_ARCHIVE_ENABLED and cycle_id is None:
+        cycle_id = uuid.uuid4()
+    scheduled_at = x_scheduled_at or datetime.now(UTC)
+
+    if settings.S3_ARCHIVE_ENABLED and cycle_id is not None:
+        existing_cycle = await session.scalar(
+            select(GISArchiveOutbox).where(GISArchiveOutbox.collection_cycle_id == cycle_id)
+        )
+        if existing_cycle is not None:
+            logger.info(
+                "GIS cycle retry reused committed outbox cycle_id=%s scheduled_at=%s fetched_at=%s",
+                cycle_id,
+                existing_cycle.scheduled_at.isoformat(),
+                existing_cycle.fetched_at.isoformat(),
+            )
+            return {
+                "lots_upserted": existing_cycle.record_count,
+                "snapshots_created": existing_cycle.snapshot_count,
+                "forecast_bins": int(existing_cycle.payload.get("forecast_bin_count", 0)),
+            }
+
+    gis_started = time.perf_counter()
     raws = await fetch_layer_970()
+    gis_ms = round((time.perf_counter() - gis_started) * 1000, 2)
     if not raws:
         # Fail loudly (the Lambda then fails and retries) instead of reporting a silent success.
         raise AppError("GIS_UNAVAILABLE", "GIS returned no parking lots", 502)
-    return await ingest_lots(
+    fetched_at = datetime.now(UTC)
+    result = await ingest_lots(
         session,
         raws,
-        collection_cycle_id=x_collection_cycle_id,
-        scheduled_at=x_scheduled_at,
+        now=fetched_at,
+        collection_cycle_id=cycle_id,
+        scheduled_at=scheduled_at,
     )
+    logger.info(
+        "GIS ingestion committed cycle_id=%s scheduled_at=%s fetched_at=%s lots=%d snapshots=%d "
+        "forecast_bins=%d gis_fetch_ms=%.2f request_ms=%.2f",
+        cycle_id,
+        scheduled_at.isoformat(),
+        fetched_at.isoformat(),
+        result["lots_upserted"],
+        result["snapshots_created"],
+        result["forecast_bins"],
+        gis_ms,
+        (time.perf_counter() - started) * 1000,
+    )
+    return result
 
 
 @router.get("/search", response_model=LotSearchResult)

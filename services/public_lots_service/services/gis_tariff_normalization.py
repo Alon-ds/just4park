@@ -75,6 +75,14 @@ def _text(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _has_calendar_window(rule: Mapping[str, Any]) -> bool:
+    texts = [rule.get("window_text", "")]
+    windows = rule.get("window_texts", [])
+    if isinstance(windows, list | tuple):
+        texts.extend(windows)
+    return any(isinstance(value, str) and any(char.isalnum() for char in value) for value in texts)
+
+
 def _agorot(value: str) -> int | None:
     try:
         amount = Decimal(value.replace(",", "."))
@@ -293,14 +301,27 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
         status = "partial"
     else:
         status = "parseable"
-    # These normalized rule types deliberately are not passed to the calculator.
-    missing.add("pricing-engine support for normalized GIS rules")
+    tariff_rules = [rule for rule in rules if rule.get("type") != "free_stay"]
+    free_rules = [rule for rule in rules if rule.get("type") == "free_stay"]
+    supported_types = {"first_hour_increment", "fixed_entry"}
+    estimated_ready = (
+        len(tariff_rules) == 1
+        and tariff_rules[0].get("type") in supported_types
+        and len(free_rules) <= 1
+        and not _has_calendar_window(tariff_rules[0])
+        and (
+            tariff_rules[0].get("type") != "fixed_entry"
+            or isinstance(tariff_rules[0].get("valid_minutes"), int)
+        )
+    )
+    if not estimated_ready:
+        missing.add("pricing-engine support for normalized GIS rules")
     return NormalizedGISTariff(
         status,
         tuple(rules),
         tuple(discounts),
         tuple(sorted(missing)),
-        estimated_calculation_ready=False,
+        estimated_calculation_ready=estimated_ready,
     )
 
 

@@ -130,6 +130,18 @@ def test_gis_fixed_entry_estimate_requires_explicit_validity_and_discloses_zero(
     assert calculate_price(duration_minutes=360, tariff=estimate, arrival_at=arrival).total_agorot == 2400
 
 
+def test_gis_separator_glyph_is_not_mistaken_for_an_unparsed_time_window() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[{"type": "fixed_entry", "amount_agorot": 2400, "valid_minutes": 1440,
+                "window_texts": ["‡"], "source_components": ["tariff_day_text"]}],
+    )
+    selected, estimate = _select_published_estimate([gis], "tlv_12")
+    assert selected is gis and estimate is not None
+
+
 def test_gis_estimate_rejects_window_without_calendar_support_and_bad_increment() -> None:
     url = "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970"
     rules = [{"type": "first_hour_increment", "first_hour_agorot": 1600,

@@ -77,7 +77,22 @@ def test_normalizes_fixed_entry_only_when_source_states_24_hour_validity() -> No
     assert entry["amount_agorot"] == 2400
     assert entry["valid_minutes"] == 1440
     assert {"type": "free_stay", "minutes": 15} in parsed.rules
-    assert parsed.estimated_calculation_ready is False
+    assert parsed.estimated_calculation_ready is True
+
+
+def test_time_independent_quarter_hour_tariff_is_estimate_ready_without_effective_date() -> None:
+    parsed = normalize_gis_tariff(
+        {
+            "tariff_day_text": (
+                "ימים א`-ו`/שבת לשעה ראשונה או חלק ממנה 16 ₪, "
+                "כל ¼ שעה נוספת או חלק ממנה 4 ₪"
+            ),
+            "tariff_notes": "השהייה בחניון עד 15 דקות ללא תשלום",
+        }
+    )
+    assert parsed.estimated_calculation_ready is True
+    assert parsed.rules[0]["type"] == "first_hour_increment"
+    assert "effective_from (not published by this layer)" in parsed.missing_rules
 
 
 def test_missing_or_conditional_free_text_never_becomes_a_zero_price() -> None:

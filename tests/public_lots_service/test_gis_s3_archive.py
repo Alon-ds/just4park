@@ -5,15 +5,19 @@ import hashlib
 import io
 import json
 from datetime import UTC, datetime
+import uuid
 
 import pyarrow.parquet as pq
 import pytest
 
+from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.gis_s3_archive import (
     _parquet_batch,
     _put_verify,
     _raw_batch,
 )
+from services.shared.config import settings
+from services.shared.models.s3_archive import GISArchiveOutbox
 
 PAYLOAD = {
     "collection_cycle_id": "fc4f38a7-4ca5-4539-aa1e-345dcf0d940a",
@@ -123,3 +127,35 @@ def test_s3_batch_key_is_idempotent_and_refuses_changed_content() -> None:
             data=data + b"changed",
             cycle_id=cycle_id,
         )
+
+
+async def test_retry_of_committed_cycle_returns_outbox_result_without_refetch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cycle_id = uuid.uuid4()
+    record = GISArchiveOutbox(
+        collection_cycle_id=cycle_id,
+        scheduled_at=datetime(2026, 12, 9, 12, 0, tzinfo=UTC),
+        fetched_at=datetime(2026, 12, 9, 12, 0, 4, tzinfo=UTC),
+        payload={"forecast_bin_count": 798},
+        payload_sha256="0" * 64,
+        record_count=94,
+        snapshot_count=94,
+    )
+
+    class ExistingCycleSession:
+        async def scalar(self, statement):
+            return record
+
+    async def fail_if_fetched():
+        raise AssertionError("retry must reuse the committed outbox cycle")
+
+    monkeypatch.setattr(settings, "S3_ARCHIVE_ENABLED", True)
+    monkeypatch.setattr(lots_routes, "fetch_layer_970", fail_if_fetched)
+    result = await lots_routes.ingest(
+        session=ExistingCycleSession(),
+        x_collection_cycle_id=cycle_id,
+        x_scheduled_at=record.scheduled_at,
+    )
+
+    assert result == {"lots_upserted": 94, "snapshots_created": 94, "forecast_bins": 798}
