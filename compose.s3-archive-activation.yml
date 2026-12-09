@@ -1,0 +1,9 @@
+# Explicit opt-in overlay for the owner-approved local S3 archive activation.
+# This file is intentionally excluded from the active Compose stack by default.
+services:
+  public-lots-service:
+    environment:
+      S3_DATA_BUCKET: just4park-data-prod
+      S3_ARCHIVE_ENABLED: "true"
+      AWS_S3_CONFIG_FILE: /run/j4p-aws/routing-config
+      AWS_S3_CREDENTIALS_FILE: /dev/null

@@ -51,7 +51,7 @@ function formatPrice(lot: RecommendedLot): string {
     : `${he.common.shekel}${(total_agorot / 100).toFixed(2)}`;
   if (status === "estimated") {
     const approximate = total_agorot === 0
-      ? he.lot.freeCost
+      ? `כ־${(total_agorot / 100).toFixed(2)} ${he.common.shekel}`
       : `כ־${(total_agorot / 100).toFixed(2)} ${he.common.shekel}`;
     return `${he.lot.estimatedCost}: ${approximate}`;
   }

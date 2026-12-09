@@ -9,7 +9,6 @@ import hashlib
 import io
 import json
 import logging
-import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -17,7 +16,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from botocore.exceptions import ClientError
 from sqlalchemy import select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from services.shared.aws_s3_session import create_s3_client
@@ -95,6 +93,15 @@ def _put_verify(s3, *, bucket: str, key: str, data: bytes, cycle_id: str) -> str
         version_id = prior.get("VersionId")
         if not version_id:
             raise RuntimeError("existing S3 archive object has no version ID")
+        response = s3.get_object(Bucket=bucket, Key=key, VersionId=version_id)
+        actual = hashlib.sha256()
+        try:
+            for chunk in response["Body"].iter_chunks(chunk_size=1024 * 1024):
+                actual.update(chunk)
+        finally:
+            response["Body"].close()
+        if actual.hexdigest() != digest:
+            raise RuntimeError("existing S3 archive version checksum did not match")
         return version_id
 
     result = s3.put_object(

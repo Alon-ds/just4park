@@ -78,9 +78,9 @@ class CandidateV2:
     walk_distance_m: float | None = None
     walk_geometry: list[tuple[float, float]] | None = None
 
-    # Total parking cost — None means tariff unverified.
+    # Total parking cost — estimates remain separately labeled from exact prices.
     total_cost_agorot: int | None = None
-    cost_status: str = "unavailable"  # "exact" | "unavailable"
+    cost_status: str = "unavailable"  # "exact" | "estimated" | "unavailable"
     # Only a release-gate-approved model probability may override the live status score.
     availability_probability: float | None = None
 
@@ -117,7 +117,7 @@ def apply_hard_constraints(
 ) -> HardConstraintResult:
     """Remove candidates that violate hard user constraints.
 
-    A hard budget is fail-closed: only exact, non-negative prices may pass.
+    Estimates may satisfy a budget as disclosed estimates; unknown prices never do.
     """
     passed: list[CandidateV2] = []
     removed: list[tuple[CandidateV2, str]] = []
@@ -126,7 +126,7 @@ def apply_hard_constraints(
             removed.append((c, "lot is closed"))
             continue
         if max_total_agorot is not None:
-            if c.cost_status != "exact" or c.total_cost_agorot is None or c.total_cost_agorot < 0:
+            if c.cost_status not in {"exact", "estimated"} or c.total_cost_agorot is None or c.total_cost_agorot < 0:
                 removed.append((c, "verified total price unavailable for budget constraint"))
                 continue
             if c.total_cost_agorot > max_total_agorot:

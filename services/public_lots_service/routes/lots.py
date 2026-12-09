@@ -480,7 +480,7 @@ async def search_v2(
                 reachable.append(c)
         routed = reachable
 
-    # Price the stay using the same verified tariff as a stand-alone price quote.
+    # Price the stay using the same tariff resolver and calculator as a stand-alone quote.
     priced: list[_CandidateV2] = []
     prices: dict[str, PriceEstimateSchema] = {}
     arrival_times: dict[str, datetime | None] = {}
@@ -576,12 +576,16 @@ async def search_v2(
                     price.total_agorot
                     if price.status == PriceStatus.exact
                     and price.tariff_confidence == TariffConfidence.verified
+                    or price.status == PriceStatus.estimated
+                    and price.tariff_confidence == TariffConfidence.published_estimate
                     else None
                 ),
                 cost_status=(
-                    PriceStatus.exact.value
+                    price.status.value
                     if price.status == PriceStatus.exact
                     and price.tariff_confidence == TariffConfidence.verified
+                    or price.status == PriceStatus.estimated
+                    and price.tariff_confidence == TariffConfidence.published_estimate
                     else PriceStatus.unavailable.value
                 ),
             )

@@ -9,6 +9,12 @@ from pathlib import Path
 
 from services.shared.aws_s3_session import create_s3_client
 
+_MODEL_CACHE_STATUS: dict[str, str] = {}
+
+
+def model_cache_status() -> dict[str, str]:
+    return dict(_MODEL_CACHE_STATUS)
+
 
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -42,6 +48,7 @@ def ensure_model_cached(
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     destination = root / f"parking-v1-{expected_sha256}.json"
     if _is_trusted_cache(destination, expected_sha256):
+        _MODEL_CACHE_STATUS.update({"source": "local-cache", "sha256": expected_sha256})
         return destination
 
     client = s3_client or create_s3_client(region=region)
@@ -50,6 +57,7 @@ def ensure_model_cached(
         request["VersionId"] = version_id
     try:
         response = client.get_object(**request)
+        downloaded_version = str(response.get("VersionId") or version_id or "")
         temporary_name: str | None = None
         try:
             with tempfile.NamedTemporaryFile(
@@ -77,8 +85,12 @@ def ensure_model_cached(
             response["Body"].close()
             if temporary_name is not None:
                 Path(temporary_name).unlink(missing_ok=True)
+        _MODEL_CACHE_STATUS.update(
+            {"source": "s3", "sha256": expected_sha256, "version_id": downloaded_version}
+        )
         return destination
     except Exception:
         if _is_trusted_cache(destination, expected_sha256):
+            _MODEL_CACHE_STATUS.update({"source": "local-cache-fallback", "sha256": expected_sha256})
             return destination
         raise

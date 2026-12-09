@@ -408,7 +408,98 @@ async def resolve_tariff_for_stay(
 def _select_published_estimate(
     records: list[ParkingTariff], lot_id: str
 ) -> tuple[ParkingTariff | None, Tariff | None]:
-    """Resolve only an explicitly modeled operator-published estimate, never exact."""
+    """Resolve explicitly modeled public source estimates, never exact prices."""
+    gis_candidates = [
+        record for record in records
+        if record.lot_id == lot_id
+        and record.verification_status == "unverified"
+        and _is_gis_source(record)
+        and record.raw_source_text.strip()
+    ]
+    if gis_candidates:
+        # Keep the latest observation from each GIS endpoint. If independent GIS
+        # sources disagree, fail closed rather than choosing whichever is newer.
+        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        for record in gis_candidates:
+            key = (record.source_name, record.source_url)
+            current = latest_by_source.get(key)
+            if current is None or (record.collected_at, record.version) > (
+                current.collected_at, current.version
+            ):
+                latest_by_source[key] = record
+        latest_gis = list(latest_by_source.values())
+        signatures = {
+            json.dumps((record.rules, record.discount_conditions), sort_keys=True)
+            for record in latest_gis
+        }
+        if len(signatures) != 1:
+            return None, None
+        record = max(latest_gis, key=lambda item: (item.collected_at, item.version))
+        rules = record.rules
+        free = [rule for rule in rules if rule.get("type") == "free_stay"]
+        hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
+        fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
+        if len(free) > 1 or len(hourly) + len(fixed) != 1 or len(rules) != len(free) + 1:
+            return None, None
+        free_minutes = free[0].get("minutes", 0) if free else 0
+        if (
+            not isinstance(free_minutes, int) or isinstance(free_minutes, bool)
+            or free_minutes < 0
+        ):
+            return None, None
+        # A GIS time-window field means the pattern is conditional. Until its
+        # calendar semantics are parsed, do not apply it to an arbitrary arrival.
+        selected = (hourly or fixed)[0]
+        if selected.get("window_texts") or selected.get("window_text"):
+            return None, None
+        metadata = {"source_component", "source_components", "window_texts", "window_text"}
+        if hourly:
+            rule = hourly[0]
+            allowed = {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"} | metadata
+            first = rule.get("first_hour_agorot")
+            increment = rule.get("increment_minutes")
+            amount = rule.get("increment_agorot")
+            if (
+                set(rule) - metadata != {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
+                or set(rule) - allowed
+                or any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in (first, amount))
+                or not isinstance(increment, int) or isinstance(increment, bool) or increment <= 0 or increment > 60
+            ):
+                return None, None
+            estimate = Tariff(
+                hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
+                billing_unit="first_hour_increment", billing_increment_minutes=increment,
+                first_hour_agorot=first, incremental_agorot=amount,
+                free_stay_minutes=free_minutes, estimate_only=True,
+                estimate_limitations=(
+                    "Published municipal GIS tariff is an estimate; no effective date is published.",
+                    "Resident discounts are excluded unless profile eligibility is verified.",
+                    "Entrance signage controls if it differs from the published source.",
+                ),
+            )
+            return record, estimate
+        rule = fixed[0]
+        amount = rule.get("amount_agorot")
+        valid = rule.get("valid_minutes")
+        if (
+            set(rule) - metadata != {"type", "amount_agorot", "valid_minutes"}
+            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
+            or not isinstance(valid, int) or isinstance(valid, bool) or valid <= 0
+        ):
+            return None, None
+        estimate = Tariff(
+            hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
+            billing_unit="entry", entry_fee_agorot=amount, entry_valid_minutes=valid,
+            free_stay_minutes=free_minutes, estimate_only=True,
+            estimate_limitations=(
+                "Published municipal GIS tariff is an estimate; no effective date is published.",
+                "Resident discounts are excluded unless profile eligibility is verified.",
+                "Entrance signage controls if it differs from the published source.",
+            ),
+        )
+        return record, estimate
+
+    """Legacy official operator-published estimate, retained as fallback."""
     candidates = [
         record
         for record in records

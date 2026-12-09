@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 
 from services.prediction_service.s3_model_cache import ensure_model_cached
 from services.prediction_service.serving import _load_v1_artifact_cached
-from services.public_lots_service.routes import gate, lots, navigation, pricing
+from services.public_lots_service.routes import diagnostics, gate, lots, navigation, pricing
 from services.public_lots_service.services.gis_s3_archive import archive_worker
 from services.shared.config import check_production_settings, settings
 from services.shared.database import SessionLocal
@@ -25,6 +25,7 @@ app.include_router(lots.router)
 app.include_router(gate.router)
 app.include_router(navigation.router)
 app.include_router(pricing.router)
+app.include_router(diagnostics.router)
 _archive_stop: asyncio.Event | None = None
 _archive_task: asyncio.Task[None] | None = None
 

@@ -37,6 +37,9 @@ def make_record(*, source_name: str, source_url: str, operator_id: str | None, r
         version=1,
         collected_at=datetime(2026, 12, 9, tzinfo=UTC),
         rules=rules,
+        raw_source_text="published tariff source text",
+        effective_from=None,
+        discount_conditions=[],
     )
 
 
@@ -77,4 +80,68 @@ def test_gis_record_alone_cannot_be_used_as_operator_published_estimate() -> Non
     )
     selected, estimate = _select_published_estimate([gis], "tlv_12")
     assert selected is None
+    assert estimate is None
+
+
+def test_source_backed_gis_quarter_hour_tariff_estimates_all_requested_durations() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
+        operator_id="ahuzot_hahof",
+        rules=[
+            {"type": "first_hour_increment", "first_hour_agorot": 1600,
+             "increment_minutes": 15, "increment_agorot": 400,
+             "source_components": ["tariff_day_text"]},
+            {"type": "free_stay", "minutes": 15},
+        ],
+    )
+    gis.raw_source_text = "tariff_day_text=16 NIS first hour, then 4 NIS per quarter hour"
+    selected, estimate = _select_published_estimate([gis], "tlv_12")
+    assert selected is gis and estimate is not None
+    assert estimate.estimate_only is True and estimate.verified is False
+    assert selected.effective_from is None
+
+    arrival = datetime.fromisoformat("2026-12-09T10:00:00+02:00")
+    expected = {15: 0, 30: 1600, 60: 1600, 61: 2000, 75: 2000,
+                90: 2400, 120: 3200, 180: 4800, 360: 9600}
+    for minutes, total in expected.items():
+        quote = calculate_price(duration_minutes=minutes, tariff=estimate, arrival_at=arrival)
+        assert quote.status == "estimated"
+        assert quote.total_agorot == total
+
+
+def test_gis_fixed_entry_estimate_requires_explicit_validity_and_discloses_zero() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[
+            {"type": "fixed_entry", "amount_agorot": 2400, "valid_minutes": 1440,
+             "source_components": ["tariff_day_text"]},
+            {"type": "free_stay", "minutes": 15},
+        ],
+    )
+    gis.raw_source_text = "GIS tariff evidence"
+    _, estimate = _select_published_estimate([gis], "tlv_12")
+    assert estimate is not None
+    arrival = datetime.fromisoformat("2026-12-09T10:00:00+02:00")
+    zero = calculate_price(duration_minutes=15, tariff=estimate, arrival_at=arrival)
+    assert (zero.status, zero.total_agorot) == ("estimated", 0)
+    assert calculate_price(duration_minutes=360, tariff=estimate, arrival_at=arrival).total_agorot == 2400
+
+
+def test_gis_estimate_rejects_window_without_calendar_support_and_bad_increment() -> None:
+    url = "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970"
+    rules = [{"type": "first_hour_increment", "first_hour_agorot": 1600,
+              "increment_minutes": 10, "increment_agorot": 200,
+              "window_texts": ["weekdays 07:00-16:00"]}]
+    gis = make_record(source_name="Tel Aviv GIS layer 970", source_url=url,
+                      operator_id=None, rules=rules)
+    gis.raw_source_text = "GIS tariff evidence"
+    _, estimate = _select_published_estimate([gis], "tlv_12")
+    assert estimate is None
+
+    rules[0].pop("window_texts")
+    rules[0]["increment_minutes"] = 0
+    _, estimate = _select_published_estimate([gis], "tlv_12")
     assert estimate is None

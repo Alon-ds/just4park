@@ -43,6 +43,8 @@ class Tariff:
     cap_policy: CapPolicy | None = None
     entry_fee_agorot: int | None = None
     entry_valid_minutes: int | None = None
+    first_hour_agorot: int | None = None
+    incremental_agorot: int | None = None
     free_stay_minutes: int = 0
     estimate_only: bool = False
     pricing_windows: tuple[PricingWindow, ...] = ()
@@ -158,10 +160,60 @@ def _calculate_published_estimate(
         or tariff.currency != "ILS"
         or arrival_at is None
         or arrival_at.tzinfo is None
-        or not tariff.pricing_windows
         or tariff.free_stay_minutes < 0
     ):
         return PriceCalculation("unavailable", None, 0, False, "published tariff evidence is incomplete")
+
+    # GIS tariffs with explicit, time-independent billing rules can be estimated
+    # without a published effective date. Their evidence remains unverified.
+    if tariff.first_hour_agorot is not None or tariff.entry_fee_agorot is not None:
+        if duration_minutes <= tariff.free_stay_minutes:
+            return PriceCalculation(
+                "estimated", 0, 0, False,
+                rule_summary=f"Published free-stay threshold: up to {tariff.free_stay_minutes} minutes; it is not deducted from longer stays.",
+            )
+        if tariff.entry_fee_agorot is not None:
+            if (
+                tariff.first_hour_agorot is not None
+                or tariff.incremental_agorot is not None
+                or not isinstance(tariff.entry_valid_minutes, int)
+                or isinstance(tariff.entry_valid_minutes, bool)
+                or tariff.entry_valid_minutes <= 0
+                or duration_minutes > tariff.entry_valid_minutes
+            ):
+                return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
+            return PriceCalculation(
+                "estimated", tariff.entry_fee_agorot,
+                (duration_minutes + 59) // 60, False,
+                rule_summary=f"Published fixed entry fee: {tariff.entry_fee_agorot} agorot, valid up to {tariff.entry_valid_minutes} minutes.",
+            )
+        increment = tariff.billing_increment_minutes
+        if (
+            not isinstance(tariff.first_hour_agorot, int)
+            or isinstance(tariff.first_hour_agorot, bool)
+            or tariff.first_hour_agorot < 0
+            or not isinstance(tariff.incremental_agorot, int)
+            or isinstance(tariff.incremental_agorot, bool)
+            or tariff.incremental_agorot < 0
+            or not isinstance(increment, int)
+            or isinstance(increment, bool)
+            or increment <= 0
+            or increment > 60
+        ):
+            return PriceCalculation("unavailable", None, 0, False, "published billing increment is unavailable")
+        total = tariff.first_hour_agorot
+        if duration_minutes > 60:
+            total += ((duration_minutes - 60 + increment - 1) // increment) * tariff.incremental_agorot
+        return PriceCalculation(
+            "estimated", total, (duration_minutes + 59) // 60, False,
+            rule_summary=(
+                f"Published first-hour rate: {tariff.first_hour_agorot} agorot; "
+                f"each additional started {increment}-minute interval: {tariff.incremental_agorot} agorot."
+            ),
+        )
+
+    if not tariff.pricing_windows:
+        return PriceCalculation("unavailable", None, 0, False, "published tariff has no supported time window")
 
     local_arrival = arrival_at.astimezone(LOCAL_TZ)
     minute = local_arrival.hour * 60 + local_arrival.minute
