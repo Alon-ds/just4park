@@ -85,3 +85,33 @@ are independent. The older NEXT-001 through NEXT-060 ledger remains unchanged.
 The overall candidate is **REQUEST_CHANGES** for canonical release. Local GREEN
 rows do not imply merge, owner acceptance, live service integration, or canonical
 status.
+
+## Prediction V3 original task mapping — Checkpoint 04
+
+Checkpoint 03 numeric labels drifted from the original Prediction V3 plan. The
+mapping below restores PRED-001–017 without rewriting historical rows above.
+Checkpoint evidence and blockers are recorded in
+[`prediction-v3-checkpoint-04-2026-12-09.md`](../audits/prediction-v3-checkpoint-04-2026-12-09.md).
+
+| Original ID | Scope | Checkpoint 04 status |
+|---|---|---|
+| PRED-001 | Existing implementation audit | GREEN |
+| PRED-002 | Historical data recovery and consolidation | GREEN |
+| PRED-003 | Continuous 600-second GIS ingestion | YELLOW; weekend readiness RED |
+| PRED-004 | Data quality and AS-OF integrity | GREEN |
+| PRED-005 | External data source research | YELLOW |
+| PRED-006 | Event data model and ingestion | RED |
+| PRED-007 | Spatial-temporal event impact | YELLOW |
+| PRED-008 | Traffic and road closures | RED |
+| PRED-009 | Feature engineering | YELLOW |
+| PRED-010 | Statistical event impact research | RED |
+| PRED-011 | Current occupancy decay | YELLOW |
+| PRED-012 | Baselines and model tournament | YELLOW |
+| PRED-013 | Experimental 48-hour forecasting | YELLOW |
+| PRED-014 | Model registry and shadow mode | YELLOW |
+| PRED-015 | ETA and Search V2 integration | YELLOW |
+| PRED-016 | End-to-end testing | GREEN for listed local regression suite (246 passed; not full repository-wide) |
+| PRED-017 | Owner decision gate | EMPTY |
+
+This is a development checkpoint only. It does not imply owner acceptance,
+production activation, or canonical release status.
