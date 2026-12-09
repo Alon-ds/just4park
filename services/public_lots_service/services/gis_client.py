@@ -22,10 +22,18 @@ FIELD_MAP = {
     "observed_at": "tr_status_chenyon",
     "capacity": "mispar_mekomot_bchenyon",
     "tariff_day": "taarif_yom",
+    "tariff_day_window": "chalon_taarif_yom",
     "tariff_night": "taarif_layla",
+    "tariff_night_window": "chalon_zman_taarif_layla",
     "tariff_daily": "taarif_yomi",
+    "tariff_daily_window": "chalon_zman_taarif_yomi",
+    "tariff_monthly_day": "taarif_yom_manuy_chodshi",
+    "tariff_monthly_day_window": "chalon_zman_yom_taarif_yomi",
+    "tariff_monthly_night": "taarif_layla_manuy_chodshi",
+    "tariff_monthly_night_window": "chalon_zman_layal_taarif_yomi",
     "tariff_notes": "hearot_taarif",
     "opening_hours": "chalon_zman_chenyon_patoach",
+    "source_imported_at": "date_import",
 }
 
 # Source availability labels to LotStatus. Unknown labels map to UNKNOWN.
@@ -54,8 +62,16 @@ class GISLotRaw:
     tariff_notes: str | None = None
     opening_hours: str | None = None
     tariff_day_text: str | None = None
+    tariff_day_window: str | None = None
     tariff_night_text: str | None = None
+    tariff_night_window: str | None = None
     tariff_daily_text: str | None = None
+    tariff_daily_window: str | None = None
+    tariff_monthly_day_text: str | None = None
+    tariff_monthly_day_window: str | None = None
+    tariff_monthly_night_text: str | None = None
+    tariff_monthly_night_window: str | None = None
+    source_imported_at: str | None = None
 
 
 def _to_float(value: Any) -> float | None:
@@ -115,8 +131,16 @@ def _parse_feature(feature: dict[str, Any]) -> GISLotRaw | None:
         tariff_notes=_to_text(attrs.get(FIELD_MAP["tariff_notes"])),
         opening_hours=_to_text(attrs.get(FIELD_MAP["opening_hours"])),
         tariff_day_text=_to_text(attrs.get(FIELD_MAP["tariff_day"])),
+        tariff_day_window=_to_text(attrs.get(FIELD_MAP["tariff_day_window"])),
         tariff_night_text=_to_text(attrs.get(FIELD_MAP["tariff_night"])),
+        tariff_night_window=_to_text(attrs.get(FIELD_MAP["tariff_night_window"])),
         tariff_daily_text=_to_text(attrs.get(FIELD_MAP["tariff_daily"])),
+        tariff_daily_window=_to_text(attrs.get(FIELD_MAP["tariff_daily_window"])),
+        tariff_monthly_day_text=_to_text(attrs.get(FIELD_MAP["tariff_monthly_day"])),
+        tariff_monthly_day_window=_to_text(attrs.get(FIELD_MAP["tariff_monthly_day_window"])),
+        tariff_monthly_night_text=_to_text(attrs.get(FIELD_MAP["tariff_monthly_night"])),
+        tariff_monthly_night_window=_to_text(attrs.get(FIELD_MAP["tariff_monthly_night_window"])),
+        source_imported_at=_to_text(attrs.get(FIELD_MAP["source_imported_at"])),
     )
 
 

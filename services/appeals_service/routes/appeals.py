@@ -120,6 +120,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         },
         classification=classification_dict(classification),
         ground=appeal.ground,
+        grounds=(appeal.answers or {}).get("grounds", [appeal.ground] if appeal.ground else []),
         facts=appeal.user_facts,
         evidence=(appeal.answers or {}).get("evidence"),
         responses=(appeal.answers or {}).get("responses", {}),

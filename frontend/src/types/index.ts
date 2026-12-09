@@ -389,6 +389,7 @@ export interface Appeal {
     legal_procedure: null;
   } | null;
   ground: string | null;
+  grounds?: string[];
   facts: string | null;
   evidence: string | null;
   responses?: Record<string, string>;

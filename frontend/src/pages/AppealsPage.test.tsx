@@ -32,7 +32,10 @@ const t = he.appeals;
 const HASH = "a".repeat(64);
 
 const meta: AppealsMeta = {
-  grounds: [{ key: "signage_unclear", label: "\u05d4\u05e9\u05d9\u05dc\u05d5\u05d8 \u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8" }],
+  grounds: [
+    { key: "signage_unclear", label: "\u05d4\u05e9\u05d9\u05dc\u05d5\u05d8 \u05dc\u05d0 \u05d1\u05e8\u05d5\u05e8" },
+    { key: "app_failure", label: "\u05ea\u05e7\u05dc\u05d4 \u05d1\u05ea\u05e9\u05dc\u05d5\u05dd \u05d1\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4" },
+  ],
   authorities: [{ key: "tel_aviv", label: "\u05e2\u05d9\u05e8\u05d9\u05d9\u05ea \u05ea\u05dc \u05d0\u05d1\u05d9\u05d1-\u05d9\u05e4\u05d5" }],
   disclaimer: "Just4Park \u05dc\u05d0 \u05e9\u05d5\u05dc\u05d7\u05ea \u05d0\u05ea \u05d4\u05d1\u05e7\u05e9\u05d4 \u05d1\u05e9\u05de\u05da.",
 };
@@ -111,12 +114,12 @@ const drafted: Appeal = {
   draft: {
     id: "d1",
     version: 1,
-    body: "\u05dc\u05db\u05d1\u05d5\u05d3\n\u05d4\u05ea\u05d5\u05d1\u05e2 \u05d4\u05e2\u05d9\u05e8\u05d5\u05e0\u05d9\n[\u05e9\u05dd \u05de\u05dc\u05d0]",
+    body: "\u05dc\u05db\u05d1\u05d5\u05d3\n\u05d4\u05ea\u05d5\u05d1\u05e2 \u05d4\u05e2\u05d9\u05e8\u05d5\u05e0\u05d9",
     text_hash: HASH,
     citations: [{ id: "gen-signage", title: "\u05e9\u05d9\u05dc\u05d5\u05d8", source: "general.md", quote: "\u05d4\u05e1\u05d3\u05e8 \u05d7\u05e0\u05d9\u05d4 \u05de\u05d7\u05d9\u05d9\u05d1 \u05e8\u05e7 \u05db\u05e9\u05d4\u05d5\u05d0 \u05de\u05e1\u05d5\u05de\u05df." }],
     edited_by_user: false,
     approved: false,
-    unfilled_placeholders: ["[\u05e9\u05dd \u05de\u05dc\u05d0]"],
+    unfilled_placeholders: [],
   },
 };
 
@@ -271,9 +274,11 @@ describe("AppealsPage", () => {
       within(screen.getByTestId("questionnaire-payment_evidence")).getByRole("combobox"),
       "yes",
     );
+    await userEvent.click(screen.getByLabelText("תקלה בתשלום באפליקציה"));
     await userEvent.click(screen.getByRole("button", { name: t.saveAnswers }));
     expect(api.updateAnswers).toHaveBeenCalledWith("ap1", {
       ground: "paid",
+      grounds: ["paid", "app_failure"],
       facts: "פרטי התשלום",
       evidence: "אישור",
       responses: { paid: "no", payment_evidence: "yes" },
@@ -324,6 +329,8 @@ describe("AppealsPage", () => {
 
     await openWith(historical);
 
+    await userEvent.click(screen.getByRole("button", { name: t.editTicket }));
+
     expect(screen.getByDisplayValue("12345678")).toBeInTheDocument();
     expect(screen.getByDisplayValue("250")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: heAppeals.supportingEvidence })).toBeNull();
@@ -332,10 +339,10 @@ describe("AppealsPage", () => {
     expect(screen.getByTestId("deadline-unknown")).toBeInTheDocument();
   });
 
-  it("blocks approval while placeholders remain", async () => {
+  it("does not expose identity placeholders in the customer draft", async () => {
     await openWith(drafted);
-    expect(screen.getByTestId("placeholders")).toHaveTextContent("[\u05e9\u05dd \u05de\u05dc\u05d0]");
-    expect(screen.getByRole("button", { name: t.approve })).toBeDisabled();
+    expect(screen.queryByTestId("placeholders")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: t.approve })).toBeEnabled();
     expect(screen.queryByTestId("deadline")).not.toBeInTheDocument();
     expect(screen.getByTestId("deadline-unknown")).toHaveTextContent(/לא ניתן לקבוע מועד הגשה/);
     const box = screen.getByRole("textbox", { name: t.stepDraft });

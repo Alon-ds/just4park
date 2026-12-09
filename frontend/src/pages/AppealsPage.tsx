@@ -190,6 +190,8 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
   const locked = appeal.status === "submitted_by_user" || appeal.status === "cancelled";
   const fieldsConfirmed = !["uploaded", "extracted"].includes(appeal.status);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [editFields, setEditFields] = useState(!fieldsConfirmed);
+  useEffect(() => { if (fieldsConfirmed) setEditFields(false); }, [fieldsConfirmed, appeal.id]);
   return (
     <>
       <div className="row">
@@ -210,7 +212,15 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
           </button>
         </div>
       )}
-      <FieldsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />
+      {editFields || !fieldsConfirmed ? (
+        <FieldsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />
+      ) : (
+        <section className="card stack" aria-label={t.stepFields}>
+          <h2>{t.stepFields}</h2>
+          <p>{t.ticketSummary(appeal.fields.ticket_number?.value ?? "—", appeal.fields.violation_reason?.value ?? "—")}</p>
+          <button type="button" className="link" disabled={locked} onClick={() => setEditFields(true)}>{t.editTicket}</button>
+        </section>
+      )}
       {fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />}
       {appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} />}
       {appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
@@ -407,17 +417,17 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
 }
 
 function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
-  const [ground, setGround] = useState(appeal.ground ?? "");
+  const [grounds, setGrounds] = useState<string[]>(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []));
   const [facts, setFacts] = useState(appeal.facts ?? "");
   const [evidence, setEvidence] = useState(appeal.evidence ?? "");
   const [responses, setResponses] = useState<Record<string, string>>(appeal.responses ?? {});
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   useEffect(() => {
-    setGround(appeal.ground ?? "");
+    setGrounds(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []));
     setFacts(appeal.facts ?? "");
     setEvidence(appeal.evidence ?? "");
     setResponses(appeal.responses ?? {});
-  }, [appeal.id, appeal.ground, appeal.facts, appeal.evidence, appeal.responses]);
+  }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses]);
   const rv = appeal.review;
   const questionnaire = rv.questionnaire ?? [];
   const evidenceDocuments = appeal.evidence_documents;
@@ -440,12 +450,6 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           {w}
         </p>
       ))}
-      {rv.route && (
-        <div>
-          <p className="label">{t.route}</p>
-          <p>{rv.route.text}</p>
-        </div>
-      )}
       {rv.questions.length > 0 && (
         <div>
           <p className="label">{t.questions}</p>
@@ -460,26 +464,42 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => appealsApi.updateAnswers(appeal.id, { ground, facts, evidence, responses }));
+          void run(() => appealsApi.updateAnswers(appeal.id, { ground: grounds[0], grounds, facts, evidence, responses }));
         }}
       >
         <fieldset>
-          <legend className="label">{t.ground}</legend>
-          {meta.grounds.map((g) => (
+          <legend className="label">נימוקים עובדתיים לבקשת הביטול</legend>
+          {meta.grounds.filter((g) => g.key !== "inspector_conduct").map((g) => (
             <label key={g.key} className="inline">
               <input
-                type="radio"
-                name="ground"
+                type="checkbox"
                 value={g.key}
-                checked={ground === g.key}
-                onChange={() => setGround(g.key)}
+                checked={grounds.includes(g.key)}
+                onChange={(event) => setGrounds(event.target.checked ? [...grounds, g.key] : grounds.filter((key) => key !== g.key))}
               />
               {g.label}
             </label>
           ))}
         </fieldset>
+        {meta.grounds.some((g) => g.key === "inspector_conduct") && (
+          <fieldset>
+            <legend className="label">פנייה נפרדת לבדיקת התנהלות הפקח</legend>
+            {meta.grounds.filter((g) => g.key === "inspector_conduct").map((g) => (
+              <label key={g.key} className="inline">
+                <input
+                  type="checkbox"
+                  value={g.key}
+                  checked={grounds.includes(g.key)}
+                  onChange={(event) => setGrounds(event.target.checked ? [...grounds, g.key] : grounds.filter((key) => key !== g.key))}
+                />
+                {g.label}
+              </label>
+            ))}
+            <p className="muted small">פנייה זו אינה כשלעצמה נימוק לביטול הדוח.</p>
+          </fieldset>
+        )}
         <label>
-          <span className="label">{t.facts}</span>
+          <span className="label">מה קרה בפועל?</span>
           <textarea className="letter" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} />
         </label>
         <label>
@@ -576,7 +596,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <p className="muted small">{heAppeals.evidenceUploaded}</p>
         </section>}
         <div className="booking-actions">
-          <button type="submit" disabled={busy || !ground}>
+          <button type="submit" disabled={busy || grounds.length === 0}>
             {t.saveAnswers}
           </button>
           <button
@@ -588,14 +608,6 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           </button>
         </div>
       </form>
-      <details>
-        <summary>{t.rules}</summary>
-        {rv.rules.map((r) => (
-          <p key={r.id} className="small">
-            <strong>{r.title}</strong> ({r.source}): {r.text}
-          </p>
-        ))}
-      </details>
     </div>
   );
 }
@@ -678,16 +690,6 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         </button>
         {draft.approved && <span className="success">{t.approved}</span>}
       </div>
-      <details>
-        <summary>{t.citations}</summary>
-        <ul className="plain">
-          {draft.citations.map((c) => (
-            <li key={c.id}>
-              <strong>{c.title}</strong>: {c.quote} <span className="muted">({c.source})</span>
-            </li>
-          ))}
-        </ul>
-      </details>
     </div>
   );
 }

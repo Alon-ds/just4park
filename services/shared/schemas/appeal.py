@@ -185,6 +185,7 @@ class AppealOut(BaseModel):
     fields: dict[str, FieldOut]
     classification: TicketClassificationOut | None = None
     ground: str | None
+    grounds: list[str] = Field(default_factory=list)
     facts: str | None
     evidence: str | None
     responses: dict[str, str]

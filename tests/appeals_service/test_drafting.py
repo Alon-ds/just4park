@@ -1,6 +1,7 @@
 from datetime import date
 
 from services.appeals_service.services import drafting, rules
+from services.appeals_service.services.legal_registry import LEGAL_REGISTRY, active_records
 
 TODAY = date(2026, 11, 29)
 
@@ -174,14 +175,10 @@ def test_draft_uses_only_given_facts_and_cites_rules() -> None:
     )
     assert "18/02/2027" not in body
     assert "לא ניתן לקבוע" not in body  # guidance belongs in review UI, not the appeal letter
-    assert {c["id"] for c in citations} == {"gen-signage", "gen-cancel-grounds"}
-    assert all(c["quote"] for c in citations)
+    assert citations == []  # Unreviewed corpus entries are not presented as legal citations.
     # The ground text comes from the closed list, the facts only from the user.
     assert rules.GROUNDS["signage_unclear"].label in body
-    assert drafting.unfilled_placeholders(body) == [
-        "[\u05e9\u05dd \u05de\u05dc\u05d0]",
-        "[\u05de\u05e1\u05e4\u05e8 \u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea]",
-    ]
+    assert drafting.unfilled_placeholders(body) == []
 
 
 def test_draft_omits_optional_parts_not_given() -> None:
@@ -197,3 +194,40 @@ def test_draft_omits_optional_parts_not_given() -> None:
 def test_text_hash_is_stable_sha256() -> None:
     assert drafting.text_hash("abc") == drafting.text_hash("abc")
     assert len(drafting.text_hash("abc")) == 64
+
+
+def test_multiple_grounds_merge_questionnaires_and_preserve_narrative_exactly() -> None:
+    narrative = "  הייתי ליד המקום.\nהאפליקציה הציגה שגיאה.  "
+    responses = {"grounds": ["paid", "app_failure"], "responses": {"paid": "yes"}}
+    rv = drafting.review(confirmed(), "paid", narrative, responses, TODAY, ["paid", "app_failure"])
+    keys = {item.key for item in rv.questionnaire}
+    assert {"paid", "app_name", "app_error"} <= keys
+    assert drafting.case_summary(narrative, {}) == narrative
+    body, citations = drafting.build_draft(
+        confirmed(), "paid", narrative, responses, TODAY
+    )
+    assert narrative in body
+    assert "שילמתי עבור החניה בזמן הדוח" in body
+    assert "ניסיתי לשלם אך נתקלתי בתקלה באפליקציה" in body
+    assert "בכבוד רב" not in body
+    assert "[שם מלא]" not in body and "[מספר תעודת זהות]" not in body
+    assert citations == []
+
+
+def test_unreviewed_legal_sources_are_catalogued_but_never_activated() -> None:
+    assert LEGAL_REGISTRY
+    assert all(item.official_url.startswith("https://") for item in LEGAL_REGISTRY)
+    assert all(item.review_status == "pending_legal_review" for item in LEGAL_REGISTRY)
+    assert active_records(category="municipal_fine_notice", on_date=TODAY) == []
+
+
+def test_inspector_conduct_is_separate_from_cancellation_ground() -> None:
+    only_complaint = drafting.review(
+        confirmed(), "inspector_conduct", FACTS, {}, TODAY, ["inspector_conduct"]
+    )
+    assert "separate_inspector_complaint" in {question.key for question in only_complaint.questions}
+    body, _ = drafting.build_draft(
+        confirmed(), "signage_unclear", FACTS, {"grounds": ["signage_unclear", "inspector_conduct"]}, TODAY
+    )
+    assert rules.GROUNDS["signage_unclear"].label in body
+    assert "בנפרד מבקשת ביטול הדוח" in body

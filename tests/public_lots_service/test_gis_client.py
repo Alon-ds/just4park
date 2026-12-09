@@ -87,6 +87,10 @@ async def test_fetch_layer_970_normalizes_provider_field_types():
                 "taarif_layla": "12.50",
                 "taarif_yomi": "Flat rate",
                 "hearot_taarif": 42,
+                "chalon_taarif_yom": "07:00-19:00",
+                "chalon_zman_taarif_layla": "19:00-07:00",
+                "taarif_yom_manuy_chodshi": "Monthly subscriber only",
+                "date_import": None,
                 "chalon_zman_chenyon_patoach": "07:00-23:00",
                 "ktovet": 100,
             },
@@ -102,6 +106,10 @@ async def test_fetch_layer_970_normalizes_provider_field_types():
     assert all(lot.tariff_night == 12.5 and lot.tariff_night_text == "12.50" for lot in lots)
     assert all(lot.tariff_daily is None and lot.tariff_daily_text == "Flat rate" for lot in lots)
     assert all(lot.tariff_notes == "42" and lot.address == "100" for lot in lots)
+    assert all(lot.tariff_day_window == "07:00-19:00" for lot in lots)
+    assert all(lot.tariff_night_window == "19:00-07:00" for lot in lots)
+    assert all(lot.tariff_monthly_day_text == "Monthly subscriber only" for lot in lots)
+    assert all(lot.source_imported_at is None for lot in lots)
     assert all(lot.opening_hours == "07:00-23:00" for lot in lots)
 
 

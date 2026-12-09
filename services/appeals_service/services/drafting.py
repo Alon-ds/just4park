@@ -286,13 +286,21 @@ def review(
             )
         )
     else:
+        if selected_grounds == ["inspector_conduct"]:
+            questions.append(
+                Question(
+                    "separate_inspector_complaint",
+                    "פנייה לגבי התנהלות הפקח נבדקת בנפרד ואינה כשלעצמה נימוק לביטול הדוח. יש לבחור גם נימוק עובדתי לבקשת הביטול.",
+                    True,
+                )
+            )
         if not (user_facts or "").strip():
             questions.append(Question("facts", "מה קרה בפועל?", True))
         if not str(answers.get("evidence") or "").strip():
             questions.append(
                 Question(
                     "evidence",
-                    f"\u05d0\u05d9\u05d6\u05d5 \u05e8\u05d0\u05d9\u05d4 \u05ea\u05d5\u05db\u05dc \u05dc\u05e6\u05e8\u05e3? (\u05dc\u05de\u05e9\u05dc: {g.evidence_hint}). \u05d0\u05dd \u05d0\u05d9\u05df, \u05db\u05ea\u05d5\u05d1 '\u05d0\u05d9\u05df'.",
+                        f"אילו ראיות תוכל לצרף? (למשל: {GROUNDS[selected_grounds[0]].evidence_hint}). אם אין, כתוב 'אין'.",
                     False,
                 )
             )
@@ -320,8 +328,6 @@ def build_draft(
     today: date,
 ) -> tuple[str, list[dict[str, str]]]:
     """Return (letter body, citations). Caller must check ``review(...).can_draft`` first."""
-    g = GROUNDS[ground]
-    rules = load_rules()
     authority = _value(fields, "authority")
     authority_name = AUTHORITIES[authority].name if authority in AUTHORITIES else str(authority)
     ticket = _value(fields, "ticket_number")
@@ -334,7 +340,11 @@ def build_draft(
     inspector_note = _value(fields, "inspector_note")
     # Do not derive legal procedure deadlines from the violation date. A printed payment date
     # is a separate extracted field and is not evidence of an appeal filing deadline.
-    cited = [rules[g.rule_id], rules["gen-cancel-grounds"]]
+    raw_grounds = answers.get("grounds")
+    candidates: list[str] = raw_grounds if isinstance(raw_grounds, list) else [ground]
+    selected_grounds: list[str] = [key for key in candidates if isinstance(key, str) and key in GROUNDS] or [ground]
+    selected = [GROUNDS[key] for key in selected_grounds]
+    cited: list[Rule] = []
     citations = [
         {"id": r.id, "title": r.title, "source": r.source, "quote": _first_sentence(r.text)}
         for r in cited
@@ -353,6 +363,7 @@ def build_draft(
         if inspector_note
         else ""
     )
+    cancellation_grounds = [item for item in selected if item.key != "inspector_conduct"]
     lines = [
         "\u05dc\u05db\u05d1\u05d5\u05d3",
         f"\u05d4\u05ea\u05d5\u05d1\u05e2 \u05d4\u05e2\u05d9\u05e8\u05d5\u05e0\u05d9, {authority_name}",
@@ -360,9 +371,11 @@ def build_draft(
         f"\u05d4\u05e0\u05d3\u05d5\u05df: \u05d1\u05e7\u05e9\u05d4 \u05dc\u05d1\u05d9\u05d8\u05d5\u05dc \u05d3\u05d5\u05d7 \u05d7\u05e0\u05d9\u05d4 \u05de\u05e1\u05e4\u05e8 {ticket}",
         "",
         f'1. \u05d1\u05d9\u05d5\u05dd {vdate:%d/%m/%Y}{time_text} \u05e0\u05e8\u05e9\u05dd {vehicle} \u05d3\u05d5\u05d7 \u05de\u05e1\u05e4\u05e8 {ticket}{where}, \u05d1\u05d2\u05d9\u05df "{reason}"{code_text}.{note_text}',
-        f"2. \u05d0\u05e0\u05d9 \u05de\u05d1\u05e7\u05e9/\u05ea \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7 \u05de\u05d4\u05e0\u05d9\u05de\u05d5\u05e7 \u05d4\u05d1\u05d0: {g.label}.",
-        f"3. \u05d4\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea: {user_facts.strip()}",
+        "2. אני מבקש/ת לבדוק את הדוח לאור הנימוקים הבאים: " + "; ".join(item.label for item in cancellation_grounds) + ".",
+        f"3. \u05d4\u05e2\u05d5\u05d1\u05d3\u05d5\u05ea \u05db\u05e4\u05d9 \u05e9\u05de\u05e1\u05e8\u05ea\u05d9: {user_facts}",
     ]
+    if any(item.key == "inspector_conduct" for item in selected):
+        lines.append("4. בנפרד מבקשת ביטול הדוח, אבקש לבדוק את התיאור שמסרתי לגבי התנהלות הפקח.")
     n = 4
     evidence = str(answers.get("evidence") or "").strip()
     if evidence and evidence != "\u05d0\u05d9\u05df":
@@ -370,16 +383,10 @@ def build_draft(
             f"{n}. \u05de\u05e6\u05d5\u05e8\u05e4\u05d5\u05ea \u05e8\u05d0\u05d9\u05d5\u05ea: {evidence}"
         )
         n += 1
-    main = rules[g.rule_id]
-    lines.append(f"{n}. {_first_sentence(main.text)} [\u05de\u05e7\u05d5\u05e8: {main.title}]")
-    n += 1
     lines += [
         "",
         "\u05dc\u05d0\u05d5\u05e8 \u05d4\u05d0\u05de\u05d5\u05e8, \u05d0\u05d1\u05e7\u05e9 \u05dc\u05d1\u05d8\u05dc \u05d0\u05ea \u05d4\u05d3\u05d5\u05d7.",
         "",
-        "\u05d1\u05db\u05d1\u05d5\u05d3 \u05e8\u05d1,",
-        NAME_PLACEHOLDER,
-        f"\u05ea.\u05d6. {ID_PLACEHOLDER}",
     ]
     return "\n".join(lines), citations
 

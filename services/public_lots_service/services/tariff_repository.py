@@ -210,19 +210,30 @@ def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> Parki
     newest_by_source: OrderedDict[tuple[str, str], ParkingTariff] = OrderedDict()
     for record in records:
         newest_by_source.setdefault((record.source_name, record.source_url), record)
+    # Municipal GIS is the primary public-tariff source. Keep operator observations
+    # in history, but use them only when no applicable verified GIS source exists.
+    gis_sources = [record for record in newest_by_source.values() if _is_gis_source(record)]
+    selected_sources = gis_sources or list(newest_by_source.values())
     signatures = {
         (
             json.dumps(record.rules, sort_keys=True, separators=(",", ":")),
             json.dumps(record.discount_conditions, sort_keys=True, separators=(",", ":")),
         )
-        for record in newest_by_source.values()
+        for record in selected_sources
     }
     if len(signatures) != 1:
         return None
 
     return max(
-        newest_by_source.values(),
+        selected_sources,
         key=lambda record: (record.effective_from or date.min, record.version),
+    )
+
+
+def _is_gis_source(record: ParkingTariff) -> bool:
+    parsed = urlsplit(record.source_url)
+    return parsed.scheme == "https" and parsed.hostname == "gisn.tel-aviv.gov.il" and (
+        "/MapServer/" in parsed.path or "/FeatureServer/" in parsed.path
     )
 
 
@@ -405,7 +416,14 @@ def _select_published_estimate(
         and record.verification_status == "unverified"
         and record.operator_id is not None
     ]
-    candidates.sort(key=lambda record: (record.collected_at, record.version), reverse=True)
+    candidates.sort(
+        key=lambda record: (
+            _is_gis_source(record),
+            record.collected_at,
+            record.version,
+        ),
+        reverse=True,
+    )
     for record in candidates:
         if not record.source_url.startswith("https://"):
             continue
