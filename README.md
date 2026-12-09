@@ -42,7 +42,7 @@ Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines
 
 ## Development branch and promotion
 
-**`main-1` is the owner's primary, stable release branch and the only promotion target.** The exact branch spelling is `main-1` (not `main1`). The legacy `main` branch is historical; do not merge, push, synchronize or deploy from it. GitHub's repository default branch is a separate setting and must be configured to `main-1` by an administrator.
+**`main1` (without a hyphen) is the owner's primary stable release branch and the GitHub default branch**, verified on 2026-12-09. The sole active development branch is `devloper`. The separate `main-1` branch, the old `main` branch and all earlier integration/agent branches are historical; preserve them, but do not use them as promotion or deployment targets. Do not create or rename branches to resolve spelling differences. Existing PR #115 and older automation/instructions may still target `main-1`; reconcile those references before any release. This README records the intended policy, not proof that all release automation has been migrated.
 
 
 The active development branch is `devloper`. Make Just4Park development changes
@@ -53,16 +53,44 @@ Start or refresh the development checkout with:
 
 ```bash
 cd ~/just4park
+git fetch origin
+git remote set-head origin -a
+git --no-pager branch -vv
+git status --short
+# Only when local changes are safely preserved and the checkout is ready:
 git switch devloper
 git pull --ff-only origin devloper
-git status --short
+git log -1 --oneline
 ```
 
 For local AWS access, first verify the working host profile with `aws sts get-caller-identity --profile default`. The host profile is not automatically available inside Docker. Configure an explicitly authorized local-only credential source for the services that need AWS, then verify STS and routing from the running container. Never commit credentials, login caches or session tokens; do not reuse old checkout-specific mounts or assume the profile named `just4park` is valid. Keep routing and paid extraction opt-in.
 
+### Local Git safety and AWS collection priority
+
+Do not discard uncommitted changes, use `git reset --hard`, force-push, or delete branches/worktrees. If a Git listing opens a pager, press `q` to exit. If the checkout is dirty or branches diverge, coordinate with the active developer before updating the working tree.
+
+For an expired AWS CLI login, reauthenticate locally and inspect existing resources before creating anything:
+
+```bash
+cd /Users/alon/just4park
+export AWS_PROFILE=default
+export AWS_REGION=us-east-1
+export AWS_PAGER=""
+aws login --profile default
+aws sts get-caller-identity
+aws ec2 describe-instances --output table
+aws lambda list-functions --output table
+aws scheduler list-schedules --output table
+aws s3 ls
+```
+
+These inventory commands do not provision resources. Never share credential values or session tokens.
+
+**Near-term priority (through Friday, 2026-12-11 evening, Israel time):** activate continuous real GIS data collection on existing AWS infrastructure, independent of the owner's Mac. The current local collector uses a 600-second interval; evaluate the proposed two-minute cloud interval against source freshness, permission and cost before activation. Verify successful consecutive collection cycles and durable storage. Preserve existing observations, distinguish source timestamps from retrieval timestamps, and retain provenance and missingness. Develop the 90-day synthetic research dataset separately from real observations; do not treat synthetic data as real production-validation evidence. Do not enable production forecasts or deploy the full site merely to collect data. Cloud collection is not confirmed active until runtime evidence is available.
+
 Run the relevant tests and checks before pushing changes to `devloper`. The owner
-reviews and tests the development branch, then promotes it to `main-1` when ready.
-Open release PRs with base `main-1` and compare `devloper`. Verify the exact-head CI and integration checks before promotion; keep `devloper` after merge. Agents must not merge to `main-1` or deploy without the owner's explicit approval. No force pushes. If branches diverge, reconcile the differences on `devloper` before promotion.
+reviews and tests the development branch, then promotes it to `main1` when ready.
+Open release PRs with base `main1` and compare `devloper`. Verify the exact-head CI and integration checks before promotion; keep `devloper` after merge. Agents must not merge to `main1` or deploy without the owner's explicit approval. No force pushes. If branches diverge, reconcile the differences on `devloper` before promotion.
 The [release handoff](docs/engineering/release-readiness-2026-12-04.md) remains
 historical acceptance evidence; it does not define a second active development
 branch.
