@@ -1,0 +1,39 @@
+{
+  "http_status": 200,
+  "isolated_backend_image": "sha256:9d0090e34771e39acdec57b35bf071d862169f34935a24dcfe124c05830f0741",
+  "request": {
+    "destination": {
+      "lat": 32.0900008,
+      "lon": 34.7801
+    },
+    "arrival_at": "2026-12-09T11:07:54.015973+00:00",
+    "radius_m": 500,
+    "city": "tel_aviv",
+    "routing_enabled": false,
+    "parking_kind": "public"
+  },
+  "result": {
+    "lot_id": "tlv_10",
+    "lot_name": "בזל",
+    "arrival_at": "2026-12-09T11:07:54.015973Z",
+    "exact_horizon_minutes": 27,
+    "model_horizon_minutes": 30,
+    "probability": 0.8238970588235294,
+    "serving_mode": "experimental",
+    "validated_for_production": false,
+    "current_occupancy": {
+      "status": "LIMITED",
+      "source": "live",
+      "observed_at": "2026-12-09T10:22:24.287000Z",
+      "freshness_minutes": 18.50337323333333,
+      "is_stale": true,
+      "confidence": 1.0
+    },
+    "limitations": [
+      "research-only historical frequency with Beta(1,1) smoothing",
+      "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+      "broader day/time fallback; not a precise weekday estimate"
+    ]
+  },
+  "production_release_gate": false
+}

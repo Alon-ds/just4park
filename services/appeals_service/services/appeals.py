@@ -204,8 +204,7 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
         old = previous.get(name)
         new = extracted[name]
         if isinstance(old, dict) and (
-            old.get("source") == "user"
-            or (new["value"] is None and old.get("value") is not None)
+            old.get("source") == "user" or (new["value"] is None and old.get("value") is not None)
         ):
             merged[name] = old
         else:

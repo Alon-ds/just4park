@@ -292,17 +292,25 @@ Rules:
         if stop_reason == "max_tokens":
             logger.warning("bedrock_response_truncated request_id=%s", request_id)
             return {}
-        text_blocks = [item["text"] for item in content if isinstance(item, dict) and isinstance(item.get("text"), str)]
+        text_blocks = [
+            item["text"]
+            for item in content
+            if isinstance(item, dict) and isinstance(item.get("text"), str)
+        ]
         if not text_blocks:
             logger.warning("bedrock_response_missing_text request_id=%s", request_id)
             return {}
         stripped = "\n".join(text_blocks).strip()
-        fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", stripped, flags=re.DOTALL | re.IGNORECASE)
+        fenced = re.fullmatch(
+            r"```(?:json)?\s*(.*?)\s*```", stripped, flags=re.DOTALL | re.IGNORECASE
+        )
         if fenced:
             stripped = fenced.group(1).strip()
         candidates = _json_object_candidates(stripped)
         if len(candidates) != 1:
-            logger.warning("bedrock_json_parse_failed request_id=%s candidates=%d", request_id, len(candidates))
+            logger.warning(
+                "bedrock_json_parse_failed request_id=%s candidates=%d", request_id, len(candidates)
+            )
             return {}
         try:
             parsed = json.loads(candidates[0])

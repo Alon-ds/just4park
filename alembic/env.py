@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from scripts.database_target_guard import (
     APPEALS_MIGRATION_TEST,
+    APPEALS_MIGRATION_TEST_V2,
     current_git_branch,
     expected_source_revision,
     inspect_compose_postgres,
@@ -80,8 +81,7 @@ def validate_migration_connection(connection: Connection) -> None:
 
     has_version = connection.dialect.has_table(connection, "alembic_version")
     revision_expression = (
-        "(SELECT CASE WHEN count(*) = 1 THEN min(version_num) ELSE 'MULTIPLE' END "
-        "FROM alembic_version)"
+        "(SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version)"
         if has_version
         else "NULL"
     )
@@ -113,13 +113,15 @@ def validate_migration_connection(connection: Connection) -> None:
             None
             if ci
             else inspect_compose_postgres(
-                (
-                    APPEALS_MIGRATION_TEST[3]
+                next(
+                    (
+                        profile[3]
+                        for profile in (APPEALS_MIGRATION_TEST, APPEALS_MIGRATION_TEST_V2)
+                        if environment == "appeals_test" and configured_url.database == profile[1]
+                    ),
+                    "appeals-sprint02-test-postgres-1"
                     if environment == "appeals_test"
-                    and configured_url.database == APPEALS_MIGRATION_TEST[1]
-                    else "appeals-sprint02-test-postgres-1"
-                    if environment == "appeals_test"
-                    else "just4park-postgres-1"
+                    else "just4park-postgres-1",
                 )
             )
         ),

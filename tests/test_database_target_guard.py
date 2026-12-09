@@ -365,3 +365,20 @@ def test_appeals_migration_guard_rejects_wrong_project_branch_and_privileged_rol
             pass
         else:
             raise AssertionError("unsafe Appeals migration target must be rejected")
+
+
+def test_known_alembic_merge_heads_are_allowed_but_unknown_heads_are_rejected() -> None:
+    from scripts.database_target_guard import _validate_schema_revision
+
+    target = _appeals_test_migration_target(
+        schema_revision="c3d4e5f6a7b8,c4d5e6f7a8b9",
+        known_schema_revisions=frozenset({"c3d4e5f6a7b8", "c4d5e6f7a8b9"}),
+    )
+    _validate_schema_revision(target)
+    invalid = replace(target, schema_revision="c3d4e5f6a7b8,unrecognized")
+    try:
+        _validate_schema_revision(invalid)
+    except ValueError as exc:
+        assert "unknown schema revision" in str(exc)
+    else:
+        raise AssertionError("unknown members of multiple migration heads must be rejected")

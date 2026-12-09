@@ -97,29 +97,46 @@ async def client(
         yield c
 
 
-_SPRINT02_CONTAINER = "appeals-sprint02-test-postgres-1"
-_SPRINT02_PROJECT = "appeals-sprint02-test"
-_SPRINT02_DATABASE = "appeals_sprint02_test"
-_SPRINT02_ROLE = "appeals_sprint02_runner"
-_SPRINT02_PORT = 55463
+_APPEALS_TEST_PROFILES = (
+    (
+        "APPEALS_SPRINT02_SOURCE_REVISION",
+        "appeals-sprint02-test-postgres-1",
+        "appeals-sprint02-test",
+        "appeals_sprint02_test",
+        "appeals_sprint02_runner",
+        55463,
+    ),
+    (
+        "APPEALS_SPRINT03_SOURCE_REVISION",
+        "appeals-sprint03-verify-v2-postgres-1",
+        "appeals-sprint03-verify-v2",
+        "appeals_sprint03_service_test",
+        "appeals_sprint03_service_test_runner",
+        55466,
+    ),
+)
 
 
-def _verify_sprint02_target(database_url: str) -> None:
+def _verify_isolated_appeals_target(database_url: str) -> tuple[str, str, str, int]:
     url = make_url(database_url)
     root = Path(__file__).resolve().parents[2]
-    revision = os.environ.get("APPEALS_SPRINT02_SOURCE_REVISION", "")
+    profile = next(
+        (
+            value
+            for value in _APPEALS_TEST_PROFILES
+            if url.port == value[5] and url.database == value[3] and url.username == value[4]
+        ),
+        None,
+    )
+    if profile is None or url.host != "127.0.0.1":
+        raise RuntimeError("Appeals tests require an approved isolated database and role")
+    revision_env, container_name, project, database_name, role_name, port = profile
+    revision = os.environ.get(revision_env, "")
     if revision != expected_source_revision(root):
         raise RuntimeError("Appeals test database source revision does not match this checkout")
-    if (
-        url.host != "127.0.0.1"
-        or url.port != _SPRINT02_PORT
-        or url.database != _SPRINT02_DATABASE
-        or url.username != _SPRINT02_ROLE
-    ):
-        raise RuntimeError("Appeals tests require the dedicated Sprint 02 test database and role")
     try:
         raw = subprocess.run(
-            ["docker", "inspect", _SPRINT02_CONTAINER],
+            ["docker", "inspect", container_name],
             check=True,
             capture_output=True,
             text=True,
@@ -130,21 +147,28 @@ def _verify_sprint02_target(database_url: str) -> None:
     labels = container.get("Config", {}).get("Labels") or {}
     published = container.get("NetworkSettings", {}).get("Ports", {}).get("5432/tcp") or []
     if (
-        labels.get("com.docker.compose.project") != _SPRINT02_PROJECT
+        labels.get("com.docker.compose.project") != project
         or Path(labels.get("com.docker.compose.project.working_dir", "/invalid")).resolve() != root
         or labels.get("com.docker.compose.service") != "postgres"
         or labels.get("org.opencontainers.image.revision") != revision
         or not any(
-            item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == str(_SPRINT02_PORT)
+            item.get("HostIp") == "127.0.0.1" and item.get("HostPort") == str(port)
             for item in published
         )
         or "/var/lib/postgresql/data" not in container.get("HostConfig", {}).get("Tmpfs", {})
     ):
         raise RuntimeError("Appeals test Compose labels, source, port, or tmpfs do not match")
+    return database_name, role_name, container_name, port
 
 
-async def _verify_sprint02_identity(connection, database_url: str) -> None:
+async def _verify_appeals_test_identity(connection, database_url: str) -> None:
     url = make_url(database_url)
+    profile = next(
+        value
+        for value in _APPEALS_TEST_PROFILES
+        if url.port == value[5] and url.database == value[3] and url.username == value[4]
+    )
+    database_name, role_name = profile[3], profile[4]
     row = (
         await connection.execute(
             text(
@@ -161,10 +185,10 @@ async def _verify_sprint02_identity(connection, database_url: str) -> None:
     if (
         database != url.database
         or user != url.username
-        or database != _SPRINT02_DATABASE
-        or user != _SPRINT02_ROLE
+        or database != database_name
+        or user != role_name
         or is_superuser
-        or owner != _SPRINT02_ROLE
+        or owner != role_name
         or not address
         or port != 5432
     ):
@@ -177,18 +201,18 @@ async def db_session() -> AsyncGenerator[AsyncSession]:
     database_url = os.environ.get("APPEALS_ISOLATED_TEST_DATABASE_URL")
     if not database_url:
         raise RuntimeError("Set APPEALS_ISOLATED_TEST_DATABASE_URL to the disposable test database")
-    _verify_sprint02_target(database_url)
+    _verify_isolated_appeals_target(database_url)
     engine = create_async_engine(database_url)
     try:
         async with engine.begin() as connection:
-            await _verify_sprint02_identity(connection, database_url)
+            await _verify_appeals_test_identity(connection, database_url)
             await connection.run_sync(Base.metadata.drop_all)
             await connection.run_sync(Base.metadata.create_all)
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
             yield session
         async with engine.begin() as connection:
-            await _verify_sprint02_identity(connection, database_url)
+            await _verify_appeals_test_identity(connection, database_url)
             await connection.run_sync(Base.metadata.drop_all)
     finally:
         await engine.dispose()

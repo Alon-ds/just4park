@@ -349,9 +349,7 @@ def test_bedrock_response_is_object_or_empty(body: str, expected: str | None) ->
 def test_bedrock_parser_accepts_fenced_or_split_text_response(content) -> None:
     ex = object.__new__(extraction.BedrockExtractor)
     ex._model = "test-model"
-    ex._client = SimpleNamespace(
-        converse=lambda **_: {"output": {"message": {"content": content}}}
-    )
+    ex._client = SimpleNamespace(converse=lambda **_: {"output": {"message": {"content": content}}})
     assert ex._invoke({}, "prompt")["ticket_number"]["value"] == "00012345"
 
 

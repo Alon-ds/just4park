@@ -30,6 +30,20 @@ APPEALS_MIGRATION_TEST = (
     "appeals-sprint03-verify-postgres-1",
     55465,
 )
+APPEALS_MIGRATION_TEST_V2 = (
+    "appeals-sprint03-verify-v2",
+    "appeals_sprint03_verify_v2",
+    "appeals_sprint03_verify_v2_runner",
+    "appeals-sprint03-verify-v2-postgres-1",
+    55466,
+)
+APPEALS_SERVICE_TEST = (
+    "appeals-sprint03-verify-v2",
+    "appeals_sprint03_service_test",
+    "appeals_sprint03_service_test_runner",
+    "appeals-sprint03-verify-v2-postgres-1",
+    55466,
+)
 
 
 @dataclass(frozen=True)
@@ -140,10 +154,8 @@ def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> Compos
 
 
 def _validate_schema_revision(target: MigrationTarget) -> None:
-    if (
-        target.schema_revision is not None
-        and target.schema_revision not in target.known_schema_revisions
-    ):
+    revisions = target.schema_revision.split(",") if target.schema_revision is not None else []
+    if any(revision not in target.known_schema_revisions for revision in revisions):
         raise ValueError("database has an unknown schema revision")
 
 
@@ -237,6 +249,8 @@ def validate_migration_target(
                 APPEALS_TEST_PORT,
             ),
             APPEALS_MIGRATION_TEST,
+            APPEALS_MIGRATION_TEST_V2,
+            APPEALS_SERVICE_TEST,
         )
         profile = next(
             (
@@ -289,9 +303,7 @@ def validate_migration_target(
                 "Appeals test DB address does not belong to its inspected Compose service"
             )
         if not any(
-            host_port == port
-            and container_port == 5432
-            and binding_host == "127.0.0.1"
+            host_port == port and container_port == 5432 and binding_host == "127.0.0.1"
             for binding_host, host_port, container_port in compose.published_endpoints
         ):
             raise ValueError("Appeals test endpoint must use the dedicated loopback port")

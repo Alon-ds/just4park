@@ -353,10 +353,19 @@ async def search_v2(
                 ),
             )
             drive_seconds = cast(int | None, drive_s)
-            walking_seconds, walking_distance, walking_geometry = cast(
-                tuple[int, float | None, list[tuple[float, float]] | None] | None,
+            walking_result = cast(
+                tuple[int, float | None]
+                | tuple[int, float | None, list[tuple[float, float]] | None]
+                | None,
                 walk_result,
-            ) or (None, None, None)
+            )
+            if walking_result is None:
+                walking_seconds, walking_distance, walking_geometry = None, None, None
+            elif len(walking_result) == 2:
+                walking_seconds, walking_distance = walking_result
+                walking_geometry = None
+            else:
+                walking_seconds, walking_distance, walking_geometry = walking_result
             return replace(
                 c,
                 drive_seconds=drive_seconds,
