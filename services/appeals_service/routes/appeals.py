@@ -47,7 +47,15 @@ def _rule(r: object) -> RuleOut:
 
 
 async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
-    if appeal.status.value not in {"confirmed", "drafted", "approved", "pending_user_submit", "submitted_by_user", "cancelled"} and svc.apply_location_authority_rule(appeal):
+    status = getattr(appeal.status, "value", appeal.status)
+    if status not in {
+        "confirmed",
+        "drafted",
+        "approved",
+        "pending_user_submit",
+        "submitted_by_user",
+        "cancelled",
+    } and svc.apply_location_authority_rule(appeal):
         await session.commit()
         await session.refresh(appeal)
     rv = svc.review_for(appeal)
@@ -63,7 +71,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     location_conflict = bool(
         isinstance(location_value, str)
         and location_identifies_tel_aviv(location_value)
-        and issuer_key is not None
+        and isinstance(authority_value, str)
+        and authority_value.strip()
         and issuer_key != "tel_aviv"
     )
     warnings = list(rv.warnings)
@@ -73,7 +82,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     doc = await svc.get_document(session, appeal.id)
     return AppealOut(
         id=appeal.id,
-        status=appeal.status.value,
+            status=status,
         fields={k: FieldOut(**v) for k, v in fields.items()},
         classification=classification_dict(classification),
         ground=appeal.ground,

@@ -66,7 +66,7 @@ async def test_upload_extracts_fields_with_uncertainty(
 async def test_location_inference_persists_on_upload_and_refresh(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
-    fake_extractor.result = {
+    fake_extractor.raw = {
         **GOOD_RAW,
         "authority": {"value": None, "confidence": 0.0},
         "location": {"value": "רחוב הרצל, תל אביב-יפו", "confidence": 0.98},
@@ -94,9 +94,27 @@ async def test_existing_unconfirmed_appeal_infers_without_model_call(
     await db_session.commit()
     calls = len(fake_extractor.calls)
     refreshed = await client.get(f"/v1/appeals/{body['id']}")
+    refreshed_again = await client.get(f"/v1/appeals/{body['id']}")
     assert refreshed.json()["fields"]["authority"]["source"] == "inferred_location"
     assert refreshed.json()["fields"]["authority"]["confidence"] is None
+    assert refreshed_again.json()["fields"]["authority"] == refreshed.json()["fields"]["authority"]
     assert len(fake_extractor.calls) == calls
+
+
+async def test_conflicting_unsupported_issuer_and_tel_aviv_location_requires_review(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    fake_extractor.raw = {
+        **GOOD_RAW,
+        "authority": {"value": "משטרת ישראל", "confidence": 0.98},
+        "location": {"value": "רחוב הרצל, תל אביב", "confidence": 0.95},
+    }
+    response = await upload(client)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["fields"]["authority"]["value"] == "משטרת ישראל"
+    assert body["fields"]["authority"]["problem"] == "unknown_authority"
+    assert "authority_location_conflict" in body["review"]["warnings"]
 
 
 async def test_confirmed_user_authority_is_never_overridden_by_get(

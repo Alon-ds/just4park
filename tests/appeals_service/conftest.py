@@ -122,6 +122,22 @@ _APPEALS_TEST_PROFILES = (
         "appeals_sprint03_followup_runner",
         55467,
     ),
+    (
+        "APPEALS_SPRINT04_AUTHORITY_SOURCE_REVISION",
+        "appeals-sprint04-authority-postgres-1",
+        "appeals-sprint04-authority",
+        "appeals_sprint04_authority_test",
+        "appeals_sprint04_authority_runner",
+        55468,
+    ),
+    (
+        "APPEALS_SPRINT04_AUTHORITY_RETRY_SOURCE_REVISION",
+        "appeals-sprint04-authority-retry-postgres-1",
+        "appeals-sprint04-authority-retry",
+        "appeals_sprint04_authority_retry_test",
+        "appeals_sprint04_authority_retry_runner",
+        55469,
+    ),
 )
 
 

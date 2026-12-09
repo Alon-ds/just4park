@@ -90,7 +90,11 @@ def apply_location_authority_rule(appeal: Appeal) -> bool:
     fields = appeal.fields or {}
     authority = fields.get("authority")
     location = fields.get("location")
-    if not isinstance(authority, dict) or authority.get("value") is not None:
+    if (
+        not isinstance(authority, dict)
+        or authority.get("value") is not None
+        or authority.get("source") == "user"
+    ):
         return False
     location_value = location.get("value") if isinstance(location, dict) else None
     if not isinstance(location_value, str) or not location_identifies_tel_aviv(location_value):
