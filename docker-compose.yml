@@ -76,6 +76,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
     ports:
       - "127.0.0.1:8002:8002"
+    volumes:
+      - v1_model_cache:/var/cache/just4park/models
     depends_on:
       postgres:
         condition: service_healthy
@@ -199,3 +201,4 @@ volumes:
   pgdata:
   cv_videos:
   frontend_node_modules:
+  v1_model_cache:

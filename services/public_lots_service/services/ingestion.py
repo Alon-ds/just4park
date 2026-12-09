@@ -1,4 +1,7 @@
 import uuid
+import hashlib
+import json
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -8,7 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.public_lots_service.services.forecast_training import refresh_real_stats
 from services.public_lots_service.services.gate_counter import cv_enabled_ids
 from services.public_lots_service.services.gis_client import GISLotRaw
+from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
+from services.shared.models.s3_archive import GISArchiveOutbox
 from services.shared.models.user import DEFAULT_CITY
 
 LOT_ID_PREFIX = "tlv_"
@@ -39,6 +44,7 @@ async def ingest_lots(
     now: datetime | None = None,
     source: str = "live",
     collection_cycle_id: uuid.UUID | None = None,
+    scheduled_at: datetime | None = None,
 ) -> dict[str, int]:
     """Upsert lots and record one snapshot per lot (``source``: live | sample). Commits.
 
@@ -46,6 +52,8 @@ async def ingest_lots(
     name, position and tariffs, but writes no status and no snapshot for them.
     """
     now = now or datetime.now(UTC)
+    if settings.S3_ARCHIVE_ENABLED and collection_cycle_id is None:
+        collection_cycle_id = uuid.uuid4()
     counted = await cv_enabled_ids(session, [lot_id_for(r.lot_id) for r in raws])
     snapshots = 0
     for raw in raws:
@@ -108,6 +116,33 @@ async def ingest_lots(
             snapshots -= 1 - int(inserted.scalar_one_or_none() is not None)
     await session.flush()
     stats = await refresh_real_stats(session, [lot_id_for(raw.lot_id) for raw in raws], now)
+    if settings.S3_ARCHIVE_ENABLED:
+        if collection_cycle_id is None:
+            raise RuntimeError("S3 archiving requires a collection-cycle identity")
+        payload = {
+            "collection_cycle_id": str(collection_cycle_id),
+            "scheduled_at": (scheduled_at or now).astimezone(UTC).isoformat(),
+            "fetched_at": now.astimezone(UTC).isoformat(),
+            "source": "tel_aviv_gis_layer_970",
+            "records": [
+                {**asdict(raw), "status": raw.status.value}
+                for raw in raws
+            ],
+        }
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        await session.execute(
+            insert(GISArchiveOutbox)
+            .values(
+                collection_cycle_id=collection_cycle_id,
+                scheduled_at=scheduled_at or now,
+                fetched_at=now,
+                payload=payload,
+                payload_sha256=hashlib.sha256(canonical).hexdigest(),
+                record_count=len(raws),
+                snapshot_count=snapshots,
+            )
+            .on_conflict_do_nothing(index_elements=["collection_cycle_id"])
+        )
     await session.commit()
     return {
         "lots_upserted": len(raws),

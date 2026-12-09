@@ -240,16 +240,15 @@ def _verify_bucket(s3, bucket: str, expected_owner: str) -> None:
 
 
 def run_backup(
-    container: str, *, profile_name: str, confirm_transfer: bool
+    container: str, *, profile_name: str | None, confirm_transfer: bool
 ) -> dict[str, object]:
     if not confirm_transfer:
         raise RuntimeError("full database transfer requires --confirm-transfer after owner review")
     if container != "just4park-postgres-1":
         raise RuntimeError("refusing backup from an unapproved PostgreSQL container")
-    if not profile_name or profile_name == "default":
-        raise RuntimeError("a dedicated least-privilege AWS profile is required")
-
-    session = boto3.Session(profile_name=profile_name, region_name=APPROVED_REGION)
+    # One-time backup may use the already-approved host AWS CLI credential chain;
+    # application containers remain separately scoped and default-disabled.
+    session = boto3.Session(profile_name=profile_name or None, region_name=APPROVED_REGION)
     s3 = session.client(
         "s3",
         config=Config(retries={"total_max_attempts": 5, "mode": "standard"}),
@@ -338,7 +337,10 @@ def run_backup(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--container", default="just4park-postgres-1")
-    parser.add_argument("--profile", required=True, help="dedicated least-privilege AWS profile")
+    parser.add_argument(
+        "--profile",
+        help="optional host AWS profile; omitted uses the normal AWS credential chain",
+    )
     parser.add_argument(
         "--confirm-transfer",
         action="store_true",

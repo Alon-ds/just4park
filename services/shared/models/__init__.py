@@ -26,6 +26,7 @@ from services.shared.models.public_lot import (
     PublicLot,
 )
 from services.shared.models.rag import RagChunk
+from services.shared.models.s3_archive import GISArchiveOutbox, GISArchiveWatermark
 from services.shared.models.user import Routine, SavedLocation, Trip, User
 
 __all__ = [
@@ -40,6 +41,8 @@ __all__ = [
     "BookingStatus",
     "GateEvent",
     "GateEventType",
+    "GISArchiveOutbox",
+    "GISArchiveWatermark",
     "Listing",
     "ListingState",
     "LotStat",

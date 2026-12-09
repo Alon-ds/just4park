@@ -99,6 +99,6 @@ def test_full_transfer_requires_explicit_confirmation_before_aws_access() -> Non
     with pytest.raises(RuntimeError, match="requires --confirm-transfer"):
         run_backup(
             "just4park-postgres-1",
-            profile_name="just4park-backup",
+            profile_name=None,
             confirm_transfer=False,
         )

@@ -34,6 +34,17 @@ class Settings(BaseSettings):
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     AWS_REGION: str = "us-east-1"
+    # Optional S3 archive and model storage. Both remain disabled by default.
+    S3_DATA_BUCKET: str = ""
+    S3_BACKUP_BUCKET: str = ""
+    S3_ARCHIVE_ENABLED: bool = False
+    S3_MODEL_STORAGE_ENABLED: bool = False
+    S3_MODEL_KEY: str = ""
+    S3_MODEL_VERSION_ID: str = ""
+    S3_MODEL_CACHE_DIR: str = "/var/cache/just4park/models"
+    AWS_S3_CREDENTIAL_PROFILE: str = "default"
+    AWS_S3_CONFIG_FILE: str = "/run/j4p-aws/routing-config"
+    AWS_S3_CREDENTIALS_FILE: str = "/dev/null"
     # Path to a file containing an Amazon Location API key.  When set the routing
     # provider uses key-based auth (unsigned requests) instead of IAM/STS credentials.
     # The key is never logged, committed or exposed to the frontend.

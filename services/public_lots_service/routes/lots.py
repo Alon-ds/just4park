@@ -117,12 +117,18 @@ def require_internal_key(x_internal_key: str | None = Header(default=None)) -> N
 async def ingest(
     session: AsyncSession = Depends(get_session),
     x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
+    x_scheduled_at: Annotated[AwareDatetime | None, Header()] = None,
 ) -> dict[str, int]:
     raws = await fetch_layer_970()
     if not raws:
         # Fail loudly (the Lambda then fails and retries) instead of reporting a silent success.
         raise AppError("GIS_UNAVAILABLE", "GIS returned no parking lots", 502)
-    return await ingest_lots(session, raws, collection_cycle_id=x_collection_cycle_id)
+    return await ingest_lots(
+        session,
+        raws,
+        collection_cycle_id=x_collection_cycle_id,
+        scheduled_at=x_scheduled_at,
+    )
 
 
 @router.get("/search", response_model=LotSearchResult)

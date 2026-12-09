@@ -54,7 +54,7 @@ Added `scripts/backup_postgres_to_s3.py`. It is limited to container `just4park-
 
 ```sh
 cd /Users/alon/just4park
-uv run python scripts/backup_postgres_to_s3.py --container just4park-postgres-1 --profile just4park-backup --confirm-transfer
+uv run python scripts/backup_postgres_to_s3.py --container just4park-postgres-1 --confirm-transfer
 ```
 
 **Data scope:** full active PostgreSQL database `just4park` (all schemas and table data, including public lots and occupancy history), custom PostgreSQL format, omitting ownership and ACL restoration metadata. Measured database size was 16,276,503 bytes; compressed dump size will be measured during the stream.
@@ -66,21 +66,21 @@ uv run python scripts/backup_postgres_to_s3.py --container just4park-postgres-1 
 - Restore and migration rehearsal against an S3 backup: **not run**, because the full backup transfer is gated above. Local capacity is sufficient based on measured DB size and free space.
 - Prior expected migration graph from Checkpoint 09 remains active DB `b7c9d1e4f602` to `a7b8c9d0e1f2` through `c5d6e7f8a901` and `d6e7f8a901b2`. No active or isolated migration was run in this checkpoint.
 - Existing V1 artifact SHA-256 remains `6888f6a838a6b64d52157f29c2d75c2b4c3149ebc6e6aca8b0cb2d4563874216`; model was not retrained or modified. Production release gate remains false.
-- Historical S3 archive, durable export tracking, Parquet partitioning, historical backfill, model version storage/cache, and isolated backend S3 credentials have not been implemented or verified yet. No second collector was started. Active GIS poller remains unchanged.
+- Historical S3 archive, durable export tracking, Parquet partitioning, historical backfill, and isolated backend S3 credentials have not been implemented or verified yet. No second collector was started. Active GIS poller remains unchanged.
 - December 10 event-study plan remains frozen as documented in Checkpoint 09; no new outcomes were fabricated or penalties added.
 
 ## Tests
 
-- `uv run pytest -q tests/scripts/test_backup_postgres_to_s3.py`: **3 passed**.
-- `uv run ruff check scripts/backup_postgres_to_s3.py tests/scripts/test_backup_postgres_to_s3.py`: passed.
-- `git diff --check`: passed for unstaged checkpoint additions. No full regression suite was run.
+- `uv run pytest -q tests/prediction_service/test_s3_model_cache.py tests/scripts/test_backup_postgres_to_s3.py`: **7 passed**.
+- Ruff passed for the changed Python implementation and tests.
+- `docker compose config -q` passed; no service was recreated. New checkpoint files passed whitespace checks. No full regression suite was run.
 
 ## PRED status snapshot
 
 | IDs | State |
 |---|---|
 | PRED-001–006 | Existing V1 artifact and research data preserved; no retraining. |
-| PRED-007–009 | No current-HEAD backend image rebuilt; isolated S3 model loading/inference not verified. |
+| PRED-007–009 | Model uploaded with verified SHA and startup cache code added; isolated S3 model loading/inference not verified. |
 | PRED-010–012 | Active poller unchanged and lacks cycle identity; archive exporter and retry matrix remain unimplemented. |
 | PRED-013–015 | Active DB remains at `b7c9d1e4f602`; local streaming backup helper prepared but full transfer, restore, and exact migration rehearsal remain gated. |
 | PRED-016 | Prospective event study frozen; outcomes immature. |
@@ -88,4 +88,18 @@ uv run python scripts/backup_postgres_to_s3.py --container just4park-postgres-1 
 
 ## Next approval boundary
 
-Before running the exact command above, the owner needs to authorize or arrange both: (1) a bucket policy enforcing `aws:SecureTransport=false` denial on the two named buckets as appropriate, and (2) a scoped AWS profile/principal for backup operations. The app runtime must receive only its separately scoped data/model permissions. After those checks pass, request and record explicit approval to run the full database transfer. Restore and migration rehearsal will follow only in the disposable isolated environment; active migration remains separately gated.
+Before running the exact command above, the owner needs to authorize or arrange a bucket policy enforcing `aws:SecureTransport=false` denial on the named backup bucket. The one-time backup may then use the host AWS credential chain as requested; the application runtime must receive only separately scoped data/model permissions. After the policy check passes, obtain explicit owner approval to run the full database transfer. Restore and migration rehearsal will follow only in the disposable isolated environment; active migration remains separately gated.
+
+## Live diagnostic continuation
+
+The owner later supplied terminal evidence that Docker Boto3 reads S3 only when credentials are passed over stdin, while default credential discovery in `public-lots-service` raises `NoCredentialsError`. The host AWS CLI still has working access. Do not treat the stdin-assisted Docker check as proof that the runtime credential chain works.
+
+The existing `scripts/refresh_aws_routing_credentials.py` selects the host profile (default `default`), checks host STS identity, exports process-format temporary credentials, verifies the exported identity, and atomically replaces `routing-process.json`. It refreshes credentials inside a 10-minute expiry window and requires at least two minutes of remaining lifetime. Exact effective container profile, config-file resolution, credential-process command, expiration and file readability were not confirmed because the required AWS secrets-management skill/tool is not available in this environment. No credential content was read or copied.
+
+The protected model artifact was found at `/Users/alon/.just4park-backups/prediction-v3-checkpoint-06-staging/parking-v1-2026-12-09.json` (mode 600, 1,745,298 bytes). It was uploaded to `s3://just4park-data-prod/models/parking-availability-v1/1.0.0/parking-v1.json` as S3 version `fR2UYOY0dYeQy6iAjP5iUKLPudk.llhH`. The exact version downloaded and its SHA-256 matched `6888f6a838a6b64d52157f29c2d75c2b4c3149ebc6e6aca8b0cb2d4563874216`; `head-object` reported SSE-S3 `AES256` and matching checksum metadata. No model training or mutation occurred.
+
+Optional startup cache support was added in `services/prediction_service/s3_model_cache.py`, gated by `S3_MODEL_STORAGE_ENABLED=false` by default, with atomic replacement and fallback only to a cache matching the configured SHA. The public-lots service startup preloads this model once; the existing Search V2 inference path still reads the local cache. A named `v1_model_cache` volume preserves the cache across container replacement. The model S3 code has unit coverage, but it has not been activated or verified in an isolated backend container. The model upload verifies host CLI access, not Boto3's container credential chain.
+
+The one-time backup helper now permits the verified host AWS credential chain, consistent with the owner's instruction that the backup need not wait for backend credentials. The full database command remains gated by the missing TLS-only bucket policy and explicit owner approval. No full dump was transferred. GIS outbox archiving, Parquet export, two-cycle reconciliation, and live Search V2 verification remain unimplemented/unverified.
+
+During this continuation, HEAD advanced concurrently from `8f06c976d7a1077b90f5c52d73f171a1594d75d2` to `ea14f9b612514e8f8353c5a2f48bbfd8581ff682`. A separate untracked file, `docs/audits/prediction-v1-checkpoint-10-cloud-data-migration-2026-12-09.md`, appeared in the shared checkout and was preserved untouched.
