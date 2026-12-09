@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  abortInflight,
   classifyNavigationError,
   etaRequestKey,
   getInflight,
@@ -54,6 +55,18 @@ describe("classifyNavigationError", () => {
     expect(classifyNavigationError(new Error("network"))).toBe("provider_unavailable");
   });
 
+  it("uses sanitized AWS diagnostics to classify route auth and validation failures", () => {
+    expect(classifyNavigationError({
+      response: { status: 502, data: { error: { code: "ROUTES_UNAVAILABLE", details: { diagnostic_code: "AWS_CREDENTIALS_EXPIRED" } } } },
+    })).toBe("authentication_failure");
+    expect(classifyNavigationError({
+      response: { status: 502, data: { error: { code: "ROUTES_UNAVAILABLE", details: { diagnostic_code: "AWS_INVALID_REQUEST" } } } },
+    })).toBe("invalid_input");
+    expect(classifyNavigationError({
+      response: { status: 504, data: { error: { code: "ROUTES_UNAVAILABLE", details: { diagnostic_code: "AWS_PROVIDER_TIMEOUT" } } } },
+    })).toBe("provider_timeout");
+  });
+
   it("exposes only sanitized development diagnostics", () => {
     expect(getNavigationDiagnostic({
       response: {
@@ -75,7 +88,7 @@ describe("classifyNavigationError", () => {
 
 describe("inflight management", () => {
   it("tracks and removes inflight entries", () => {
-    const entry = { promise: Promise.resolve() as never, aborted: false };
+    const entry = { promise: Promise.resolve() as never, controller: new AbortController(), aborted: false };
     setInflight("test-key", entry);
     expect(getInflight("test-key")).toBe(entry);
     removeInflight("test-key", entry);
@@ -83,11 +96,23 @@ describe("inflight management", () => {
   });
 
   it("does not remove a replaced entry", () => {
-    const entry1 = { promise: Promise.resolve() as never, aborted: false };
-    const entry2 = { promise: Promise.resolve() as never, aborted: false };
+    const entry1 = { promise: Promise.resolve() as never, controller: new AbortController(), aborted: false };
+    const entry2 = { promise: Promise.resolve() as never, controller: new AbortController(), aborted: false };
     setInflight("key", entry1);
     setInflight("key", entry2);
     removeInflight("key", entry1);
     expect(getInflight("key")).toBe(entry2);
+  });
+
+  it("aborts and removes a stale request so the same key can be retried", () => {
+    const controller = new AbortController();
+    const entry = { promise: Promise.resolve() as never, controller, aborted: false };
+    setInflight("retryable-key", entry);
+
+    abortInflight("retryable-key");
+
+    expect(controller.signal.aborted).toBe(true);
+    expect(entry.aborted).toBe(true);
+    expect(getInflight("retryable-key")).toBeUndefined();
   });
 });

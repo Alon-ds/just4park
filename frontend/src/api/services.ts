@@ -23,13 +23,13 @@ import type {
   SavedLocation,
   SavedLocationCreate,
   SearchRequestV2,
-  SearchResponseV2,
   TokenResponse,
   User,
   VehicleType,
 } from "../types";
 import { API, http } from "./client";
 import type { PriceQuote, PriceQuoteRequest } from "../lib/pricing-contract";
+import { normalizeSearchResponseV2 } from "../lib/search-v2";
 
 export interface SearchParams {
   lat: number;
@@ -85,16 +85,22 @@ export const savedLocationsApi = {
 };
 
 export const lotsApi = {
-  drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at?: string) =>
+  drivingEta: (
+    origin: { lat: number; lon: number },
+    destination: { lat: number; lon: number },
+    departure_at?: string,
+    signal?: AbortSignal,
+  ) =>
     http.post<{ departure_at?: string; arrival_at: string; duration_seconds: number; source?: string; computed_at?: string; traffic_data_available?: boolean }>(`${API.lots}/v1/navigation/driving-eta`, {
       origin,
       destination,
       departure_at,
-    }).then((r) => r.data),
+    }, { signal }).then((r) => r.data),
   search: (p: SearchParams) =>
     http.get<LotSearchResult>(`${API.lots}/v1/lots/search`, { params: p }).then((r) => r.data),
   searchV2: (body: SearchRequestV2) =>
-    http.post<SearchResponseV2>(`${API.lots}/v1/lots/search/v2`, body).then((r) => r.data),
+    http.post<unknown>(`${API.lots}/v1/lots/search/v2`, body)
+      .then((r) => normalizeSearchResponseV2(r.data)),
   get: (id: string) =>
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
   quote: (body: PriceQuoteRequest) =>

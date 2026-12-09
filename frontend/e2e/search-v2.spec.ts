@@ -143,6 +143,60 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await expect.poll(() => page.locator("body").evaluate((node) => getComputedStyle(node).direction)).toBe("rtl");
 });
 
+test("renders Search V2 status-shaped occupancy and incomplete optional fields safely", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
+  }));
+  await page.route("**/api/users/v1/routines", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/marketplace/v1/listings/search**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: {
+    recommendations: [{
+      ...lot,
+      price: { ...lot.price, total_agorot: 0, status: "exact", tariff_confidence: "verified",
+        limitations: null, applied_tariff_rules: null },
+      current_occupancy: { status: "AVAILABLE", source: "live", observed_at: null,
+        is_stale: false, freshness_minutes: null, confidence: 1 },
+      arrival_prediction: null,
+      ranking: { ...lot.ranking, reasons: null, missing: null, limitations: null },
+    }, {
+      ...lot,
+      lot_id: "e2e-lot-2",
+      name: "Second E2E lot",
+      lat: 32.081,
+      lon: 34.791,
+      current_occupancy: { status: "FULL", source: "live", observed_at: null,
+        is_stale: false, freshness_minutes: null, confidence: 1 },
+      arrival_prediction: undefined,
+      ranking: { ...lot.ranking, reasons: null, missing: null, limitations: null },
+    }],
+    total_candidates: 2, shortlisted: 2, routing_active: false,
+    generated_at: new Date().toISOString(),
+  } }));
+  await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
+  await page.goto("/");
+  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
+  await destination.fill("איכילוב");
+  await page.getByRole("option").first().click();
+  await page.locator("form button[type='submit']").click();
+
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toHaveCount(2);
+  await expect(card.nth(0)).toContainText("E2E lot");
+  await expect(card.nth(0)).toContainText(he.lot.availableNow);
+  await expect(card.nth(0)).toContainText(he.lot.predictionUnavailable);
+  await expect(card.nth(0)).toContainText(he.lot.freeCost);
+  await expect(card.nth(1)).toContainText(he.lot.fullNow);
+  await expect(page.locator(".leaflet-marker-icon")).toHaveCount(2);
+  await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
+  await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
+  const compare = page.locator(".compare-panel");
+  await expect(compare).toContainText(he.lot.currentOccupancy);
+  await expect(compare).toContainText(he.lot.availableNow);
+  await expect(compare).toContainText(he.lot.fullNow);
+  await expect(page.getByRole("alert").filter({ hasText: he.common.genericError })).toHaveCount(0);
+});
+
 test("reset filters clears optional criteria and searches again while preserving destination", async ({ page }) => {
   const searchBodies: Record<string, unknown>[] = [];
   await page.route("**/api/users/auth/me", (route) => route.fulfill({

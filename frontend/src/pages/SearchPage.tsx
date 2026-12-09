@@ -20,6 +20,7 @@ import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
+  abortInflight,
   classifyNavigationError,
   etaRequestKey,
   getNavigationDiagnostic,
@@ -169,6 +170,7 @@ export function SearchPage() {
   const etaSerialRef = useRef(0);
   // Stale-request guard for GPS acquisition.
   const gpsSerialRef = useRef(0);
+  const activeEtaKeyRef = useRef<string | null>(null);
   const [eta, setEta] = useState<NavigationResult | null>(null);
   const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
   const mountedRef = useRef(true);
@@ -180,11 +182,13 @@ export function SearchPage() {
     const searchSerial = searchSerialRef;
     const etaSerial = etaSerialRef;
     const gpsSerial = gpsSerialRef;
+    const activeEtaKey = activeEtaKeyRef;
     return () => {
       mountedRef.current = false;
       searchSerial.current++;
       etaSerial.current++;
       gpsSerial.current++;
+      if (activeEtaKey.current) abortInflight(activeEtaKey.current);
     };
   }, []);
 
@@ -199,6 +203,8 @@ export function SearchPage() {
   }
 
   function invalidatePendingRoute() {
+    if (activeEtaKeyRef.current) abortInflight(activeEtaKeyRef.current);
+    activeEtaKeyRef.current = null;
     etaSerialRef.current++;
     gpsSerialRef.current++;
     setRouteBusy(false);
@@ -299,6 +305,7 @@ export function SearchPage() {
     // In-flight deduplication: if we already have a pending request for the same key, join it
     const existing = getInflight(key);
     if (existing && !existing.aborted) {
+      activeEtaKeyRef.current = key;
       setRouteBusy(true);
       setRouteError(null);
       setRouteDiagnostic(null);
@@ -312,6 +319,9 @@ export function SearchPage() {
         if (isStale()) return;
         handleEtaError(err);
       } finally {
+        if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
+          activeEtaKeyRef.current = null;
+        }
         if (etaSerialRef.current === serial) setRouteBusy(false);
       }
       return;
@@ -324,7 +334,14 @@ export function SearchPage() {
 
     const requestedNow = departureLocal === "now";
     const requestStartedAt = new Date();
-    const promise = lotsApi.drivingEta(loc, dest, requestedNow ? undefined : localInputToUtcIso(departureLocal)).then(
+    const controller = new AbortController();
+    activeEtaKeyRef.current = key;
+    const promise = lotsApi.drivingEta(
+      loc,
+      dest,
+      requestedNow ? undefined : localInputToUtcIso(departureLocal),
+      controller.signal,
+    ).then(
       (route): NavigationResult => ({
         status: "success",
         key,
@@ -336,7 +353,7 @@ export function SearchPage() {
         trafficAvailable: (route as Record<string, unknown>).traffic_data_available as boolean ?? false,
       }),
     );
-    const entry = { promise, aborted: false };
+    const entry = { promise, controller, aborted: false };
     setInflight(key, entry);
 
     try {
@@ -348,6 +365,9 @@ export function SearchPage() {
       handleEtaError(err);
     } finally {
       removeInflight(key, entry);
+      if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
+        activeEtaKeyRef.current = null;
+      }
       if (etaSerialRef.current === serial) setRouteBusy(false);
     }
   }

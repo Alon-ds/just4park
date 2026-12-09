@@ -23,7 +23,7 @@ vi.mock("../api/services", () => ({
   savedLocationsApi: { list: () => listSavedLocations() },
   lotsApi: {
     searchV2: (p: unknown) => searchV2Spy(p),
-    drivingEta: (o: unknown, d: unknown, at?: string) => drivingEta(o, d, at),
+    drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
 }));
@@ -611,6 +611,22 @@ describe("SearchPage arrival confirmation and constraints", () => {
     await act(async () => rejectRoute(new Error("old route")));
     expect(arrival).toHaveValue("2026-12-02T18:00");
     expect(screen.queryByText(he.search.routeUnavailable)).not.toBeInTheDocument();
+  });
+
+  it("aborts an obsolete ETA request when the driver manually changes arrival", async () => {
+    let resolveRoute!: (value: unknown) => void;
+    drivingEta.mockReturnValueOnce(new Promise((resolve) => { resolveRoute = resolve; }));
+    const { user, arrival } = await ready();
+    await click(user, he.search.calculateArrival);
+    await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+    const signal = drivingEta.mock.calls[0][3] as AbortSignal | undefined;
+
+    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
+    const wasAborted = signal?.aborted ?? false;
+    await act(async () => resolveRoute({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
+
+    expect(wasAborted).toBe(true);
+    expect(arrival).toHaveValue("2026-12-02T18:00");
   });
 
   it("sends an exact typed budget that the browser accepts", async () => {
