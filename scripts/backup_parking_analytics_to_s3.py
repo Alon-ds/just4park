@@ -182,7 +182,7 @@ async def main() -> None:
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     key = f"parking-analytics/backups/parking-analytics-{stamp}-{digest[:12]}.tar.gz"
     local_root = Path(
-        os.getenv("J4P_PARKING_BACKUP_DIR", "/Users/alon/.just4park-backups/checkpoint-10")
+        os.getenv("J4P_PARKING_BACKUP_DIR", str(Path.home() / ".just4park-backups/checkpoint-10"))
     )
     local_root.mkdir(mode=0o700, parents=True, exist_ok=True)
     os.chmod(local_root, 0o700)
