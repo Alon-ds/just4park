@@ -1,35 +1,31 @@
 #!/bin/bash
-# Start the public-lots service with AWS credentials for live routing.
-# Usage: source scripts/aws_routing_up.sh
-#
-# Resolves credentials from the active AWS profile and passes them
-# as env vars to the Docker container, since the container does not
-# have the aws-login plugin.
+# Refresh routing credentials and recreate only public-lots-service.
+# Usage: bash scripts/aws_routing_up.sh
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROUTING_DIR="${HOME}/.aws/just4park-routing"
+SECRETS_DIR="${HOME}/.just4park-secrets"
 
-if ! command -v python3 &>/dev/null; then
-  echo "python3 required" >&2
-  exit 1
-fi
+for required in \
+  "${ROUTING_DIR}/compose.routing.yaml" \
+  "${ROUTING_DIR}/routing-config" \
+  "${SECRETS_DIR}/compose.location-key.yaml" \
+  "${SECRETS_DIR}/location-api-key"; do
+  if [[ ! -f "${required}" ]]; then
+    echo "Required local routing configuration is missing: ${required}" >&2
+    exit 1
+  fi
+done
 
-echo "Resolving AWS credentials from host profile..."
-eval "$(cd "$PROJECT_DIR" && source .venv/bin/activate && python3 -c "
-import boto3, sys
-try:
-    s = boto3.Session()
-    c = s.get_credentials().get_frozen_credentials()
-    print(f'export AWS_ACCESS_KEY_ID=\"{c.access_key}\"')
-    print(f'export AWS_SECRET_ACCESS_KEY=\"{c.secret_key}\"')
-    if c.token:
-        print(f'export AWS_SESSION_TOKEN=\"{c.token}\"')
-except Exception as e:
-    print(f'echo \"Failed to resolve credentials: {e}\" >&2; exit 1', file=sys.stdout)
-")"
+python3 "${ROOT_DIR}/scripts/refresh_aws_routing_credentials.py" \
+  --directory "${ROUTING_DIR}" --profile default
 
-echo "Restarting public-lots-service with routing enabled..."
-cd "$PROJECT_DIR"
-docker compose up -d public-lots-service
-echo "Done. Test: curl -s http://localhost:8002/v1/navigation/readiness | python3 -m json.tool"
+export JUST4PARK_SOURCE_REVISION="$(git -C "${ROOT_DIR}" rev-parse --short HEAD)"
+cd "${ROOT_DIR}"
+docker compose -p just4park \
+  -f docker-compose.yml \
+  -f docker-compose.override.yml \
+  -f "${ROUTING_DIR}/compose.routing.yaml" \
+  -f "${SECRETS_DIR}/compose.location-key.yaml" \
+  up -d --build --no-deps public-lots-service

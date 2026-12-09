@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -32,6 +33,39 @@ async def test_polling_same_observation_does_not_refresh_it(db_session: AsyncSes
         reading = await get_occupancy(db_session, "tlv_7", polled, now=polled)
         assert (reading.source, reading.is_stale) == (source, stale)
         assert reading.freshness_minutes == (None if source == "none" else minutes)
+
+
+async def test_cycle_identity_preserves_new_samples_and_deduplicates_retry(
+    db_session: AsyncSession,
+):
+    raw = GISLotRaw("cycle-lot", "Lot", *CENTER, LotStatus.AVAILABLE, observed_at=EPOCH_MS)
+    cycle_ids = [uuid.uuid4() for _ in range(3)]
+    for index, cycle_id in enumerate(cycle_ids):
+        await ingest_lots(
+            db_session,
+            [raw],
+            now=OBSERVED + timedelta(minutes=10 * index),
+            collection_cycle_id=cycle_id,
+        )
+    retry = await ingest_lots(
+        db_session,
+        [raw],
+        now=OBSERVED + timedelta(minutes=21),
+        collection_cycle_id=cycle_ids[-1],
+    )
+    samples = list(
+        (
+            await db_session.scalars(
+                select(OccupancySnapshot).where(
+                    OccupancySnapshot.lot_id == "tlv_cycle-lot",
+                    OccupancySnapshot.collection_cycle_id.is_not(None),
+                )
+            )
+        ).all()
+    )
+    assert len(samples) == 3
+    assert {sample.collection_cycle_id for sample in samples} == set(cycle_ids)
+    assert retry["snapshots_created"] == 0
 
 
 @pytest.mark.parametrize("invalid", [None, "bad", True, 10**100, EPOCH_MS + 60_001])

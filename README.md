@@ -37,6 +37,25 @@ cd frontend && npm install && npm run dev  # http://localhost:5173
 `ENV` defaults to `prod` (fail closed): without `ENV=dev` in `.env` the services refuse to start
 with the dev JWT secret, and `/auth/dev-login` is disabled.
 
+### Local Amazon Location routing
+
+The optional routing setup uses the host AWS CLI `default` profile to refresh a private
+`credential_process` file. Install the per-user macOS refresh agent once, then use the
+routing startup command whenever the public-lots service needs recreation:
+
+```bash
+bash scripts/install_aws_routing_launch_agent.sh
+bash scripts/aws_routing_up.sh
+```
+
+The agent checks every five minutes and refreshes before temporary credentials expire. It
+validates the exported credentials with STS against the host profile, writes atomically with
+mode `0600`, and uses bounded retry backoff when the upstream login session cannot refresh.
+After restoring that AWS CLI session, a one-time refresh can bypass the saved backoff with
+`python3 scripts/refresh_aws_routing_credentials.py --force`. The startup command rebuilds
+and recreates only `public-lots-service`; it does not restart its dependencies. Routing files
+and the Amazon Location API key remain outside Git.
+
 Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines),
 `host@demo.just4park` (owns 3 listings), `both@demo.just4park` (driver and host, owns 2 listings).
 

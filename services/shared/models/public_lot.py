@@ -127,6 +127,9 @@ class ParkingTariff(Base):
 
 class OccupancySnapshot(Base):
     __tablename__ = "occupancy_snapshots"
+    __table_args__ = (
+        UniqueConstraint("collection_cycle_id", "lot_id", name="uq_snapshot_cycle_lot"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     lot_id: Mapped[str] = mapped_column(ForeignKey("public_lots.id"), index=True)
@@ -137,6 +140,8 @@ class OccupancySnapshot(Base):
     source: Mapped[str] = mapped_column(String)
     # Only counted sources (cv) know the exact number of free spots.
     free_spots: Mapped[int | None] = mapped_column(Integer, default=None)
+    # One provider sample per lot and scheduled collector cycle. Nullable for legacy/manual rows.
+    collection_cycle_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
 
 class GateEventType(enum.StrEnum):

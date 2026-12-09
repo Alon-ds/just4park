@@ -3,9 +3,50 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from datetime import datetime
 from math import log
 
 from services.prediction_service.serving import SUPPORTED_MODEL_HORIZONS_MINUTES
+
+OUTCOME_TOLERANCE_SECONDS = 300
+_BINARY_OUTCOMES = {"AVAILABLE": True, "FULL": False, "CLOSED": False}
+
+
+def match_outcome(
+    target_at: datetime,
+    observations: Iterable[dict[str, object]],
+    *,
+    tolerance_seconds: int = OUTCOME_TOLERANCE_SECONDS,
+) -> dict[str, object] | None:
+    """Choose the nearest eligible real observation; ties go to the earlier fetch."""
+    candidates = []
+    for observation in observations:
+        observed_at = observation.get("observed_at")
+        fetched_at = observation.get("fetched_at")
+        status = observation.get("status")
+        provenance = observation.get("source")
+        if (
+            not isinstance(observed_at, datetime)
+            or not isinstance(fetched_at, datetime)
+            or provenance not in {"live", "cv"}
+            or not isinstance(status, str)
+        ):
+            continue
+        offset = int((observed_at - target_at).total_seconds())
+        if abs(offset) <= tolerance_seconds:
+            candidates.append((abs(offset), fetched_at, observed_at, offset, status, provenance))
+    if not candidates:
+        return None
+    _, fetched_at, observed_at, offset, status, provenance = min(candidates)
+    return {
+        "actual_status": status,
+        "actual_binary_outcome": _BINARY_OUTCOMES.get(status),
+        "actual_observed_at": observed_at,
+        "actual_fetched_at": fetched_at,
+        "matching_quality": "exact" if offset == 0 else "within_tolerance",
+        "matching_offset_seconds": offset,
+        "source_provenance": provenance,
+    }
 
 
 def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, object]]:

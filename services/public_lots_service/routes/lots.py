@@ -1,10 +1,11 @@
 import asyncio
 import hmac
+import uuid
 from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import UTC, datetime
 from datetime import timedelta as _td
-from typing import cast
+from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
@@ -112,12 +113,15 @@ def require_internal_key(x_internal_key: str | None = Header(default=None)) -> N
 
 
 @router.post("/ingest", dependencies=[Depends(require_internal_key)])
-async def ingest(session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+async def ingest(
+    session: AsyncSession = Depends(get_session),
+    x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
+) -> dict[str, int]:
     raws = await fetch_layer_970()
     if not raws:
         # Fail loudly (the Lambda then fails and retries) instead of reporting a silent success.
         raise AppError("GIS_UNAVAILABLE", "GIS returned no parking lots", 502)
-    return await ingest_lots(session, raws)
+    return await ingest_lots(session, raws, collection_cycle_id=x_collection_cycle_id)
 
 
 @router.get("/search", response_model=LotSearchResult)

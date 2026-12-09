@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -37,6 +38,7 @@ async def ingest_lots(
     raws: list[GISLotRaw],
     now: datetime | None = None,
     source: str = "live",
+    collection_cycle_id: uuid.UUID | None = None,
 ) -> dict[str, int]:
     """Upsert lots and record one snapshot per lot (``source``: live | sample). Commits.
 
@@ -76,8 +78,7 @@ async def ingest_lots(
         observed_at = now if source == "sample" else _gis_observed_at(raw.observed_at, now)
         status = raw.status if observed_at is not None else LotStatus.UNKNOWN
         snapshots += 1
-        session.add(
-            OccupancySnapshot(
+        snapshot = OccupancySnapshot(
                 lot_id=values["id"],
                 # An UNKNOWN marker records when the poll found no usable observation.
                 observed_at=observed_at or now,
@@ -85,8 +86,26 @@ async def ingest_lots(
                 status=status,
                 confidence=0.0 if status == LotStatus.UNKNOWN else 1.0,
                 source=source,
+                collection_cycle_id=collection_cycle_id,
             )
-        )
+        if collection_cycle_id is None:
+            session.add(snapshot)
+        else:
+            snapshot_stmt = insert(OccupancySnapshot).values(
+                lot_id=snapshot.lot_id,
+                observed_at=snapshot.observed_at,
+                fetched_at=snapshot.fetched_at,
+                status=snapshot.status,
+                confidence=snapshot.confidence,
+                source=snapshot.source,
+                collection_cycle_id=collection_cycle_id,
+            )
+            inserted = await session.execute(
+                snapshot_stmt.on_conflict_do_nothing(
+                    constraint="uq_snapshot_cycle_lot"
+                ).returning(OccupancySnapshot.id)
+            )
+            snapshots -= 1 - int(inserted.scalar_one_or_none() is not None)
     await session.flush()
     stats = await refresh_real_stats(session, [lot_id_for(raw.lot_id) for raw in raws], now)
     await session.commit()
