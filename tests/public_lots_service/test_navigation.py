@@ -30,10 +30,12 @@ class RoutesClient:
             response
             if response is not None
             else {
-                "Routes": [{
-                    "Summary": {"Duration": 1860},
-                    "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
-                }]
+                "Routes": [
+                    {
+                        "Summary": {"Duration": 1860},
+                        "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
+                    }
+                ]
             }
         )
         self.request: dict | None = None
@@ -313,10 +315,12 @@ _PEDESTRIAN_NESTED = {
 }
 
 _PEDESTRIAN_TOP_LEVEL = {
-    "Routes": [{
-        "Summary": {"Duration": 300},
-        "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.802, 32.1]]}}],
-    }]
+    "Routes": [
+        {
+            "Summary": {"Duration": 300},
+            "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.802, 32.1]]}}],
+        }
+    ]
 }
 
 
@@ -358,9 +362,9 @@ def test_walking_rejects_invalid_duration_values(
                     "Legs": [
                         {
                             "PedestrianLegDetails": {
-                            "Summary": {"Overview": {"Duration": duration}},
-                            "Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]},
-                        }
+                                "Summary": {"Overview": {"Duration": duration}},
+                                "Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]},
+                            }
                         }
                     ]
                 }
@@ -368,10 +372,12 @@ def test_walking_rejects_invalid_duration_values(
         }
     else:
         response = {
-            "Routes": [{
-                "Summary": {"Duration": duration},
-                "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
-            }]
+            "Routes": [
+                {
+                    "Summary": {"Duration": duration},
+                    "Legs": [{"Geometry": {"LineString": [[34.8, 32.1], [34.81, 32.1]]}}],
+                }
+            ]
         }
     with pytest.raises(AppError) as error:
         walking_seconds(RoutesClient(response), (32.1, 34.8), (32.2, 34.9))

@@ -7,7 +7,7 @@ import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
 import { Map, MARKER_COLORS } from "../components/Map";
-import type { MapMarker } from "../components/Map";
+import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
 import type { OriginCoords } from "../components/OriginSelector";
 import { LotComparePanel } from "../components/LotComparePanel";
@@ -153,6 +153,7 @@ export function SearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Results | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [walkingRouteId, setWalkingRouteId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllLots, setShowAllLots] = useState(false);
   const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
@@ -192,6 +193,7 @@ export function SearchPage() {
     setBusy(false);
     setResults(null);
     setSelected(null);
+    setWalkingRouteId(null);
     setCompareIds([]);
     setError(null);
   }
@@ -733,6 +735,12 @@ export function SearchPage() {
       label: he.listing.title,
     })),
   ];
+  const walkingRoutes: MapPolyline[] = (results?.recommendations ?? [])
+    .filter((lot) => lot.lot_id === walkingRouteId && (lot.walking.geometry?.length ?? 0) > 1)
+    .map((lot) => ({
+      id: `walking:${lot.lot_id}`,
+      positions: lot.walking.geometry!.map(({ lat, lon }) => [lat, lon] as [number, number]),
+    }));
 
   return (
     <div className="search-layout">
@@ -986,6 +994,7 @@ export function SearchPage() {
         <Map
           center={mapCenter}
           markers={markers}
+          polylines={walkingRoutes}
           pin={confirmedDest}
           originPin={origin}
           pendingPin={pendingPin}
@@ -1078,6 +1087,10 @@ export function SearchPage() {
                       )
                     }
                     walkingDestination={confirmedDest}
+                    onShowWalkingRoute={() => {
+                      setSelected(`lot:${r.lot_id}`);
+                      setWalkingRouteId(r.lot_id);
+                    }}
                   />
                 ))}
               </div>

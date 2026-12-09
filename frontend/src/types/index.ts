@@ -358,6 +358,14 @@ export interface Appeal {
   id: string;
   status: AppealStatus;
   fields: Record<string, AppealField>;
+  classification?: {
+    status: "classified" | "unknown" | "unsupported" | "conflict";
+    kind: string;
+    candidates: string[];
+    normalized_authority: string | null;
+    conflicts: string[];
+    legal_procedure: null;
+  } | null;
   ground: string | null;
   facts: string | null;
   evidence: string | null;

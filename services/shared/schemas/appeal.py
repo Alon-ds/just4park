@@ -125,10 +125,29 @@ class DocumentOut(BaseModel):
     deleted: bool
 
 
+class TicketClassificationOut(BaseModel):
+    status: Literal["classified", "unknown", "unsupported", "conflict"]
+    kind: Literal[
+        "regular_parking_ticket",
+        "scooter_ticket",
+        "electric_bicycle_ticket",
+        "public_transportation_lane_ticket",
+        "municipal_enforcement_ticket",
+        "administrative_fine",
+        "unknown",
+        "unsupported",
+    ]
+    candidates: list[str]
+    normalized_authority: str | None
+    conflicts: list[str]
+    legal_procedure: None = None
+
+
 class AppealOut(BaseModel):
     id: uuid.UUID
     status: str
     fields: dict[str, FieldOut]
+    classification: TicketClassificationOut | None = None
     ground: str | None
     facts: str | None
     evidence: str | None

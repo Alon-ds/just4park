@@ -52,7 +52,7 @@ _PATTERNS: tuple[tuple[TicketKind, re.Pattern[str]], ...] = (
     ),
     (
         TicketKind.PARKING,
-        re.compile(r"\b(?:parking\s*ticket|parking\s*violation|דוח\s*חניה)\b", re.I),
+        re.compile(r"\b(?:parking(?:\s*ticket|\s*violation)?|דוח\s*חניה)\b|חניה", re.I),
     ),
 )
 

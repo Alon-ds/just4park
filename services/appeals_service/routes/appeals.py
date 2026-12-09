@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import appeals as svc
 from services.appeals_service.services import drafting, storage
+from services.appeals_service.services.classification import classify_ticket, classification_dict
 from services.appeals_service.services.autofill import PROFILES
 from services.appeals_service.services.rules import AUTHORITIES, GROUNDS
 from services.shared.auth import get_current_user
@@ -42,12 +43,20 @@ def _rule(r: object) -> RuleOut:
 
 async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     rv = svc.review_for(appeal)
+    fields = appeal.fields or {}
+    authority_value = (fields.get("authority") or {}).get("value")
+    reason_value = (fields.get("violation_reason") or {}).get("value")
+    classification = classify_ticket(
+        authority=authority_value if isinstance(authority_value, str) else None,
+        violation_reason=reason_value if isinstance(reason_value, str) else None,
+    )
     draft = await svc.current_draft(session, appeal.id)
     doc = await svc.get_document(session, appeal.id)
     return AppealOut(
         id=appeal.id,
         status=appeal.status.value,
-        fields={k: FieldOut(**v) for k, v in (appeal.fields or {}).items()},
+        fields={k: FieldOut(**v) for k, v in fields.items()},
+        classification=classification_dict(classification),
         ground=appeal.ground,
         facts=appeal.user_facts,
         evidence=(appeal.answers or {}).get("evidence"),

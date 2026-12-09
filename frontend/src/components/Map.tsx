@@ -2,7 +2,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
-import { CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { LotStatus } from "../types";
 
@@ -19,6 +19,11 @@ export interface MapMarker {
   label: ReactNode;
 }
 
+export interface MapPolyline {
+  id: string;
+  positions: [number, number][];
+}
+
 export const MARKER_COLORS: Record<MarkerKind, string> = {
   AVAILABLE: "#16a34a",
   LIMITED: "#eab308",
@@ -31,6 +36,7 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
 interface Props {
   center?: [number, number];
   markers?: MapMarker[];
+  polylines?: MapPolyline[];
   /** Destination / picked point, drawn as a ring. */
   pin?: { lat: number; lon: number } | null;
   originPin?: { lat: number; lon: number } | null;
@@ -82,6 +88,7 @@ function pinIcon(color: string, selected: boolean): L.DivIcon {
 export function Map({
   center = TEL_AVIV_CENTER,
   markers = [],
+  polylines = [],
   pin,
   originPin,
   pendingPin,
@@ -133,6 +140,9 @@ export function Map({
           pathOptions={{ color: "#2563eb", weight: 3, dashArray: "4 4", fillOpacity: 0.15 }}
         />
       )}
+      {polylines.map((route) => (
+        <Polyline key={route.id} positions={route.positions} pathOptions={{ color: "#2563eb", weight: 5 }} />
+      ))}
       {markers.map((m) => (
         <Marker
           key={m.id}

@@ -63,6 +63,7 @@ interface Props {
   onToggleCompare?: () => void;
   compareDisabled?: boolean;
   walkingDestination?: { lat: number; lon: number } | null;
+  onShowWalkingRoute?: () => void;
 }
 
 function formatDuration(minutes: number | null): string | null {
@@ -70,7 +71,7 @@ function formatDuration(minutes: number | null): string | null {
   return he.lot.minutes(minutes);
 }
 
-export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination }: Props) {
+export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const [showForecastFactors, setShowForecastFactors] = useState(false);
   const prediction = lot.arrival_prediction;
@@ -232,7 +233,12 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
       )}
 
       <div className="booking-actions">
-        {walkingDestination && lot.walking.status === "exact" && (
+        {lot.walking.status === "exact" && lot.walking.geometry && lot.walking.geometry.length > 1 && onShowWalkingRoute && (
+          <button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); onShowWalkingRoute(); }}>
+            {he.lot.walkingRoute}
+          </button>
+        )}
+        {walkingDestination && lot.walking.status === "exact" && (!lot.walking.geometry || lot.walking.geometry.length < 2) && (
           <a className="btn secondary" href={`https://www.google.com/maps/dir/?api=1&origin=${lot.lat},${lot.lon}&destination=${walkingDestination.lat},${walkingDestination.lon}&travelmode=walking`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
             {he.lot.walkingRoute}
           </a>

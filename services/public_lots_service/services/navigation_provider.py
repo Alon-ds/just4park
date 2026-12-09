@@ -170,9 +170,7 @@ def _extract_pedestrian_route(
     return duration, distance_meters, geometry
 
 
-def _surface_distance_m(
-    start: tuple[float, float], end: tuple[float, float]
-) -> float:
+def _surface_distance_m(start: tuple[float, float], end: tuple[float, float]) -> float:
     """Great-circle segment length in meters between route-geometry coordinates."""
     lat1, lon1 = map(math.radians, start)
     lat2, lon2 = map(math.radians, end)

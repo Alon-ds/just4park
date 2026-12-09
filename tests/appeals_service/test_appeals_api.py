@@ -48,6 +48,9 @@ async def test_upload_extracts_fields_with_uncertainty(
     assert body["status"] == "extracted"
     assert body["extraction_ok"] is True
     assert body["fields"]["ticket_number"]["value"] == "12345678"
+    assert body["classification"]["kind"] == "regular_parking_ticket"
+    assert body["classification"]["normalized_authority"] == "tel_aviv"
+    assert body["classification"]["legal_procedure"] is None
     assert body["fields"]["vehicle_plate"]["uncertain"] is True
     assert body["document"]["deleted"] is False
     assert fake_extractor.calls == [("image/png", PNG)]

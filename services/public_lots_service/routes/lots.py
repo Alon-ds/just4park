@@ -53,6 +53,7 @@ from services.shared.schemas.search_v2 import (
     AvailabilityEvidenceSchema,
     AvailabilitySource,
     AvailabilityTier,
+    CoordV2,
     CurrentOccupancySchema,
     JourneyLegSchema,
     ParkingKind,
