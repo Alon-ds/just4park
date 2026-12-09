@@ -49,8 +49,17 @@ const appeal = (status: string, extractionOk: boolean) => ({
   disclaimer: meta.disclaimer,
 });
 
-async function installApiMock(page: Page, options: { failExtraction?: boolean } = {}) {
-  let current = options.failExtraction ? appeal("uploaded", false) : appeal("extracted", true);
+async function installApiMock(page: Page, options: { failExtraction?: boolean; legacyResponse?: boolean } = {}) {
+  let current = options.legacyResponse
+    ? appeal("confirmed", true)
+    : options.failExtraction ? appeal("uploaded", false) : appeal("extracted", true);
+  if (options.legacyResponse) {
+    delete current.responses;
+    delete current.case_summary;
+    delete current.review.questionnaire;
+    delete current.evidence_documents;
+    for (const field of Object.values(current.fields)) delete field.validation_status;
+  }
   const apiErrors: string[] = [];
   await page.route("**/api/users/auth/me", (route) => route.fulfill({ json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] } }));
   await page.route("**/api/appeals/v1/appeals/meta", (route) => route.fulfill({ json: meta }));
@@ -152,4 +161,19 @@ test("Appeals displays failed extraction and still supports manual entry", async
   await expect(page.getByText(appeals.extractionFailed)).toBeVisible();
   await expect(page.getByRole("button", { name: appeals.retryExtraction })).toBeVisible();
   await expect(page.getByTestId("field-ticket_number").locator("input")).toHaveValue("");
+});
+
+test("Appeals opens a historical confirmed appeal without optional fields", async ({ page }, testInfo) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installApiMock(page, { legacyResponse: true });
+  await page.goto("/appeals");
+  await page.getByRole("button", { name: appeals.open }).click();
+  await expect(page.getByTestId("field-ticket_number").locator("input")).toHaveValue("0000123456");
+  await expect(page.getByTestId("field-authority").locator("select")).toHaveValue("tel_aviv");
+  await expect(page.getByTestId("deadline-unknown")).toBeVisible();
+  await expect(page.getByLabel(appeals.upload)).toHaveCount(0);
+  await expect(page.getByLabel("העלה מסמך תומך")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("appeals-historical-confirmed.png"), fullPage: true });
 });

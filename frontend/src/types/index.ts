@@ -328,7 +328,7 @@ export interface AppealField {
   uncertain: boolean;
   problem: string | null;
   source: "extracted" | "user" | "inferred_location";
-  validation_status:
+  validation_status?:
     | "valid"
     | "low_confidence"
     | "missing"
@@ -391,14 +391,14 @@ export interface Appeal {
   ground: string | null;
   facts: string | null;
   evidence: string | null;
-  responses: Record<string, string>;
-  case_summary: string;
+  responses?: Record<string, string>;
+  case_summary?: string;
   review: {
     deadline: { deadline: string; days_left: number; status: "ok" | "soon" | "passed" } | null;
     route: AppealRule | null;
     rules: AppealRule[];
     questions: AppealQuestion[];
-    questionnaire: AppealQuestionnaireField[];
+    questionnaire?: AppealQuestionnaireField[];
     warnings: string[];
     can_draft: boolean;
   };
@@ -410,7 +410,7 @@ export interface Appeal {
     purge_after: string;
     deleted: boolean;
   } | null;
-  evidence_documents: {
+  evidence_documents?: {
     id: string;
     content_type: string;
     size_bytes: number;

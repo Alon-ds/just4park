@@ -303,6 +303,33 @@ describe("AppealsPage", () => {
     expect(await screen.findByText(/application\/pdf/)).toBeInTheDocument();
   });
 
+  it("opens a historical confirmed appeal without newer optional response fields", async () => {
+    const historical = {
+      ...extracted,
+      status: "confirmed" as const,
+      fields: Object.fromEntries(
+        Object.entries(extracted.fields).map(([key, value]) => {
+          const { validation_status: _validationStatus, ...legacyField } = value;
+          return [key, legacyField];
+        }),
+      ),
+      review: { ...extracted.review, questionnaire: undefined },
+      evidence_documents: undefined,
+      classification: undefined,
+      responses: undefined,
+      case_summary: undefined,
+    } as unknown as Appeal;
+
+    await openWith(historical);
+
+    expect(screen.getByDisplayValue("12345678")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("250")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: heAppeals.supportingEvidence })).toBeNull();
+    expect(screen.queryByLabelText(heAppeals.uploadEvidence)).toBeNull();
+    expect(screen.getByTestId("field-ticket_number")).toHaveTextContent(t.fieldStatus.valid);
+    expect(screen.getByTestId("deadline-unknown")).toBeInTheDocument();
+  });
+
   it("blocks approval while placeholders remain", async () => {
     await openWith(drafted);
     expect(screen.getByTestId("placeholders")).toHaveTextContent("[\u05e9\u05dd \u05de\u05dc\u05d0]");

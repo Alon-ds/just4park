@@ -355,6 +355,35 @@ def test_appeals_migration_guard_accepts_only_the_isolated_tmpfs_database() -> N
     )
 
 
+def test_runtime_migration_rehearsal_profile_is_explicitly_guarded() -> None:
+    from scripts.database_target_guard import (
+        APPEALS_RUNTIME_MIGRATION_REHEARSAL,
+        validate_migration_target,
+    )
+
+    project, database, username, container, port = APPEALS_RUNTIME_MIGRATION_REHEARSAL
+    expected = "abc1234-dirty"
+    target = _appeals_test_migration_target(
+        url_port=port,
+        url_database=database,
+        url_username=username,
+        database_name=database,
+        database_user=username,
+        database_owner=username,
+        git_revision=expected,
+        compose=replace(
+            _appeals_test_migration_target().compose,
+            project=project,
+            container_name=container,
+            source_revision=expected,
+            published_endpoints=(("127.0.0.1", port, 5432),),
+        ),
+    )
+    validate_migration_target(
+        target, repository_root="/workspace/just4park", expected_revision=expected
+    )
+
+
 def test_appeals_migration_guard_rejects_wrong_project_branch_and_privileged_role() -> None:
     from scripts.database_target_guard import validate_migration_target
 

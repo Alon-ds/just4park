@@ -307,6 +307,9 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       {FIELD_ORDER.map((k) => {
         const f = appeal.fields[k];
         const isMissingRequired = REQUIRED.has(k) && !values[k];
+        const validationStatus = f?.validation_status ?? (
+          !f?.value ? "missing" : f.uncertain ? "low_confidence" : "valid"
+        );
         return (
           <label key={k} data-testid={`field-${k}`}>
             <span className="label">
@@ -317,7 +320,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {f?.source === "inferred_location" && (
                 <span className="muted small">{t.inferredLocation}</span>
               )}
-              {f && <span className="muted small">{t.fieldStatus[f.validation_status]}</span>}
+              {f && <span className="muted small">{t.fieldStatus[validationStatus]}</span>}
             </span>
             {k === "authority" ? (
               <select
@@ -416,6 +419,8 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
     setResponses(appeal.responses ?? {});
   }, [appeal.id, appeal.ground, appeal.facts, appeal.evidence, appeal.responses]);
   const rv = appeal.review;
+  const questionnaire = rv.questionnaire ?? [];
+  const evidenceDocuments = appeal.evidence_documents;
   return (
     <div className="card stack">
       <h2>{t.stepQuestions}</h2>
@@ -481,7 +486,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <span className="label">{t.evidence}</span>
           <input value={evidence} onChange={(e) => setEvidence(e.target.value)} />
         </label>
-        {rv.questionnaire.map((question) => (
+        {questionnaire.map((question) => (
           <label key={question.key} data-testid={`questionnaire-${question.key}`}>
             <span className="label">{question.label}{question.required ? " *" : ""}</span>
             {question.input_type === "choice" ? (
@@ -513,7 +518,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
             <pre>{appeal.case_summary}</pre>
           </div>
         )}
-        <section className="stack" aria-label={heAppeals.supportingEvidence}>
+        {evidenceDocuments && <section className="stack" aria-label={heAppeals.supportingEvidence}>
           <h3>{heAppeals.supportingEvidence}</h3>
           <label>
             <span className="label">{heAppeals.uploadEvidence}</span>
@@ -537,7 +542,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           >
             {heAppeals.uploadEvidence}
           </button>
-          {appeal.evidence_documents.map((document) => (
+          {evidenceDocuments.map((document) => (
             <div className="row" key={document.id}>
               <span>{document.content_type} · {Math.ceil(document.size_bytes / 1024)} KB</span>
               {document.deleted ? (
@@ -569,7 +574,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
             </div>
           ))}
           <p className="muted small">{heAppeals.evidenceUploaded}</p>
-        </section>
+        </section>}
         <div className="booking-actions">
           <button type="submit" disabled={busy || !ground}>
             {t.saveAnswers}

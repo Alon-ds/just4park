@@ -11,6 +11,7 @@ from alembic import context
 from scripts.database_target_guard import (
     APPEALS_MIGRATION_TEST,
     APPEALS_MIGRATION_TEST_V2,
+    APPEALS_RUNTIME_MIGRATION_REHEARSAL,
     current_git_branch,
     expected_source_revision,
     inspect_compose_postgres,
@@ -116,7 +117,11 @@ def validate_migration_connection(connection: Connection) -> None:
                 next(
                     (
                         profile[3]
-                        for profile in (APPEALS_MIGRATION_TEST, APPEALS_MIGRATION_TEST_V2)
+                        for profile in (
+                            APPEALS_MIGRATION_TEST,
+                            APPEALS_MIGRATION_TEST_V2,
+                            APPEALS_RUNTIME_MIGRATION_REHEARSAL,
+                        )
                         if environment == "appeals_test" and configured_url.database == profile[1]
                     ),
                     "appeals-sprint02-test-postgres-1"

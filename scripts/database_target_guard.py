@@ -37,6 +37,13 @@ APPEALS_MIGRATION_TEST_V2 = (
     "appeals-sprint03-verify-v2-postgres-1",
     55466,
 )
+APPEALS_RUNTIME_MIGRATION_REHEARSAL = (
+    "appeals-runtime-migration-rehearsal",
+    "appeals_runtime_migration_rehearsal",
+    "appeals_runtime_migration_runner",
+    "appeals-runtime-migration-rehearsal-postgres-1",
+    55475,
+)
 APPEALS_SERVICE_TEST = (
     "appeals-sprint03-verify-v2",
     "appeals_sprint03_service_test",
@@ -252,6 +259,7 @@ def validate_migration_target(
             ),
             APPEALS_MIGRATION_TEST,
             APPEALS_MIGRATION_TEST_V2,
+            APPEALS_RUNTIME_MIGRATION_REHEARSAL,
             APPEALS_SERVICE_TEST,
         )
         profile = next(
