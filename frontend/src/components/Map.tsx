@@ -141,7 +141,7 @@ export function Map({
         />
       )}
       {polylines.map((route) => (
-        <Polyline key={route.id} positions={route.positions} pathOptions={{ color: "#2563eb", weight: 5 }} />
+        <Polyline key={route.id} positions={route.positions} pathOptions={{ color: "#2563eb", weight: 5, className: "walking-route-path" }} />
       ))}
       {markers.map((m) => (
         <Marker

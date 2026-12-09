@@ -136,6 +136,25 @@ def apply_hard_constraints(
     return HardConstraintResult(passed=passed, removed=removed)
 
 
+def apply_max_walking_distance(
+    candidates: list[CandidateV2], max_distance_m: int | None
+) -> HardConstraintResult:
+    """Filter strictly by verified route distance; never treat a missing value as zero."""
+    if max_distance_m is None:
+        return HardConstraintResult(passed=list(candidates), removed=[])
+    passed: list[CandidateV2] = []
+    removed: list[tuple[CandidateV2, str]] = []
+    for candidate in candidates:
+        distance = candidate.walk_distance_m
+        if distance is None or not math.isfinite(distance) or distance < 0:
+            removed.append((candidate, "walking route distance unavailable"))
+        elif distance > max_distance_m:
+            removed.append((candidate, "exceeds maximum walking distance"))
+        else:
+            passed.append(candidate)
+    return HardConstraintResult(passed=passed, removed=removed)
+
+
 # ---------------------------------------------------------------------------
 # Scoring
 # ---------------------------------------------------------------------------

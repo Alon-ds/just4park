@@ -177,6 +177,39 @@ test("reset filters clears optional criteria and searches again while preserving
   await expect(page.getByRole("spinbutton", { name: he.search.maxPrice })).toHaveValue("");
 });
 
+test("walking route action renders the provider geometry on the map", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
+  }));
+  await page.route("**/api/users/v1/routines", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/users/v1/saved-locations", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/marketplace/v1/listings/search**", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({
+    json: {
+      ...response("Walkable fixture"),
+      recommendations: [{
+        ...lot,
+        walking: {
+          duration_seconds: 480, status: "exact", provider: "amazon_location_routes_v2",
+          distance_meters: 640, calculated_at: new Date().toISOString(),
+          geometry: [{ lat: 32.08, lon: 34.79 }, { lat: 32.081, lon: 34.791 }, { lat: 32.082, lon: 34.792 }],
+        },
+      }],
+    },
+  }));
+  await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
+  await page.goto("/");
+  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
+  await destination.fill("איכילוב");
+  await page.getByRole("option").first().click();
+  await page.locator("form button[type='submit']").click();
+  const card = page.getByTestId("recommended-lot-card");
+  await expect(card).toContainText("640");
+  await expect(card).toContainText(he.lot.walkingDistanceCategories.medium);
+  await card.getByRole("button", { name: he.lot.walkingRoute }).click();
+  await expect(page.locator(".walking-route-path")).toBeVisible();
+});
+
 test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }, testInfo) => {
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },

@@ -369,16 +369,12 @@ async def search_v2(
         degradation_messages.append("routing disabled by server policy")
 
     if body.max_walking_distance_m is not None:
-        before_filter = len(routed)
-        routed = [
-            c
-            for c in routed
-            if c.walk_distance_m is not None and c.walk_distance_m <= body.max_walking_distance_m
-        ]
-        if len(routed) != before_filter:
-            constraint_messages.append(
-                "lots without a verified walking route or beyond the walking distance limit were excluded"
-            )
+        walking_constraint = ranking_v2.apply_max_walking_distance(
+            routed, body.max_walking_distance_m
+        )
+        for _, reason in walking_constraint.removed:
+            constraint_messages.append(reason)
+        routed = walking_constraint.passed
 
     candidate_arrivals: dict[str, datetime | None] = {
         candidate.lot_id: body.arrival_at

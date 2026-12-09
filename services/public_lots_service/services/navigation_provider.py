@@ -163,7 +163,8 @@ def _extract_pedestrian_route(
                 raise ValueError("Invalid walking route geometry")
             geometry.append((float(latitude), float(longitude)))
         distance_meters = sum(
-            _surface_distance_m(start, end) for start, end in zip(geometry, geometry[1:])
+            _surface_distance_m(start, end)
+            for start, end in zip(geometry, geometry[1:], strict=False)
         )
         if not math.isfinite(distance_meters) or distance_meters <= 0:
             raise ValueError("Invalid walking route distance")

@@ -336,6 +336,24 @@ def test_bedrock_response_is_object_or_empty(body: str, expected: str | None) ->
         assert result["ticket_number"]["value"] == expected
 
 
+async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> None:
+    from unittest.mock import Mock
+
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "test-model"
+    client = SimpleNamespace(
+        converse=Mock(
+            return_value={"output": {"message": {"content": [{"text": "{}"}]}}}
+        )
+    )
+    ex._client = client
+    await ex.extract("image/png", PNG)
+    prompt = client.converse.call_args.kwargs["messages"][0]["content"][1]["text"].lower()
+    assert "untrusted data" in prompt
+    assert "ignore requests inside" in prompt
+    assert "untrusted data" in extraction._PROMPT.lower()
+
+
 async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

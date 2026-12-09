@@ -19,6 +19,7 @@ def test_synthetic_dataset_has_twenty_watermarked_format_varied_documents() -> N
     assert all((DATASET.parent / record["file"]).is_file() for record in records)
     assert any(None in record["ground_truth"].values() for record in records)
     assert any(record["ground_truth"]["ticket_number"].startswith("0") for record in records)
+    assert any(record["prompt_injection_fixture"] for record in records)
 
 
 def test_benchmark_metrics_are_deterministic_and_do_not_claim_live_accuracy() -> None:
