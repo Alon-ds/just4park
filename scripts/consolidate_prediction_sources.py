@@ -335,8 +335,8 @@ def write_dataset(
     )
     distribution_path.chmod(0o600)
     manifest = {
-        "dataset_version": "prediction-v3-consolidated-1",
-        "feature_schema_version": "prediction-v3-asof-1",
+        "dataset_version": "prediction-v3-consolidated-2",
+        "feature_schema_version": "prediction-v3-asof-2",
         "asof_policy_version": "observed_at_le_fetched_at; source observation key lot_id+observed_at+source; earliest real_gis fetch wins",
         "row_counts": counts,
         "provenance_policy": {

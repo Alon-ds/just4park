@@ -80,7 +80,8 @@ def build_feature_vector(
     neighbor_pressure: float,
     lot_zone: str,
     now: datetime,
-) -> dict[str, float] | None:
+    closure_active: bool | None = None,
+) -> dict[str, float | None] | None:
     """Return a named feature dict for scikit-learn, or None on stale/unknown data.
 
     The 'available' key carries the binary label (1.0=available, 0.0=unavailable).
@@ -108,7 +109,7 @@ def build_feature_vector(
         "culture": float(lot_zone == "culture"),
         "holiday": float(holiday),
         "event": float(event_pressure),
-        "closure": 0.0,
+        "closure": None if closure_active is None else float(closure_active),
         "neighbor_pressure": float(neighbor_pressure),
         # Binary availability label (heuristic from categorical status, not measured)
         "available": 1.0 if available else 0.0,

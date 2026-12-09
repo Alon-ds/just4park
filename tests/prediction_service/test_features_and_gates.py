@@ -295,6 +295,19 @@ def test_build_returns_full_feature_set_for_fresh_known_data() -> None:
     assert set(result.keys()) == expected_keys
 
 
+def test_missing_closure_coverage_remains_null_and_verified_input_is_binary() -> None:
+    missing = build_feature_vector(FRESH_ATTRS, 2, 0.0, 0.5, 0.2, "nightlife", NOW)
+    active = build_feature_vector(
+        FRESH_ATTRS, 2, 0.0, 0.5, 0.2, "nightlife", NOW, closure_active=True
+    )
+    clear = build_feature_vector(
+        FRESH_ATTRS, 2, 0.0, 0.5, 0.2, "nightlife", NOW, closure_active=False
+    )
+    assert missing is not None and missing["closure"] is None
+    assert active is not None and active["closure"] == 1.0
+    assert clear is not None and clear["closure"] == 0.0
+
+
 def test_build_no_occupancy_key_in_feature_vector() -> None:
     """M1: feature vector must not contain 'occupancy' — it is a categorical label, not measured."""
     result = build_feature_vector(FRESH_ATTRS, 0, 0.0, 0.0, 0.0, "office", NOW)

@@ -70,9 +70,9 @@ def validate_migration_connection(connection: Connection) -> None:
     """Verify full database and checkout identity before Alembic mutates it."""
     environment = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
     ci = os.environ.get("CI", "").lower() == "true"
-    if environment not in {"development", "ci"}:
+    if environment not in {"development", "ci", "appeals_test"}:
         raise RuntimeError("Refusing migration: set an approved database class")
-    if environment == "ci" and not ci:
+    if environment in {"ci", "appeals_test"} and not ci and environment == "ci":
         raise RuntimeError("Refusing CI migration outside CI")
     if environment == "development" and ci:
         raise RuntimeError("Refusing development migration inside CI")
@@ -108,7 +108,15 @@ def validate_migration_connection(connection: Connection) -> None:
         url_username=configured_url.username or "",
         row=identity,
         known_schema_revisions=known_revisions,
-        compose=None if ci else inspect_compose_postgres(),
+        compose=(
+            None
+            if ci
+            else inspect_compose_postgres(
+                "appeals-sprint02-test-postgres-1"
+                if environment == "appeals_test"
+                else "just4park-postgres-1"
+            )
+        ),
         git_revision=expected_revision,
         git_branch=current_git_branch(root),
     )

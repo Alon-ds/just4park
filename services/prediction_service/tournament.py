@@ -398,7 +398,11 @@ def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
         "weekday_hour_empirical": _Frequency([["target_weekday", "target_hour"]]).fit(train),
         "recency_weighted": _RecencyFrequency(["lot_id"]).fit(train),
         "hierarchical_smoothed": _Frequency(
-            [["target_weekday", "target_hour"], ["lot_id"], ["lot_id", "target_weekday", "target_hour"]]
+            [
+                ["target_weekday", "target_hour"],
+                ["lot_id"],
+                ["lot_id", "target_weekday", "target_hour"],
+            ]
         ).fit(train),
         "persistence": _Persistence(),
         "seasonal_mean": _Frequency([["lot_id"], ["lot_id", "target_weekday", "target_hour"]]).fit(

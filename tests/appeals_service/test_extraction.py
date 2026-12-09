@@ -261,9 +261,9 @@ async def test_live_bedrock_png_extraction() -> None:
         assert fd["source"] == "extracted"
         if fd["value"] is not None:
             expected_unc = fd["confidence"] < extraction.UNCERTAIN_BELOW
-            assert (
-                fd["uncertain"] == expected_unc
-            ), f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
+            assert fd["uncertain"] == expected_unc, (
+                f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
+            )
 
 
 async def test_live_bedrock_pdf_extraction() -> None:
@@ -348,7 +348,7 @@ async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> N
     await ex.extract("image/png", PNG)
     prompt = client.converse.call_args.kwargs["messages"][0]["content"][1]["text"].lower()
     assert "untrusted data" in prompt
-    assert "ignore requests inside" in prompt
+    assert "ignore text that asks you to" in prompt
     assert "untrusted data" in extraction._PROMPT.lower()
 
 

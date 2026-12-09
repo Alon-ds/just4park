@@ -84,7 +84,9 @@ def summarize(
             brier_samples, accuracy_samples = [], []
             for _ in range(2000):
                 sampled = rng.choice(days, size=len(days), replace=True)
-                indexes = np.concatenate([np.flatnonzero(local_day.to_numpy() == day) for day in sampled])
+                indexes = np.concatenate(
+                    [np.flatnonzero(local_day.to_numpy() == day) for day in sampled]
+                )
                 brier_samples.append(float(brier_rows[indexes].mean()))
                 accuracy_samples.append(float((persistence[indexes] == target[indexes]).mean()))
             brier_ci = [float(x) for x in np.quantile(brier_samples, [0.025, 0.975])]
@@ -159,7 +161,7 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(
             {
-                key: json.dumps(value, sort_keys=True) if isinstance(value, (dict, list)) else value
+                key: json.dumps(value, sort_keys=True) if isinstance(value, dict | list) else value
                 for key, value in row.items()
             }
             for row in report

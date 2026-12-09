@@ -75,9 +75,7 @@ def test_fresh_refetch_separates_poll_freshness_from_status_duration() -> None:
     )
     examples = t.build_examples(t.normalize(raw), horizon_minutes=10, issue_stride_minutes=10)
 
-    row = examples.loc[
-        examples["as_of"] == START + pd.to_timedelta(11 * 60 + 20, unit="s")
-    ]
+    row = examples.loc[examples["as_of"] == START + pd.to_timedelta(11 * 60 + 20, unit="s")]
     assert len(row) == 1
     assert row.iloc[0]["cur_available"] == 1
     assert row.iloc[0]["age_seconds"] == pytest.approx(60)
@@ -229,9 +227,11 @@ def test_baseline_candidates_cover_global_lot_time_recency_and_smoothing() -> No
             "target": [1, 1, 0, 0],
             "cur_available": [1, 0, 1, 0],
             "cur_limited": [0, 0, 0, 0],
-            **{feature: [0.0] * 4 for feature in t.FEATURES if feature not in {
-                "cur_available", "cur_limited"
-            }},
+            **{
+                feature: [0.0] * 4
+                for feature in t.FEATURES
+                if feature not in {"cur_available", "cur_limited"}
+            },
         }
     )
     models = t._fit_candidates(train)

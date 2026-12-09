@@ -18,6 +18,11 @@ TEST_USER = "j4p_test_runner"
 CI_TEST_USER = "just4park_test_runner"
 POSTGRES_CONTAINER = "just4park-postgres-1"
 POSTGRES_SERVICE = "postgres"
+APPEALS_TEST_PROJECT = "appeals-sprint02-test"
+APPEALS_TEST_DATABASE = "appeals_sprint02_test"
+APPEALS_TEST_USER = "appeals_sprint02_runner"
+APPEALS_TEST_CONTAINER = "appeals-sprint02-test-postgres-1"
+APPEALS_TEST_PORT = 55463
 
 
 @dataclass(frozen=True)
@@ -29,6 +34,7 @@ class ComposeTarget:
     source_revision: str
     network_addresses: tuple[str, ...]
     published_endpoints: tuple[tuple[str, int, int], ...]
+    tmpfs_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -122,6 +128,7 @@ def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> Compos
         source_revision=str(labels.get("org.opencontainers.image.revision", "")),
         network_addresses=addresses,
         published_endpoints=published,
+        tmpfs_paths=tuple(sorted((record.get("HostConfig", {}).get("Tmpfs") or {}).keys())),
     )
 
 
@@ -211,6 +218,53 @@ def validate_migration_target(
             raise ValueError("CI migration requires the isolated non-superuser test database")
         if target.git_revision != expected_revision:
             raise ValueError("Git revision does not match the CI migration checkout")
+        return
+
+    if target.environment == "appeals_test" and not ci:
+        if target.git_branch != "devloper":
+            raise ValueError("Appeals test migrations are restricted to branch devloper")
+        if (
+            target.url_host.lower() != "127.0.0.1"
+            or target.url_port != APPEALS_TEST_PORT
+            or target.url_database != APPEALS_TEST_DATABASE
+            or target.url_username != APPEALS_TEST_USER
+            or target.database_name != APPEALS_TEST_DATABASE
+            or target.database_user != APPEALS_TEST_USER
+            or target.is_superuser
+            or target.database_owner != APPEALS_TEST_USER
+        ):
+            raise ValueError("Appeals test migration requires the isolated non-superuser database")
+        compose = target.compose
+        if compose is None:
+            raise ValueError("Appeals test migration requires verified Compose identity")
+        if (
+            compose.project != APPEALS_TEST_PROJECT
+            or Path(compose.working_dir).resolve() != Path(repository_root).resolve()
+            or compose.service != POSTGRES_SERVICE
+            or compose.container_name != APPEALS_TEST_CONTAINER
+            or compose.tmpfs_paths != ("/var/lib/postgresql/data",)
+            or target.git_revision != expected_revision
+            or compose.source_revision != expected_revision
+        ):
+            raise ValueError(
+                "Appeals test Compose identity, tmpfs, or source revision is not approved"
+            )
+        try:
+            server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
+            network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
+        except ValueError as exc:
+            raise ValueError("Appeals test database server address is invalid") from exc
+        if server_ip not in network_ips:
+            raise ValueError(
+                "Appeals test DB address does not belong to its inspected Compose service"
+            )
+        if not any(
+            host_port == APPEALS_TEST_PORT
+            and container_port == 5432
+            and binding_host == "127.0.0.1"
+            for binding_host, host_port, container_port in compose.published_endpoints
+        ):
+            raise ValueError("Appeals test endpoint must use the dedicated loopback port")
         return
 
     if target.environment != "development" or ci:

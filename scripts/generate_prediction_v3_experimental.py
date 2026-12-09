@@ -40,12 +40,17 @@ def _atomic_private(path: Path, content: bytes) -> None:
     path.chmod(0o600)
 
 
-def _current_features(history: pd.DataFrame, current: pd.DataFrame, issue_time: pd.Timestamp,
-                      horizon: int) -> pd.DataFrame:
+def _current_features(
+    history: pd.DataFrame, current: pd.DataFrame, issue_time: pd.Timestamp, horizon: int
+) -> pd.DataFrame:
     issue_rows = current[
         (current["record_type"] == "latest")
         & (current["fetched_at"] <= issue_time)
-        & ((issue_time - current["fetched_at"]).dt.total_seconds().between(0, t.MAX_STATE_AGE_SECONDS))
+        & (
+            (issue_time - current["fetched_at"])
+            .dt.total_seconds()
+            .between(0, t.MAX_STATE_AGE_SECONDS)
+        )
         & current["status"].isin(t.LABELS)
     ].copy()
     if issue_rows.empty:
@@ -54,9 +59,11 @@ def _current_features(history: pd.DataFrame, current: pd.DataFrame, issue_time: 
         (history["fetched_at"] <= issue_time)
         & (history["fetched_at"] > issue_time - pd.to_timedelta(60, unit="min"))
     ]
-    recent_rates = history_known.assign(
-        _available=history_known["status"].map(t.LABELS)
-    ).groupby("lot_id")["_available"].mean()
+    recent_rates = (
+        history_known.assign(_available=history_known["status"].map(t.LABELS))
+        .groupby("lot_id")["_available"]
+        .mean()
+    )
     target = issue_time + pd.to_timedelta(horizon, unit="min")
     local = target.tz_convert(t.TIMEZONE)
     hour = local.hour + local.minute / 60
@@ -72,8 +79,8 @@ def _current_features(history: pd.DataFrame, current: pd.DataFrame, issue_time: 
     issue_rows["status_duration_seconds"] = (
         issue_time - issue_rows["observed_at"]
     ).dt.total_seconds()
-    issue_rows["recent_available_share"] = issue_rows["lot_id"].map(recent_rates).fillna(
-        issue_rows["cur_available"]
+    issue_rows["recent_available_share"] = (
+        issue_rows["lot_id"].map(recent_rates).fillna(issue_rows["cur_available"])
     )
     issue_rows = issue_rows[issue_rows["status_duration_seconds"] >= 0]
     return issue_rows[["lot_id", "target_hour", *t.FEATURES]].reset_index(drop=True)
@@ -111,16 +118,21 @@ def generate(history_path: Path, current_path: Path, out_dir: Path) -> dict[str,
         calibrator = t._fit_sigmoid(
             models[best].predict(parts["calibration"]), parts["calibration"]["target"].to_numpy()
         )
-        candidates[horizon] = (best, models[best], calibrator, {
-            "examples": len(examples),
-            "train": len(parts["train"]),
-            "validation": len(parts["validation"]),
-            "calibration": len(parts["calibration"]),
-            "holdout": len(parts["holdout"]),
-            "validation_brier": scores[best],
-            "best_baseline": min(t.BASELINES, key=lambda name: scores[name]),
-            "validation_scores": scores,
-        })
+        candidates[horizon] = (
+            best,
+            models[best],
+            calibrator,
+            {
+                "examples": len(examples),
+                "train": len(parts["train"]),
+                "validation": len(parts["validation"]),
+                "calibration": len(parts["calibration"]),
+                "holdout": len(parts["holdout"]),
+                "validation_brier": scores[best],
+                "best_baseline": min(t.BASELINES, key=lambda name: scores[name]),
+                "validation_scores": scores,
+            },
+        )
 
     forecasts: list[dict[str, object]] = []
     live_status: dict[str, dict[str, object]] = {}
@@ -144,21 +156,25 @@ def generate(history_path: Path, current_path: Path, out_dir: Path) -> dict[str,
                     probability = float(t._apply_sigmoid(model.predict(features), calibrator)[0])
                     state = "experimental_model_estimate"
             arrival = issue_time + pd.to_timedelta(lead, unit="min")
-            forecasts.append({
-                "lot_id": lot_id,
-                "issued_at": issue_time.isoformat(),
-                "arrival_at": arrival.isoformat(),
-                "lead_minutes": lead,
-                "availability_probability": probability,
-                "estimate_state": state,
-                "model_horizon_minutes": horizon,
-                "model_name": model_name,
-                "current_status": current_row["status"],
-                "occupancy_fetched_at": current_row["fetched_at"].isoformat(),
-                "occupancy_age_seconds": (issue_time - current_row["fetched_at"]).total_seconds(),
-                "validated_forecast": False,
-                "serving_mode": "research_only",
-            })
+            forecasts.append(
+                {
+                    "lot_id": lot_id,
+                    "issued_at": issue_time.isoformat(),
+                    "arrival_at": arrival.isoformat(),
+                    "lead_minutes": lead,
+                    "availability_probability": probability,
+                    "estimate_state": state,
+                    "model_horizon_minutes": horizon,
+                    "model_name": model_name,
+                    "current_status": current_row["status"],
+                    "occupancy_fetched_at": current_row["fetched_at"].isoformat(),
+                    "occupancy_age_seconds": (
+                        issue_time - current_row["fetched_at"]
+                    ).total_seconds(),
+                    "validated_forecast": False,
+                    "serving_mode": "research_only",
+                }
+            )
 
     model_files = {}
     for horizon, (name, model, calibrator, metrics) in candidates.items():
@@ -189,7 +205,9 @@ def generate(history_path: Path, current_path: Path, out_dir: Path) -> dict[str,
         "candidate_models": model_files,
         "current_binary_fresh_lots": len(live_status),
         "forecast_rows": len(forecasts),
-        "experimental_estimate_rows": sum(r["availability_probability"] is not None for r in forecasts),
+        "experimental_estimate_rows": sum(
+            r["availability_probability"] is not None for r in forecasts
+        ),
         "unsupported_rows": sum(r["estimate_state"] == "unsupported" for r in forecasts),
         "validated_forecast_rows": 0,
         "limitations": [

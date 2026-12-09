@@ -299,3 +299,69 @@ def test_destructive_test_guard_rejects_shared_superuser() -> None:
         assert "non-superuser" in str(exc)
     else:
         raise AssertionError("superuser role must be rejected for destructive tests")
+
+
+def _appeals_test_migration_target(**changes):
+    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+
+    target = MigrationTarget(
+        environment="appeals_test",
+        url_host="127.0.0.1",
+        url_port=55463,
+        url_database="appeals_sprint02_test",
+        url_username="appeals_sprint02_runner",
+        database_name="appeals_sprint02_test",
+        database_user="appeals_sprint02_runner",
+        server_address="172.30.0.2",
+        server_port=5432,
+        git_revision="abc1234-dirty",
+        schema_revision=None,
+        known_schema_revisions=frozenset({"b7c9d1e4f602"}),
+        compose=ComposeTarget(
+            project="appeals-sprint02-test",
+            working_dir="/workspace/just4park",
+            service="postgres",
+            container_name="appeals-sprint02-test-postgres-1",
+            source_revision="abc1234-dirty",
+            network_addresses=("172.30.0.2",),
+            published_endpoints=(("127.0.0.1", 55463, 5432),),
+            tmpfs_paths=("/var/lib/postgresql/data",),
+        ),
+        git_branch="devloper",
+        is_superuser=False,
+        database_owner="appeals_sprint02_runner",
+    )
+    return replace(target, **changes)
+
+
+def test_appeals_migration_guard_accepts_only_the_isolated_tmpfs_database() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    validate_migration_target(
+        _appeals_test_migration_target(),
+        repository_root="/workspace/just4park",
+        expected_revision="abc1234-dirty",
+    )
+
+
+def test_appeals_migration_guard_rejects_wrong_project_branch_and_privileged_role() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    compose = _appeals_test_migration_target().compose
+    invalid_targets = (
+        _appeals_test_migration_target(compose=replace(compose, project="just4park")),
+        _appeals_test_migration_target(git_branch="main-1"),
+        _appeals_test_migration_target(is_superuser=True),
+        _appeals_test_migration_target(compose=replace(compose, tmpfs_paths=())),
+    )
+    for target in invalid_targets:
+        try:
+            validate_migration_target(
+                target,
+                repository_root="/workspace/just4park",
+                expected_revision="abc1234-dirty",
+            )
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unsafe Appeals migration target must be rejected")
