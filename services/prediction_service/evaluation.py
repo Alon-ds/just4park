@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from math import log
 
 OUTCOME_TOLERANCE_SECONDS = 300
-EVALUATION_HORIZONS_MINUTES = (10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880)
+EVALUATION_HORIZONS_MINUTES = (10, 30, 60, 120, 180, 360, 720, 1440, 2880)
 _BINARY_OUTCOMES = {"AVAILABLE": True, "FULL": False, "CLOSED": False}
 
 
@@ -188,11 +188,20 @@ def _cohort_metrics(
     }
 
 
+def _evaluation_horizons(rows: list[dict[str, object]]) -> tuple[int, ...]:
+    horizons = set(EVALUATION_HORIZONS_MINUTES)
+    for row in rows:
+        value = row.get("model_horizon_minutes", row.get("horizon_minutes"))
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            horizons.add(value)
+    return tuple(sorted(horizons))
+
+
 def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, object]]:
     """Score only eligible binary real outcomes; immature and LIMITED rows are excluded."""
     materialized = list(rows)
     output = []
-    for horizon in EVALUATION_HORIZONS_MINUTES:
+    for horizon in _evaluation_horizons(materialized):
         cohort = [
             row
             for row in materialized
@@ -214,11 +223,12 @@ def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, o
             outcome = row.get("outcome_available", row.get("actual_binary_outcome"))
             if isinstance(probability, int | float) and 0 <= probability <= 1:
                 issued += 1
+            if isinstance(row.get("actual_observed_at"), datetime):
+                matched += 1
             if outcome not in (True, False):
                 continue
             if not isinstance(probability, int | float) or not 0 <= probability <= 1:
                 continue
-            matched += 1
             pairs.append((float(probability), int(outcome)))
             if isinstance(row.get("persistence_probability"), int | float):
                 persistence.append(float(row["persistence_probability"]))
@@ -243,4 +253,89 @@ def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, o
                 **metrics,
             }
         )
+    return output
+
+
+def evaluate_breakdowns(
+    rows: Iterable[dict[str, object]],
+    *,
+    dimensions: tuple[str, ...] = (
+        "lot_id",
+        "current_occupancy",
+        "target_local_hour",
+        "target_day_type",
+        "fallback_level",
+    ),
+) -> list[dict[str, object]]:
+    """Return horizon metrics split by lot, status, local time/day type and fallback."""
+    materialized = [
+        row
+        for row in rows
+        if row.get("source")
+        in {"experimental_v1", "validated_model", "manifest_declared_real_gis_training_candidates"}
+    ]
+    horizons = _evaluation_horizons(materialized)
+    output: list[dict[str, object]] = []
+    for dimension in dimensions:
+        values = sorted(
+            {str(row.get(dimension, "unknown")) for row in materialized},
+            key=lambda value: (value == "None", value),
+        )
+        for value in values:
+            for horizon in horizons:
+                cohort = [
+                    row
+                    for row in materialized
+                    if str(row.get(dimension, "unknown")) == value
+                    and row.get("model_horizon_minutes", row.get("horizon_minutes")) == horizon
+                ]
+                pairs: list[tuple[float, int]] = []
+                persistence: list[float] = []
+                historical: list[float] = []
+                issued = 0
+                matched = 0
+                for row in cohort:
+                    probability = row.get(
+                        "probability_available", row.get("experimental_probability")
+                    )
+                    outcome = row.get("outcome_available", row.get("actual_binary_outcome"))
+                    if isinstance(probability, int | float) and 0 <= probability <= 1:
+                        issued += 1
+                    if isinstance(row.get("actual_observed_at"), datetime):
+                        matched += 1
+                    if (
+                        outcome not in (True, False)
+                        or not isinstance(probability, int | float)
+                        or not 0 <= probability <= 1
+                    ):
+                        continue
+                    pairs.append((float(probability), int(outcome)))
+                    if isinstance(row.get("persistence_probability"), int | float):
+                        persistence.append(float(row["persistence_probability"]))
+                    if isinstance(row.get("historical_probability"), int | float):
+                        historical.append(float(row["historical_probability"]))
+                metrics = _cohort_metrics(
+                    pairs,
+                    persistence=persistence if len(persistence) == len(pairs) else None,
+                    historical=historical if len(historical) == len(pairs) else None,
+                )
+                metrics["forecast_coverage"] = issued / len(cohort) if cohort else None
+                metrics["outcome_matching_coverage"] = matched / issued if issued else None
+                output.append(
+                    {
+                        "dimension": dimension,
+                        "value": value,
+                        "model_horizon_minutes": horizon,
+                        "model_version": ",".join(
+                            sorted(
+                                {
+                                    str(row["model_version"])
+                                    for row in cohort
+                                    if row.get("model_version")
+                                }
+                            )
+                        ) or None,
+                        **metrics,
+                    }
+                )
     return output

@@ -47,6 +47,9 @@ def _rule(r: object) -> RuleOut:
 
 
 async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
+    if appeal.status.value not in {"confirmed", "drafted", "approved", "pending_user_submit", "submitted_by_user", "cancelled"} and svc.apply_location_authority_rule(appeal):
+        await session.commit()
+        await session.refresh(appeal)
     rv = svc.review_for(appeal)
     fields = appeal.fields or {}
     authority_value = (fields.get("authority") or {}).get("value")

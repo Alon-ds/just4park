@@ -114,6 +114,14 @@ _APPEALS_TEST_PROFILES = (
         "appeals_sprint03_service_test_runner",
         55466,
     ),
+    (
+        "APPEALS_SPRINT03_FOLLOWUP_SOURCE_REVISION",
+        "appeals-sprint03-followup-postgres-1",
+        "appeals-sprint03-followup",
+        "appeals_sprint03_followup_test",
+        "appeals_sprint03_followup_runner",
+        55467,
+    ),
 )
 
 

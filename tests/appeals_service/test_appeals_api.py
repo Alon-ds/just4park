@@ -12,6 +12,7 @@ from services.shared.models import Appeal, AppealDocument
 from tests.appeals_service.conftest import (
     ANSWERS_BODY,
     FIELDS_BODY,
+    GOOD_RAW,
     PDF,
     PNG,
     FakeExtractor,
@@ -33,6 +34,7 @@ async def test_meta_lists_grounds_and_authorities(client: httpx.AsyncClient) -> 
     body = (await client.get("/v1/appeals/meta")).json()
     assert "signage_unclear" in {g["key"] for g in body["grounds"]}
     assert "tel_aviv" in {a["key"] for a in body["authorities"]}
+    assert {a["key"] for a in body["authorities"]} == {"tel_aviv"}
     assert (
         "\u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05e2\u05e6\u05de\u05da"
         in body["disclaimer"]
@@ -59,6 +61,60 @@ async def test_upload_extracts_fields_with_uncertainty(
     assert doc.ciphertext is not None and PNG not in doc.ciphertext
     assert storage.decrypt(doc.ciphertext) == PNG
     assert doc.purge_after - doc.uploaded_at == timedelta(days=90)
+
+
+async def test_location_inference_persists_on_upload_and_refresh(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    fake_extractor.result = {
+        **GOOD_RAW,
+        "authority": {"value": None, "confidence": 0.0},
+        "location": {"value": "רחוב הרצל, תל אביב-יפו", "confidence": 0.98},
+    }
+    response = await upload(client)
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["fields"]["authority"]["source"] == "inferred_location"
+    assert body["fields"]["authority"]["confidence"] is None
+    refreshed = await client.get(f"/v1/appeals/{body['id']}")
+    assert refreshed.json()["fields"]["authority"] == body["fields"]["authority"]
+    assert len(fake_extractor.calls) == 1
+
+
+async def test_existing_unconfirmed_appeal_infers_without_model_call(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor, db_session: AsyncSession
+) -> None:
+    body = (await upload(client)).json()
+    appeal = await db_session.get(Appeal, body["id"])
+    assert appeal is not None
+    fields = dict(appeal.fields)
+    fields["authority"] = {"value": None, "confidence": 0.0, "uncertain": True, "problem": "missing", "source": "extracted"}
+    fields["location"] = {"value": "Tel Aviv-Yafo", "confidence": 0.95, "uncertain": False, "problem": None, "source": "extracted"}
+    appeal.fields = fields
+    await db_session.commit()
+    calls = len(fake_extractor.calls)
+    refreshed = await client.get(f"/v1/appeals/{body['id']}")
+    assert refreshed.json()["fields"]["authority"]["source"] == "inferred_location"
+    assert refreshed.json()["fields"]["authority"]["confidence"] is None
+    assert len(fake_extractor.calls) == calls
+
+
+async def test_confirmed_user_authority_is_never_overridden_by_get(
+    client: httpx.AsyncClient, db_session: AsyncSession
+) -> None:
+    body = (await upload(client)).json()
+    appeal = await db_session.get(Appeal, body["id"])
+    assert appeal is not None
+    fields = dict(appeal.fields)
+    fields["authority"] = {"value": "jerusalem", "confidence": None, "uncertain": False, "problem": None, "source": "user"}
+    fields["location"] = {"value": "Tel Aviv", "confidence": 0.9, "uncertain": False, "problem": None, "source": "extracted"}
+    appeal.fields = fields
+    appeal.authority = "jerusalem"
+    appeal.status = "confirmed"
+    await db_session.commit()
+    refreshed = await client.get(f"/v1/appeals/{body['id']}")
+    assert refreshed.json()["fields"]["authority"]["value"] == "jerusalem"
+    assert refreshed.json()["fields"]["authority"]["source"] == "user"
 
 
 async def test_all_11_fields_round_trip_through_db_api_and_draft(

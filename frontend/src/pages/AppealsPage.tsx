@@ -311,7 +311,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {f?.uncertain && !isMissingRequired && <span className="badge status-LIMITED">{t.uncertain}</span>}
               {f?.source === "user" && <span className="muted small">{t.byUser}</span>}
               {f?.source === "inferred_location" && (
-                <span className="muted small">נבחר אוטומטית לפי מיקום העבירה</span>
+                <span className="muted small">{t.inferredLocation}</span>
               )}
               {f && f.source === "extracted" && f.value !== null && (
                 <span className="muted small">

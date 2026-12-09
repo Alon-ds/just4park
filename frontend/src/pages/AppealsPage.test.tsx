@@ -208,6 +208,27 @@ describe("AppealsPage", () => {
     );
   });
 
+  it("offers only Tel Aviv and explains location based authority inference", async () => {
+    const inferred = {
+      ...extracted,
+      fields: {
+        ...extracted.fields,
+        authority: {
+          value: "tel_aviv",
+          confidence: null,
+          uncertain: true,
+          problem: null,
+          source: "inferred_location" as const,
+        },
+      },
+    };
+    await openWith(inferred);
+    const authorityField = screen.getByTestId("field-authority");
+    expect(authorityField).toHaveTextContent(t.inferredLocation);
+    const options = within(authorityField).getAllByRole("option");
+    expect(options.map((option) => (option as HTMLOptionElement).value)).toEqual(["", "tel_aviv"]);
+  });
+
   it("blocks approval while placeholders remain", async () => {
     await openWith(drafted);
     expect(screen.getByTestId("placeholders")).toHaveTextContent("[\u05e9\u05dd \u05de\u05dc\u05d0]");

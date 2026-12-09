@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from services.prediction_service.evaluation import match_outcome
+from services.prediction_service.evaluation import evaluate_breakdowns, evaluate_horizon_rows
 from services.prediction_service.registry import (
     load_trusted_json_artifact,
     registered_v1_metadata,
@@ -126,3 +127,69 @@ def test_outcome_matching_rejects_pre_target_fetch_and_preserves_collection_iden
     assert result["actual_status"] == "FULL"
     assert result["actual_binary_outcome"] is False
     assert result["collection_cycle_id"] == "cycle-42"
+
+
+def test_outcome_metrics_separate_forecast_coverage_from_matured_binary_scores():
+    target = datetime(2026, 12, 10, 9, tzinfo=UTC)
+    rows = [
+        {
+            "model_horizon_minutes": 30,
+            "model_version": "1.0.0",
+            "source": "manifest_declared_real_gis_training_candidates",
+            "probability_available": 0.8,
+            "outcome_available": True,
+            "actual_status": "AVAILABLE",
+            "actual_observed_at": target,
+            "lot_id": "tlv_10",
+            "current_occupancy": "AVAILABLE",
+            "target_local_hour": 11,
+            "target_day_type": "weekday",
+            "fallback_level": 3,
+            "persistence_probability": 1.0,
+            "historical_probability": 0.6,
+        },
+        {
+            "model_horizon_minutes": 30,
+            "model_version": "1.0.0",
+            "source": "manifest_declared_real_gis_training_candidates",
+            "probability_available": 0.4,
+            "outcome_available": None,
+            "actual_status": "LIMITED",
+            "actual_observed_at": target,
+            "lot_id": "tlv_10",
+            "current_occupancy": "FULL",
+            "target_local_hour": 11,
+            "target_day_type": "weekday",
+            "fallback_level": 4,
+            "persistence_probability": 0.0,
+            "historical_probability": 0.5,
+        },
+        {
+            "model_horizon_minutes": 30,
+            "model_version": "1.0.0",
+            "source": "manifest_declared_real_gis_training_candidates",
+            "probability_available": None,
+            "outcome_available": None,
+            "actual_observed_at": None,
+            "lot_id": "tlv_11",
+            "current_occupancy": "FULL",
+            "target_local_hour": 11,
+            "target_day_type": "weekday",
+            "fallback_level": 5,
+        },
+    ]
+    metrics = next(
+        row for row in evaluate_horizon_rows(rows) if row["model_horizon_minutes"] == 30
+    )
+    assert metrics["sample_count"] == 1
+    assert metrics["forecast_coverage"] == pytest.approx(2 / 3)
+    assert metrics["outcome_matching_coverage"] == 1.0
+    assert metrics["brier_skill_vs_persistence"] is None
+    assert metrics["brier_skill_vs_historical"] == pytest.approx(0.75)
+    breakdown = next(
+        row
+        for row in evaluate_breakdowns(rows, dimensions=("current_occupancy",))
+        if row["value"] == "AVAILABLE" and row["model_horizon_minutes"] == 30
+    )
+    assert breakdown["sample_count"] == 1
+    assert breakdown["brier_score"] == pytest.approx(0.04)

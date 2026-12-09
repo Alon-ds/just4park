@@ -29,6 +29,60 @@ def test_low_confidence_is_marked_uncertain() -> None:
 
 
 @pytest.mark.parametrize(
+    "city",
+    ["תל אביב", "תל-אביב", "תל אביב-יפו", "תל אביב יפו", "ת״א", 'ת"א', "Tel Aviv", "Tel-Aviv", "Tel Aviv-Yafo"],
+)
+def test_missing_authority_is_inferred_from_explicit_tel_aviv_location(city: str) -> None:
+    raw = {
+        **GOOD_RAW,
+        "authority": {"value": None, "confidence": 0.0},
+        "location": {"value": f"רחוב הרצל, {city}", "confidence": 0.9},
+    }
+    authority = extraction.build_fields(raw)["authority"]
+    assert authority == {
+        "value": "tel_aviv",
+        "confidence": None,
+        "uncertain": True,
+        "problem": None,
+        "source": "inferred_location",
+    }
+
+
+@pytest.mark.parametrize(
+    ("location", "authority"),
+    [
+        (None, None),
+        ("רחוב תל אביבי, חיפה", None),
+        ("רחוב הרצל, ירושלים", None),
+        ("רחוב הרצל, תל אביב", "ירושלים"),
+    ],
+)
+def test_tel_aviv_inference_is_conservative(location: str | None, authority: str | None) -> None:
+    raw = {
+        **GOOD_RAW,
+        "authority": {"value": authority, "confidence": 0.95 if authority else 0.0},
+        "location": {"value": location, "confidence": 0.9 if location else 0.0},
+    }
+    field = extraction.build_fields(raw)["authority"]
+    if authority:
+        assert field["value"] == "jerusalem"
+        assert field["source"] == "extracted"
+    else:
+        assert field["value"] is None
+
+
+def test_tel_aviv_inference_does_not_override_existing_authority() -> None:
+    raw = {
+        **GOOD_RAW,
+        "authority": {"value": "עיריית תל אביב-יפו", "confidence": 0.99},
+        "location": {"value": "Tel Aviv-Yafo", "confidence": 0.99},
+    }
+    authority = extraction.build_fields(raw)["authority"]
+    assert authority["value"] == "tel_aviv"
+    assert authority["source"] == "extracted"
+
+
+@pytest.mark.parametrize(
     ("name", "value", "problem"),
     [
         ("ticket_number", "12AB", "format"),

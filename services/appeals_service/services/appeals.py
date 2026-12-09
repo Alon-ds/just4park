@@ -10,7 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import autofill, clock, drafting, extraction, storage
-from services.appeals_service.services.rules import GROUNDS, normalize_authority
+from services.appeals_service.services.rules import (
+    GROUNDS,
+    location_identifies_tel_aviv,
+    normalize_authority,
+)
 from services.shared.errors import CONFLICT, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
     APPEAL_ACTIVE_UNIQUE,
@@ -79,6 +83,29 @@ async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDr
 def _require_editable(appeal: Appeal) -> None:
     if appeal.status not in _EDITABLE:
         raise AppError(INVALID_STATE, f"Appeal is {appeal.status.value}", 409)
+
+
+def apply_location_authority_rule(appeal: Appeal) -> bool:
+    """Fill a missing authority from an explicit Tel Aviv location, preserving user values."""
+    fields = appeal.fields or {}
+    authority = fields.get("authority")
+    location = fields.get("location")
+    if not isinstance(authority, dict) or authority.get("value") is not None:
+        return False
+    location_value = location.get("value") if isinstance(location, dict) else None
+    if not isinstance(location_value, str) or not location_identifies_tel_aviv(location_value):
+        return False
+    next_fields = dict(fields)
+    next_fields["authority"] = {
+        "value": "tel_aviv",
+        "confidence": None,
+        "uncertain": True,
+        "problem": None,
+        "source": "inferred_location",
+    }
+    appeal.fields = next_fields
+    appeal.authority = "tel_aviv"
+    return True
 
 
 async def create_from_upload(
@@ -153,12 +180,19 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
     for name, value in values.items():
         prev = old.get(name) or {}
         changed = prev.get("value") != value
+        inferred_location = name == "authority" and prev.get("source") == "inferred_location" and not changed
         new_fields[name] = {
             "value": value,
-            "confidence": 1.0 if changed else prev.get("confidence", 1.0),
+            "confidence": None if inferred_location else (1.0 if changed else prev.get("confidence", 1.0)),
             "uncertain": False,
             "problem": None,
-            "source": "user" if changed or prev.get("source") == "user" else "extracted",
+            "source": (
+                "inferred_location"
+                if inferred_location
+                else "user"
+                if changed or prev.get("source") == "user"
+                else "extracted"
+            ),
         }
     appeal.fields = new_fields
     appeal.ticket_number = body.ticket_number
@@ -210,6 +244,7 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
         else:
             merged[name] = new
     current.fields = merged
+    apply_location_authority_rule(current)
     has_usable_fields = any(field.get("value") is not None for field in merged.values())
     current.extraction_ok = ok or (current.extraction_ok and has_usable_fields)
     current.status = AppealStatus.EXTRACTED if current.extraction_ok else AppealStatus.UPLOADED

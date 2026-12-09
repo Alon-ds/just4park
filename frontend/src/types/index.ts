@@ -38,7 +38,7 @@ export interface Lot {
   tariff_notes?: string | null;
   address?: string | null;
   opening_hours?: string | null;
-  confidence: number;
+  confidence: number | null;
   capacity?: number | null;
   /** Gate-camera lots only: free spots in the latest count. */
   free_spots?: number | null;

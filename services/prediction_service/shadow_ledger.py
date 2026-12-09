@@ -23,7 +23,7 @@ async def record_shadow_forecasts(
 ) -> int:
     """Insert eligible V1 results once; synthetic and persistence baselines are excluded."""
     rows = []
-    for result in results.values():
+    for result_key, result in results.items():
         if result.model_version != "1.0.0" or result.source not in {
             "experimental_v1",
             "manifest_declared_real_gis_training_candidates",
@@ -31,6 +31,9 @@ async def record_shadow_forecasts(
             continue
         if result.horizon_minutes <= 0:
             continue
+        features = (feature_coverage or {}).get(
+            result_key, (feature_coverage or {}).get(result.lot_id, {})
+        )
         rows.append(
             {
                 "prediction_id": uuid4(),
@@ -43,25 +46,13 @@ async def record_shadow_forecasts(
                 "experimental_probability": result.probability_available,
                 "serving_mode": "experimental",
                 "feature_schema_version": FEATURE_SCHEMA_VERSION,
-                "dataset_version": (feature_coverage or {})
-                .get(result.lot_id, {})
-                .get("dataset_sha256"),
-                "feature_snapshot_reference": (feature_coverage or {})
-                .get(result.lot_id, {})
-                .get("collection_cycle_id"),
-                "current_occupancy": (feature_coverage or {})
-                .get(result.lot_id, {})
-                .get("current_occupancy"),
-                "event_active": (feature_coverage or {}).get(result.lot_id, {}).get("event_active"),
-                "active_event_count": (feature_coverage or {})
-                .get(result.lot_id, {})
-                .get("active_event_count"),
-                "closure_active": (feature_coverage or {})
-                .get(result.lot_id, {})
-                .get("closure_active"),
-                "feature_coverage": json.dumps(
-                    (feature_coverage or {}).get(result.lot_id, {}), sort_keys=True
-                ),
+                "dataset_version": features.get("dataset_sha256"),
+                "feature_snapshot_reference": features.get("collection_cycle_id"),
+                "current_occupancy": features.get("current_occupancy"),
+                "event_active": features.get("event_active"),
+                "active_event_count": features.get("active_event_count"),
+                "closure_active": features.get("closure_active"),
+                "feature_coverage": json.dumps(features, sort_keys=True),
                 "source_provenance": result.source,
                 "forecast_status": "issued"
                 if result.probability_available is not None
@@ -109,6 +100,16 @@ async def evaluate_pending_forecasts(
     LIMITED result is retained as an observation but has no binary scoring label.
     """
     issued_at = (now or datetime.now(UTC)).astimezone(UTC)
+    pending_count = await session.execute(
+        text("""
+SELECT count(*)
+FROM prediction.shadow_forecasts
+WHERE forecast_status IN ('issued', 'unresolved')
+  AND experimental_probability IS NOT NULL
+  AND target_arrival_at <= :now
+        """),
+        {"now": issued_at},
+    )
     pending = await session.execute(
         text("""
 SELECT f.prediction_id, f.lot_id, f.model_version, f.issued_at,
@@ -124,15 +125,31 @@ LEFT JOIN LATERAL (
 ) AS previous ON true
 WHERE f.forecast_status IN ('issued', 'unresolved', 'evaluated')
   AND f.target_arrival_at <= :now
+  AND EXISTS (
+    SELECT 1
+    FROM occupancy_snapshots AS candidate
+    WHERE candidate.lot_id=f.lot_id
+      AND candidate.source IN ('live', 'cv')
+      AND candidate.observed_at BETWEEN f.target_arrival_at - make_interval(secs => :tolerance)
+                                    AND f.target_arrival_at + make_interval(secs => :tolerance)
+      AND candidate.fetched_at >= f.target_arrival_at
+      AND candidate.observed_at <= candidate.fetched_at
+      AND (previous.actual_fetched_at IS NULL
+           OR candidate.fetched_at > previous.actual_fetched_at)
+  )
 ORDER BY f.target_arrival_at, f.lot_id
 FOR UPDATE OF f SKIP LOCKED
         """),
-        {"now": issued_at},
+        {"now": issued_at, "tolerance": tolerance_seconds},
     )
     rows = pending.mappings().all()
-    counts = {"pending": 0, "matched": 0, "missing": 0, "invalid": 0}
+    counts = {
+        "pending": int(pending_count.scalar_one()),
+        "matched": 0,
+        "missing": 0,
+        "invalid": 0,
+    }
     for forecast in rows:
-        counts["pending"] += 1
         observations_result = await session.execute(
             text("""
 SELECT lot_id, observed_at, fetched_at, status, source, collection_cycle_id
@@ -227,20 +244,37 @@ WHERE prediction_id=:prediction_id
 
 
 async def load_shadow_evaluation_rows(session: AsyncSession) -> list[dict[str, Any]]:
-    """Read immutable scored real-model outcomes for offline evaluation."""
+    """Read all registered V1 issuance rows with their latest immutable outcome."""
     result = await session.execute(
         text("""
-SELECT f.horizon_minutes AS model_horizon_minutes, f.model_version,
+SELECT f.lot_id, f.horizon_minutes AS model_horizon_minutes, f.model_version,
        f.experimental_probability AS probability_available,
        e.actual_binary_outcome AS outcome_available,
        e.actual_status, e.actual_observed_at, e.actual_fetched_at,
        f.source_provenance AS source, e.source_provenance AS outcome_source,
-       e.brier_score, e.log_loss
+       e.brier_score, e.log_loss, f.forecast_status, f.current_occupancy,
+       NULLIF(f.feature_coverage->>'fallback_level', '')::integer AS fallback_level,
+       NULLIF(f.feature_coverage->>'persistence_probability', '')::double precision
+         AS persistence_probability,
+       NULLIF(f.feature_coverage->>'historical_probability', '')::double precision
+         AS historical_probability,
+       NULLIF(f.feature_coverage->>'target_local_hour', '')::integer AS target_local_hour,
+       f.feature_coverage->>'target_day_type' AS target_day_type,
+       f.target_arrival_at, e.evaluation_version
 FROM prediction.shadow_forecasts AS f
-JOIN prediction.shadow_evaluations AS e USING (prediction_id)
-WHERE e.actual_binary_outcome IS NOT NULL
-  AND f.source_provenance = 'experimental_v1'
-  AND f.experimental_probability IS NOT NULL
+LEFT JOIN LATERAL (
+  SELECT ev.actual_binary_outcome, ev.actual_status, ev.actual_observed_at,
+         ev.actual_fetched_at, ev.source_provenance, ev.brier_score,
+         ev.log_loss, ev.evaluation_version
+  FROM prediction.shadow_evaluations AS ev
+  WHERE ev.prediction_id=f.prediction_id
+  ORDER BY ev.evaluation_version DESC
+  LIMIT 1
+) AS e ON true
+WHERE f.model_id='parking-availability-v1'
+  AND f.source_provenance IN (
+    'experimental_v1', 'manifest_declared_real_gis_training_candidates'
+  )
     """)
     )
     return [dict(row) for row in result.mappings().all()]

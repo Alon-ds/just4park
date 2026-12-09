@@ -528,6 +528,7 @@ export const he = {
     uncertain: "\u05dc\u05d0 \u05d5\u05d3\u05d0\u05d9, \u05d1\u05d3\u05d5\u05e7",
     confidence: "\u05d5\u05d3\u05d0\u05d5\u05ea",
     byUser: "\u05ea\u05d5\u05e7\u05df \u05e2\u05dc \u05d9\u05d3\u05da",
+    inferredLocation: "נבחר אוטומטית לפי מיקום העבירה",
     fieldLabels: {
       ticket_number: "\u05de\u05e1\u05e4\u05e8 \u05d3\u05d5\u05d7",
       authority: "\u05e8\u05e9\u05d5\u05ea",

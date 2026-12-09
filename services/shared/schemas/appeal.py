@@ -14,7 +14,7 @@ DISCLAIMER = (
 
 class FieldOut(BaseModel):
     value: Any = None
-    confidence: float
+    confidence: float | None
     uncertain: bool
     problem: str | None = None
     source: Literal["extracted", "user", "inferred_location"]

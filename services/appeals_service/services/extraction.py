@@ -444,7 +444,7 @@ def build_fields(raw: dict[str, Any]) -> FieldMap:
     ):
         authority.update(
             value="tel_aviv",
-            confidence=0.0,
+            confidence=None,
             uncertain=True,
             problem=None,
             source="inferred_location",

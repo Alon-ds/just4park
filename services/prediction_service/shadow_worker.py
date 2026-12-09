@@ -19,7 +19,7 @@ from services.prediction_service.shadow_ledger import (
     evaluate_pending_forecasts,
     record_shadow_forecasts,
 )
-from services.prediction_service.v1 import MODEL_ID
+from services.prediction_service.v1 import JERUSALEM, MODEL_ID
 from services.shared.config import settings
 
 SHADOW_CADENCE_SECONDS = 600
@@ -109,6 +109,24 @@ ORDER BY s.lot_id, s.fetched_at DESC, s.id DESC
                 current_fetched_at=fetched_at if isinstance(fetched_at, datetime) else None,
             )
             result_key = f"{lot_id}:{horizon}"
+            local_target = target.astimezone(JERUSALEM)
+            coverage[result_key] = {
+                **coverage[str(lot_id)],
+                "historical_probability": inference.historical_probability,
+                "persistence_probability": (
+                    1.0
+                    if status == "AVAILABLE"
+                    else 0.0
+                    if status == "FULL"
+                    else None
+                ),
+                "fallback_level": inference.fallback_level,
+                "sample_count": inference.sample_count,
+                "distinct_observation_days": inference.distinct_observation_days,
+                "target_local_date": local_target.date().isoformat(),
+                "target_local_hour": local_target.hour,
+                "target_day_type": "weekend" if local_target.weekday() >= 4 else "weekday",
+            }
             results[result_key] = PredictionResult(
                 lot_id=str(lot_id),
                 issued_at=issue_at,
