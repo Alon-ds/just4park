@@ -135,11 +135,23 @@ QUESTIONNAIRES: dict[str, tuple[QuestionnaireField, ...]] = {
         QuestionnaireField("emergency_time", "מתי זה קרה?", "text"),
         QuestionnaireField("emergency_evidence", "איזו ראיה תומכת קיימת?", "text", required=False),
     ),
+    "not_committed": (QuestionnaireField("what_disputes", "מה בפרטי הדוח או בתיאור האירוע אינו נכון?"),),
+    "breakdown": (QuestionnaireField("breakdown_when", "מתי אירעה התקלה ומה היה מיקומה?"), QuestionnaireField("breakdown_evidence", "האם יש תיעוד של התקלה?", "choice", _YES_NO)),
+    "officer_instruction": (QuestionnaireField("officer_instruction", "מה נאמר, על ידי מי ומתי?"),),
+    "markings_conflict": (QuestionnaireField("markings_details", "מה היה מנוגד בין התמרור לסימון הדרך?"), QuestionnaireField("markings_photos", "האם יש צילום של המקום?", "choice", _YES_NO)),
+    "app_failure": (QuestionnaireField("app_name", "באיזו אפליקציה ניסית לשלם?"), QuestionnaireField("app_error", "איזו הודעת שגיאה או תקלה הופיעה?", required=False)),
+    "replacement_vehicle": (QuestionnaireField("vehicle_context", "מדוע השתמשת ברכב חלופי ומה הקשר שלך אליו?"), QuestionnaireField("vehicle_document", "האם יש מסמך שמסביר את השימוש ברכב?", "choice", _YES_NO)),
+    "special_entitlement": (QuestionnaireField("entitlement_type", "איזו זכאות מיוחדת רלוונטית?"), QuestionnaireField("entitlement_document", "האם יש מסמך המאשר אותה?", "choice", _YES_NO)),
+    "inspector_conduct": (QuestionnaireField("conduct_observed", "תאר/י מה ראית או חווית, בלי להסיק מסקנות."), QuestionnaireField("conduct_witnesses", "האם יש תיעוד או עדים?", "choice", _YES_NO)),
+    "media_evidence": (QuestionnaireField("media_description", "מה ניתן לראות או לשמוע בתיעוד?"),),
+    "exceptional": (QuestionnaireField("exceptional_context", "מהן הנסיבות המיוחדות ומתי התרחשו?"), QuestionnaireField("exceptional_evidence", "האם יש תיעוד תומך?", "choice", _YES_NO)),
+    "other": (QuestionnaireField("other_ground", "מה חשוב שנדע על נסיבות הדוח?"),),
 }
 
 
-def questionnaire_for(ground: str | None, responses: dict[str, Any]) -> list[QuestionnaireField]:
-    fields = QUESTIONNAIRES.get(ground or "", ())
+def questionnaire_for(ground: str | None, responses: dict[str, Any], grounds: list[str] | None = None) -> list[QuestionnaireField]:
+    selected = grounds or ([ground] if ground else [])
+    fields = tuple(item for key in selected for item in QUESTIONNAIRES.get(key, ()))
     visible: list[QuestionnaireField] = []
     for item in fields:
         if item.condition_key and responses.get(item.condition_key) != item.condition_value:
@@ -151,7 +163,7 @@ def questionnaire_for(ground: str | None, responses: dict[str, Any]) -> list[Que
 
 
 def case_summary(user_facts: str | None, responses: dict[str, Any]) -> str:
-    facts = (user_facts or "").strip()
+    facts = user_facts or ""
     labels = {item.key: item.label for group in QUESTIONNAIRES.values() for item in group}
     details = [
         f"{labels.get(key, key)}: {value.strip()}"
@@ -189,6 +201,7 @@ def review(
     user_facts: str | None,
     answers: dict[str, Any],
     today: date,
+    grounds: list[str] | None = None,
 ) -> Review:
     questions: list[Question] = []
     warnings: list[str] = []
@@ -263,7 +276,8 @@ def review(
         "\u05dc\u05d0 \u05e0\u05d9\u05ea\u05df \u05dc\u05e7\u05d1\u05d5\u05e2 \u05de\u05d5\u05e2\u05d3 \u05d4\u05d2\u05e9\u05d4 \u05dc\u05e4\u05d9 \u05d4\u05de\u05d9\u05d3\u05e2 \u05d4\u05de\u05d0\u05d5\u05de\u05ea \u05d4\u05d6\u05de\u05d9\u05df. \u05d1\u05d3\u05d5\u05e7 \u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea \u05d4\u05de\u05e0\u05e4\u05d9\u05e7\u05d4."
     )
 
-    if ground not in GROUNDS:
+    selected_grounds = grounds or ([ground] if ground else [])
+    if not selected_grounds or any(key not in GROUNDS for key in selected_grounds):
         questions.append(
             Question(
                 "ground",
@@ -272,9 +286,8 @@ def review(
             )
         )
     else:
-        g = GROUNDS[ground]
         if not (user_facts or "").strip():
-            questions.append(Question("facts", g.facts_question, True))
+            questions.append(Question("facts", "מה קרה בפועל?", True))
         if not str(answers.get("evidence") or "").strip():
             questions.append(
                 Question(
@@ -284,10 +297,10 @@ def review(
                 )
             )
 
-    rules = relevant_rules(authority, _value(fields, "violation_reason"), ground)
+    rules = relevant_rules(authority, _value(fields, "violation_reason"), selected_grounds[0] if selected_grounds else None)
     stored_responses = answers.get("responses")
     responses: dict[str, Any] = stored_responses if isinstance(stored_responses, dict) else {}
-    questionnaire = questionnaire_for(ground, responses)
+    questionnaire = questionnaire_for(ground, responses, selected_grounds)
     for item in questionnaire:
         if item.required and not item.value.strip():
             questions.append(Question(f"questionnaire:{item.key}", item.label, True))

@@ -263,7 +263,8 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
 
 async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpdate) -> Appeal:
     _require_editable(appeal)
-    if body.ground not in GROUNDS:
+    selected = list(dict.fromkeys(body.grounds or ([body.ground] if body.ground else [])))
+    if not selected or set(selected) - set(GROUNDS):
         raise AppError(VALIDATION, "Unknown ground", 422, {"allowed": sorted(GROUNDS)})
     allowed = {item.key: item for group in drafting.QUESTIONNAIRES.values() for item in group}
     if set(body.responses) - set(allowed):
@@ -274,10 +275,11 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
             item.input_type == "choice" and answer and answer not in item.options
         ):
             raise AppError(VALIDATION, "Invalid questionnaire answer", 422, {"field": key})
-    appeal.ground = body.ground
-    appeal.user_facts = body.facts.strip() or None
+    appeal.ground = selected[0]
+    appeal.user_facts = body.facts or None
     appeal.answers = {
         **(appeal.answers or {}),
+        "grounds": selected,
         "evidence": body.evidence.strip(),
         "responses": body.responses,
     }
@@ -294,6 +296,7 @@ def review_for(appeal: Appeal) -> drafting.Review:
         appeal.user_facts,
         appeal.answers or {},
         clock.utcnow().date(),
+        (appeal.answers or {}).get("grounds"),
     )
 
 

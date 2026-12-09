@@ -50,7 +50,8 @@ class FieldsUpdate(BaseModel):
 
 
 class AnswersUpdate(BaseModel):
-    ground: str = Field(min_length=1, max_length=50)
+    ground: str | None = Field(default=None, min_length=1, max_length=50)
+    grounds: list[str] = Field(default_factory=list, max_length=17)
     facts: str = Field(default="", max_length=2000)
     evidence: str = Field(default="", max_length=500)
     responses: dict[str, str] = Field(default_factory=dict)
