@@ -352,6 +352,15 @@ export interface AppealQuestion {
   blocking: boolean;
 }
 
+export interface AppealQuestionnaireField {
+  key: string;
+  label: string;
+  input_type: "text" | "choice" | "date";
+  options: string[];
+  required: boolean;
+  value: string;
+}
+
 export interface AppealDraft {
   id: string;
   version: number;
@@ -373,16 +382,23 @@ export interface Appeal {
     candidates: string[];
     normalized_authority: string | null;
     conflicts: string[];
+    evidence: string[];
+    provenance: "deterministic_rules";
+    uncertain: boolean;
+    supported: boolean;
     legal_procedure: null;
   } | null;
   ground: string | null;
   facts: string | null;
   evidence: string | null;
+  responses: Record<string, string>;
+  case_summary: string;
   review: {
     deadline: { deadline: string; days_left: number; status: "ok" | "soon" | "passed" } | null;
     route: AppealRule | null;
     rules: AppealRule[];
     questions: AppealQuestion[];
+    questionnaire: AppealQuestionnaireField[];
     warnings: string[];
     can_draft: boolean;
   };
@@ -394,6 +410,14 @@ export interface Appeal {
     purge_after: string;
     deleted: boolean;
   } | null;
+  evidence_documents: {
+    id: string;
+    content_type: string;
+    size_bytes: number;
+    uploaded_at: string;
+    purge_after: string;
+    deleted: boolean;
+  }[];
   extraction_ok: boolean;
   autofill_target: string | null;
   autofill_sites: ("demo" | "authority")[];

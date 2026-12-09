@@ -58,11 +58,46 @@ def test_review_asks_for_ground_then_facts() -> None:
     assert rv.route is not None and rv.route.id == "tlv-route"
 
     rv = drafting.review(confirmed(), "signage_unclear", "", {}, TODAY)
-    assert {q.key for q in rv.questions} == {"facts", "evidence"}
+    assert {q.key for q in rv.questions} == {
+        "facts",
+        "evidence",
+        "questionnaire:sign_visible",
+        "questionnaire:restriction_clear",
+        "questionnaire:sign_photos",
+        "classification:unsupported",
+    }
     assert not rv.can_draft
 
     rv = drafting.review(confirmed(), "signage_unclear", FACTS, {}, TODAY)
-    assert rv.can_draft  # evidence question is non-blocking
+    assert not rv.can_draft
+    responses = {"sign_visible": "yes", "restriction_clear": "yes", "sign_photos": "no"}
+    rv = drafting.review(confirmed(), "signage_unclear", FACTS, {"responses": responses}, TODAY)
+    assert rv.can_draft  # free-form evidence remains optional
+
+
+def test_paid_questionnaire_hides_conditional_questions_until_needed() -> None:
+    empty = drafting.questionnaire_for("paid", {})
+    assert [q.key for q in empty] == ["paid", "payment_evidence"]
+    paid = drafting.questionnaire_for("paid", {"paid": "yes"})
+    assert "payment_method" in [q.key for q in paid]
+    assert "payment_active" in [q.key for q in paid]
+    assert "payment_vehicle_correct" in [q.key for q in paid]
+
+
+def test_authority_location_conflict_blocks_draft_until_reviewed() -> None:
+    fields = confirmed()
+    fields["authority"]["value"] = "משטרת ישראל"
+    fields["location"]["value"] = "רחוב הרצל, תל אביב"
+    responses = {"sign_visible": "yes", "restriction_clear": "yes", "sign_photos": "no"}
+    review = drafting.review(fields, "signage_unclear", FACTS, {"responses": responses}, TODAY)
+    assert "authority_location_conflict" in {question.key for question in review.questions}
+    assert review.can_draft is False
+
+
+def test_factual_summary_contains_only_user_supplied_responses() -> None:
+    summary = drafting.case_summary("הרכב עמד במקום", {"payment_method": "Pango"})
+    assert "הרכב עמד במקום" in summary
+    assert "באיזו אפליקציה או שיטת תשלום השתמשת?: Pango" in summary
 
 
 def test_reason_keywords_surface_matching_rule() -> None:
@@ -78,11 +113,18 @@ def test_uncertain_or_missing_field_blocks() -> None:
     del fields["violation_reason"]
     rv = drafting.review(fields, "signage_unclear", FACTS, {}, TODAY)
     keys = {q.key for q in rv.questions if q.blocking}
-    assert keys == {"field:ticket_number", "field:violation_reason"}
+    assert keys == {
+        "field:ticket_number",
+        "field:violation_reason",
+        "questionnaire:sign_visible",
+        "questionnaire:restriction_clear",
+        "questionnaire:sign_photos",
+    }
 
 
 def test_unknown_deadline_does_not_block_drafting_and_explains_uncertainty() -> None:
-    rv = drafting.review(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    responses = {"sign_visible": "yes", "restriction_clear": "yes", "sign_photos": "no"}
+    rv = drafting.review(confirmed(), "signage_unclear", FACTS, {"responses": responses}, TODAY)
     assert rv.deadline is None
     assert rv.can_draft
     assert any(
@@ -90,7 +132,9 @@ def test_unknown_deadline_does_not_block_drafting_and_explains_uncertainty() -> 
         in warning
         for warning in rv.warnings
     )
-    body, citations = drafting.build_draft(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    body, citations = drafting.build_draft(
+        confirmed(), "signage_unclear", FACTS, {"responses": responses}, TODAY
+    )
     assert "90" not in body
     assert all("deadline" not in citation["id"] for citation in citations)
 
@@ -104,6 +148,8 @@ def test_unknown_authority_warns_without_route() -> None:
         TODAY,
     )
     assert rv.route is None
+    assert "classification:unsupported" in {question.key for question in rv.questions}
+    assert not rv.can_draft
     assert rv.warnings
 
 

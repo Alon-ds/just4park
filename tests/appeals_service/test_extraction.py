@@ -25,12 +25,22 @@ def test_confident_fields_are_normalized_and_certain() -> None:
 def test_low_confidence_is_marked_uncertain() -> None:
     fields = extraction.build_fields(GOOD_RAW)
     assert fields["vehicle_plate"]["uncertain"] is True  # 0.6 < 0.8
-    assert fields["vehicle_plate"]["value"] == "1234567"
+    assert fields["vehicle_plate"]["value"] == "12-345-67"
 
 
 @pytest.mark.parametrize(
     "city",
-    ["תל אביב", "תל-אביב", "תל אביב-יפו", "תל אביב יפו", "ת״א", 'ת"א', "Tel Aviv", "Tel-Aviv", "Tel Aviv-Yafo"],
+    [
+        "תל אביב",
+        "תל-אביב",
+        "תל אביב-יפו",
+        "תל אביב יפו",
+        "ת״א",
+        'ת"א',
+        "Tel Aviv",
+        "Tel-Aviv",
+        "Tel Aviv-Yafo",
+    ],
 )
 def test_missing_authority_is_inferred_from_explicit_tel_aviv_location(city: str) -> None:
     raw = {
@@ -317,9 +327,9 @@ async def test_live_bedrock_png_extraction() -> None:
         assert fd["source"] == "extracted"
         if fd["value"] is not None:
             expected_unc = fd["confidence"] < extraction.UNCERTAIN_BELOW
-            assert fd["uncertain"] == expected_unc, (
-                f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
-            )
+            assert (
+                fd["uncertain"] == expected_unc
+            ), f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
 
 
 async def test_live_bedrock_pdf_extraction() -> None:

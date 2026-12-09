@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import storage
-from services.shared.models import Appeal, AppealDocument
+from services.shared.models import Appeal, AppealDocument, AppealEvidenceDocument
 from tests.appeals_service.conftest import (
     ANSWERS_BODY,
     FIELDS_BODY,
@@ -88,8 +88,20 @@ async def test_existing_unconfirmed_appeal_infers_without_model_call(
     appeal = await db_session.get(Appeal, body["id"])
     assert appeal is not None
     fields = dict(appeal.fields)
-    fields["authority"] = {"value": None, "confidence": 0.0, "uncertain": True, "problem": "missing", "source": "extracted"}
-    fields["location"] = {"value": "Tel Aviv-Yafo", "confidence": 0.95, "uncertain": False, "problem": None, "source": "extracted"}
+    fields["authority"] = {
+        "value": None,
+        "confidence": 0.0,
+        "uncertain": True,
+        "problem": "missing",
+        "source": "extracted",
+    }
+    fields["location"] = {
+        "value": "Tel Aviv-Yafo",
+        "confidence": 0.95,
+        "uncertain": False,
+        "problem": None,
+        "source": "extracted",
+    }
     appeal.fields = fields
     await db_session.commit()
     calls = len(fake_extractor.calls)
@@ -117,6 +129,84 @@ async def test_conflicting_unsupported_issuer_and_tel_aviv_location_requires_rev
     assert "authority_location_conflict" in body["review"]["warnings"]
 
 
+async def test_conditional_questionnaire_answers_persist_and_gate_drafting(
+    client: httpx.AsyncClient,
+) -> None:
+    created = (await upload(client)).json()
+    aid = created["id"]
+    assert (await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)).status_code == 200
+    body = {
+        "ground": "paid",
+        "facts": "שילמתי באמצעות אמצעי התשלום שבחרתי.",
+        "evidence": "אישור תשלום",
+        "responses": {"paid": "no", "payment_evidence": "yes"},
+    }
+    saved = await client.put(f"/v1/appeals/{aid}/answers", json=body)
+    assert saved.status_code == 200, saved.text
+    response = saved.json()
+    assert [item["key"] for item in response["review"]["questionnaire"]] == [
+        "paid",
+        "payment_evidence",
+    ]
+    assert response["review"]["can_draft"] is True
+    assert response["responses"] == body["responses"]
+    assert "האם יש קבלה או אסמכתה לתשלום?: yes" in response["case_summary"]
+    refreshed = await client.get(f"/v1/appeals/{aid}")
+    assert refreshed.json()["responses"] == body["responses"]
+
+
+async def test_questionnaire_rejects_invalid_choice(client: httpx.AsyncClient) -> None:
+    created = (await upload(client)).json()
+    aid = created["id"]
+    response = await client.put(
+        f"/v1/appeals/{aid}/answers",
+        json={"ground": "paid", "responses": {"paid": "maybe"}},
+    )
+    assert response.status_code == 422
+
+
+async def test_evidence_upload_is_encrypted_private_retrievable_and_deletable(
+    client: httpx.AsyncClient,
+    other_client: httpx.AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    appeal = (await upload(client)).json()
+    response = await client.post(
+        f"/v1/appeals/{appeal['id']}/evidence",
+        files={"file": ("receipt.pdf", PDF, "application/pdf")},
+    )
+    assert response.status_code == 201, response.text
+    document = response.json()
+    assert document["size_bytes"] == len(PDF)
+    assert document["deleted"] is False
+    stored = await db_session.get(AppealEvidenceDocument, document["id"])
+    assert stored is not None and stored.ciphertext is not None
+    assert PDF not in stored.ciphertext
+    assert (
+        await client.get(f"/v1/appeals/{appeal['id']}/evidence/{document['id']}")
+    ).content == PDF
+    assert (
+        await other_client.get(f"/v1/appeals/{appeal['id']}/evidence/{document['id']}")
+    ).status_code == 403
+    assert (
+        await client.delete(f"/v1/appeals/{appeal['id']}/evidence/{document['id']}")
+    ).status_code == 204
+    await db_session.refresh(stored)
+    assert stored.ciphertext is None
+    assert (
+        await client.get(f"/v1/appeals/{appeal['id']}/evidence/{document['id']}")
+    ).status_code == 404
+
+
+async def test_evidence_upload_rejects_unsupported_content(client: httpx.AsyncClient) -> None:
+    appeal = (await upload(client)).json()
+    response = await client.post(
+        f"/v1/appeals/{appeal['id']}/evidence",
+        files={"file": ("notes.txt", b"not a supported evidence type", "text/plain")},
+    )
+    assert response.status_code == 415
+
+
 async def test_confirmed_user_authority_is_never_overridden_by_get(
     client: httpx.AsyncClient, db_session: AsyncSession
 ) -> None:
@@ -124,8 +214,20 @@ async def test_confirmed_user_authority_is_never_overridden_by_get(
     appeal = await db_session.get(Appeal, body["id"])
     assert appeal is not None
     fields = dict(appeal.fields)
-    fields["authority"] = {"value": "jerusalem", "confidence": None, "uncertain": False, "problem": None, "source": "user"}
-    fields["location"] = {"value": "Tel Aviv", "confidence": 0.9, "uncertain": False, "problem": None, "source": "extracted"}
+    fields["authority"] = {
+        "value": "jerusalem",
+        "confidence": None,
+        "uncertain": False,
+        "problem": None,
+        "source": "user",
+    }
+    fields["location"] = {
+        "value": "Tel Aviv",
+        "confidence": 0.9,
+        "uncertain": False,
+        "problem": None,
+        "source": "extracted",
+    }
     appeal.fields = fields
     appeal.authority = "jerusalem"
     appeal.status = "confirmed"
@@ -324,13 +426,21 @@ async def test_purge_wipes_files_after_retention(
     frozen_clock: dict,  # type: ignore[type-arg]
 ) -> None:
     aid = (await upload(client)).json()["id"]
+    evidence = await client.post(
+        f"/v1/appeals/{aid}/evidence",
+        files={"file": ("receipt.pdf", PDF, "application/pdf")},
+    )
+    assert evidence.status_code == 201
     assert await storage.purge_expired(db_session) == 0
     frozen_clock["now"] += timedelta(days=90)
     assert (await client.get(f"/v1/appeals/{aid}/document")).status_code == 410
-    assert await storage.purge_expired(db_session) == 1
+    assert await storage.purge_expired(db_session) == 2
     doc = (await db_session.execute(select(AppealDocument))).scalar_one()
     await db_session.refresh(doc)
     assert doc.ciphertext is None and doc.deleted_at is not None
+    evidence_doc = (await db_session.execute(select(AppealEvidenceDocument))).scalar_one()
+    await db_session.refresh(evidence_doc)
+    assert evidence_doc.ciphertext is None and evidence_doc.deleted_at is not None
 
 
 async def test_manual_correction_marks_user_source(
@@ -489,7 +599,7 @@ async def test_authority_target_uses_real_site_profile(
     assert pkg["verified_fields"] is False
 
 
-async def test_authority_target_refused_without_profile(
+async def test_unsupported_authority_cannot_start_unverified_draft(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
     resp = await upload(client)
@@ -502,21 +612,12 @@ async def test_authority_target_refused_without_profile(
         },
     )
     await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)
-    drafted = (await client.post(f"/v1/appeals/{aid}/drafts")).json()
-    assert drafted["autofill_sites"] == ["demo"]
-    body = fill_placeholders(drafted["draft"]["body"])
-    draft = (await client.put(f"/v1/appeals/{aid}/drafts/current", json={"body": body})).json()[
-        "draft"
-    ]
-    await client.post(
-        f"/v1/appeals/{aid}/approve",
-        json={"draft_id": draft["id"], "text_hash": draft["text_hash"]},
-    )
-    resp = await client.post(
-        f"/v1/appeals/{aid}/autofill",
-        json={"text_hash": draft["text_hash"], "target": "authority", "confirm": True},
-    )
-    assert resp.status_code == 422 and resp.json()["error"]["code"] == "NO_SITE_PROFILE"
+    response = await client.post(f"/v1/appeals/{aid}/drafts")
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "CLARIFICATION_NEEDED"
+    assert "classification:unsupported" in {
+        question["key"] for question in response.json()["error"]["details"]["questions"]
+    }
 
 
 async def test_demo_form_is_served_and_labelled(client: httpx.AsyncClient) -> None:

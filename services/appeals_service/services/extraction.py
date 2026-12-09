@@ -410,7 +410,7 @@ def _validate(
         normalized = re.sub(r"[\s-]", "", value)
         if not re.fullmatch(r"\d{7,8}", normalized):
             return value, min(conf, 0.3), "format"
-        return normalized, conf, None
+        return value, conf, None
     if name == "payment_deadline":
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
             return value, min(conf, 0.3), "format"

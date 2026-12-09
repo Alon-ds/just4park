@@ -16,6 +16,7 @@ from services.appeals_service.services.rules import (
     DeadlineCheck,
     Rule,
     load_rules,
+    location_identifies_tel_aviv,
     relevant_rules,
 )
 
@@ -36,12 +37,138 @@ class Question:
 
 
 @dataclass(frozen=True)
+class QuestionnaireField:
+    key: str
+    label: str
+    input_type: str = "text"
+    options: tuple[str, ...] = ()
+    required: bool = True
+    condition_key: str | None = None
+    condition_value: str | None = None
+    value: str = ""
+
+
+_YES_NO = ("yes", "no")
+QUESTIONNAIRES: dict[str, tuple[QuestionnaireField, ...]] = {
+    "paid": (
+        QuestionnaireField("paid", "האם שולמה חניה?", "choice", _YES_NO),
+        QuestionnaireField(
+            "payment_method",
+            "באיזו אפליקציה או שיטת תשלום השתמשת?",
+            condition_key="paid",
+            condition_value="yes",
+        ),
+        QuestionnaireField(
+            "payment_active",
+            "האם התשלום היה פעיל בזמן הדוח?",
+            "choice",
+            _YES_NO,
+            condition_key="paid",
+            condition_value="yes",
+        ),
+        QuestionnaireField(
+            "payment_vehicle_correct",
+            "האם הרכב הנכון נרשם לתשלום?",
+            "choice",
+            _YES_NO,
+            condition_key="paid",
+            condition_value="yes",
+        ),
+        QuestionnaireField("payment_evidence", "האם יש קבלה או אסמכתה לתשלום?", "choice", _YES_NO),
+    ),
+    "signage_unclear": (
+        QuestionnaireField("sign_visible", "האם התמרור היה גלוי?", "choice", _YES_NO),
+        QuestionnaireField(
+            "sign_obstructed",
+            "האם משהו הסתיר את התמרור?",
+            "choice",
+            _YES_NO,
+            condition_key="sign_visible",
+            condition_value="no",
+        ),
+        QuestionnaireField("restriction_clear", "האם הגבלת החניה סומנה בבירור?", "choice", _YES_NO),
+        QuestionnaireField("sign_photos", "האם יש תמונות של המקום או התמרור?", "choice", _YES_NO),
+    ),
+    "permit": (
+        QuestionnaireField("permit_valid", "האם היה לך תו חניה תקף בזמן הדוח?", "choice", _YES_NO),
+        QuestionnaireField(
+            "permit_location",
+            "האם התו חל על מיקום העבירה?",
+            "choice",
+            _YES_NO,
+            condition_key="permit_valid",
+            condition_value="yes",
+        ),
+        QuestionnaireField(
+            "permit_document",
+            "האם יש לך צילום או מסמך של התו?",
+            "choice",
+            _YES_NO,
+            condition_key="permit_valid",
+            condition_value="yes",
+        ),
+    ),
+    "details_error": (
+        QuestionnaireField(
+            "incorrect_detail",
+            "איזה פרט בדוח שגוי?",
+            "choice",
+            ("vehicle", "location", "date", "time", "other"),
+        ),
+        QuestionnaireField("correct_detail", "מהו הפרט הנכון?"),
+        QuestionnaireField(
+            "detail_evidence", "האם יש מסמך או צילום שמאמת את הפרט?", "choice", _YES_NO
+        ),
+    ),
+    "not_driver": (
+        QuestionnaireField(
+            "possession_reason",
+            "מדוע הרכב לא היה בחזקתך?",
+            "choice",
+            ("sold", "transferred", "rented", "stolen", "other"),
+        ),
+        QuestionnaireField("possession_date", "מתי הרכב יצא מחזקתך?", "date"),
+        QuestionnaireField("possession_evidence", "האם יש מסמך תומך?", "choice", _YES_NO),
+    ),
+    "emergency": (
+        QuestionnaireField("emergency_details", "מה קרה?", "text"),
+        QuestionnaireField("emergency_time", "מתי זה קרה?", "text"),
+        QuestionnaireField("emergency_evidence", "איזו ראיה תומכת קיימת?", "text", required=False),
+    ),
+}
+
+
+def questionnaire_for(ground: str | None, responses: dict[str, Any]) -> list[QuestionnaireField]:
+    fields = QUESTIONNAIRES.get(ground or "", ())
+    visible: list[QuestionnaireField] = []
+    for item in fields:
+        if item.condition_key and responses.get(item.condition_key) != item.condition_value:
+            continue
+        visible.append(
+            QuestionnaireField(**{**item.__dict__, "value": str(responses.get(item.key) or "")})
+        )
+    return visible
+
+
+def case_summary(user_facts: str | None, responses: dict[str, Any]) -> str:
+    facts = (user_facts or "").strip()
+    labels = {item.key: item.label for group in QUESTIONNAIRES.values() for item in group}
+    details = [
+        f"{labels.get(key, key)}: {value.strip()}"
+        for key, value in responses.items()
+        if isinstance(value, str) and value.strip()
+    ]
+    return "\n".join(part for part in (facts, *details) if part)
+
+
+@dataclass(frozen=True)
 class Review:
     deadline: DeadlineCheck | None
     route: Rule | None
     rules: list[Rule]
     questions: list[Question]
     warnings: list[str]
+    questionnaire: list[QuestionnaireField]
 
     @property
     def can_draft(self) -> bool:
@@ -90,12 +217,45 @@ def review(
             )
 
     authority = _value(fields, "authority")
+    location = _value(fields, "location")
     route = None
     if authority in AUTHORITIES:
         route = load_rules().get(AUTHORITIES[authority].route_rule)
     elif authority:
         warnings.append(
             "\u05d0\u05d9\u05df \u05dc\u05e0\u05d5 \u05db\u05dc\u05dc\u05d9\u05dd \u05dc\u05e8\u05e9\u05d5\u05ea \u05d4\u05d6\u05d5. \u05d9\u05e9 \u05dc\u05d1\u05d3\u05d5\u05e7 \u05de\u05d5\u05dc \u05d4\u05e8\u05e9\u05d5\u05ea \u05d0\u05ea \u05d3\u05e8\u05da \u05d4\u05d4\u05d2\u05e9\u05d4 \u05d5\u05d0\u05ea \u05d4\u05de\u05d5\u05e2\u05d3 \u05dc\u05e4\u05e0\u05d9 \u05d4\u05e9\u05dc\u05d9\u05d7\u05d4."
+        )
+
+    if (
+        authority
+        and isinstance(location, str)
+        and location_identifies_tel_aviv(location)
+        and authority != "tel_aviv"
+    ):
+        questions.append(
+            Question(
+                "authority_location_conflict",
+                "הרשות המנפיקה אינה תואמת למיקום תל אביב. יש לבדוק ולתקן את פרטי הדוח.",
+                True,
+            )
+        )
+
+    from services.appeals_service.services.classification import classify_ticket
+
+    classification = classify_ticket(
+        authority=authority if isinstance(authority, str) else None,
+        violation_reason=_value(fields, "violation_reason"),
+        offense_code=_value(fields, "violation_code"),
+        inspector_note=_value(fields, "inspector_note"),
+        location=location if isinstance(location, str) else None,
+    )
+    if not classification.supported:
+        questions.append(
+            Question(
+                "classification:unsupported",
+                "כרגע ניתן להמשיך רק בערעור על דוח חניה עירוני של עיריית תל אביב-יפו. יש לבדוק את סוג הדוח והרשות.",
+                True,
+            )
         )
 
     deadline = None
@@ -125,7 +285,13 @@ def review(
             )
 
     rules = relevant_rules(authority, _value(fields, "violation_reason"), ground)
-    return Review(deadline, route, rules, questions, warnings)
+    stored_responses = answers.get("responses")
+    responses: dict[str, Any] = stored_responses if isinstance(stored_responses, dict) else {}
+    questionnaire = questionnaire_for(ground, responses)
+    for item in questionnaire:
+        if item.required and not item.value.strip():
+            questions.append(Question(f"questionnaire:{item.key}", item.label, True))
+    return Review(deadline, route, rules, questions, warnings, questionnaire)
 
 
 def _first_sentence(text: str) -> str:

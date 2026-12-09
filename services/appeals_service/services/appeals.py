@@ -184,10 +184,14 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
     for name, value in values.items():
         prev = old.get(name) or {}
         changed = prev.get("value") != value
-        inferred_location = name == "authority" and prev.get("source") == "inferred_location" and not changed
+        inferred_location = (
+            name == "authority" and prev.get("source") == "inferred_location" and not changed
+        )
         new_fields[name] = {
             "value": value,
-            "confidence": None if inferred_location else (1.0 if changed else prev.get("confidence", 1.0)),
+            "confidence": None
+            if inferred_location
+            else (1.0 if changed else prev.get("confidence", 1.0)),
             "uncertain": False,
             "problem": None,
             "source": (
@@ -261,9 +265,22 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
     _require_editable(appeal)
     if body.ground not in GROUNDS:
         raise AppError(VALIDATION, "Unknown ground", 422, {"allowed": sorted(GROUNDS)})
+    allowed = {item.key: item for group in drafting.QUESTIONNAIRES.values() for item in group}
+    if set(body.responses) - set(allowed):
+        raise AppError(VALIDATION, "Unknown questionnaire field", 422)
+    for key, answer in body.responses.items():
+        item = allowed[key]
+        if len(answer) > 2000 or (
+            item.input_type == "choice" and answer and answer not in item.options
+        ):
+            raise AppError(VALIDATION, "Invalid questionnaire answer", 422, {"field": key})
     appeal.ground = body.ground
     appeal.user_facts = body.facts.strip() or None
-    appeal.answers = {"evidence": body.evidence.strip()}
+    appeal.answers = {
+        **(appeal.answers or {}),
+        "evidence": body.evidence.strip(),
+        "responses": body.responses,
+    }
     if appeal.status in (AppealStatus.DRAFTED, AppealStatus.APPROVED):
         appeal.status = AppealStatus.CONFIRMED
     await session.commit()

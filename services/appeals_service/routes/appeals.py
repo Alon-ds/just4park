@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.appeals_service.services import appeals as svc
 from services.appeals_service.services import drafting, storage
+from services.appeals_service.services import evidence as evidence_svc
 from services.appeals_service.services.autofill import PROFILES
 from services.appeals_service.services.classification import classification_dict, classify_ticket
 from services.appeals_service.services.rules import (
@@ -18,6 +19,7 @@ from services.appeals_service.services.rules import (
 )
 from services.shared.auth import get_current_user
 from services.shared.database import get_session
+from services.shared.errors import NOT_FOUND, AppError
 from services.shared.models import Appeal, User
 from services.shared.schemas.appeal import (
     AnswersUpdate,
@@ -30,10 +32,12 @@ from services.shared.schemas.appeal import (
     DocumentOut,
     DraftEdit,
     DraftOut,
+    EvidenceDocumentOut,
     FieldOut,
     FieldsUpdate,
     MarkSubmittedRequest,
     Option,
+    QuestionnaireFieldOut,
     QuestionOut,
     ReviewOut,
     RuleOut,
@@ -106,9 +110,10 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         warnings.append("authority_location_conflict")
     draft = await svc.current_draft(session, appeal.id)
     doc = await svc.get_document(session, appeal.id)
+    evidence_documents = await evidence_svc.list_for_appeal(session, appeal.id)
     return AppealOut(
         id=appeal.id,
-            status=status,
+        status=status,
         fields={
             k: _field_out(v, conflicting=k == "authority" and location_conflict)
             for k, v in fields.items()
@@ -117,6 +122,11 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         ground=appeal.ground,
         facts=appeal.user_facts,
         evidence=(appeal.answers or {}).get("evidence"),
+        responses=(appeal.answers or {}).get("responses", {}),
+        case_summary=drafting.case_summary(
+            appeal.user_facts,
+            (appeal.answers or {}).get("responses", {}),
+        ),
         review=ReviewOut(
             deadline=DeadlineOut(
                 deadline=rv.deadline.deadline,
@@ -128,6 +138,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
             route=_rule(rv.route) if rv.route else None,
             rules=[_rule(r) for r in rv.rules],
             questions=[QuestionOut(**q.__dict__) for q in rv.questions],
+            questionnaire=[QuestionnaireFieldOut(**q.__dict__) for q in rv.questionnaire],
             warnings=warnings,
             can_draft=rv.can_draft,
         ),
@@ -152,6 +163,17 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         )
         if doc
         else None,
+        evidence_documents=[
+            EvidenceDocumentOut(
+                id=item.id,
+                content_type=item.content_type,
+                size_bytes=item.size_bytes,
+                uploaded_at=item.uploaded_at,
+                purge_after=item.purge_after,
+                deleted=item.ciphertext is None,
+            )
+            for item in evidence_documents
+        ],
         extraction_ok=appeal.extraction_ok,
         autofill_target=appeal.autofill_target,
         autofill_sites=["demo"] + (["authority"] if appeal.authority in PROFILES else []),
@@ -215,6 +237,85 @@ async def get_appeal(
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
     return await _out(session, await svc.get_owned(session, user.id, appeal_id))
+
+
+@router.get("/{appeal_id}/evidence", response_model=list[EvidenceDocumentOut])
+async def list_evidence(
+    appeal_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[EvidenceDocumentOut]:
+    appeal = await svc.get_owned(session, user.id, appeal_id)
+    documents = await evidence_svc.list_for_appeal(session, appeal.id)
+    return [
+        EvidenceDocumentOut(
+            id=document.id,
+            content_type=document.content_type,
+            size_bytes=document.size_bytes,
+            uploaded_at=document.uploaded_at,
+            purge_after=document.purge_after,
+            deleted=document.ciphertext is None,
+        )
+        for document in documents
+    ]
+
+
+@router.post("/{appeal_id}/evidence", response_model=EvidenceDocumentOut, status_code=201)
+async def upload_evidence(
+    appeal_id: uuid.UUID,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> EvidenceDocumentOut:
+    appeal = await svc.get_owned(session, user.id, appeal_id)
+    data = await file.read(storage.MAX_BYTES + 1)
+    document = await evidence_svc.add(
+        session,
+        appeal.id,
+        (file.content_type or "application/octet-stream").split(";", 1)[0].strip().lower(),
+        data,
+    )
+    return EvidenceDocumentOut(
+        id=document.id,
+        content_type=document.content_type,
+        size_bytes=document.size_bytes,
+        uploaded_at=document.uploaded_at,
+        purge_after=document.purge_after,
+        deleted=False,
+    )
+
+
+@router.get("/{appeal_id}/evidence/{document_id}")
+async def get_evidence(
+    appeal_id: uuid.UUID,
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    appeal = await svc.get_owned(session, user.id, appeal_id)
+    document = await evidence_svc.get(session, appeal.id, document_id)
+    if document is None or document.ciphertext is None:
+        raise AppError(NOT_FOUND, "Evidence document not found", 404)
+    return Response(
+        content=storage.decrypt(document.ciphertext),
+        media_type=document.content_type,
+        headers={"Content-Disposition": "attachment"},
+    )
+
+
+@router.delete("/{appeal_id}/evidence/{document_id}", status_code=204)
+async def delete_evidence(
+    appeal_id: uuid.UUID,
+    document_id: uuid.UUID,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    appeal = await svc.get_owned(session, user.id, appeal_id)
+    document = await evidence_svc.get(session, appeal.id, document_id)
+    if document is None or document.ciphertext is None:
+        raise AppError(NOT_FOUND, "Evidence document not found", 404)
+    await evidence_svc.delete(session, document)
+    return Response(status_code=204)
 
 
 @router.put("/{appeal_id}/fields", response_model=AppealOut)

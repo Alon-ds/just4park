@@ -53,6 +53,7 @@ class AnswersUpdate(BaseModel):
     ground: str = Field(min_length=1, max_length=50)
     facts: str = Field(default="", max_length=2000)
     evidence: str = Field(default="", max_length=500)
+    responses: dict[str, str] = Field(default_factory=dict)
 
 
 class DraftEdit(BaseModel):
@@ -100,11 +101,21 @@ class DeadlineOut(BaseModel):
     status: Literal["ok", "soon", "passed"]
 
 
+class QuestionnaireFieldOut(BaseModel):
+    key: str
+    label: str
+    input_type: Literal["text", "choice", "date"]
+    options: list[str]
+    required: bool
+    value: str
+
+
 class ReviewOut(BaseModel):
     deadline: DeadlineOut | None
     route: RuleOut | None
     rules: list[RuleOut]
     questions: list[QuestionOut]
+    questionnaire: list[QuestionnaireFieldOut]
     warnings: list[str]
     can_draft: bool
 
@@ -128,6 +139,15 @@ class DraftOut(BaseModel):
 
 
 class DocumentOut(BaseModel):
+    content_type: str
+    size_bytes: int
+    uploaded_at: UTCDatetime
+    purge_after: UTCDatetime
+    deleted: bool
+
+
+class EvidenceDocumentOut(BaseModel):
+    id: uuid.UUID
     content_type: str
     size_bytes: int
     uploaded_at: UTCDatetime
@@ -166,9 +186,12 @@ class AppealOut(BaseModel):
     ground: str | None
     facts: str | None
     evidence: str | None
+    responses: dict[str, str]
+    case_summary: str
     review: ReviewOut
     draft: DraftOut | None
     document: DocumentOut | None
+    evidence_documents: list[EvidenceDocumentOut]
     extraction_ok: bool
     autofill_target: str | None
     autofill_sites: list[str]

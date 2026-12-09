@@ -309,7 +309,7 @@ describe("RecommendedLotCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows tariff confidence and marks published prices as estimates", () => {
+  it("shows tariff confidence and marks published prices as estimates", async () => {
     const lot = makeLot({
       price: {
         ...makeLot().price,

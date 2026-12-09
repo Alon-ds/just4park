@@ -406,6 +406,14 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
   const [ground, setGround] = useState(appeal.ground ?? "");
   const [facts, setFacts] = useState(appeal.facts ?? "");
   const [evidence, setEvidence] = useState(appeal.evidence ?? "");
+  const [responses, setResponses] = useState<Record<string, string>>(appeal.responses ?? {});
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  useEffect(() => {
+    setGround(appeal.ground ?? "");
+    setFacts(appeal.facts ?? "");
+    setEvidence(appeal.evidence ?? "");
+    setResponses(appeal.responses ?? {});
+  }, [appeal.id, appeal.ground, appeal.facts, appeal.evidence, appeal.responses]);
   const rv = appeal.review;
   return (
     <div className="card stack">
@@ -446,7 +454,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => appealsApi.updateAnswers(appeal.id, { ground, facts, evidence }));
+          void run(() => appealsApi.updateAnswers(appeal.id, { ground, facts, evidence, responses }));
         }}
       >
         <fieldset>
@@ -472,6 +480,95 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <span className="label">{t.evidence}</span>
           <input value={evidence} onChange={(e) => setEvidence(e.target.value)} />
         </label>
+        {rv.questionnaire.map((question) => (
+          <label key={question.key} data-testid={`questionnaire-${question.key}`}>
+            <span className="label">{question.label}{question.required ? " *" : ""}</span>
+            {question.input_type === "choice" ? (
+              <select
+                required={question.required}
+                value={responses[question.key] ?? ""}
+                onChange={(event) => setResponses({ ...responses, [question.key]: event.target.value })}
+              >
+                <option value="">—</option>
+                {question.options.map((option) => (
+                  <option key={option} value={option}>
+                    {t.questionnaireOptions[option as keyof typeof t.questionnaireOptions] ?? option}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type={question.input_type}
+                required={question.required}
+                value={responses[question.key] ?? ""}
+                onChange={(event) => setResponses({ ...responses, [question.key]: event.target.value })}
+              />
+            )}
+          </label>
+        ))}
+        {appeal.case_summary && (
+          <div className="note" data-testid="case-summary">
+            <strong>{t.caseSummary}</strong>
+            <pre>{appeal.case_summary}</pre>
+          </div>
+        )}
+        <section className="stack" aria-label={t.supportingEvidence}>
+          <h3>{t.supportingEvidence}</h3>
+          <label>
+            <span className="label">{t.uploadEvidence}</span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp,application/pdf"
+              onChange={(event) => setEvidenceFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !evidenceFile}
+            onClick={() => {
+              if (!evidenceFile) return;
+              void run(async () => {
+                await appealsApi.uploadEvidence(appeal.id, evidenceFile);
+                setEvidenceFile(null);
+                return appealsApi.get(appeal.id);
+              });
+            }}
+          >
+            {t.uploadEvidence}
+          </button>
+          {appeal.evidence_documents.map((document) => (
+            <div className="row" key={document.id}>
+              <span>{document.content_type} · {Math.ceil(document.size_bytes / 1024)} KB</span>
+              {document.deleted ? (
+                <span className="muted small">{t.fileDeleted}</span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => void run(async () => {
+                      const blob = await appealsApi.getEvidence(appeal.id, document.id);
+                      window.open(URL.createObjectURL(blob), "_blank", "noopener");
+                    })}
+                  >
+                    {t.viewFile}
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => void run(async () => {
+                      await appealsApi.deleteEvidence(appeal.id, document.id);
+                      return appealsApi.get(appeal.id);
+                    })}
+                  >
+                    {t.deleteEvidence}
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+          <p className="muted small">{t.evidenceUploaded}</p>
+        </section>
         <div className="booking-actions">
           <button type="submit" disabled={busy || !ground}>
             {t.saveAnswers}

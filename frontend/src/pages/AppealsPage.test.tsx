@@ -13,6 +13,9 @@ const api = vi.hoisted(() => ({
   retryExtraction: vi.fn(),
   updateFields: vi.fn(),
   updateAnswers: vi.fn(),
+  uploadEvidence: vi.fn(),
+  getEvidence: vi.fn(),
+  deleteEvidence: vi.fn(),
   createDraft: vi.fn(),
   editDraft: vi.fn(),
   approve: vi.fn(),
@@ -63,7 +66,9 @@ const extracted: Appeal = {
   ground: null,
   facts: null,
   evidence: null,
-  review: { deadline: null, route: null, rules: [], questions: [], warnings: [], can_draft: false },
+  responses: {},
+  case_summary: "",
+  review: { deadline: null, route: null, rules: [], questions: [], questionnaire: [], warnings: [], can_draft: false },
   draft: null,
   document: {
     content_type: "image/png",
@@ -72,6 +77,7 @@ const extracted: Appeal = {
     purge_after: "2027-02-27T10:00:00Z",
     deleted: false,
   },
+  evidence_documents: [],
   extraction_ok: true,
   autofill_target: null,
   autofill_sites: ["demo", "authority"],
@@ -191,7 +197,7 @@ describe("AppealsPage", () => {
     await openWith(extracted);
     expect(within(screen.getByTestId("field-vehicle_plate")).getByText(t.uncertain)).toBeInTheDocument();
     expect(within(screen.getByTestId("field-ticket_number")).queryByText(t.uncertain)).toBeNull();
-    expect(screen.getByTestId("field-ticket_number")).toHaveTextContent("95%");
+    expect(screen.getByTestId("field-ticket_number")).toHaveTextContent(t.fieldStatus.valid);
     expect(screen.getByTestId("field-violation_time")).toBeInTheDocument();
     expect(screen.getByTestId("field-violation_code")).toHaveTextContent(t.uncertain);
     expect(screen.getByTestId("field-inspector_note")).toHaveTextContent(t.uncertain);
@@ -236,6 +242,64 @@ describe("AppealsPage", () => {
     expect(authorityField).not.toHaveTextContent(/\d+%/);
     const options = within(authorityField).getAllByRole("option");
     expect(options.map((option) => (option as HTMLOptionElement).value)).toEqual(["", "tel_aviv"]);
+  });
+
+  it("renders the active questionnaire and saves answers for server side branching", async () => {
+    const paidQuestionnaire: Appeal = {
+      ...extracted,
+      status: "confirmed",
+      ground: "paid",
+      facts: "פרטי התשלום",
+      evidence: "אישור",
+      review: {
+        ...extracted.review,
+        questionnaire: [
+          { key: "paid", label: "האם שולמה חניה?", input_type: "choice", options: ["yes", "no"], required: true, value: "" },
+          { key: "payment_evidence", label: "האם יש קבלה?", input_type: "choice", options: ["yes", "no"], required: true, value: "" },
+        ],
+      },
+    };
+    await openWith(paidQuestionnaire);
+    const response = { ...paidQuestionnaire, responses: { paid: "no", payment_evidence: "yes" } };
+    api.updateAnswers.mockResolvedValue(response);
+    await userEvent.selectOptions(
+      within(screen.getByTestId("questionnaire-paid")).getByRole("combobox"),
+      "no",
+    );
+    await userEvent.selectOptions(
+      within(screen.getByTestId("questionnaire-payment_evidence")).getByRole("combobox"),
+      "yes",
+    );
+    await userEvent.click(screen.getByRole("button", { name: t.saveAnswers }));
+    expect(api.updateAnswers).toHaveBeenCalledWith("ap1", {
+      ground: "paid",
+      facts: "פרטי התשלום",
+      evidence: "אישור",
+      responses: { paid: "no", payment_evidence: "yes" },
+    });
+  });
+
+  it("uploads supporting evidence and refreshes the stored document list", async () => {
+    await openWith({ ...extracted, status: "confirmed" });
+    const file = new File(["%PDF-1.4"], "receipt.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getByLabelText(t.uploadEvidence), file);
+    const withEvidence = {
+      ...extracted,
+      status: "confirmed" as const,
+      evidence_documents: [{
+        id: "e1",
+        content_type: "application/pdf",
+        size_bytes: file.size,
+        uploaded_at: extracted.created_at,
+        purge_after: "2027-02-27T10:00:00Z",
+        deleted: false,
+      }],
+    };
+    api.uploadEvidence.mockResolvedValue({ id: "e1" });
+    api.get.mockResolvedValue(withEvidence);
+    await userEvent.click(screen.getByRole("button", { name: t.uploadEvidence }));
+    expect(api.uploadEvidence).toHaveBeenCalledWith("ap1", file);
+    expect(await screen.findByText(/application\/pdf/)).toBeInTheDocument();
   });
 
   it("blocks approval while placeholders remain", async () => {

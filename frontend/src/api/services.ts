@@ -216,8 +216,17 @@ export const appealsApi = {
     http.post<Appeal>(`${appealsBase}/${id}/extract`).then((r) => r.data),
   updateFields: (id: string, body: AppealFieldsUpdate) =>
     http.put<Appeal>(`${appealsBase}/${id}/fields`, body).then((r) => r.data),
-  updateAnswers: (id: string, body: { ground: string; facts: string; evidence: string }) =>
+  updateAnswers: (id: string, body: { ground: string; facts: string; evidence: string; responses?: Record<string, string> }) =>
     http.put<Appeal>(`${appealsBase}/${id}/answers`, body).then((r) => r.data),
+  uploadEvidence: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return http.post(`${appealsBase}/${id}/evidence`, form).then((r) => r.data);
+  },
+  getEvidence: (id: string, documentId: string) =>
+    http.get<Blob>(`${appealsBase}/${id}/evidence/${documentId}`, { responseType: "blob" }).then((r) => r.data),
+  deleteEvidence: (id: string, documentId: string) =>
+    http.delete(`${appealsBase}/${id}/evidence/${documentId}`).then((r) => r.data),
   createDraft: (id: string) => http.post<Appeal>(`${appealsBase}/${id}/drafts`).then((r) => r.data),
   editDraft: (id: string, body: string) =>
     http.put<Appeal>(`${appealsBase}/${id}/drafts/current`, { body }).then((r) => r.data),

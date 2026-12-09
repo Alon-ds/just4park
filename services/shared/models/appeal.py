@@ -105,6 +105,22 @@ class AppealDocument(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
 
+class AppealEvidenceDocument(Base):
+    """Encrypted supporting evidence, stored separately from the original ticket file."""
+
+    __tablename__ = "appeal_evidence_documents"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    appeal_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("appeals.id"), index=True)
+    content_type: Mapped[str] = mapped_column(String)
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String)
+    ciphertext: Mapped[bytes | None] = mapped_column(LargeBinary, default=None)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+
+
 class AppealDraft(Base):
     __tablename__ = "appeal_drafts"
     __table_args__ = (UniqueConstraint("appeal_id", "version", name="uq_appeal_drafts_version"),)

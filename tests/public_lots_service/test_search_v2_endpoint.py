@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.prediction_service import serving as prediction_serving
 from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.routing_policy import routing_policy
-from services.public_lots_service.services.tariff_repository import upsert_tariff
+from services.public_lots_service.services.tariff_repository import upsert_operator, upsert_tariff
 from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot
 from tests.public_lots_service.conftest import CENTER, add_lot
@@ -641,6 +641,91 @@ async def test_price_quote_treats_placeholder_tariffs_as_unavailable(
     assert quote.json()["calculation_status"] == "unavailable"
     assert quote.json()["total_agorot"] is None
     assert quote.json()["billing_policy"] is None
+
+
+async def test_haarad_published_estimate_matches_quote_and_search_v2(
+    authed_client: httpx.AsyncClient,
+    search: Search,
+    db_session: AsyncSession,
+) -> None:
+    await lot(db_session, None)
+    await upsert_operator(
+        db_session,
+        operator_id="ahuzot_hahof",
+        name="Ahuzot HaHof",
+        website_url="https://www.ahuzot.co.il",
+    )
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        operator_id="ahuzot_hahof",
+        source_name="Ahuzot HaHof operator page",
+        source_url="https://www.ahuzot.co.il/parking/parkingdetails/?id=16",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 9, 12, tzinfo=UTC),
+        raw_source_text="HaArad: ILS 24/hour by actual minutes; entry tariff continues after 18:00; evening entry ILS 36; 15 minutes free. Entrance signage controls.",
+        rules=[
+            {
+                "type": "hourly_window",
+                "amount_agorot": 2400,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "07:00",
+                "end_local": "18:00",
+                "billing": "actual_minutes",
+                "continues_after_end": True,
+            },
+            {
+                "type": "fixed_entry_window",
+                "amount_agorot": 3600,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "18:00",
+                "end_local": "07:00",
+                "overnight": True,
+                "valid_until_local": "07:00",
+            },
+            {"type": "free_stay", "minutes": 15},
+        ],
+        discount_conditions=[
+            {"type": "resident_discount", "percent": 75, "eligibility": "Tel Aviv-Yafo residents"}
+        ],
+    )
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 9, 12, tzinfo=UTC),
+        raw_source_text="Undated GIS text: first hour ILS 16, quarter hours ILS 4, evening entry ILS 24.",
+        rules=[{"type": "gis_legacy_tariff", "amount_agorot": 1600}],
+    )
+    await db_session.commit()
+
+    arrival = datetime(2030, 1, 2, 10, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    exit_at = arrival + timedelta(hours=2)
+    quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={"lot_or_listing_id": "a", "arrival_at": arrival.isoformat(), "exit_at": exit_at.isoformat()},
+    )
+    search_result = await search(arrival_at=arrival.isoformat(), exit_at=exit_at.isoformat())
+
+    assert quote.status_code == search_result.status_code == 200
+    quote_body = quote.json()
+    assert quote_body["total_agorot"] == 4800
+    assert quote_body["calculation_status"] == "estimated"
+    assert quote_body["tariff_confidence"] == "published_estimate"
+    assert quote_body["tariff_effective_from"] is None
+    assert quote_body["tariff_verified_at"] is None
+    assert quote_body["tariff_observed_at"] == "2026-12-09T12:00:00Z"
+    assert any("GIS" in limitation for limitation in quote_body["limitations"])
+    (recommendation,) = search_result.json()["recommendations"]
+    assert recommendation["price"]["total_agorot"] == quote_body["total_agorot"]
+    assert recommendation["price"]["status"] == quote_body["calculation_status"]
+    assert recommendation["price"]["tariff_confidence"] == quote_body["tariff_confidence"]
 
 
 async def test_unknown_price_alternatives_require_opt_in_and_do_not_include_over_budget(

@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.appeals_service.services import clock
 from services.shared.config import settings
 from services.shared.errors import VALIDATION, AppError
-from services.shared.models import AppealDocument
+from services.shared.models import AppealDocument, AppealEvidenceDocument
 
 RETENTION = timedelta(days=90)
 MAX_BYTES = 10 * 1024 * 1024
@@ -101,5 +101,15 @@ async def purge_expired(session: AsyncSession) -> int:
     docs = list(rows.scalars())
     for doc in docs:
         wipe(doc, now)
+    evidence_rows = await session.execute(
+        select(AppealEvidenceDocument).where(
+            AppealEvidenceDocument.purge_after <= now,
+            AppealEvidenceDocument.ciphertext.is_not(None),
+        )
+    )
+    evidence = list(evidence_rows.scalars())
+    for document in evidence:
+        document.ciphertext = None
+        document.deleted_at = now
     await session.commit()
-    return len(docs)
+    return len(docs) + len(evidence)

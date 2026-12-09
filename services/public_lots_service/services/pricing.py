@@ -56,6 +56,7 @@ class PriceCalculation:
     billed_hours: int
     capped_by_daily_maximum: bool
     reason: str | None = None
+    rule_summary: str | None = None
 
 
 def billable_minutes(duration: timedelta) -> int:
@@ -187,13 +188,28 @@ def _calculate_published_estimate(
         return PriceCalculation("unavailable", None, 0, False, "published tariff does not cover this calendar window")
 
     if duration_minutes <= tariff.free_stay_minutes:
-        return PriceCalculation("estimated", 0, 0, False)
+        return PriceCalculation(
+            "estimated",
+            0,
+            0,
+            False,
+            rule_summary=f"Published free-stay threshold: up to {tariff.free_stay_minutes} minutes; it is not deducted from longer stays.",
+        )
 
     if window.hourly_agorot is not None and window.fixed_entry_agorot is None:
         if window.hourly_agorot < 0:
             return PriceCalculation("unavailable", None, 0, False, "published hourly tariff is invalid")
         total = (window.hourly_agorot * duration_minutes + 59) // 60
-        return PriceCalculation("estimated", total, (duration_minutes + 59) // 60, False)
+        return PriceCalculation(
+            "estimated",
+            total,
+            (duration_minutes + 59) // 60,
+            False,
+            rule_summary=(
+                f"Published hourly rate: {window.hourly_agorot} agorot per hour, "
+                "billed by actual elapsed minutes from entry time; the entry tariff continues after 18:00."
+            ),
+        )
 
     if window.fixed_entry_agorot is not None and window.hourly_agorot is None:
         next_day = local_arrival.date() + timedelta(days=1)
@@ -208,7 +224,16 @@ def _calculate_published_estimate(
         local_exit = (arrival_at.astimezone(LOCAL_TZ) + timedelta(minutes=duration_minutes))
         if window.fixed_entry_agorot < 0 or local_exit > limit:
             return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
-        return PriceCalculation("estimated", window.fixed_entry_agorot, (duration_minutes + 59) // 60, False)
+        return PriceCalculation(
+            "estimated",
+            window.fixed_entry_agorot,
+            (duration_minutes + 59) // 60,
+            False,
+            rule_summary=(
+                f"Published fixed evening entry fee: {window.fixed_entry_agorot} agorot; "
+                "the estimate is limited to exit by 07:00."
+            ),
+        )
 
     return PriceCalculation("unavailable", None, 0, False, "published tariff rule is ambiguous")
 
@@ -248,9 +273,7 @@ def applied_tariff_rules(
     if calculation.status not in {"exact", "estimated"}:
         return []
     if calculation.status == "estimated":
-        if tariff.billing_unit == "entry":
-            return ["Published fixed entry fee selected by local entry time."]
-        return ["Published hourly rate billed by actual elapsed minutes from entry time."]
+        return [calculation.rule_summary] if calculation.rule_summary else []
     if tariff.billing_unit == "entry":
         if duration_minutes <= tariff.free_stay_minutes:
             return [

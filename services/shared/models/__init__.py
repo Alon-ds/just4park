@@ -2,6 +2,7 @@ from services.shared.models.appeal import (
     APPEAL_ACTIVE_UNIQUE,
     Appeal,
     AppealDocument,
+    AppealEvidenceDocument,
     AppealDraft,
     AppealStatus,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "APPEAL_ACTIVE_UNIQUE",
     "Appeal",
     "AppealDocument",
+    "AppealEvidenceDocument",
     "AppealDraft",
     "AppealStatus",
     "AvailabilityWindow",
