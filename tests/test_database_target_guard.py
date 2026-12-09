@@ -1,0 +1,301 @@
+from dataclasses import replace
+
+
+def _development_target(**changes):
+    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+
+    values = MigrationTarget(
+        environment="development",
+        url_host="localhost",
+        url_port=5433,
+        url_database="just4park",
+        url_username="postgres",
+        database_name="just4park",
+        database_user="postgres",
+        server_address="172.24.0.2",
+        server_port=5432,
+        git_revision="abc1234",
+        schema_revision="b7c9d1e4f602",
+        known_schema_revisions=frozenset({"b7c9d1e4f602"}),
+        compose=ComposeTarget(
+            project="just4park",
+            working_dir="/workspace/just4park",
+            service="postgres",
+            container_name="just4park-postgres-1",
+            source_revision="abc1234",
+            network_addresses=("172.24.0.2",),
+            published_endpoints=(("127.0.0.1", 5433, 5432),),
+        ),
+        git_branch="devloper",
+    )
+    return replace(values, **changes)
+
+
+def test_migration_guard_accepts_exact_active_development_target() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    validate_migration_target(
+        _development_target(), repository_root="/workspace/just4park", expected_revision="abc1234"
+    )
+
+
+def test_migration_guard_rejects_historical_database_target() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(
+        compose=replace(_development_target().compose, project="just4park-recovered")
+    )
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "Compose project" in str(exc)
+    else:
+        raise AssertionError("historical Compose project must be rejected")
+
+
+def test_migration_guard_rejects_wrong_compose_working_directory() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(
+        compose=replace(_development_target().compose, working_dir="/Users/alon/Desktop/old")
+    )
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "working directory" in str(exc)
+    else:
+        raise AssertionError("wrong Compose checkout must be rejected")
+
+
+def test_migration_guard_rejects_wrong_database_endpoint_and_identity() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(url_port=55439)
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "endpoint" in str(exc)
+    else:
+        raise AssertionError("unapproved server address must be rejected")
+
+    target = _development_target(database_name="just4park-recovered")
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "database" in str(exc)
+    else:
+        raise AssertionError("historical database name must be rejected")
+
+
+def test_migration_guard_rejects_source_revision_mismatch() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(
+        compose=replace(_development_target().compose, source_revision="old1234")
+    )
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "revision" in str(exc)
+    else:
+        raise AssertionError("migration from a stale Compose image must be rejected")
+
+
+def test_migration_guard_rejects_non_development_branch() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    try:
+        validate_migration_target(
+            _development_target(git_branch="main-1"),
+            repository_root="/workspace/just4park",
+            expected_revision="abc1234",
+        )
+    except ValueError as exc:
+        assert "branch devloper" in str(exc)
+    else:
+        raise AssertionError("development migrations must reject stable and historical branches")
+
+
+def test_migration_guard_rejects_unknown_schema_revision() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(schema_revision="deadbeef0000")
+    try:
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
+    except ValueError as exc:
+        assert "schema revision" in str(exc)
+    else:
+        raise AssertionError("unknown existing database revision must be rejected")
+
+
+def test_migration_guard_accepts_only_the_isolated_ci_test_database() -> None:
+    from scripts.database_target_guard import MigrationTarget, validate_migration_target
+
+    target = MigrationTarget(
+        environment="ci",
+        url_host="localhost",
+        url_port=5432,
+        url_database="just4park_test",
+        url_username="just4park_test_runner",
+        database_name="just4park_test",
+        database_user="just4park_test_runner",
+        server_address="172.18.0.2",
+        server_port=5432,
+        git_revision="abc1234",
+        schema_revision=None,
+        known_schema_revisions=frozenset({"b7c9d1e4f602"}),
+        compose=None,
+        database_owner="just4park_test_runner",
+    )
+    validate_migration_target(
+        target,
+        repository_root="/workspace/just4park",
+        expected_revision="abc1234",
+        ci=True,
+    )
+
+    try:
+        validate_migration_target(
+            _development_target(),
+            repository_root="/workspace/just4park",
+            expected_revision="abc1234",
+            ci=True,
+        )
+    except ValueError as exc:
+        assert "environment classification" in str(exc)
+    else:
+        raise AssertionError("CI migrations must reject the development database")
+
+
+def _local_test_target(**changes):
+    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+
+    root = _development_target().compose
+    target = MigrationTarget(
+        environment="test",
+        url_host="127.0.0.1",
+        url_port=5433,
+        url_database="just4park_test",
+        url_username="j4p_test_runner",
+        database_name="just4park_test",
+        database_user="j4p_test_runner",
+        server_address="172.24.0.2",
+        server_port=5432,
+        git_revision="abc1234",
+        schema_revision=None,
+        known_schema_revisions=frozenset({"b7c9d1e4f602"}),
+        compose=ComposeTarget(
+            project=root.project,
+            working_dir=root.working_dir,
+            service=root.service,
+            container_name=root.container_name,
+            source_revision=root.source_revision,
+            network_addresses=root.network_addresses,
+            published_endpoints=root.published_endpoints,
+        ),
+        is_superuser=False,
+        database_owner="j4p_test_runner",
+        git_branch="devloper",
+    )
+    return replace(target, **changes)
+
+
+def test_destructive_test_guard_accepts_only_local_isolated_test_database() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    validate_test_target(
+        _local_test_target(),
+        repository_root="/workspace/just4park",
+        approved_database="just4park_test",
+    )
+
+
+def test_destructive_test_guard_rejects_development_database() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    target = replace(
+        _local_test_target(),
+        url_database="just4park",
+        database_name="just4park",
+        url_username="postgres",
+        database_user="postgres",
+        database_owner="postgres",
+    )
+    try:
+        validate_test_target(
+            target,
+            repository_root="/workspace/just4park",
+            approved_database="just4park_test",
+        )
+    except ValueError as exc:
+        assert "test database" in str(exc)
+    else:
+        raise AssertionError("development DB must be rejected for destructive tests")
+
+
+def test_destructive_test_guard_rejects_non_development_branch() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    target = replace(_local_test_target(), git_branch="main-1")
+    try:
+        validate_test_target(
+            target,
+            repository_root="/workspace/just4park",
+            approved_database="just4park_test",
+        )
+    except ValueError as exc:
+        assert "branch devloper" in str(exc)
+    else:
+        raise AssertionError("destructive local tests must reject non-development branches")
+
+
+def test_destructive_test_guard_rejects_historical_compose_project() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    target = _local_test_target(
+        compose=replace(_development_target().compose, project="just4park-recovered")
+    )
+    try:
+        validate_test_target(
+            target,
+            repository_root="/workspace/just4park",
+            approved_database="just4park_test",
+        )
+    except ValueError as exc:
+        assert "Compose project" in str(exc)
+    else:
+        raise AssertionError("historical Compose target must be rejected for destructive tests")
+
+
+def test_destructive_test_guard_rejects_shared_superuser() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    target = replace(
+        _local_test_target(),
+        database_user="postgres",
+        url_username="postgres",
+        database_owner="postgres",
+        is_superuser=True,
+    )
+    try:
+        validate_test_target(
+            target,
+            repository_root="/workspace/just4park",
+            approved_database="just4park_test",
+        )
+    except ValueError as exc:
+        assert "non-superuser" in str(exc)
+    else:
+        raise AssertionError("superuser role must be rejected for destructive tests")

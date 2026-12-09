@@ -20,7 +20,11 @@ from services.public_lots_service.main import app as lots_app
 from services.shared.config import settings
 from services.shared.database import Base, get_session
 from services.user_service.main import app as user_app
-from tests.conftest import TEST_DATABASE_URL, assert_disposable_test_database
+from tests.conftest import (
+    TEST_DATABASE_URL,
+    _validate_test_url_configuration,
+    assert_disposable_test_database,
+)
 
 INTERNAL_KEY = "integration-internal-key"
 # Default service URLs from Settings -> the app that serves them.
@@ -61,6 +65,7 @@ def _client(app: FastAPI) -> httpx.AsyncClient:
 
 @pytest.fixture
 async def services_up(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Services]:
+    _validate_test_url_configuration()
     monkeypatch.setattr(settings, "ENV", "dev")
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", INTERNAL_KEY)
     engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)

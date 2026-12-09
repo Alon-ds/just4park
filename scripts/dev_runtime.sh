@@ -27,11 +27,15 @@ case "$action" in
   ps)
     exec docker compose --project-name just4park ps --all
     ;;
+  migrate)
+    export JUST4PARK_DATABASE_CLASS=development
+    exec "$repo_root/.venv/bin/alembic" upgrade head
+    ;;
   stop)
     exec docker compose --project-name just4park stop
     ;;
   *)
-    echo "Usage: scripts/dev_runtime.sh {up|ps|stop}" >&2
+    echo "Usage: scripts/dev_runtime.sh {up|ps|migrate|stop}" >&2
     exit 2
     ;;
 esac

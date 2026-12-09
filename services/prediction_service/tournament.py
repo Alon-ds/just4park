@@ -75,7 +75,7 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     fetched = (
         pd.to_datetime(df["fetched_at"], utc=True, format="ISO8601", errors="coerce")
         if "fetched_at" in df.columns
-        else observed
+        else pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
     )
     out = pd.DataFrame(
         {
@@ -190,7 +190,15 @@ def _lot_examples(
             .iloc[-1]
         )
         matched.append(pd.concat([candidate, selected.drop(labels="_delta")]))
-    joined = pd.DataFrame(matched).reset_index(drop=True)
+    if matched:
+        joined = pd.DataFrame(matched).reset_index(drop=True)
+    else:
+        # A lot with no fresh binary state produces zero issue rows. Preserve a
+        # typed, column-complete empty frame so the caller can return no examples.
+        joined = issue.copy()
+        joined["target_observed_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_fetched_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_status"] = pd.Series(dtype="object")
     for column in ("target_observed_at", "target_fetched_at"):
         joined[column] = pd.to_datetime(joined[column], utc=True)
     joined = joined[

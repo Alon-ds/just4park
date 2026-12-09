@@ -1,11 +1,20 @@
 import asyncio
+import os
 from logging.config import fileConfig
+from pathlib import Path
 
-from sqlalchemy import pool
-from sqlalchemy.engine import Connection
+from sqlalchemy import pool, text
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from scripts.database_target_guard import (
+    current_git_branch,
+    expected_source_revision,
+    inspect_compose_postgres,
+    migration_target_from_row,
+    validate_migration_target,
+)
 from services.shared.config import settings
 from services.shared.database import Base
 from services.shared.models import *  # noqa: F403
@@ -44,23 +53,71 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
-    context.configure(
-        url=url,
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
+    raise RuntimeError(
+        "Offline Alembic migrations are disabled: database identity cannot be verified"
     )
-
-    with context.begin_transaction():
-        context.run_migrations()
 
 
 def do_run_migrations(connection: Connection) -> None:
+    validate_migration_connection(connection)
     context.configure(connection=connection, target_metadata=target_metadata)
 
     with context.begin_transaction():
         context.run_migrations()
+
+
+def validate_migration_connection(connection: Connection) -> None:
+    """Verify full database and checkout identity before Alembic mutates it."""
+    environment = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
+    ci = os.environ.get("CI", "").lower() == "true"
+    if environment not in {"development", "ci"}:
+        raise RuntimeError("Refusing migration: set an approved database class")
+    if environment == "ci" and not ci:
+        raise RuntimeError("Refusing CI migration outside CI")
+    if environment == "development" and ci:
+        raise RuntimeError("Refusing development migration inside CI")
+
+    has_version = connection.dialect.has_table(connection, "alembic_version")
+    revision_expression = (
+        "(SELECT CASE WHEN count(*) = 1 THEN min(version_num) ELSE 'MULTIPLE' END "
+        "FROM alembic_version)"
+        if has_version
+        else "NULL"
+    )
+    identity = connection.execute(
+        text(
+            f"""SELECT current_database(), current_user, inet_server_addr()::text,
+                      inet_server_port(), role.rolsuper,
+                      pg_get_userbyid(database.datdba),
+                      {revision_expression}
+               FROM pg_database AS database
+               JOIN pg_roles AS role ON role.rolname = current_user
+               WHERE database.datname = current_database()"""
+        )
+    ).one()
+    root = Path(__file__).resolve().parent.parent
+    expected_revision = expected_source_revision(root)
+    script = context.script
+    known_revisions = frozenset(revision.revision for revision in script.walk_revisions())
+    configured_url = make_url(settings.DATABASE_URL)
+    target = migration_target_from_row(
+        environment=environment,
+        url_host=configured_url.host or "",
+        url_port=configured_url.port,
+        url_database=configured_url.database or "",
+        url_username=configured_url.username or "",
+        row=identity,
+        known_schema_revisions=known_revisions,
+        compose=None if ci else inspect_compose_postgres(),
+        git_revision=expected_revision,
+        git_branch=current_git_branch(root),
+    )
+    validate_migration_target(
+        target,
+        repository_root=root,
+        expected_revision=expected_revision,
+        ci=ci,
+    )
 
 
 async def run_async_migrations() -> None:

@@ -53,6 +53,12 @@ def test_empty_normalized_input_has_structured_error() -> None:
     assert report["synthetic_only"] is True
 
 
+def test_lot_without_a_fresh_binary_issue_state_returns_no_examples() -> None:
+    raw = frame([0], status=["UNKNOWN"])
+    examples = t.build_examples(t.normalize(raw), horizon_minutes=15, issue_stride_minutes=10)
+    assert examples.empty
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_synthetic_duplicate_cannot_become_real(reverse: bool) -> None:
     raw = frame([0, 15, 15], source_type=["real_gis", "real_gis", "synthetic"])
@@ -65,8 +71,10 @@ def test_synthetic_duplicate_cannot_become_real(reverse: bool) -> None:
 
 
 def test_missing_fetch_metadata_cannot_be_real() -> None:
-    report = t.run_experiment(frame([0, 15]).drop(columns="fetched_at"), horizon_minutes=15)
+    raw = frame([0, 15]).drop(columns="fetched_at")
+    report = t.run_experiment(raw, horizon_minutes=15)
     assert report["synthetic_only"] is True
+    assert t.normalize(raw).empty
 
 
 def test_target_fetched_after_arrival_is_excluded() -> None:

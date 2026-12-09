@@ -1,0 +1,322 @@
+"""Fail-closed identity checks for Alembic and destructive test database work."""
+
+from __future__ import annotations
+
+import ipaddress
+import json
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+DEVELOPMENT_PROJECT = "just4park"
+DEVELOPMENT_DATABASE = "just4park"
+DEVELOPMENT_USER = "postgres"
+TEST_DATABASE = "just4park_test"
+TEST_USER = "j4p_test_runner"
+CI_TEST_USER = "just4park_test_runner"
+POSTGRES_CONTAINER = "just4park-postgres-1"
+POSTGRES_SERVICE = "postgres"
+
+
+@dataclass(frozen=True)
+class ComposeTarget:
+    project: str
+    working_dir: str
+    service: str
+    container_name: str
+    source_revision: str
+    network_addresses: tuple[str, ...]
+    published_endpoints: tuple[tuple[str, int, int], ...]
+
+
+@dataclass(frozen=True)
+class MigrationTarget:
+    environment: str
+    url_host: str
+    url_port: int | None
+    url_database: str
+    url_username: str
+    database_name: str
+    database_user: str
+    server_address: str
+    server_port: int
+    git_revision: str
+    schema_revision: str | None
+    known_schema_revisions: frozenset[str]
+    compose: ComposeTarget | None
+    git_branch: str | None = None
+    is_superuser: bool = False
+    database_owner: str | None = None
+
+
+def expected_source_revision(repository_root: str | Path) -> str:
+    """Return the runtime build label expected for the current checkout."""
+    root = Path(repository_root).resolve()
+    try:
+        revision = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+        dirty = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot verify the current Git revision") from exc
+    return f"{revision}-dirty" if dirty else revision
+
+
+def current_git_branch(repository_root: str | Path) -> str:
+    try:
+        return subprocess.run(
+            ["git", "-C", str(Path(repository_root).resolve()), "branch", "--show-current"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ValueError("cannot verify the current Git branch") from exc
+
+
+def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> ComposeTarget:
+    """Read Docker labels and endpoint wiring for the requested PostgreSQL container."""
+    try:
+        output = subprocess.run(
+            ["docker", "inspect", container_name],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        record = json.loads(output)[0]
+    except (OSError, subprocess.CalledProcessError, IndexError, json.JSONDecodeError) as exc:
+        raise ValueError("cannot verify the active Compose PostgreSQL container") from exc
+
+    labels = record.get("Config", {}).get("Labels") or {}
+    networks = record.get("NetworkSettings", {}).get("Networks") or {}
+    ports = record.get("NetworkSettings", {}).get("Ports") or {}
+    addresses = tuple(
+        sorted(
+            str(network["IPAddress"]) for network in networks.values() if network.get("IPAddress")
+        )
+    )
+    published = tuple(
+        sorted(
+            (str(binding.get("HostIp", "")), int(binding["HostPort"]), int(port.split("/")[0]))
+            for port, bindings in ports.items()
+            if bindings
+            for binding in bindings
+        )
+    )
+    name = str(record.get("Name", "")).lstrip("/")
+    return ComposeTarget(
+        project=str(labels.get("com.docker.compose.project", "")),
+        working_dir=str(labels.get("com.docker.compose.project.working_dir", "")),
+        service=str(labels.get("com.docker.compose.service", "")),
+        container_name=name,
+        source_revision=str(labels.get("org.opencontainers.image.revision", "")),
+        network_addresses=addresses,
+        published_endpoints=published,
+    )
+
+
+def _validate_schema_revision(target: MigrationTarget) -> None:
+    if (
+        target.schema_revision is not None
+        and target.schema_revision not in target.known_schema_revisions
+    ):
+        raise ValueError("database has an unknown schema revision")
+
+
+def _validate_database_url_identity(target: MigrationTarget) -> None:
+    if target.database_name != target.url_database or target.database_user != target.url_username:
+        raise ValueError("connected database identity does not match configured database URL")
+    if not target.server_address or target.server_port != 5432:
+        raise ValueError("database server address or port does not match PostgreSQL")
+
+
+def _validate_compose_identity(
+    target: MigrationTarget,
+    *,
+    repository_root: str | Path,
+    expected_revision: str,
+    require_revision: bool = True,
+) -> None:
+    compose = target.compose
+    if compose is None:
+        raise ValueError("development migration requires verified Compose identity")
+    if compose.project != DEVELOPMENT_PROJECT:
+        raise ValueError("Compose project is not the active development project")
+    if Path(compose.working_dir).resolve() != Path(repository_root).resolve():
+        raise ValueError("Compose working directory is not the active checkout")
+    if compose.service != POSTGRES_SERVICE or compose.container_name != POSTGRES_CONTAINER:
+        raise ValueError("Compose PostgreSQL container identity is not the authorized target")
+    if require_revision and (
+        target.git_revision != expected_revision or compose.source_revision != expected_revision
+    ):
+        raise ValueError("Git or Compose source revision does not match the migration checkout")
+
+    try:
+        server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
+        network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
+    except ValueError as exc:
+        raise ValueError("database server address is invalid") from exc
+    if server_ip not in network_ips:
+        raise ValueError("database server address is not owned by the inspected Compose container")
+
+    host = target.url_host.lower()
+    if host in LOCAL_HOSTS:
+        if not any(
+            host_port == target.url_port
+            and container_port == target.server_port
+            and binding_host in LOCAL_HOSTS
+            for binding_host, host_port, container_port in compose.published_endpoints
+        ):
+            raise ValueError("database endpoint is not the active loopback-published Compose port")
+    elif host in {POSTGRES_SERVICE, POSTGRES_CONTAINER}:
+        if target.url_port != target.server_port:
+            raise ValueError("database endpoint port does not match the Compose service")
+    else:
+        raise ValueError("database URL host is not an approved active Compose endpoint")
+
+
+def validate_migration_target(
+    target: MigrationTarget,
+    *,
+    repository_root: str | Path,
+    expected_revision: str,
+    ci: bool = False,
+) -> None:
+    """Allow only the exact active local DB or isolated CI test DB for migrations."""
+    _validate_database_url_identity(target)
+    _validate_schema_revision(target)
+
+    if target.environment == "ci" and ci:
+        if (
+            target.url_host.lower() not in LOCAL_HOSTS
+            or target.url_port != 5432
+            or target.url_database != TEST_DATABASE
+            or target.url_username != CI_TEST_USER
+            or target.database_name != TEST_DATABASE
+            or target.database_user != CI_TEST_USER
+            or target.is_superuser
+            or target.database_owner != CI_TEST_USER
+            or target.compose is not None
+        ):
+            raise ValueError("CI migration requires the isolated non-superuser test database")
+        if target.git_revision != expected_revision:
+            raise ValueError("Git revision does not match the CI migration checkout")
+        return
+
+    if target.environment != "development" or ci:
+        raise ValueError("unapproved database environment classification")
+    if target.git_branch != "devloper":
+        raise ValueError("development migration is restricted to branch devloper")
+    if target.url_database != DEVELOPMENT_DATABASE or target.url_username != DEVELOPMENT_USER:
+        raise ValueError("development migration is restricted to the active just4park database")
+    if target.database_name != DEVELOPMENT_DATABASE or target.database_user != DEVELOPMENT_USER:
+        raise ValueError("connected database identity is not the active development database")
+    _validate_compose_identity(
+        target, repository_root=repository_root, expected_revision=expected_revision
+    )
+
+
+def validate_test_target(
+    target: MigrationTarget,
+    *,
+    repository_root: str | Path,
+    approved_database: str | None,
+    ci: bool = False,
+) -> None:
+    """Permit destructive fixtures only on the named isolated test database."""
+    _validate_database_url_identity(target)
+    if approved_database != TEST_DATABASE:
+        raise ValueError("destructive tests require explicit approval for just4park_test")
+    if target.environment == "ci" and ci:
+        if (
+            target.url_host.lower() not in LOCAL_HOSTS
+            or target.url_port != 5432
+            or target.url_database != TEST_DATABASE
+            or target.url_username != CI_TEST_USER
+            or target.database_name != TEST_DATABASE
+            or target.database_user != CI_TEST_USER
+            or target.is_superuser
+            or target.database_owner != CI_TEST_USER
+            or target.compose is not None
+        ):
+            raise ValueError(
+                "CI destructive tests require the isolated non-superuser test database"
+            )
+        return
+    if target.environment != "test" or ci:
+        raise ValueError("unapproved destructive-test environment classification")
+    if target.git_branch != "devloper":
+        raise ValueError("destructive local tests are restricted to branch devloper")
+    if (
+        target.url_host.lower() not in LOCAL_HOSTS
+        or target.url_port != 5433
+        or target.url_database != TEST_DATABASE
+        or target.url_username != TEST_USER
+        or target.database_name != TEST_DATABASE
+        or target.database_user != TEST_USER
+        or target.is_superuser
+        or target.database_owner != TEST_USER
+    ):
+        raise ValueError("local destructive tests require the isolated non-superuser test database")
+    compose_target = target.compose
+    if compose_target is None:
+        raise ValueError("local destructive tests require verified Compose identity")
+    _validate_compose_identity(
+        target,
+        repository_root=repository_root,
+        expected_revision=target.git_revision,
+        require_revision=False,
+    )
+
+
+def migration_target_from_row(
+    *,
+    environment: str,
+    url_host: str,
+    url_port: int | None,
+    url_database: str,
+    url_username: str,
+    row: Any,
+    known_schema_revisions: frozenset[str],
+    compose: ComposeTarget | None,
+    git_revision: str,
+    git_branch: str | None = None,
+) -> MigrationTarget:
+    """Build a target record from one complete read-only PostgreSQL identity row."""
+    (
+        database_name,
+        database_user,
+        server_address,
+        server_port,
+        is_superuser,
+        database_owner,
+        schema_revision,
+    ) = row
+    return MigrationTarget(
+        environment=environment,
+        url_host=url_host,
+        url_port=url_port,
+        url_database=url_database,
+        url_username=url_username,
+        database_name=database_name,
+        database_user=database_user,
+        server_address=server_address or "",
+        server_port=server_port,
+        git_revision=git_revision,
+        schema_revision=schema_revision,
+        known_schema_revisions=known_schema_revisions,
+        compose=compose,
+        git_branch=git_branch,
+        is_superuser=is_superuser,
+        database_owner=database_owner,
+    )

@@ -1,5 +1,4 @@
 import os
-import re
 import uuid
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from pathlib import Path
@@ -22,6 +21,7 @@ import services.shared.models  # noqa: F401  (register all tables on Base.metada
 from services.shared.auth import create_jwt
 from services.shared.database import Base, get_session
 from services.shared.models import User
+from tests.database_safety import validate_database_identity, validate_test_database_url
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
@@ -32,44 +32,94 @@ TEST_DATABASE_URL = os.environ.get(
 DESTRUCTIVE_TEST_DATABASE = os.environ.get("JUST4PARK_ALLOW_DESTRUCTIVE_TESTS")
 
 
-def _validate_test_database_name(database_name: str, approved_database: str | None) -> None:
-    if (
-        approved_database != database_name
-        or re.fullmatch(r"[a-z0-9_]+_test", database_name) is None
-    ):
+def _test_environment() -> tuple[str, bool]:
+    is_ci = os.environ.get("CI", "").lower() == "true"
+    expected = "ci" if is_ci else "test"
+    configured = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
+    if configured != expected:
         raise RuntimeError(
-            "Refusing destructive test fixture: set JUST4PARK_ALLOW_DESTRUCTIVE_TESTS "
-            "to the exact disposable *_test database name."
+            f"Refusing destructive test fixture: expected JUST4PARK_DATABASE_CLASS={expected}."
         )
+    return expected, is_ci
+
+
+def _validate_test_url_configuration() -> tuple[str, bool]:
+    environment, is_ci = _test_environment()
+    url = make_url(TEST_DATABASE_URL)
+    validate_test_database_url(
+        url,
+        environment=environment,
+        approved_database=DESTRUCTIVE_TEST_DATABASE,
+        ci=is_ci,
+    )
+    return environment, is_ci
 
 
 async def assert_disposable_test_database(connection: AsyncConnection) -> None:
     """Require an explicitly approved, non-production database owned by a limited role."""
+    environment, is_ci = _validate_test_url_configuration()
     parsed_url = make_url(TEST_DATABASE_URL)
     database_name = parsed_url.database or ""
-    _validate_test_database_name(database_name, DESTRUCTIVE_TEST_DATABASE)
 
     row = (
         await connection.execute(
             text(
                 """SELECT current_database(), current_user, role.rolsuper,
-                          pg_get_userbyid(database.datdba)
+                          pg_get_userbyid(database.datdba), inet_server_addr()::text,
+                          inet_server_port()
                    FROM pg_database AS database
                    JOIN pg_roles AS role ON role.rolname = current_user
                    WHERE database.datname = current_database()"""
             )
         )
     ).one()
-    actual_database, current_user, is_superuser, database_owner = row
-    if actual_database != database_name or is_superuser or current_user != database_owner:
-        raise RuntimeError(
-            "Refusing destructive test fixture: the connected role must be a non-superuser "
-            "and owner of the explicitly approved test database."
-        )
+    actual_database, current_user, is_superuser, database_owner, server_address, server_port = row
+    validate_database_identity(
+        expected_database=database_name,
+        expected_user=parsed_url.username or "",
+        actual_database=actual_database,
+        actual_user=current_user,
+    )
+
+    from scripts.database_target_guard import (
+        MigrationTarget,
+        current_git_branch,
+        expected_source_revision,
+        inspect_compose_postgres,
+        validate_test_target,
+    )
+
+    root = Path(__file__).resolve().parent.parent
+    compose = None if is_ci else inspect_compose_postgres()
+    target = MigrationTarget(
+        environment=environment,
+        url_host=parsed_url.host or "",
+        url_port=parsed_url.port,
+        url_database=database_name,
+        url_username=parsed_url.username or "",
+        database_name=actual_database,
+        database_user=current_user,
+        server_address=server_address or "",
+        server_port=server_port,
+        git_revision=expected_source_revision(root),
+        schema_revision=None,
+        known_schema_revisions=frozenset(),
+        compose=compose,
+        git_branch=current_git_branch(root),
+        is_superuser=is_superuser,
+        database_owner=database_owner,
+    )
+    validate_test_target(
+        target,
+        repository_root=root,
+        approved_database=DESTRUCTIVE_TEST_DATABASE,
+        ci=is_ci,
+    )
 
 
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession]:
+    _validate_test_url_configuration()
     engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:
         await assert_disposable_test_database(conn)

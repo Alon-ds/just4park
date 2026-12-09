@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from services.prediction_service.context import Event, event_activation
+from services.prediction_service.context import Event, aggregate_event_impact, event_activation
 
 BASE = datetime(2026, 12, 9, 18, tzinfo=UTC)
 
@@ -72,6 +72,77 @@ def test_overlap_preserves_one_feature_per_event(monkeypatch):
         "evt",
         "second",
     ]
+
+
+def test_event_aggregate_respects_issue_cutoff_and_unknown_coverage():
+    issued = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    arrival = issued + timedelta(hours=2)
+    future_known = Event("late", arrival, arrival, arrival + timedelta(hours=1), 32, 34)
+    features = aggregate_event_impact(
+        [future_known], issued_at=issued, arrival_at=arrival, lat=32, lon=34
+    )
+    assert features.event_active is None
+    assert features.event_source_coverage == "unknown"
+    assert features.active_event_count == 0
+
+
+def test_event_aggregate_counts_overlaps_and_attendance_boundaries():
+    issued = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    arrival = issued + timedelta(hours=2)
+    events = [
+        Event(
+            "small",
+            issued,
+            arrival - timedelta(minutes=30),
+            arrival + timedelta(minutes=30),
+            32,
+            34,
+            attendance=8000,
+        ),
+        Event(
+            "large",
+            issued,
+            arrival - timedelta(minutes=20),
+            arrival + timedelta(minutes=20),
+            32,
+            34,
+            attendance=8001,
+        ),
+    ]
+    features = aggregate_event_impact(
+        events,
+        issued_at=issued,
+        arrival_at=arrival,
+        lat=32,
+        lon=34,
+        lot_capacity=120,
+        source_coverage_verified=True,
+    )
+    assert features.event_active is True
+    assert features.active_event_count == 2
+    assert features.large_event_count == 1
+    assert features.total_known_expected_attendance == 16001
+    assert features.overlapping_event_count == 1
+    assert features.affected_parking_capacity == 120
+    assert features.event_source_coverage == "verified"
+
+
+def test_event_aggregate_keeps_unknown_end_and_attendance_unknown():
+    issued = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    arrival = issued + timedelta(hours=2)
+    missing_end = Event("open", issued, arrival - timedelta(minutes=30), None, 32, 34)
+    features = aggregate_event_impact(
+        [missing_end],
+        issued_at=issued,
+        arrival_at=arrival,
+        lat=32,
+        lon=34,
+        source_coverage_verified=True,
+    )
+    assert features.event_active is None
+    assert features.active_event_count == 0
+    assert features.unknown_attendance_event_count == 1
+    assert features.event_source_coverage == "unknown"
 
 
 def test_cancelled_and_missing_end_are_not_treated_as_active():
