@@ -33,16 +33,6 @@ function formatDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-function download(name: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 export function AppealsPage() {
   const [meta, setMeta] = useState<AppealsMeta | null>(null);
   const [list, setList] = useState<AppealSummary[]>([]);
@@ -700,14 +690,22 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
 function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
   const target = "authority" as const;
-  const [fullName, setFullName] = useState("");
-  const [idNumber, setIdNumber] = useState("");
+  const [copyMsg, setCopyMsg] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [prepared, setPrepared] = useState(appeal.status === "pending_user_submit");
   const [ref, setRef] = useState("");
   const [reportConsent, setReportConsent] = useState(false);
   const [key] = useState(newKey);
-  const fileName = `appeal-${appeal.id}.json`;
+
+  async function copyDraft() {
+    try {
+      await navigator.clipboard.writeText(draft.body);
+      setCopyMsg(t.copyDraftDone);
+    } catch {
+      setCopyMsg(t.copyDraftFailed);
+    }
+    setTimeout(() => setCopyMsg(null), 3000);
+  }
 
   if (appeal.status === "submitted_by_user") {
     return (
@@ -724,53 +722,37 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
     <div className="card stack">
       <h2>{t.stepSend}</h2>
       <p className="note">{t.sendIntro}</p>
-      <p className="label">{t.targetAuthority}</p>
-      <label>
-        <span className="label">{t.fullName}</span>
-        <input value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
-      </label>
-      <label>
-        <span className="label">{t.idNumber}</span>
-        <input
-          value={idNumber}
-          inputMode="numeric"
-          dir="ltr"
-          onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, "").slice(0, 9))}
-        />
-      </label>
+      <p className="label">עיריית תל אביב-יפו</p>
+      <a href="https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel" target="_blank" rel="noreferrer">
+        פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו
+      </a>
+      <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
+      <button type="button" className="secondary" onClick={() => void copyDraft()}>
+        {copyMsg ?? t.copyDraft}
+      </button>
       <label className="inline">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         {t.consent}
       </label>
       <button
         type="button"
-        disabled={busy || !consent}
+        disabled={busy || !consent || prepared}
         onClick={() =>
           run(async () => {
-            const pkg = await appealsApi.autofill(appeal.id, {
+            await appealsApi.autofill(appeal.id, {
               text_hash: draft.text_hash,
               target,
               confirm: true,
-              full_name: fullName || undefined,
-              id_number: idNumber.length >= 5 ? idNumber : undefined,
             });
-            download(fileName, pkg);
             setPrepared(true);
             return appealsApi.get(appeal.id);
           })
         }
       >
-        {t.download}
+        המשכתי לטופס העירייה, להזנת אסמכתא
       </button>
       {prepared && (
         <div className="stack">
-          <p className="small">
-            {t.runHint}
-          </p>
-          <p className="muted small" dir="rtl">
-            {t.runSetup}
-          </p>
-          {target === "authority" && <a href="https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx" target="_blank" rel="noreferrer">פתיחת טופס עיריית תל אביב-יפו</a>}
           <form
             className="stack"
             onSubmit={(e) => {

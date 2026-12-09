@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from services.appeals_service.services import drafting, rules
 from services.appeals_service.services.legal_registry import LEGAL_REGISTRY, active_records
 
@@ -267,6 +269,93 @@ async def test_bedrock_drafting_is_independently_disabled_by_default(monkeypatch
         assert "disabled" in str(exc)
     else:
         raise AssertionError("Bedrock drafting must be opt-in")
+
+
+def structured_output(**overrides):
+    return {
+        "body": "הפקח נקט גישה תקיפה ולא אפשר לי להסביר.",
+        "claims": [
+            {
+                "text": "הפקח נקט גישה תקיפה ולא אפשר לי להסביר.",
+                "kind": "fact",
+                "supporting_fact_ids": ["user.narrative"],
+                "supporting_source_ids": [],
+                "source_quotes": [{
+                    "fact_id": "user.narrative",
+                    "quote": "הפקח היה אגרסיבי ולא נתן לי להסביר מה קרה",
+                }],
+            },
+        ],
+        "supporting_fact_ids": ["user.narrative"],
+        "legal_source_ids": [],
+        "missing_information": [],
+        "conflicts": [],
+        "warnings": [],
+        "requires_user_confirmation": False,
+        **overrides,
+    }
+
+
+def test_structured_draft_allows_professional_paraphrase_and_preserves_source() -> None:
+    data = drafting.build_drafting_input(
+        confirmed(),
+        "inspector_conduct",
+        "הפקח היה אגרסיבי ולא נתן לי להסביר מה קרה",
+        {"grounds": ["inspector_conduct"]},
+        TODAY,
+    )
+    result = drafting.validate_structured_draft(structured_output(), data)
+    assert "הפקח נקט גישה תקיפה" in result.body
+    assert "אגרסיבי ולא נתן לי להסביר" not in result.body
+    assert data.original_user_narrative == "הפקח היה אגרסיבי ולא נתן לי להסביר מה קרה"
+    assert result.requires_user_confirmation is True
+
+
+@pytest.mark.parametrize(
+    "bad_output",
+    [
+        structured_output(body="אבקש לבטל כי שילמתי", claims=[]),
+        structured_output(
+            supporting_fact_ids=["ticket.ticket_number", "invented.fact"]
+        ),
+        structured_output(
+            legal_source_ids=["made-up-law"],
+            claims=[{
+                "text": "אבקש לבטל לפי סעיף 99 לחוק.",
+                "kind": "legal",
+                "supporting_fact_ids": [],
+                "supporting_source_ids": ["made-up-law"],
+                "source_quotes": [],
+            }],
+        ),
+        structured_output(
+            body="אבקש לבטל כי שילמתי 90 שקלים.",
+            claims=[{
+                "text": "אבקש לבטל כי שילמתי 90 שקלים.",
+                "kind": "fact",
+                "supporting_fact_ids": ["user.narrative"],
+                "supporting_source_ids": [],
+                "source_quotes": [{"fact_id": "user.narrative", "quote": "הפקח היה אגרסיבי"}],
+            }],
+            supporting_fact_ids=["user.narrative"],
+        ),
+    ],
+)
+def test_structured_draft_rejects_ungrounded_output(bad_output) -> None:
+    data = drafting.build_drafting_input(confirmed(), "signage_unclear", FACTS, {}, TODAY)
+    with pytest.raises(drafting.DraftingFailure):
+        drafting.validate_structured_draft(bad_output, data)
+
+
+def test_drafting_input_excludes_personal_identifiers_and_hashes_confirmed_content() -> None:
+    fields = confirmed()
+    fields["id_number"] = {"value": "123456789"}
+    fields["full_name"] = {"value": "שם אישי"}
+    payload = drafting.build_drafting_input(fields, "paid", FACTS, {}, TODAY)
+    assert "ticket.id_number" not in payload.facts
+    assert "ticket.full_name" not in payload.facts
+    changed = drafting.build_drafting_input(fields, "paid", FACTS + "עוד", {}, TODAY)
+    assert drafting.drafting_input_hash(payload) != drafting.drafting_input_hash(changed)
 
 
 def test_inspector_conduct_is_separate_from_cancellation_ground() -> None:

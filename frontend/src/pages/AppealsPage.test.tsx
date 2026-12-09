@@ -353,24 +353,25 @@ describe("AppealsPage", () => {
     expect(api.editDraft).toHaveBeenCalledWith("ap1", "\u05dc\u05db\u05d1\u05d5\u05d3 \u05d9\u05e9\u05e8\u05d0\u05dc");
   });
 
-  it("needs explicit consent before preparing the autofill, then the user reports the send", async () => {
+  it("offers the Tel Aviv form and keeps manual confirmation behind explicit consent", async () => {
     await openWith(approved);
-    const prepare = screen.getByRole("button", { name: t.download });
+    const prepare = screen.getByRole("button", { name: "המשכתי לטופס העירייה, להזנת אסמכתא" });
     expect(prepare).toBeDisabled();
     expect(screen.getByText(t.sendIntro)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /טופס ביטול דוח חניה בעיריית תל אביב-יפו/ })).toHaveAttribute(
+      "href",
+      "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel",
+    );
+    expect(screen.queryByText(/pip install playwright/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.download })).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText(t.consent));
     api.autofill.mockResolvedValue({ version: 1, never_submit: true, fields: [] });
-    api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "demo" });
-    URL.createObjectURL = vi.fn(() => "blob:x");
-    URL.revokeObjectURL = vi.fn();
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "authority" });
     await userEvent.click(prepare);
     expect(api.autofill).toHaveBeenCalledWith("ap1", {
       text_hash: HASH,
       target: "authority",
       confirm: true,
-      full_name: undefined,
-      id_number: undefined,
     });
 
     const report = await screen.findByRole("button", { name: t.report });
@@ -381,7 +382,7 @@ describe("AppealsPage", () => {
     api.markSubmitted.mockResolvedValue({
       ...approved,
       status: "submitted_by_user",
-      autofill_target: "demo",
+      autofill_target: "authority",
       submission_reference: "DEMO-123456",
     });
     await userEvent.click(report);

@@ -8,6 +8,8 @@ venv/
 .env
 .env.*
 !.env.example
+.tmp-*-test-env
+.tmp-*.env
 
 # OS and editor files
 .DS_Store

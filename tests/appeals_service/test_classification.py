@@ -1,5 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
+from services.appeals_service.services.appeals import authority_route_supported
 from services.appeals_service.services.classification import (
     ClassificationStatus,
     TicketKind,
@@ -68,3 +71,17 @@ def test_police_ticket_is_recognized_but_not_supported() -> None:
     assert result.status is ClassificationStatus.CONFLICT
     assert result.supported is False
     assert "unknown_authority" in result.conflicts
+
+
+def test_authority_route_guard_accepts_only_tel_aviv_parking() -> None:
+    municipal_parking = SimpleNamespace(
+        authority="tel_aviv",
+        fields={"violation_reason": {"value": "דוח חניה"}},
+    )
+    tel_aviv_police_ticket = SimpleNamespace(
+        authority="tel_aviv",
+        fields={"violation_reason": {"value": "דוח משטרה"}},
+    )
+
+    assert authority_route_supported(municipal_parking) is True
+    assert authority_route_supported(tel_aviv_police_ticket) is False

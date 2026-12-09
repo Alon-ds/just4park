@@ -112,6 +112,25 @@ def apply_location_authority_rule(appeal: Appeal) -> bool:
     return True
 
 
+def authority_route_supported(appeal: Appeal) -> bool:
+    """Only a positively classified Tel Aviv municipal parking ticket may use the portal route."""
+    from services.appeals_service.services.classification import classify_ticket
+
+    fields = appeal.fields or {}
+
+    def field_value(name: str) -> str | None:
+        value = (fields.get(name) or {}).get("value")
+        return value if isinstance(value, str) else None
+
+    return classify_ticket(
+        authority=appeal.authority,
+        violation_reason=field_value("violation_reason"),
+        offense_code=field_value("violation_code"),
+        inspector_note=field_value("inspector_note"),
+        location=field_value("location"),
+    ).supported
+
+
 async def create_from_upload(
     session: AsyncSession, user_id: uuid.UUID, content_type: str, data: bytes
 ) -> Appeal:
@@ -441,6 +460,13 @@ async def prepare_autofill(
         raise AppError(CONFIRMATION_REQUIRED, "Explicit confirmation is required", 422)
     if appeal.status not in (AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT):
         raise AppError(INVALID_STATE, "Approve the draft first", 409)
+    if target == autofill.AUTHORITY:
+        if not authority_route_supported(appeal):
+            raise AppError(
+                INVALID_STATE,
+                "Only a supported Tel Aviv municipal parking ticket can use this route",
+                409,
+            )
     draft = await current_draft(session, appeal.id)
     if draft is None or draft.approved_at is None or draft.text_hash != text_hash:
         raise AppError(DRAFT_CHANGED, "The approved text does not match", 409)
