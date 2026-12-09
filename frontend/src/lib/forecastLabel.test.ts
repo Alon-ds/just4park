@@ -10,16 +10,23 @@ describe("forecastLabel", () => {
   });
 
   it.each([
-    [0.01, he.lot.predictedFull],
-    [0.199, he.lot.predictedFull],
-    [0.2, he.lot.almostFull],
-    [0.499, he.lot.almostFull],
-    [0.5, he.lot.mediumAvailability],
-    [0.799, he.lot.mediumAvailability],
-    [0.8, he.lot.highAvailability],
+    [0.01, he.lot.almostFull],
+    [0.099, he.lot.almostFull],
+    [0.1, he.lot.lowAvailability],
+    [0.349, he.lot.lowAvailability],
+    [0.35, he.lot.mediumAvailability],
+    [0.699, he.lot.mediumAvailability],
+    [0.7, he.lot.highAvailability],
     [1, he.lot.highAvailability],
   ])("labels probability %s without exposing it", (probability, expected) => {
     expect(forecastLabel(probability)).toBe(expected);
     expect(forecastLabel(probability)).not.toMatch(/\d+%/);
   });
+
+  it.each([-0.01, 1.01, Number.NaN, Number.POSITIVE_INFINITY])(
+    "treats invalid probability %s as unavailable",
+    (probability) => {
+      expect(forecastLabel(probability)).toBe(he.lot.predictionUnavailable);
+    },
+  );
 });

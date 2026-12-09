@@ -5,7 +5,7 @@ from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import UTC, datetime
 from datetime import timedelta as _td
-from typing import Annotated, cast
+from typing import Annotated, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
@@ -68,6 +68,7 @@ from services.shared.schemas.search_v2 import (
 )
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
+_RouteValue = TypeVar("_RouteValue")
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
@@ -323,7 +324,7 @@ async def search_v2(
         origin = (body.origin.lat, body.origin.lon) if body.origin is not None else None
         destination = (body.destination.lat, body.destination.lon)
 
-        async def _estimate(call: Awaitable[object], unavailable: str) -> object | None:
+        async def _estimate(call: Awaitable[_RouteValue], unavailable: str) -> _RouteValue | None:
             # INT-016: any provider failure or policy refusal degrades, never crashes.
             try:
                 return await call
@@ -352,20 +353,10 @@ async def search_v2(
                 ),
             )
             drive_seconds = cast(int | None, drive_s)
-            if walk_result is None:
-                walking_seconds, walking_distance, walking_geometry = None, None, None
-            else:
-                walk_parts = cast(tuple[object, ...], walk_result)
-                if len(walk_parts) == 2:
-                    walking_seconds, walking_distance = walk_parts
-                    walking_geometry = None
-                elif len(walk_parts) == 3:
-                    walking_seconds, walking_distance, walking_geometry = walk_parts
-                else:
-                    raise ValueError("walking route must return two or three values")
-                walking_seconds = cast(int | None, walking_seconds)
-                walking_distance = cast(float | None, walking_distance)
-                walking_geometry = cast(list[tuple[float, float]] | None, walking_geometry)
+            walking_seconds, walking_distance, walking_geometry = cast(
+                tuple[int, float | None, list[tuple[float, float]] | None] | None,
+                walk_result,
+            ) or (None, None, None)
             return replace(
                 c,
                 drive_seconds=drive_seconds,

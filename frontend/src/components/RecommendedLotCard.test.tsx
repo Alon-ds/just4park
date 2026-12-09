@@ -215,10 +215,10 @@ describe("RecommendedLotCard", () => {
 
   it.each([
     [0, he.lot.predictedFull],
-    [0.1, he.lot.predictedFull],
-    [0.25, he.lot.almostFull],
+    [0.1, he.lot.lowAvailability],
+    [0.25, he.lot.lowAvailability],
     [0.5, he.lot.mediumAvailability],
-    [0.75, he.lot.mediumAvailability],
+    [0.75, he.lot.highAvailability],
     [1, he.lot.highAvailability],
   ])("renders a semantic forecast label for %s probability", (probability, label) => {
     render(<RecommendedLotCard lot={makeLot({

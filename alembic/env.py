@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 from scripts.database_target_guard import (
+    APPEALS_MIGRATION_TEST,
     current_git_branch,
     expected_source_revision,
     inspect_compose_postgres,
@@ -112,9 +113,14 @@ def validate_migration_connection(connection: Connection) -> None:
             None
             if ci
             else inspect_compose_postgres(
-                "appeals-sprint02-test-postgres-1"
-                if environment == "appeals_test"
-                else "just4park-postgres-1"
+                (
+                    APPEALS_MIGRATION_TEST[3]
+                    if environment == "appeals_test"
+                    and configured_url.database == APPEALS_MIGRATION_TEST[1]
+                    else "appeals-sprint02-test-postgres-1"
+                    if environment == "appeals_test"
+                    else "just4park-postgres-1"
+                )
             )
         ),
         git_revision=expected_revision,
@@ -140,7 +146,12 @@ async def run_async_migrations() -> None:
         poolclass=pool.NullPool,
     )
 
-    async with connectable.connect() as connection:
+    # Start the transaction at the engine boundary. The identity checks below
+    # execute SQL before Alembic configures its context, which autobegins a
+    # SQLAlchemy transaction. If that transaction is only owned by `connect()`
+    # it is rolled back when the connection closes, even though Alembic logs a
+    # successful upgrade. `engine.begin()` owns and commits the full migration.
+    async with connectable.begin() as connection:
         await connection.run_sync(do_run_migrations)
 
     await connectable.dispose()

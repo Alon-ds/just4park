@@ -170,6 +170,16 @@ describe("AppealsPage", () => {
     expect(await screen.findByDisplayValue("12345678")).toBeInTheDocument();
   });
 
+  it("syncs retry fields with the same status without replacing local edits", async () => {
+    await openWith(extractionFailed);
+    const ticketInput = within(screen.getByTestId("field-ticket_number")).getByRole("textbox");
+    await userEvent.type(ticketInput, "00999999");
+    api.retryExtraction.mockResolvedValue(extracted);
+    await userEvent.click(screen.getByRole("button", { name: t.retryExtraction }));
+    expect(await screen.findByDisplayValue("00999999")).toBeInTheDocument();
+    expect(await screen.findByDisplayValue("2026-11-20")).toBeInTheDocument();
+  });
+
   it("marks uncertain fields and sends the corrected values", async () => {
     await openWith(extracted);
     expect(within(screen.getByTestId("field-vehicle_plate")).getByText(t.uncertain)).toBeInTheDocument();

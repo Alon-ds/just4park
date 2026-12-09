@@ -38,7 +38,7 @@ def _research_event_context(
     nearest = min(activations, key=lambda item: item.distance_m, default=None)
     nearest_active = min(active, key=lambda item: item.distance_m, default=None)
     active_events = {
-        event.event_key: event
+        event.key: event
         for event in events
         if event.known_at <= issue_at
         and event_activation(

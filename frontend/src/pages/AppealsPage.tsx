@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { API, errorMessage } from "../api/client";
 import { appealsApi } from "../api/services";
 import { he } from "../i18n/he";
@@ -244,12 +244,31 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
 }
 
 function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
-  const initial = Object.fromEntries(
-    FIELD_ORDER.map((k) => [k, appeal.fields[k]?.value ?? ""]),
-  ) as Record<string, string>;
+  const initial = useMemo(
+    () => Object.fromEntries(FIELD_ORDER.map((k) => [k, appeal.fields[k]?.value ?? ""])) as Record<string, string>,
+    [appeal.fields],
+  );
   const [values, setValues] = useState(initial);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  useEffect(() => setValues(initial), [appeal.id, appeal.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const previousId = useRef(appeal.id);
+  const previousServerValues = useRef(initial);
+  useEffect(() => {
+    const resetForNewAppeal = previousId.current !== appeal.id;
+    if (resetForNewAppeal) previousId.current = appeal.id;
+    setValues((current) => {
+      if (resetForNewAppeal) return initial;
+      const next = { ...current };
+      for (const key of FIELD_ORDER) {
+        const serverValue = initial[key];
+        const serverMarkedUser = appeal.fields[key]?.source === "user";
+        if (current[key] === previousServerValues.current[key] || serverMarkedUser) {
+          next[key] = serverValue;
+        }
+      }
+      return next;
+    });
+    previousServerValues.current = initial;
+  }, [appeal.id, appeal.status, appeal.fields, initial]);
 
   async function viewFile() {
     await run(async () => {

@@ -184,13 +184,39 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
             INVALID_STATE, "Extraction can only be retried before field confirmation", 409
         )
     content_type, data = await read_document(session, appeal)
-    fields, ok = await extraction.extract_fields(content_type, data)
-    appeal.fields = fields
-    appeal.extraction_ok = ok
-    appeal.status = AppealStatus.EXTRACTED if ok else AppealStatus.UPLOADED
+    extracted, ok = await extraction.extract_fields(content_type, data)
+    current = await session.scalar(
+        select(Appeal)
+        .where(Appeal.id == appeal.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if current is None:
+        raise AppError(NOT_FOUND, "Appeal not found", 404)
+    if current.status not in (AppealStatus.UPLOADED, AppealStatus.EXTRACTED):
+        raise AppError(
+            INVALID_STATE, "Extraction can only be retried before field confirmation", 409
+        )
+
+    previous = current.fields or {}
+    merged: extraction.FieldMap = {}
+    for name in extraction.FIELDS:
+        old = previous.get(name)
+        new = extracted[name]
+        if isinstance(old, dict) and (
+            old.get("source") == "user"
+            or (new["value"] is None and old.get("value") is not None)
+        ):
+            merged[name] = old
+        else:
+            merged[name] = new
+    current.fields = merged
+    has_usable_fields = any(field.get("value") is not None for field in merged.values())
+    current.extraction_ok = ok or (current.extraction_ok and has_usable_fields)
+    current.status = AppealStatus.EXTRACTED if current.extraction_ok else AppealStatus.UPLOADED
     await session.commit()
-    await session.refresh(appeal)
-    return appeal
+    await session.refresh(current)
+    return current
 
 
 async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpdate) -> Appeal:

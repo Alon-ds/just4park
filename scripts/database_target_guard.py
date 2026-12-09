@@ -23,6 +23,13 @@ APPEALS_TEST_DATABASE = "appeals_sprint02_test"
 APPEALS_TEST_USER = "appeals_sprint02_runner"
 APPEALS_TEST_CONTAINER = "appeals-sprint02-test-postgres-1"
 APPEALS_TEST_PORT = 55463
+APPEALS_MIGRATION_TEST = (
+    "appeals-sprint03-verify",
+    "appeals_sprint03_verify",
+    "appeals_sprint03_verify_runner",
+    "appeals-sprint03-verify-postgres-1",
+    55465,
+)
 
 
 @dataclass(frozen=True)
@@ -221,27 +228,50 @@ def validate_migration_target(
         return
 
     if target.environment == "appeals_test" and not ci:
+        profiles = (
+            (
+                APPEALS_TEST_PROJECT,
+                APPEALS_TEST_DATABASE,
+                APPEALS_TEST_USER,
+                APPEALS_TEST_CONTAINER,
+                APPEALS_TEST_PORT,
+            ),
+            APPEALS_MIGRATION_TEST,
+        )
+        profile = next(
+            (
+                value
+                for value in profiles
+                if target.url_port == value[4]
+                and target.url_database == value[1]
+                and target.url_username == value[2]
+            ),
+            None,
+        )
+        if profile is None:
+            raise ValueError("Appeals test migration requires an approved isolated profile")
+        project, database, username, container, port = profile
         if target.git_branch != "devloper":
             raise ValueError("Appeals test migrations are restricted to branch devloper")
         if (
             target.url_host.lower() != "127.0.0.1"
-            or target.url_port != APPEALS_TEST_PORT
-            or target.url_database != APPEALS_TEST_DATABASE
-            or target.url_username != APPEALS_TEST_USER
-            or target.database_name != APPEALS_TEST_DATABASE
-            or target.database_user != APPEALS_TEST_USER
+            or target.url_port != port
+            or target.url_database != database
+            or target.url_username != username
+            or target.database_name != database
+            or target.database_user != username
             or target.is_superuser
-            or target.database_owner != APPEALS_TEST_USER
+            or target.database_owner != username
         ):
             raise ValueError("Appeals test migration requires the isolated non-superuser database")
         compose = target.compose
         if compose is None:
             raise ValueError("Appeals test migration requires verified Compose identity")
         if (
-            compose.project != APPEALS_TEST_PROJECT
+            compose.project != project
             or Path(compose.working_dir).resolve() != Path(repository_root).resolve()
             or compose.service != POSTGRES_SERVICE
-            or compose.container_name != APPEALS_TEST_CONTAINER
+            or compose.container_name != container
             or compose.tmpfs_paths != ("/var/lib/postgresql/data",)
             or target.git_revision != expected_revision
             or compose.source_revision != expected_revision
@@ -259,7 +289,7 @@ def validate_migration_target(
                 "Appeals test DB address does not belong to its inspected Compose service"
             )
         if not any(
-            host_port == APPEALS_TEST_PORT
+            host_port == port
             and container_port == 5432
             and binding_host == "127.0.0.1"
             for binding_host, host_port, container_port in compose.published_endpoints

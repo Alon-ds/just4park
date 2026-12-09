@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: ${APPEALS_SPRINT03_DATABASE:?set an isolated test database name}
+      POSTGRES_USER: ${APPEALS_SPRINT03_ADMIN_USER:?set an isolated test admin}
+      POSTGRES_PASSWORD: ${APPEALS_SPRINT03_ADMIN_PASSWORD:?set a temporary test-only password}
+    ports:
+      - "127.0.0.1:${APPEALS_SPRINT03_PORT:?set an isolated loopback port}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    labels:
+      org.opencontainers.image.revision: ${APPEALS_SPRINT03_SOURCE_REVISION:?set current checkout revision}

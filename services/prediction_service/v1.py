@@ -517,6 +517,16 @@ def predict_v1(
         else "insufficient evidence; abstained"
     )
     context = context or {}
+    event_active_raw = context.get("event_active")
+    active_event_count_raw = context.get("active_event_count")
+    event_distance_raw = context.get("event_distance_m")
+    event_phase_raw = context.get("event_phase")
+    event_source_coverage_raw = context.get("event_source_coverage")
+    expected_event_attendance_raw = context.get("expected_event_attendance")
+    event_impact_radius_raw = context.get("event_impact_radius_m")
+    closure_active_raw = context.get("closure_active")
+    access_restricted_raw = context.get("access_restricted")
+    neighboring_available_count_raw = context.get("neighboring_available_count")
     return V1Prediction(
         lot_id=lot_id,
         issue_at=issue,
@@ -543,44 +553,45 @@ def predict_v1(
         current_state_age_seconds=current_age,
         limitations=tuple(dict.fromkeys(limitations)),
         unavailable_reason=reason,
-        event_active=context.get("event_active")
-        if isinstance(context.get("event_active"), bool)
-        else None,
-        active_event_count=context.get("active_event_count")
-        if isinstance(context.get("active_event_count"), int)
-        else None,
-        event_distance_m=context.get("event_distance_m")
-        if isinstance(context.get("event_distance_m"), float | int)
-        else None,
-        event_phase=context.get("event_phase")
-        if isinstance(context.get("event_phase"), str)
-        else None,
+        event_active=event_active_raw if isinstance(event_active_raw, bool) else None,
+        active_event_count=(
+            active_event_count_raw
+            if isinstance(active_event_count_raw, int)
+            and not isinstance(active_event_count_raw, bool)
+            else None
+        ),
+        event_distance_m=(
+            float(event_distance_raw)
+            if isinstance(event_distance_raw, float | int)
+            and not isinstance(event_distance_raw, bool)
+            else None
+        ),
+        event_phase=event_phase_raw if isinstance(event_phase_raw, str) else None,
         event_source_coverage=(
-            context.get("event_source_coverage")
-            if isinstance(context.get("event_source_coverage"), str)
-            else "unknown"
+            event_source_coverage_raw if isinstance(event_source_coverage_raw, str) else "unknown"
         ),
         expected_event_attendance=(
-            context.get("expected_event_attendance")
-            if isinstance(context.get("expected_event_attendance"), int)
+            expected_event_attendance_raw
+            if isinstance(expected_event_attendance_raw, int)
+            and not isinstance(expected_event_attendance_raw, bool)
             else None
         ),
         event_impact_radius_m=(
-            float(context["event_impact_radius_m"])
-            if isinstance(context.get("event_impact_radius_m"), int | float)
+            float(event_impact_radius_raw)
+            if isinstance(event_impact_radius_raw, int | float)
+            and not isinstance(event_impact_radius_raw, bool)
             else None
         ),
-        closure_active=context.get("closure_active")
-        if isinstance(context.get("closure_active"), bool)
+        closure_active=closure_active_raw if isinstance(closure_active_raw, bool) else None,
+        access_restricted=access_restricted_raw
+        if isinstance(access_restricted_raw, bool)
         else None,
-        access_restricted=(
-            context.get("access_restricted")
-            if isinstance(context.get("access_restricted"), bool)
+        neighboring_available_count=(
+            neighboring_available_count_raw
+            if isinstance(neighboring_available_count_raw, int)
+            and not isinstance(neighboring_available_count_raw, bool)
             else None
         ),
-        neighboring_available_count=context.get("neighboring_available_count")
-        if isinstance(context.get("neighboring_available_count"), int)
-        else None,
     )
 
 

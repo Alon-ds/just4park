@@ -336,6 +336,73 @@ def test_bedrock_response_is_object_or_empty(body: str, expected: str | None) ->
         assert result["ticket_number"]["value"] == expected
 
 
+@pytest.mark.parametrize(
+    "content",
+    [
+        [{"text": '```json\n{"ticket_number":{"value":"00012345","confidence":0.99}}\n```'}],
+        [
+            {"text": "The printed fields are:"},
+            {"text": '{"ticket_number":{"value":"00012345","confidence":0.99}}'},
+        ],
+    ],
+)
+def test_bedrock_parser_accepts_fenced_or_split_text_response(content) -> None:
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "test-model"
+    ex._client = SimpleNamespace(
+        converse=lambda **_: {"output": {"message": {"content": content}}}
+    )
+    assert ex._invoke({}, "prompt")["ticket_number"]["value"] == "00012345"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"output": {"message": {"content": [{"toolUse": {"name": "x"}}]}}},
+        {
+            "stopReason": "max_tokens",
+            "output": {"message": {"content": [{"text": '{"ticket_number":'}]}},
+        },
+        {
+            "output": {
+                "message": {
+                    "content": [
+                        {"text": '{"ticket_number":{"value":"00012345","confidence":0.99}}'},
+                        {"text": '{"amount":{"value":"250","confidence":0.99}}'},
+                    ]
+                }
+            }
+        },
+    ],
+)
+def test_bedrock_parser_rejects_nontext_truncated_and_ambiguous_responses(response) -> None:
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "test-model"
+    ex._client = SimpleNamespace(converse=lambda **_: response)
+    assert ex._invoke({}, "prompt") == {}
+
+
+def test_one_invalid_field_does_not_discard_other_valid_fields() -> None:
+    fields = extraction.build_fields(
+        {
+            "ticket_number": {"value": "00012345", "confidence": 0.99},
+            "amount": {"value": [250], "confidence": 0.99},
+        }
+    )
+    assert fields["ticket_number"]["value"] == "00012345"
+    assert fields["amount"]["value"] is None
+    assert fields["amount"]["problem"] == "invalid_type"
+
+
+def test_non_finite_confidence_is_uncertain() -> None:
+    fields = extraction.build_fields(
+        {"ticket_number": {"value": "00012345", "confidence": float("nan")}}
+    )
+    assert fields["ticket_number"]["value"] == "00012345"
+    assert fields["ticket_number"]["confidence"] == 0
+    assert fields["ticket_number"]["uncertain"] is True
+
+
 async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> None:
     from unittest.mock import Mock
 

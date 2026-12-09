@@ -198,6 +198,31 @@ async def test_failed_extraction_can_retry_the_stored_document(
     assert successful.calls == [("image/png", PNG)]
 
 
+async def test_failed_retry_does_not_erase_previous_extracted_values(
+    client: httpx.AsyncClient,
+) -> None:
+    from services.appeals_service.services import extraction
+    from tests.appeals_service.conftest import FakeExtractor
+
+    extraction.set_extractor(FakeExtractor())
+    try:
+        uploaded = await upload(client)
+        assert uploaded.status_code == 201
+        before = uploaded.json()
+        extraction.set_extractor(FakeExtractor(fail=True))
+        retried = await client.post(f"/v1/appeals/{before['id']}/extract")
+        after = retried.json()
+        persisted = (await client.get(f"/v1/appeals/{before['id']}")).json()
+    finally:
+        extraction.set_extractor(None)
+
+    assert retried.status_code == 200
+    assert after["status"] == "extracted"
+    assert after["extraction_ok"] is True
+    assert after["fields"] == before["fields"]
+    assert persisted["fields"] == before["fields"]
+
+
 async def test_document_is_private_to_owner(
     client: httpx.AsyncClient, other_client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
