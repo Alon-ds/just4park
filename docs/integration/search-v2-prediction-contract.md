@@ -1,6 +1,6 @@
 # Search V2 prediction integration contract
 
-Status: verified against committed `devloper` code at `de14efa` on 2026-12-09. This document
+Status: verified against committed `devloper` code at `fd7de05` on 2026-12-09. This document
 describes the boundary for the separate prediction-development session. It does not authorize
 changes to serving algorithms, datasets, model weights, collection state, or release gates.
 

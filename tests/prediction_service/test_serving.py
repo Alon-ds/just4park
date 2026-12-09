@@ -23,6 +23,55 @@ def test_disabled_mode_returns_no_probability(monkeypatch) -> None:
     assert result.model_version is None
 
 
+def test_experimental_v1_preview_is_local_only_and_never_validated(monkeypatch) -> None:
+    from services.prediction_service.v1 import HistoricalParkingModel, Observation
+
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    observations = tuple(
+        Observation(
+            "lot",
+            datetime(2026, 11, day, 8, 10, tzinfo=UTC),
+            datetime(2026, 11, day, 8, 10, tzinfo=UTC),
+            "AVAILABLE",
+            True,
+        )
+        for day in (28, 4, 11, 18, 25)
+    )
+    model = HistoricalParkingModel(observations, "a" * 64, "1.0.0")
+    request = PredictionRequest(
+        "lot",
+        issue,
+        issue + timedelta(minutes=27),
+        current_status="FULL",
+        current_source="live",
+        current_observed_at=issue - timedelta(days=1),
+        current_fetched_at=issue - timedelta(minutes=2),
+    )
+    result = predict_availability_batch(
+        [request], experimental_v1_model=model
+    )["lot"]
+    assert result.status == "experimental_v1"
+    assert result.model_horizon_minutes == 30
+    assert result.target_arrival_time == issue + timedelta(minutes=27)
+    assert result.probability_available is not None
+    assert result.validated_for_production is False
+
+
+def test_experimental_v1_fails_closed_outside_dev(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    result = predict_availability_batch(
+        [PredictionRequest("lot", issue, issue + timedelta(minutes=30))]
+    )["lot"]
+    assert result.status == "disabled"
+    assert result.probability_available is None
+
+
 def test_synthetic_demo_is_labeled_and_never_validated(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ENV", "dev")
     monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")

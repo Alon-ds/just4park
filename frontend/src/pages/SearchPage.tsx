@@ -738,8 +738,12 @@ export function SearchPage() {
         <div>
           <strong>{r.name}</strong>
           <p><strong>{he.lot.futureAvailability}</strong>: {r.arrival_prediction?.validated_for_production
+            || r.arrival_prediction?.serving_mode === "experimental"
             ? forecastLabel(r.arrival_prediction.availability_probability)
             : he.lot.predictionUnavailable}</p>
+          {r.arrival_prediction?.serving_mode === "experimental" && (
+            <p>{he.lot.experimentalPreview}</p>
+          )}
           <p><strong>{he.lot.currentOccupancy}</strong>: {currentOccupancyLabel(
             (r.current_occupancy ?? r.availability).tier,
             (r.current_occupancy ?? r.availability).source,

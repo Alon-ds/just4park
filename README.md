@@ -52,9 +52,11 @@ The agent checks every five minutes and refreshes before temporary credentials e
 validates the exported credentials with STS against the host profile, writes atomically with
 mode `0600`, and uses bounded retry backoff when the upstream login session cannot refresh.
 After restoring that AWS CLI session, a one-time refresh can bypass the saved backoff with
-`python3 scripts/refresh_aws_routing_credentials.py --force`. The startup command rebuilds
-and recreates only `public-lots-service`; it does not restart its dependencies. Routing files
-and the Amazon Location API key remain outside Git.
+`python3 scripts/refresh_aws_routing_credentials.py --force`. The startup command verifies the
+active PostgreSQL identity and required schema, then builds the committed `HEAD` revision and
+recreates only `public-lots-service`; it excludes uncommitted parallel edits and does not
+restart dependencies or run migrations. Routing files and the Amazon Location API key remain
+outside Git.
 
 Demo logins (dev-login, no Google needed): `driver@demo.just4park` (has routines),
 `host@demo.just4park` (owns 3 listings), `both@demo.just4park` (driver and host, owns 2 listings).

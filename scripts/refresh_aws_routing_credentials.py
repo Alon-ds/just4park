@@ -11,9 +11,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 try:
     from .aws_routing_credentials import (
@@ -66,6 +67,7 @@ def refresh_credentials(
     aws_executable: str = "aws",
     runner: Runner = subprocess.run,
     now: datetime | None = None,
+    force: bool = False,
 ) -> str:
     """Refresh only near expiry and validate exported credentials via STS."""
     current = (now or datetime.now(UTC)).astimezone(UTC)
@@ -77,7 +79,7 @@ def refresh_credentials(
         old = value if isinstance(value, dict) else None
     except (OSError, json.JSONDecodeError):
         pass
-    if not should_refresh(old, now=current, refresh_before=REFRESH_BEFORE):
+    if not force and not should_refresh(old, now=current, refresh_before=REFRESH_BEFORE):
         return "current"
 
     executable = shutil.which(aws_executable) or aws_executable
@@ -195,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
 
         target = args.directory / "routing-process.json"
         try:
-            result = refresh_credentials(target, profile=args.profile)
+            result = refresh_credentials(target, profile=args.profile, force=args.force)
         except (CredentialDocumentError, OSError) as exc:
             attempts = int(state.get("attempts", 0)) + 1
             retry = _next_retry(attempts, now)

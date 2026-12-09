@@ -79,15 +79,15 @@ async def ingest_lots(
         status = raw.status if observed_at is not None else LotStatus.UNKNOWN
         snapshots += 1
         snapshot = OccupancySnapshot(
-                lot_id=values["id"],
-                # An UNKNOWN marker records when the poll found no usable observation.
-                observed_at=observed_at or now,
-                fetched_at=now,
-                status=status,
-                confidence=0.0 if status == LotStatus.UNKNOWN else 1.0,
-                source=source,
-                collection_cycle_id=collection_cycle_id,
-            )
+            lot_id=values["id"],
+            # An UNKNOWN marker records when the poll found no usable observation.
+            observed_at=observed_at or now,
+            fetched_at=now,
+            status=status,
+            confidence=0.0 if status == LotStatus.UNKNOWN else 1.0,
+            source=source,
+            collection_cycle_id=collection_cycle_id,
+        )
         if collection_cycle_id is None:
             session.add(snapshot)
         else:
@@ -101,9 +101,9 @@ async def ingest_lots(
                 collection_cycle_id=collection_cycle_id,
             )
             inserted = await session.execute(
-                snapshot_stmt.on_conflict_do_nothing(
-                    constraint="uq_snapshot_cycle_lot"
-                ).returning(OccupancySnapshot.id)
+                snapshot_stmt.on_conflict_do_nothing(constraint="uq_snapshot_cycle_lot").returning(
+                    OccupancySnapshot.id
+                )
             )
             snapshots -= 1 - int(inserted.scalar_one_or_none() is not None)
     await session.flush()

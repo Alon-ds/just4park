@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     PREDICTION_RELEASE_GATE_PASSED: bool = False
     PREDICTION_SHADOW_LEDGER_ENABLED: bool = False
     PREDICTION_MODEL_VERSION: str = ""
+    # Experimental V1 is opt-in and guarded by ENV=dev in serving.py.
+    PREDICTION_V1_PREVIEW_ENABLED: bool = False
+    PREDICTION_V1_ARTIFACT_PATH: str = ""
+    PREDICTION_V1_ARTIFACT_ROOT: str = ""
+    PREDICTION_V1_ARTIFACT_SHA256: str = ""
     GIS_LAYER_970_URL: str = (
         "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query"
     )

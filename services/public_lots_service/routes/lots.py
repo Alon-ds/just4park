@@ -352,13 +352,20 @@ async def search_v2(
                 ),
             )
             drive_seconds = cast(int | None, drive_s)
-            walking_seconds, walking_distance, walking_geometry = cast(
-                tuple[int, float | None, list[tuple[float, float]] | None] | None, walk_result
-            ) or (
-                None,
-                None,
-                None,
-            )
+            if walk_result is None:
+                walking_seconds, walking_distance, walking_geometry = None, None, None
+            else:
+                walk_parts = cast(tuple[object, ...], walk_result)
+                if len(walk_parts) == 2:
+                    walking_seconds, walking_distance = walk_parts
+                    walking_geometry = None
+                elif len(walk_parts) == 3:
+                    walking_seconds, walking_distance, walking_geometry = walk_parts
+                else:
+                    raise ValueError("walking route must return two or three values")
+                walking_seconds = cast(int | None, walking_seconds)
+                walking_distance = cast(float | None, walking_distance)
+                walking_geometry = cast(list[tuple[float, float]] | None, walking_geometry)
             return replace(
                 c,
                 drive_seconds=drive_seconds,
@@ -398,6 +405,7 @@ async def search_v2(
             current_source=current_readings[lot_id].source,
             current_observed_at=current_readings[lot_id].observed_at,
             current_is_stale=current_readings[lot_id].is_stale,
+            current_fetched_at=current_readings[lot_id].fetched_at,
         )
         for lot_id, target in candidate_arrivals.items()
         if target is not None
@@ -612,6 +620,11 @@ async def search_v2(
             if prediction and prediction.status == "synthetic_demo"
             else "shadow"
             if prediction and prediction.status.startswith("shadow")
+            else "experimental"
+            if prediction
+            and prediction.status == "experimental_v1"
+            and settings.ENV == "dev"
+            and settings.PREDICTION_V1_PREVIEW_ENABLED
             else "unavailable"
         )
         production_probability_is_allowed = (
@@ -626,7 +639,10 @@ async def search_v2(
             availability_probability=(
                 prediction.probability_available
                 if prediction
-                and (prediction_mode == "synthetic" or production_probability_is_allowed)
+                and (
+                    prediction_mode in {"synthetic", "experimental"}
+                    or production_probability_is_allowed
+                )
                 else None
             ),
             confidence=getattr(prediction, "confidence", None),

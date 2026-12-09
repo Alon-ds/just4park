@@ -18,6 +18,20 @@ for required in \
   fi
 done
 
+PG_CONTAINER="just4park-postgres-1"
+PG_IDENTITY="$(docker inspect --format '{{.State.Running}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{index .Config.Labels "com.docker.compose.service"}}' "${PG_CONTAINER}")"
+if [[ "${PG_IDENTITY}" != "true|just4park|${ROOT_DIR}|postgres" ]]; then
+  echo "Refusing service recreation: active PostgreSQL Compose identity does not match this checkout." >&2
+  exit 1
+fi
+
+SCHEMA_READY="$(docker exec "${PG_CONTAINER}" psql -U postgres -d just4park -Atqc \
+  "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='occupancy_snapshots' AND column_name='collection_cycle_id')")"
+if [[ "${SCHEMA_READY}" != "t" ]]; then
+  echo "Refusing service recreation: occupancy_snapshots.collection_cycle_id is absent. The required database migration needs its own approved plan; this script will not run it." >&2
+  exit 1
+fi
+
 python3 "${ROOT_DIR}/scripts/refresh_aws_routing_credentials.py" \
   --directory "${ROUTING_DIR}" --profile default
 

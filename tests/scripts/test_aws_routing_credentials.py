@@ -1,6 +1,6 @@
-from datetime import UTC, datetime, timedelta
 import json
 import os
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -11,7 +11,6 @@ from scripts.aws_routing_credentials import (
     should_refresh,
 )
 from scripts.refresh_aws_routing_credentials import _next_retry, refresh_credentials
-
 
 NOW = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
 
@@ -137,3 +136,27 @@ def test_failed_upstream_login_uses_bounded_retry_backoff() -> None:
 
     assert first == NOW + timedelta(minutes=5)
     assert later == NOW + timedelta(hours=1)
+
+
+def test_force_refreshes_a_still_valid_credential_file(tmp_path) -> None:
+    target = tmp_path / "routing-process.json"
+    target.write_text(json.dumps(credential_document(NOW + timedelta(minutes=30))))
+    os.chmod(target, 0o600)
+    exported = credential_document(NOW + timedelta(minutes=40))
+    identity = {"Account": "111111111111", "Arn": "arn:aws:iam::111111111111:user/host"}
+    replies = [identity, exported, identity]
+
+    def fake_runner(args, **kwargs):
+        return type("Completed", (), {"returncode": 0, "stdout": json.dumps(replies.pop(0))})()
+
+    result = refresh_credentials(
+        target,
+        profile="default",
+        aws_executable="aws",
+        runner=fake_runner,
+        now=NOW,
+        force=True,
+    )
+
+    assert result == "refreshed"
+    assert json.loads(target.read_text())["Expiration"] == "2026-12-09T09:40:00Z"

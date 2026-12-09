@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from services.prediction_service.v1 import (
+    FEATURE_SCHEMA_VERSION,
+    MODEL_ID,
+    MODEL_VERSION,
+    HistoricalParkingModel,
+)
 
 ALLOWED_STATES = {"experimental", "validated_candidate", "approved", "retired", "invalid"}
 
@@ -24,12 +32,15 @@ class RegisteredModel:
     dataset_sha256: str
     feature_schema_version: str
     feature_schema_sha256: str
+    configuration_sha256: str
+    training_cutoff: datetime | None
     trained_at: str
     supported_horizons: list[int]
     supported_lots: list[str]
     source_provenance_class: str
     limitations: list[str]
-    payload: dict[str, Any]
+    validation_metrics: dict[str, Any] = field(default_factory=dict)
+    calibration_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 def sha256_file(path: Path) -> str:
@@ -58,18 +69,57 @@ def load_trusted_json_artifact(
     return payload
 
 
-async def register_experimental_model(session: AsyncSession, model: RegisteredModel) -> bool:
-    """Insert one immutable experimental version; return False when it already exists."""
+def load_registered_artifact(
+    model: RegisteredModel, *, allowed_root: str | Path
+) -> HistoricalParkingModel:
+    """Verify registry metadata and return an interpretable JSON V1 model."""
+    root = Path(allowed_root).resolve(strict=True)
+    artifact_path = Path(model.artifact_path)
+    if artifact_path.is_absolute():
+        raise ValueError("registry artifact paths must be relative to the trusted root")
+    payload = load_trusted_json_artifact(
+        root / artifact_path,
+        expected_sha256=model.artifact_sha256,
+        allowed_root=root,
+    )
+    if (
+        payload.get("model_id") != model.model_id
+        or payload.get("model_version") != model.model_version
+        or payload.get("dataset_sha256") != model.dataset_sha256
+        or payload.get("feature_schema_version") != model.feature_schema_version
+        or payload.get("feature_schema_sha256") != model.feature_schema_sha256
+        or payload.get("config_sha256") != model.configuration_sha256
+    ):
+        raise ValueError("artifact does not match its immutable registry metadata")
+    if model.model_id != MODEL_ID or model.model_version != MODEL_VERSION:
+        raise ValueError("unsupported experimental model version")
+    if model.feature_schema_version != FEATURE_SCHEMA_VERSION:
+        raise ValueError("incompatible feature schema")
+    return HistoricalParkingModel.from_artifact(payload)
+
+
+async def register_experimental_model(
+    session: AsyncSession,
+    model: RegisteredModel,
+    *,
+    allowed_root: str | Path,
+) -> bool:
+    """Insert one immutable experimental version; return False for an identical duplicate."""
+    loaded = load_registered_artifact(model, allowed_root=allowed_root)
+    if {row.lot_id for row in loaded.observations} != set(model.supported_lots):
+        raise ValueError("registered supported-lot scope does not match artifact observations")
     result = await session.execute(
         text("""
 INSERT INTO prediction.model_registry (
   model_id, model_version, model_family, artifact_path, artifact_sha256,
-  dataset_sha256, feature_schema_version, feature_schema_sha256, trained_at,
-  supported_horizons, supported_lots, source_provenance_class, lifecycle_state, limitations
+  dataset_sha256, feature_schema_version, feature_schema_sha256, configuration_sha256,
+  training_cutoff, trained_at, supported_horizons, supported_lots, validation_metrics,
+  calibration_metadata, source_provenance_class, lifecycle_state, limitations
 ) VALUES (
   :model_id, :model_version, :model_family, :artifact_path, :artifact_sha256,
-  :dataset_sha256, :feature_schema_version, :feature_schema_sha256, :trained_at,
-  :supported_horizons, :supported_lots, :source_provenance_class, 'experimental', :limitations
+  :dataset_sha256, :feature_schema_version, :feature_schema_sha256, :configuration_sha256,
+  :training_cutoff, :trained_at, :supported_horizons, :supported_lots, :validation_metrics,
+  :calibration_metadata, :source_provenance_class, 'experimental', :limitations
 )
 ON CONFLICT (model_id, model_version) DO NOTHING
 RETURNING model_id
@@ -83,11 +133,91 @@ RETURNING model_id
             "dataset_sha256": model.dataset_sha256,
             "feature_schema_version": model.feature_schema_version,
             "feature_schema_sha256": model.feature_schema_sha256,
+            "configuration_sha256": model.configuration_sha256,
+            "training_cutoff": model.training_cutoff,
             "trained_at": model.trained_at,
             "supported_horizons": model.supported_horizons,
             "supported_lots": model.supported_lots,
+            "validation_metrics": json.dumps(model.validation_metrics, sort_keys=True),
+            "calibration_metadata": json.dumps(model.calibration_metadata, sort_keys=True),
             "source_provenance_class": model.source_provenance_class,
             "limitations": json.dumps(model.limitations),
         },
     )
-    return result.scalar_one_or_none() is not None
+    if result.scalar_one_or_none() is not None:
+        return True
+    existing = await session.execute(
+        text("""
+SELECT artifact_sha256, dataset_sha256, feature_schema_sha256, configuration_sha256
+FROM prediction.model_registry
+WHERE model_id=:model_id AND model_version=:model_version
+        """),
+        {"model_id": model.model_id, "model_version": model.model_version},
+    )
+    row = existing.one_or_none()
+    if row is None:
+        raise RuntimeError("model registration conflict could not be verified")
+    if tuple(row) != (
+        model.artifact_sha256,
+        model.dataset_sha256,
+        model.feature_schema_sha256,
+        model.configuration_sha256,
+    ):
+        raise ValueError("model version is already registered with different immutable metadata")
+    return False
+
+
+async def load_registered_experimental_model(
+    session: AsyncSession,
+    *,
+    allowed_root: str | Path,
+    model_id: str = MODEL_ID,
+    model_version: str | None = None,
+) -> HistoricalParkingModel:
+    """Load the latest experimental registry version after DB and file integrity checks."""
+    if model_version is None:
+        query = text("""
+SELECT model_id, model_version, model_family, artifact_path, artifact_sha256,
+       dataset_sha256, feature_schema_version, feature_schema_sha256,
+       configuration_sha256, training_cutoff, trained_at, supported_horizons,
+       supported_lots, source_provenance_class, limitations
+FROM prediction.model_registry
+WHERE model_id=:model_id AND lifecycle_state='experimental'
+ORDER BY trained_at DESC, model_version DESC
+LIMIT 1
+        """)
+        parameters = {"model_id": model_id}
+    else:
+        query = text("""
+SELECT model_id, model_version, model_family, artifact_path, artifact_sha256,
+       dataset_sha256, feature_schema_version, feature_schema_sha256,
+       configuration_sha256, training_cutoff, trained_at, supported_horizons,
+       supported_lots, source_provenance_class, limitations
+FROM prediction.model_registry
+WHERE model_id=:model_id AND model_version=:model_version
+  AND lifecycle_state='experimental'
+LIMIT 1
+        """)
+        parameters = {"model_id": model_id, "model_version": model_version}
+    result = await session.execute(query, parameters)
+    row = result.mappings().one_or_none()
+    if row is None:
+        raise ValueError("no matching experimental model is registered")
+    model = RegisteredModel(
+        model_id=row["model_id"],
+        model_version=row["model_version"],
+        model_family=row["model_family"],
+        artifact_path=row["artifact_path"],
+        artifact_sha256=row["artifact_sha256"].strip(),
+        dataset_sha256=row["dataset_sha256"].strip(),
+        feature_schema_version=row["feature_schema_version"],
+        feature_schema_sha256=row["feature_schema_sha256"].strip(),
+        configuration_sha256=row["configuration_sha256"].strip(),
+        training_cutoff=row["training_cutoff"],
+        trained_at=row["trained_at"].isoformat(),
+        supported_horizons=list(row["supported_horizons"]),
+        supported_lots=list(row["supported_lots"]),
+        source_provenance_class=row["source_provenance_class"],
+        limitations=list(row["limitations"]),
+    )
+    return load_registered_artifact(model, allowed_root=allowed_root)

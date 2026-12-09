@@ -1,5 +1,7 @@
 """Hard constraints of Search V2 through the real endpoint. The route provider is mocked."""
 
+import hashlib
+import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -127,6 +129,60 @@ async def test_unsupported_verified_tariff_is_partial_and_never_passes_budget(
     assert candidate["price"]["status"] == "unavailable"
     assert candidate["price"]["tariff_confidence"] == "partial"
     assert candidate["price"]["total_agorot"] is None
+
+
+async def test_local_v1_preview_uses_candidate_eta_without_opening_production_gate(
+    search: Search, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from services.prediction_service.v1 import HistoricalParkingModel, Observation
+
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return issue if tz else issue.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    monkeypatch.setattr(settings, "PREDICTION_RELEASE_GATE_PASSED", False)
+    history_dates = [datetime(2026, 11, day, 8, 27, tzinfo=UTC) for day in (4, 11, 18, 25)] + [
+        datetime(2026, 12, 2, 8, 27, tzinfo=UTC)
+    ]
+    observations = tuple(
+        Observation(
+            "a",
+            at,
+            at,
+            "AVAILABLE",
+            True,
+        )
+        for at in history_dates
+    )
+    artifact = HistoricalParkingModel.create_artifact(list(observations), "a" * 64)
+    artifact_path = tmp_path / "v1.json"
+    artifact_path.write_text(json.dumps(artifact))
+    monkeypatch.setattr(settings, "PREDICTION_V1_ARTIFACT_PATH", str(artifact_path))
+    monkeypatch.setattr(settings, "PREDICTION_V1_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        settings,
+        "PREDICTION_V1_ARTIFACT_SHA256",
+        hashlib.sha256(artifact_path.read_bytes()).hexdigest(),
+    )
+    await lot(db_session, None)
+
+    body = (
+        await search(arrival_at=(issue + timedelta(minutes=27)).isoformat(), duration_minutes=60)
+    ).json()
+    (found,) = body["recommendations"]
+
+    assert datetime.fromisoformat(found["parking_arrival_at"]) == issue + timedelta(minutes=27)
+    assert found["arrival_prediction"]["model_horizon_minutes"] == 30
+    assert found["arrival_prediction"]["availability_probability"] is not None
+    assert found["arrival_prediction"]["serving_mode"] == "experimental"
+    assert found["arrival_prediction"]["validated_for_production"] is False
 
 
 @pytest.mark.parametrize(("budget", "count"), [(3999, 0), (4000, 1)])

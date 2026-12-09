@@ -10,13 +10,13 @@ describe("forecastLabel", () => {
   });
 
   it.each([
-    [0.01, he.lot.almostFull],
-    [0.099, he.lot.almostFull],
-    [0.1, he.lot.lowAvailability],
-    [0.34, he.lot.lowAvailability],
-    [0.35, he.lot.mediumAvailability],
-    [0.69, he.lot.mediumAvailability],
-    [0.7, he.lot.highAvailability],
+    [0.01, he.lot.predictedFull],
+    [0.199, he.lot.predictedFull],
+    [0.2, he.lot.almostFull],
+    [0.499, he.lot.almostFull],
+    [0.5, he.lot.mediumAvailability],
+    [0.799, he.lot.mediumAvailability],
+    [0.8, he.lot.highAvailability],
     [1, he.lot.highAvailability],
   ])("labels probability %s without exposing it", (probability, expected) => {
     expect(forecastLabel(probability)).toBe(expected);

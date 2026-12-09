@@ -69,6 +69,19 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(`${he.common.shekel}15.50`)).toBeInTheDocument();
   });
 
+  it("shows an explicitly experimental forecast as a label without exposing its probability", () => {
+    const prediction = {
+      ...makePrediction(0.65),
+      serving_mode: "experimental" as const,
+      validated_for_production: false,
+    };
+    render(<RecommendedLotCard lot={makeLot({ arrival_prediction: prediction })} />);
+    const article = screen.getByRole("article");
+    expect(article).toHaveTextContent(he.lot.mediumAvailability);
+    expect(article).toHaveTextContent(he.lot.experimentalPreview);
+    expect(article).not.toHaveTextContent("65%");
+  });
+
   it("shows candidate-specific duration and exit time from the result arrival", () => {
     render(<RecommendedLotCard lot={makeLot()} durationMinutes={90} />);
     const facts = screen.getByRole("article");
@@ -202,10 +215,10 @@ describe("RecommendedLotCard", () => {
 
   it.each([
     [0, he.lot.predictedFull],
-    [0.1, he.lot.lowAvailability],
-    [0.25, he.lot.lowAvailability],
+    [0.1, he.lot.predictedFull],
+    [0.25, he.lot.almostFull],
     [0.5, he.lot.mediumAvailability],
-    [0.75, he.lot.highAvailability],
+    [0.75, he.lot.mediumAvailability],
     [1, he.lot.highAvailability],
   ])("renders a semantic forecast label for %s probability", (probability, label) => {
     render(<RecommendedLotCard lot={makeLot({

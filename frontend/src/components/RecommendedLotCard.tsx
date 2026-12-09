@@ -76,7 +76,9 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
   const [showForecastFactors, setShowForecastFactors] = useState(false);
   const prediction = lot.arrival_prediction;
   const probability = prediction?.availability_probability;
-  const showProbability = prediction?.validated_for_production === true
+  const isExperimentalPreview = prediction?.serving_mode === "experimental"
+    && prediction.validated_for_production !== true;
+  const showProbability = (prediction?.validated_for_production === true || isExperimentalPreview)
     && probability !== null && probability !== undefined;
   const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
@@ -117,6 +119,9 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
+        {isExperimentalPreview && showProbability && (
+          <p className="warning-text small">{he.lot.experimentalPreview}</p>
+        )}
         {prediction?.validated_for_production && prediction.predicted_status !== "UNKNOWN" && (
           <p className="muted small">
             {he.lot.predictedStatus}: {statusLabel(prediction.predicted_status)}

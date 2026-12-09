@@ -19,6 +19,7 @@ CREATE TABLE prediction.model_registry (
     dataset_sha256 char(64) NOT NULL,
     feature_schema_version text NOT NULL,
     feature_schema_sha256 char(64) NOT NULL,
+    configuration_sha256 char(64) NOT NULL,
     training_cutoff timestamptz,
     trained_at timestamptz NOT NULL,
     supported_horizons integer[] NOT NULL,
@@ -33,7 +34,8 @@ CREATE TABLE prediction.model_registry (
     PRIMARY KEY (model_id, model_version),
     CHECK (artifact_sha256 ~ '^[0-9a-f]{64}$'),
     CHECK (dataset_sha256 ~ '^[0-9a-f]{64}$'),
-    CHECK (feature_schema_sha256 ~ '^[0-9a-f]{64}$')
+    CHECK (feature_schema_sha256 ~ '^[0-9a-f]{64}$'),
+    CHECK (configuration_sha256 ~ '^[0-9a-f]{64}$')
 )
     """)
     op.execute("""

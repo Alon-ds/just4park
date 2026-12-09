@@ -1,6 +1,6 @@
 import pytest
 
-from tests.conftest import _validate_test_database_name
+from tests.database_safety import _validate_test_database_name
 
 
 def test_destructive_database_must_be_explicitly_approved() -> None:

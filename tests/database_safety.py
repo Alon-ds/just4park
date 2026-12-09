@@ -1,5 +1,20 @@
 from sqlalchemy.engine import URL
 
+_PROTECTED_DATABASE_NAMES = {"just4park", "just4park_history", "test_db"}
+
+
+def _validate_test_database_name(database_name: str, approved_database: str | None) -> None:
+    """Permit destructive fixtures only for one explicitly approved *_test database."""
+    normalized = database_name.lower()
+    if (
+        not approved_database
+        or database_name != approved_database
+        or normalized in _PROTECTED_DATABASE_NAMES
+        or not normalized.endswith("_test")
+    ):
+        raise RuntimeError("Refusing destructive test fixture: database name is not approved")
+
+
 _LOCAL_TEST_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _LOCAL_DATABASE = "just4park_test"
 _LOCAL_ROLE = "j4p_test_runner"

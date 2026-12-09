@@ -55,9 +55,7 @@ async def poll_with_retry(
         raise ValueError("attempts must be positive")
     for attempt in range(attempts):
         try:
-            return await poll_once(
-                client, url, key, cycle_id=cycle_id, scheduled_at=scheduled_at
-            )
+            return await poll_once(client, url, key, cycle_id=cycle_id, scheduled_at=scheduled_at)
         except (httpx.HTTPError, ValueError, TypeError):
             if attempt + 1 == attempts:
                 raise

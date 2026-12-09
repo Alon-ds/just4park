@@ -152,6 +152,38 @@ def test_cancelled_and_missing_end_are_not_treated_as_active():
     assert event_activation(missing_end, BASE, 32, 34).activation is None
 
 
+def test_missing_end_still_has_known_ninety_minute_pre_event_window():
+    starts = BASE + timedelta(minutes=30)
+    missing_end = Event(
+        "pre", BASE - timedelta(hours=2), starts, None, 32, 34, attendance=8000
+    )
+    before_window = event_activation(missing_end, starts - timedelta(minutes=91), 32, 34)
+    inside_window = event_activation(missing_end, starts - timedelta(minutes=90), 32, 34)
+    during = event_activation(missing_end, starts, 32, 34)
+    assert before_window.activation == 0.0
+    assert inside_window.activation == 1.0
+    assert during.activation is None
+
+
+def test_aggregate_reports_pre_event_activation_when_end_time_is_unknown():
+    issued = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    starts = issued + timedelta(hours=2)
+    arrival = starts - timedelta(minutes=45)
+    missing_end = Event("pre", issued, starts, None, 32, 34, attendance=7000)
+    features = aggregate_event_impact(
+        [missing_end],
+        issued_at=issued,
+        arrival_at=arrival,
+        lat=32,
+        lon=34,
+        source_coverage_verified=True,
+    )
+    assert features.event_active is True
+    assert features.active_event_count == 1
+    assert features.event_phase == "pre"
+    assert features.event_source_coverage == "verified"
+
+
 def test_future_known_event_and_unverified_coverage_are_unknown_or_inactive():
     value = event()
     future_known = Event(

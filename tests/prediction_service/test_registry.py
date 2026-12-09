@@ -12,9 +12,9 @@ def test_registry_loader_checks_hash_and_json_format(tmp_path):
     artifact = tmp_path / "model.json"
     artifact.write_text(json.dumps({"format": "just4park-json-model-v1", "weights": [1]}))
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
-    assert load_trusted_json_artifact(
-        artifact, expected_sha256=digest, allowed_root=tmp_path
-    )["weights"] == [1]
+    assert load_trusted_json_artifact(artifact, expected_sha256=digest, allowed_root=tmp_path)[
+        "weights"
+    ] == [1]
     with pytest.raises(ValueError, match="checksum"):
         load_trusted_json_artifact(artifact, expected_sha256="0" * 64, allowed_root=tmp_path)
 

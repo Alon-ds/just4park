@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from math import isfinite
 from numbers import Real
 from typing import Any, Literal
 
 from services.shared.config import settings
 
-PredictionMode = Literal["disabled", "synthetic_demo", "shadow", "validated_real"]
+PredictionMode = Literal[
+    "disabled", "synthetic_demo", "shadow", "validated_real", "experimental_preview"
+]
 SUPPORTED_MODEL_HORIZONS_MINUTES = (15, 30, 60, 120)
 
 
@@ -24,6 +27,8 @@ class PredictionRequest:
     current_source: str | None = None
     current_observed_at: datetime | None = None
     current_is_stale: bool = False
+    current_fetched_at: datetime | None = None
+    research_context: dict[str, object] | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,46 @@ class PredictionResult:
     source: str | None
     limitations: tuple[str, ...] = ()
     unavailable_reason: str | None = None
+    exact_horizon_minutes: float | None = None
+    historical_probability: float | None = None
+    current_conditional_probability: float | None = None
+    historical_weight: float | None = None
+    current_occupancy_weight: float | None = None
+    evidence_volume: int = 0
+    reliability: str = "insufficient_data"
+    validated_for_production: bool = False
+
+
+@lru_cache(maxsize=2)
+def _load_v1_artifact_cached(artifact_path: str, artifact_root: str, artifact_sha256: str):
+    from services.prediction_service.registry import load_trusted_json_artifact
+    from services.prediction_service.v1 import HistoricalParkingModel
+
+    payload = load_trusted_json_artifact(
+        artifact_path,
+        expected_sha256=artifact_sha256,
+        allowed_root=artifact_root,
+    )
+    return HistoricalParkingModel.from_artifact(payload)
+
+
+def _configured_v1_model():
+    if settings.ENV != "dev" or not settings.PREDICTION_V1_PREVIEW_ENABLED:
+        return None
+    if not (
+        settings.PREDICTION_V1_ARTIFACT_PATH
+        and settings.PREDICTION_V1_ARTIFACT_ROOT
+        and settings.PREDICTION_V1_ARTIFACT_SHA256
+    ):
+        return None
+    try:
+        return _load_v1_artifact_cached(
+            settings.PREDICTION_V1_ARTIFACT_PATH,
+            settings.PREDICTION_V1_ARTIFACT_ROOT,
+            settings.PREDICTION_V1_ARTIFACT_SHA256,
+        )
+    except (OSError, ValueError):
+        return None
 
 
 def _synthetic_probability(lot_id: str) -> float:
@@ -67,6 +112,7 @@ def predict_availability_batch(
     requests: list[PredictionRequest],
     *,
     validated_models: dict[int, tuple[str, Callable[[PredictionRequest], float]]] | None = None,
+    experimental_v1_model: Any | None = None,
 ) -> dict[str, PredictionResult]:
     """Predict each candidate at its parking arrival, abstaining when unsupported.
 
@@ -74,6 +120,9 @@ def predict_availability_batch(
     release-gate evaluation; user requests cannot register models or set gate state.
     """
     mode: PredictionMode = settings.PREDICTION_MODE  # type: ignore[assignment]
+    preview_model = experimental_v1_model
+    if mode == "experimental_preview" and settings.ENV == "dev":
+        preview_model = preview_model or _configured_v1_model()
     results: dict[str, PredictionResult] = {}
     for request in requests:
         issue = request.forecast_issue_time.astimezone(UTC)
@@ -89,6 +138,7 @@ def predict_availability_batch(
             "issued_at": issue,
             "target_arrival_time": target,
             "horizon_minutes": horizon,
+            "exact_horizon_minutes": exact_horizon,
         }
 
         if mode == "synthetic_demo" and settings.ENV == "dev":
@@ -141,6 +191,94 @@ def predict_availability_batch(
                         else "fresh real occupancy evidence is unavailable"
                     )
                 ),
+            )
+        elif (
+            mode == "experimental_preview"
+            and settings.ENV == "dev"
+            and settings.PREDICTION_V1_PREVIEW_ENABLED
+        ):
+            if preview_model is None:
+                results[request.lot_id] = PredictionResult(
+                    **common,
+                    model_horizon_minutes=None,
+                    probability_available=None,
+                    status="experimental_unavailable",
+                    model_version=None,
+                    source="experimental_v1",
+                    limitations=(
+                        "local experimental preview is enabled but no valid model is loaded",
+                    ),
+                    unavailable_reason="V1 model artifact is missing, incompatible, or corrupt",
+                )
+                continue
+            try:
+                inference = preview_model.predict(
+                    lot_id=request.lot_id,
+                    issue_at=issue,
+                    arrival_at=target,
+                    current_status=request.current_status,
+                    current_source=request.current_source,
+                    current_observed_at=request.current_observed_at,
+                    current_fetched_at=request.current_fetched_at,
+                    context=request.research_context,
+                )
+            except (ValueError, OSError):
+                inference = None
+            if inference is None or inference.base_probability is None:
+                results[request.lot_id] = PredictionResult(
+                    **common,
+                    model_horizon_minutes=(
+                        inference.rounded_horizon_minutes if inference is not None else None
+                    ),
+                    probability_available=None,
+                    status="experimental_unavailable",
+                    model_version=(inference.model_version if inference is not None else None),
+                    source="experimental_v1",
+                    limitations=(
+                        inference.limitations
+                        if inference is not None
+                        else ("experimental inference failed closed",)
+                    ),
+                    unavailable_reason=(
+                        inference.unavailable_reason
+                        if inference is not None
+                        else "experimental inference unavailable"
+                    ),
+                    historical_probability=(
+                        inference.historical_probability if inference is not None else None
+                    ),
+                    current_conditional_probability=(
+                        inference.current_conditional_probability if inference is not None else None
+                    ),
+                    historical_weight=(
+                        inference.historical_weight if inference is not None else None
+                    ),
+                    current_occupancy_weight=(
+                        inference.current_occupancy_weight if inference is not None else None
+                    ),
+                    evidence_volume=(inference.evidence_volume if inference is not None else 0),
+                    reliability="insufficient_data",
+                    validated_for_production=False,
+                )
+                continue
+            results[request.lot_id] = PredictionResult(
+                **common,
+                model_horizon_minutes=inference.rounded_horizon_minutes,
+                probability_available=inference.base_probability,
+                status="experimental_v1",
+                model_version=inference.model_version,
+                source="manifest_declared_real_gis_training_candidates",
+                limitations=inference.limitations,
+                unavailable_reason=None,
+                historical_probability=inference.historical_probability,
+                current_conditional_probability=inference.current_conditional_probability,
+                historical_weight=inference.historical_weight,
+                current_occupancy_weight=inference.current_occupancy_weight,
+                evidence_volume=inference.evidence_volume,
+                reliability=(
+                    "low" if inference.historical_probability is not None else "insufficient_data"
+                ),
+                validated_for_production=False,
             )
         elif (
             mode == "validated_real"

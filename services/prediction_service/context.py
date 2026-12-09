@@ -147,7 +147,11 @@ def event_activation(event: Event, at: datetime, lat: float, lon: float) -> Even
     elif event.cancelled:
         activation = 0.0
     elif window_end is None:
-        activation = None
+        activation = (
+            float(window_start <= at < event.starts_at and distance <= radius)
+            if at < event.starts_at
+            else None
+        )
     else:
         activation = float(window_start <= at < window_end and distance <= radius)
     return EventActivation(
@@ -205,7 +209,8 @@ def aggregate_event_impact(
             recent_ended.append(((arrival_at - impact_end).total_seconds() / 60, distance))
         if distance > radius or not in_or_near_time:
             continue
-        if not event.source_coverage_verified or impact_end is None:
+        unknown_end_during_or_after = impact_end is None and arrival_at >= event.starts_at
+        if not event.source_coverage_verified or unknown_end_during_or_after:
             uncertain_nearby = True
             unknown_attendance_count += int(event.attendance is None)
             continue
