@@ -338,6 +338,27 @@ describe("SearchPage redesigned form", () => {
     expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot expensive");
   });
 
+  it("resets result presentation when a new search starts", async () => {
+    searchV2Spy.mockResolvedValue(makeV2Response([
+      makeRecommendedLot("first"),
+      makeRecommendedLot("second"),
+    ]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "driving");
+
+    searchV2Spy.mockResolvedValue(makeV2Response([
+      makeRecommendedLot("new-first"),
+      makeRecommendedLot("new-second"),
+    ]));
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    expect(screen.getByLabelText(he.search.sortBy)).toHaveValue("recommended");
+  });
+
   it("does not render or warn about private listings when searching public parking", async () => {
     const user = userEvent.setup();
     renderSearchPage();

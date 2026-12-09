@@ -2,8 +2,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from services.prediction_service.v1 import HistoricalParkingModel, Observation
 from scripts.generate_prediction_v1_rolling_grid import rolling_forecast_rows, summarize_grid
+from services.prediction_service.v1 import HistoricalParkingModel, Observation
 
 
 def _model() -> HistoricalParkingModel:
@@ -15,16 +15,32 @@ def _model() -> HistoricalParkingModel:
             [
                 Observation("lot", issue, issue, "FULL", False),
                 Observation(
-                    "lot", issue + timedelta(minutes=10), issue + timedelta(minutes=10), "FULL", False
+                    "lot",
+                    issue + timedelta(minutes=10),
+                    issue + timedelta(minutes=10),
+                    "FULL",
+                    False,
                 ),
                 Observation(
-                    "lot", issue + timedelta(minutes=30), issue + timedelta(minutes=30), "FULL", False
+                    "lot",
+                    issue + timedelta(minutes=30),
+                    issue + timedelta(minutes=30),
+                    "FULL",
+                    False,
                 ),
                 Observation(
-                    "lot", issue + timedelta(minutes=60), issue + timedelta(minutes=60), "FULL", False
+                    "lot",
+                    issue + timedelta(minutes=60),
+                    issue + timedelta(minutes=60),
+                    "FULL",
+                    False,
                 ),
                 Observation(
-                    "lot", issue + timedelta(minutes=120), issue + timedelta(minutes=120), "FULL", False
+                    "lot",
+                    issue + timedelta(minutes=120),
+                    issue + timedelta(minutes=120),
+                    "FULL",
+                    False,
                 ),
             ]
         )

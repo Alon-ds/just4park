@@ -7,12 +7,22 @@ import csv
 import html
 import json
 import os
+import sys
 import tempfile
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.generate_prediction_v1_forecast_report import (
+    _label,
+    _research_event_context,
+    load_event_plan,
+    load_snapshots,
+)
 from services.prediction_service.context import Event
 from services.prediction_service.registry import load_trusted_json_artifact
 from services.prediction_service.v1 import (
@@ -25,12 +35,6 @@ from services.prediction_service.v1 import (
     historical_weight,
     predict_v1,
     round_horizon_minutes,
-)
-from scripts.generate_prediction_v1_forecast_report import (
-    _label,
-    _research_event_context,
-    load_event_plan,
-    load_snapshots,
 )
 
 ROLLING_HORIZONS = tuple(range(10, 2881, 10))
@@ -298,14 +302,17 @@ def summarize_grid(rows: list[dict[str, Any]]) -> dict[str, object]:
         by_fallback[str(row.get("historical_fallback_level", 5))][state] += 1
         if state == "unsupported":
             abstentions[str(row.get("unavailable_reason") or "unspecified")] += 1
-    to_plain = lambda mapping: {
-        key: {
-            "supported": value["supported"],
-            "unsupported": value["unsupported"],
-            "total": value["supported"] + value["unsupported"],
+
+    def to_plain(mapping: dict[str, Counter[str]]) -> dict[str, dict[str, int]]:
+        return {
+            key: {
+                "supported": value["supported"],
+                "unsupported": value["unsupported"],
+                "total": value["supported"] + value["unsupported"],
+            }
+            for key, value in sorted(mapping.items())
         }
-        for key, value in sorted(mapping.items())
-    }
+
     return {
         "total_slots": total,
         "supported_slots": supported,
@@ -371,7 +378,9 @@ def _write_csv(path: Path, rows: list[dict[str, object]]) -> None:
             os.unlink(temporary)
 
 
-def _svg_chart(lot: dict[str, Any], observations: list[Observation], rows: list[dict[str, Any]]) -> str:
+def _svg_chart(
+    lot: dict[str, Any], observations: list[Observation], rows: list[dict[str, Any]]
+) -> str:
     width, height = 1000, 420
     left, right, top, bottom = 86, 30, 70, 76
     issue: datetime = lot["issue_at"]
@@ -394,14 +403,24 @@ def _svg_chart(lot: dict[str, Any], observations: list[Observation], rows: list[
     for tick in range(6):
         probability = tick / 5
         yy = y(probability)
-        svg.append(f'<line x1="{left}" y1="{yy:.1f}" x2="{width-right}" y2="{yy:.1f}" stroke="#dddddd"/>')
-        svg.append(f'<text x="{left-34}" y="{yy+5:.1f}" font-family="sans-serif" font-size="12">{probability:.1f}</text>')
+        svg.append(
+            f'<line x1="{left}" y1="{yy:.1f}" x2="{width - right}" y2="{yy:.1f}" stroke="#dddddd"/>'
+        )
+        svg.append(
+            f'<text x="{left - 34}" y="{yy + 5:.1f}" font-family="sans-serif" font-size="12">{probability:.1f}</text>'
+        )
     issue_x = x(issue)
-    svg.append(f'<line x1="{issue_x:.1f}" y1="{top}" x2="{issue_x:.1f}" y2="{height-bottom}" stroke="#555" stroke-dasharray="6 5"/>')
-    svg.append(f'<text x="{issue_x+5:.1f}" y="{top+15}" font-family="sans-serif" font-size="12">issue</text>')
+    svg.append(
+        f'<line x1="{issue_x:.1f}" y1="{top}" x2="{issue_x:.1f}" y2="{height - bottom}" stroke="#555" stroke-dasharray="6 5"/>'
+    )
+    svg.append(
+        f'<text x="{issue_x + 5:.1f}" y="{top + 15}" font-family="sans-serif" font-size="12">issue</text>'
+    )
     for item in history:
         if item.available is not None:
-            svg.append(f'<circle cx="{x(item.fetched_at):.1f}" cy="{y(float(item.available)):.1f}" r="3" fill="#2563eb" opacity="0.65"/>')
+            svg.append(
+                f'<circle cx="{x(item.fetched_at):.1f}" cy="{y(float(item.available)):.1f}" r="3" fill="#2563eb" opacity="0.65"/>'
+            )
     forecast_values = [
         (datetime.fromisoformat(str(row["target_arrival_at"])), row["experimental_probability"])
         for row in rows
@@ -417,11 +436,11 @@ def _svg_chart(lot: dict[str, Any], observations: list[Observation], rows: list[
         svg.append(f'<polyline points="{points}" fill="none" stroke="#059669" stroke-width="2"/>')
     svg.extend(
         [
-            f'<circle cx="{left+12}" cy="{height-26}" r="4" fill="#2563eb"/>',
-            f'<text x="{left+23}" y="{height-22}" font-family="sans-serif" font-size="13">Observed historical outcomes</text>',
-            f'<line x1="{left+230}" y1="{height-26}" x2="{left+250}" y2="{height-26}" stroke="#059669" stroke-width="2"/>',
-            f'<text x="{left+258}" y="{height-22}" font-family="sans-serif" font-size="13">Experimental V1 forecasts</text>',
-            '</svg>',
+            f'<circle cx="{left + 12}" cy="{height - 26}" r="4" fill="#2563eb"/>',
+            f'<text x="{left + 23}" y="{height - 22}" font-family="sans-serif" font-size="13">Observed historical outcomes</text>',
+            f'<line x1="{left + 230}" y1="{height - 26}" x2="{left + 250}" y2="{height - 26}" stroke="#059669" stroke-width="2"/>',
+            f'<text x="{left + 258}" y="{height - 22}" font-family="sans-serif" font-size="13">Experimental V1 forecasts</text>',
+            "</svg>",
         ]
     )
     return "\n".join(svg)
@@ -471,9 +490,18 @@ def generate_rolling_grid(
     if charts_dir is not None:
         directory = Path(charts_dir)
         directory.mkdir(parents=True, exist_ok=True)
-        eligible = [lot for lot in lots if any(row["lot_id"] == lot["lot_id"] and row["experimental_probability"] is not None for row in rows)]
+        eligible = [
+            lot
+            for lot in lots
+            if any(
+                row["lot_id"] == lot["lot_id"] and row["experimental_probability"] is not None
+                for row in rows
+            )
+        ]
         for lot in eligible[:10]:
-            safe_id = "".join(char if char.isalnum() or char in "-_." else "_" for char in str(lot["lot_id"]))
+            safe_id = "".join(
+                char if char.isalnum() or char in "-_." else "_" for char in str(lot["lot_id"])
+            )
             _write_text_atomic(
                 directory / f"{safe_id}.svg",
                 _svg_chart(lot, list(model.observations), rows),

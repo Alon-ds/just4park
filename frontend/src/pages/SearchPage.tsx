@@ -646,6 +646,8 @@ export function SearchPage() {
     setSelected(null);
     setResults(null);
     setCompareIds([]);
+    setSortBy("recommended");
+    setShowAllLots(false);
 
     const startAt = localInputToUtcIso(arrivalLocal);
     const endAt = localInputToUtcIso(exitLocal);
