@@ -358,6 +358,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   const [expanded, setExpanded] = useState(
     !appeal.extraction_ok || [...REQUIRED].some((key) => !appeal.fields[key]?.value),
   );
+  const [ownerIsApplicant, setOwnerIsApplicant] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const previousId = useRef(appeal.id);
   const previousServerValues = useRef(initial);
@@ -482,6 +483,17 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       })}
       <h3>פרטי המבקש</h3>
       <p className="muted small">יש לאשר את הפרטים שמופיעים בדוח ולהשלים ידנית פרטים חסרים. בעל הרכב אינו בהכרח המבקש.</p>
+      {values.vehicle_owner_name && (
+        <label className="inline">
+          <input type="checkbox" checked={ownerIsApplicant} onChange={(event) => {
+            setOwnerIsApplicant(event.target.checked);
+            if (event.target.checked && !values.applicant_full_name) {
+              setValues({ ...values, applicant_full_name: values.vehicle_owner_name });
+            }
+          }} />
+          האם אתה בעל הרכב?
+        </label>
+      )}
       {APPLICANT_FIELDS.map(([key, label]) => (
         <label key={key} data-testid={`field-${key}`}>
           <span className="label">{label} {appeal.fields[key]?.uncertain && <span className="badge status-LIMITED">{t.uncertain}</span>}</span>

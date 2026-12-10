@@ -249,6 +249,17 @@ describe("AppealsPage", () => {
     );
   });
 
+  it("offers to copy an explicit vehicle owner name without overwriting applicant details", async () => {
+    const withOwner: Appeal = {
+      ...extracted,
+      fields: { ...extracted.fields, vehicle_owner_name: field("בעל הרכב") },
+    };
+    await openWith(withOwner);
+    await userEvent.click(screen.getByText("עריכת פרטי הדוח ופרטי המבקש"));
+    await userEvent.click(screen.getByLabelText("האם אתה בעל הרכב?"));
+    expect(within(screen.getByTestId("field-applicant_full_name")).getByRole("textbox")).toHaveValue("בעל הרכב");
+  });
+
   it("offers only Tel Aviv and explains location based authority inference", async () => {
     const inferred = {
       ...extracted,
