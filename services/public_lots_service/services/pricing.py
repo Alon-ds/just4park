@@ -28,6 +28,9 @@ class PricingWindow:
     # Default preserves the pre-window implementation, which priced by entry
     # window for the full stay. GIS windows set this explicitly from source text.
     continues_after_end: bool = True
+    # A tariff-window boundary normally selects the entry rate; this flag is
+    # reserved for source evidence that explicitly limits the stay through it.
+    stay_valid_until_window_end: bool = False
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,7 @@ class PriceCalculation:
     capped_by_daily_maximum: bool
     reason: str | None = None
     rule_summary: str | None = None
+    limitations: tuple[str, ...] = ()
 
 
 def billable_minutes(duration: timedelta) -> int:
@@ -268,6 +272,40 @@ def _calculate_published_estimate(
             tzinfo=LOCAL_TZ,
         )
 
+    def different_window_starts_at_boundary(boundary: datetime) -> bool:
+        entry_rate = (
+            window.hourly_agorot,
+            window.first_hour_agorot,
+            window.billing_increment_minutes,
+            window.incremental_agorot,
+            window.fixed_entry_agorot,
+        )
+        for candidate in tariff.pricing_windows:
+            if candidate is window or not _window_matches(candidate, boundary):
+                continue
+            other_rate = (
+                candidate.hourly_agorot,
+                candidate.first_hour_agorot,
+                candidate.billing_increment_minutes,
+                candidate.incremental_agorot,
+                candidate.fixed_entry_agorot,
+            )
+            if other_rate != entry_rate:
+                return True
+        return False
+
+    def transition_limitations(
+        boundary: datetime, *, source_continues: bool | None = None
+    ) -> tuple[str, ...]:
+        continues = window.continues_after_end if source_continues is None else source_continues
+        if local_exit <= boundary or continues:
+            return ()
+        if not different_window_starts_at_boundary(boundary):
+            return ()
+        return (
+            "Assumed the tariff applicable at entry remains in effect through exit; the source does not define this day/night billing transition.",
+        )
+
     if duration_minutes <= tariff.free_stay_minutes:
         return PriceCalculation(
             "estimated",
@@ -289,7 +327,11 @@ def _calculate_published_estimate(
             or window.hourly_agorot is not None or window.fixed_entry_agorot is not None
         ):
             return PriceCalculation("unavailable", None, 0, False, "published tiered window is invalid")
-        if not window.continues_after_end and local_exit > window_end():
+        limit = window_end()
+        limitations = transition_limitations(limit)
+        if local_exit > limit and window.stay_valid_until_window_end:
+            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+        if local_exit > limit and not window.continues_after_end and not limitations:
             return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
         total = first
         if duration_minutes > 60:
@@ -299,13 +341,19 @@ def _calculate_published_estimate(
             rule_summary=(
                 f"Published daytime rate: {first} agorot for the first hour or part; "
                 f"each additional started {increment}-minute interval costs {amount} agorot."
+                + (" Entry-time rate is assumed through the day/night boundary." if limitations else "")
             ),
+            limitations=limitations,
         )
 
     if window.hourly_agorot is not None and window.fixed_entry_agorot is None:
         if window.hourly_agorot < 0:
             return PriceCalculation("unavailable", None, 0, False, "published hourly tariff is invalid")
-        if not window.continues_after_end and local_exit > window_end():
+        limit = window_end()
+        limitations = transition_limitations(limit)
+        if local_exit > limit and window.stay_valid_until_window_end:
+            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+        if local_exit > limit and not window.continues_after_end and not limitations:
             return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
         total = (window.hourly_agorot * duration_minutes + 59) // 60
         return PriceCalculation(
@@ -315,13 +363,20 @@ def _calculate_published_estimate(
             False,
             rule_summary=(
                 f"Published hourly rate: {window.hourly_agorot} agorot per hour, "
-                "billed by actual elapsed minutes from entry time; the entry tariff continues after 18:00."
+                "billed by actual elapsed minutes from entry time."
+                + (" Entry-time rate is assumed through the day/night boundary." if limitations else "")
             ),
+            limitations=limitations,
         )
 
     if window.fixed_entry_agorot is not None and window.hourly_agorot is None:
         limit = window_end()
-        if window.fixed_entry_agorot < 0 or local_exit > limit:
+        limitations = transition_limitations(limit, source_continues=False)
+        if (
+            window.fixed_entry_agorot < 0
+            or local_exit > limit and window.stay_valid_until_window_end
+            or local_exit > limit and not limitations
+        ):
             return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
         return PriceCalculation(
             "estimated",
@@ -330,11 +385,29 @@ def _calculate_published_estimate(
             False,
             rule_summary=(
                 f"Published fixed evening entry fee: {window.fixed_entry_agorot} agorot; "
-                "the estimate is limited to exit by 07:00."
+                + ("the estimate is limited to exit by the published validity time." if window.stay_valid_until_window_end else "the entry-time amount is assumed through the day/night boundary." if limitations else "the source gives no separate stay-validity limit.")
             ),
+            limitations=limitations,
         )
 
     return PriceCalculation("unavailable", None, 0, False, "published tariff rule is ambiguous")
+
+
+def _window_matches(window: PricingWindow, moment: datetime) -> bool:
+    minute = moment.hour * 60 + moment.minute
+    if not 0 <= window.start_minute < 1440 or not 0 <= window.end_minute < 1440:
+        return False
+    if window.overnight:
+        return (
+            minute >= window.start_minute and moment.weekday() in window.weekdays
+        ) or (
+            minute < window.end_minute
+            and (moment.weekday() - 1) % 7 in window.weekdays
+        )
+    return (
+        moment.weekday() in window.weekdays
+        and window.start_minute <= minute < window.end_minute
+    )
 
 
 def _has_exact_evidence(tariff: Tariff) -> bool:

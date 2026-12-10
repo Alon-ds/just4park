@@ -5,7 +5,7 @@ from services.public_lots_service.services.gis_tariff_normalization import (
     gis_tariff_source_text,
     normalize_gis_tariff,
 )
-from services.public_lots_service.services.pricing import calculate_price
+from services.public_lots_service.services.pricing import PricingWindow, Tariff, calculate_price
 from services.public_lots_service.services.tariff_repository import _select_published_estimate
 
 OPERATOR_RULES = [
@@ -300,15 +300,38 @@ def test_nordau_published_schedule_covers_weekday_day_night_and_free_stay() -> N
     friday_quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=friday_evening)
     saturday_quote = calculate_price(duration_minutes=360, tariff=estimate, arrival_at=saturday)
     day_crossing = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=day.replace(hour=18))
+    boundary_cases = (
+        ("05:00", 2400),
+        ("06:00", 2400),
+        ("07:00", 3200),
+        ("17:00", 3200),
+        ("18:00", 3200),
+        ("19:00", 2400),
+    )
     assert (free.status, free.total_agorot) == ("estimated", 0)
     assert (day_quote.status, day_quote.total_agorot) == ("estimated", 3200)
     assert (evening_quote.status, evening_quote.total_agorot) == ("estimated", 2400)
     assert (friday_quote.status, friday_quote.total_agorot) == ("estimated", 2400)
     assert (saturday_quote.status, saturday_quote.total_agorot) == ("estimated", 2400)
-    assert (day_crossing.status, day_crossing.total_agorot) == ("unavailable", None)
+    assert (day_crossing.status, day_crossing.total_agorot) == ("estimated", 3200)
+    for time, expected in boundary_cases:
+        quote = calculate_price(
+            duration_minutes=120,
+            tariff=estimate,
+            arrival_at=datetime.fromisoformat(f"2026-12-10T{time}:00+02:00"),
+        )
+        assert (quote.status, quote.total_agorot) == ("estimated", expected)
+        assert quote.total_agorot is not None
+    for time in ("06:00", "18:00"):
+        quote = calculate_price(
+            duration_minutes=120,
+            tariff=estimate,
+            arrival_at=datetime.fromisoformat(f"2026-12-10T{time}:00+02:00"),
+        )
+        assert any("Assumed the tariff applicable at entry" in item for item in quote.limitations)
 
 
-def test_gis_day_night_tariff_rejects_unpublished_cross_window_behavior() -> None:
+def test_gis_day_night_tariff_estimates_unspecified_cross_window_behavior() -> None:
     gis = make_record(
         source_name="Tel Aviv GIS layer 970",
         source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
@@ -330,7 +353,50 @@ def test_gis_day_night_tariff_rejects_unpublished_cross_window_behavior() -> Non
     assert estimate is not None
     arrival = datetime.fromisoformat("2026-12-10T15:00:00+02:00")
     quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=arrival)
+    assert (quote.status, quote.total_agorot) == ("estimated", 3200)
+    assert quote.limitations and "day/night billing transition" in quote.limitations[0]
+
+
+def test_explicit_source_stay_validity_limit_is_not_overridden() -> None:
+    estimate = Tariff(
+        hourly_agorot=None,
+        source="https://example.org/tariffs",
+        currency="ILS",
+        estimate_only=True,
+        pricing_windows=(
+            PricingWindow((3,), 7 * 60, 19 * 60, hourly_agorot=1600, continues_after_end=False),
+            PricingWindow(
+                (3,), 19 * 60, 7 * 60, fixed_entry_agorot=2400,
+                overnight=True, stay_valid_until_window_end=True,
+            ),
+        ),
+    )
+    quote = calculate_price(
+        duration_minutes=120,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-10T06:00:00+02:00"),
+    )
     assert (quote.status, quote.total_agorot) == ("unavailable", None)
+
+
+def test_explicit_entry_rate_continuation_precedes_fallback_assumption() -> None:
+    estimate = Tariff(
+        hourly_agorot=None,
+        source="https://example.org/tariffs",
+        currency="ILS",
+        estimate_only=True,
+        pricing_windows=(
+            PricingWindow((3,), 7 * 60, 19 * 60, hourly_agorot=1600, continues_after_end=True),
+            PricingWindow((3,), 19 * 60, 7 * 60, fixed_entry_agorot=2400, overnight=True),
+        ),
+    )
+    quote = calculate_price(
+        duration_minutes=120,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-10T18:00:00+02:00"),
+    )
+    assert (quote.status, quote.total_agorot) == ("estimated", 3200)
+    assert not quote.limitations
 
 
 def test_gis_estimate_combines_separate_day_and_night_source_fields() -> None:

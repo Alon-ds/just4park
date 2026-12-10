@@ -701,6 +701,7 @@ def _select_published_estimate(
                 end_minute=7 * 60,
                 fixed_entry_agorot=entry_amount,
                 overnight=True,
+                stay_valid_until_window_end=True,
             ),
         )
         return record, Tariff(
@@ -981,7 +982,7 @@ def _build_gis_day_night_estimate(
         "Published municipal GIS tariff is an estimate; no effective date is published.",
         "Resident discounts are excluded unless profile eligibility is verified.",
         "Holiday calendars are not evaluated; only the explicit weekday schedule is priced.",
-        "A daytime stay crossing its stated window is unavailable unless the source says its entry rate continues through exit.",
+        "If the source does not define a day/night billing transition, a stay crossing that boundary is estimated at the entry-time tariff.",
     ]
 
     # Price fixed-entry windows only when the explicit source schedule bounds

@@ -650,7 +650,7 @@ async def _search_v2_execute(
                         calculation=calc,
                     ),
                     limitations=(
-                        list(tariff.estimate_limitations)
+                        [*tariff.estimate_limitations, *calc.limitations]
                         if calc.status == "estimated"
                         else [
                             "No user-specific discount is included.",
