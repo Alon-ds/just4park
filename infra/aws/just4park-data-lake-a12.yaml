@@ -1,0 +1,462 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Catalogs existing just4park GIS archives for research queries while preserving
+  the collector's S3 layout and limiting Athena query scans.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    arch: S3 remains source of truth; Glue catalogs existing data in place; Athena is read-only over raw and normalized GIS objects.
+    must:
+      - Do not modify collector, schedules, local database, or existing S3 objects.
+      - Keep Athena result encryption and workgroup scan enforcement enabled.
+      - Preserve existing raw and analytics key layouts.
+    ref:
+      - at: docs/audits/data-lake-phase-a12-2026-12-10.md
+        has: schema, query, cost, and compatibility rationale
+        scope: this stack
+
+Parameters:
+  DataBucketName:
+    Type: String
+    Default: just4park-data-prod
+    AllowedValues:
+      - just4park-data-prod
+    Description: Existing just4park GIS bucket. This stack creates no bucket.
+  AlarmEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[^\s@]+@[^\s@]+\.[^\s@]+$'
+    Description: Optional alert email. Leave empty until an owner address is supplied.
+
+Conditions:
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+
+Resources:
+  GisLakeDatabase:
+    Type: AWS::Glue::Database
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolates just4park GIS catalog metadata from the default and unrelated CUR databases.
+        must:
+          - Keep catalog metadata scoped to just4park GIS datasets.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseInput:
+        Name: just4park_gis_lake
+        Description: just4park GIS raw and normalized S3 datasets
+        Parameters:
+          Project: just4park
+
+  BronzeRawCycles:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Exposes immutable compressed collector payloads in place; date partition projection avoids crawlers and listing raw historical artifacts outside the collector layout.
+        must:
+          - Do not rewrite or expire raw objects.
+          - Preserve UNKNOWN as a distinct value in the payload.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_bronze_raw_cycles
+        Description: Immutable gzip JSON collector cycles from the existing raw/gis layout
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: json
+          compressionType: gzip
+          EXTERNAL: 'TRUE'
+          projection.enabled: 'true'
+          projection.year.type: integer
+          projection.year.range: '2025,2035'
+          projection.month.type: integer
+          projection.month.range: '1,12'
+          projection.month.digits: '2'
+          projection.day.type: integer
+          projection.day.range: '1,31'
+          projection.day.digits: '2'
+          storage.location.template: !Sub 's3://${DataBucketName}/raw/gis/year=${!year}/month=${!month}/day=${!day}/'
+        PartitionKeys:
+          - Name: year
+            Type: string
+          - Name: month
+            Type: string
+          - Name: day
+            Type: string
+        StorageDescriptor:
+          Columns:
+            - Name: source
+              Type: string
+            - Name: collection_cycle_id
+              Type: string
+            - Name: scheduled_at
+              Type: string
+            - Name: fetched_at
+              Type: string
+            - Name: source_feature_count
+              Type: bigint
+            - Name: record_count
+              Type: bigint
+            - Name: unknown_occupancy_count
+              Type: bigint
+            - Name: records
+              Type: array<struct<lot_id:string,name:string,lat:double,lon:double,status:string,occupancy_status:string,observed_at:string,provider_observed_at_ms:bigint,capacity:bigint,tariff_day:double,tariff_night:double,tariff_daily:double,address:string,tariff_notes:string,opening_hours:string,source_imported_at:string>>
+          Location: !Sub 's3://${DataBucketName}/raw/gis/'
+          Compressed: true
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.openx.data.jsonserde.JsonSerDe
+            Parameters:
+              serialization.format: '1'
+
+  SilverOccupancyCycles:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Presents the collector's Parquet output and older compatible Parquet schemas through one nullable superset schema; analytical reads do not alter collector data.
+        must:
+          - Keep missing legacy fields nullable and normalize occupancy with UNKNOWN preserved.
+          - Do not modify the prediction model or its inputs.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_silver_occupancy_cycles
+        Description: Validated normalized parking observations in Parquet, including compatible historical schemas
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: 'TRUE'
+          projection.enabled: 'true'
+          projection.year.type: integer
+          projection.year.range: '2025,2035'
+          projection.month.type: integer
+          projection.month.range: '1,12'
+          projection.month.digits: '2'
+          projection.day.type: integer
+          projection.day.range: '1,31'
+          projection.day.digits: '2'
+          storage.location.template: !Sub 's3://${DataBucketName}/analytics/gis/year=${!year}/month=${!month}/day=${!day}/'
+        PartitionKeys:
+          - Name: year
+            Type: string
+          - Name: month
+            Type: string
+          - Name: day
+            Type: string
+        StorageDescriptor:
+          Columns:
+            - Name: collection_cycle_id
+              Type: string
+            - Name: scheduled_at
+              Type: timestamp
+            - Name: fetched_at
+              Type: timestamp
+            - Name: lot_source_id
+              Type: string
+            - Name: name
+              Type: string
+            - Name: latitude
+              Type: double
+            - Name: longitude
+              Type: double
+            - Name: status
+              Type: string
+            - Name: occupancy_status
+              Type: string
+            - Name: observed_at
+              Type: timestamp
+            - Name: provider_observed_at_ms
+              Type: bigint
+            - Name: capacity
+              Type: bigint
+            - Name: tariff_day
+              Type: double
+            - Name: tariff_night
+              Type: double
+            - Name: tariff_daily
+              Type: double
+            - Name: address
+              Type: string
+            - Name: tariff_notes
+              Type: string
+            - Name: opening_hours
+              Type: string
+            - Name: source_imported_at
+              Type: string
+            - Name: source
+              Type: string
+          Location: !Sub 's3://${DataBucketName}/analytics/gis/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+
+  BronzeLegacySqlCopy:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Catalogs the immutable PostgreSQL COPY export as line-oriented source evidence without changing its historical key.
+        must:
+          - Treat COPY export lines as source data and never use them as a database restore instruction.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_bronze_legacy_sql_copy_lines
+        Description: Immutable compressed text export of 4,421 legacy parking observations
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: csv
+          compressionType: gzip
+          EXTERNAL: 'TRUE'
+        StorageDescriptor:
+          Columns:
+            - Name: line
+              Type: string
+          Location: !Sub 's3://${DataBucketName}/historical/observations/sha256/6ff681bd2a081b6715b42093199f4eb9c456e0ec78e9a74d836efc44a79de629/'
+          Compressed: true
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.serde2.lazy.LazySimpleSerDe
+            Parameters:
+              field.delim: '|'
+              serialization.format: '|'
+
+  BronzeLegacyCsvSnapshots:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Preserves the immutable 4,042-row compressed CSV archive as a queryable bronze source; typed normalization is handled by a view.
+        must:
+          - Keep every source row, including repeated observations, for audit and reconciliation.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_bronze_legacy_csv_snapshots
+        Description: Immutable 4,042-row compressed CSV export of legacy occupancy observations
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: csv
+          compressionType: gzip
+          EXTERNAL: 'TRUE'
+          skip.header.line.count: '1'
+        StorageDescriptor:
+          Columns:
+            - Name: id
+              Type: string
+            - Name: lot_id
+              Type: string
+            - Name: observed_at
+              Type: string
+            - Name: fetched_at
+              Type: string
+            - Name: status
+              Type: string
+            - Name: confidence
+              Type: string
+            - Name: source
+              Type: string
+            - Name: free_spots
+              Type: string
+          Location: !Sub 's3://${DataBucketName}/historical/observations/sha256/2dbf3074cf6dd637777b11f4c1e2c2f3973a8e25c31d8d7ef21d4e500a1cb77f/'
+          Compressed: true
+          InputFormat: org.apache.hadoop.mapred.TextInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.serde2.OpenCSVSerde
+            Parameters:
+              separatorChar: ','
+              quoteChar: '"'
+              escapeChar: '\\'
+
+  BronzeLegacyGapParquet:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Catalogs the immutable 658-row legacy-gap Parquet batch with its original typed fields.
+        must:
+          - Preserve null collection cycle IDs as null and retain UNKNOWN observations.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_bronze_legacy_gap_parquet
+        Description: Immutable 658-row Parquet export of the legacy GIS observation gap
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: 'TRUE'
+        StorageDescriptor:
+          Columns:
+            - Name: id
+              Type: bigint
+            - Name: lot_id
+              Type: string
+            - Name: observed_at
+              Type: timestamp
+            - Name: fetched_at
+              Type: timestamp
+            - Name: status
+              Type: string
+            - Name: confidence
+              Type: double
+            - Name: source
+              Type: string
+            - Name: free_spots
+              Type: bigint
+            - Name: collection_cycle_id
+              Type: string
+          Location: !Sub 's3://${DataBucketName}/historical/observations/sha256/2220e77cb9a5a4c441c9ca40d327ed90e30cca1c5bd2be3862c9f196f222c247/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+
+  ResearchWorkGroup:
+    Type: AWS::Athena::WorkGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolates just4park analytical queries from the shared primary workgroup; enforced settings encrypt results and cap accidental scans.
+        must:
+          - Use only the dedicated workgroup for this lake.
+          - Keep a finite scanned-bytes cutoff and SSE-S3 query-result encryption.
+    Properties:
+      Name: just4park-research
+      Description: just4park historical GIS research with encrypted results and a 50 MB scan cap per query
+      State: ENABLED
+      WorkGroupConfiguration:
+        EnforceWorkGroupConfiguration: true
+        PublishCloudWatchMetricsEnabled: true
+        BytesScannedCutoffPerQuery: 50000000
+        EngineVersion:
+          SelectedEngineVersion: Athena engine version 3
+        ResultConfiguration:
+          OutputLocation: !Sub 's3://${DataBucketName}/athena-results/just4park-research/'
+          EncryptionConfiguration:
+            EncryptionOption: SSE_S3
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  DataQualityAlarmTopic:
+    Type: AWS::SNS::Topic
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolates data-quality notifications from unrelated account topics; email is optional and intentionally empty until supplied by the owner.
+        must:
+          - Do not invent or embed an email endpoint.
+          - Allow CloudWatch publication only for the dedicated quality alarms in this account.
+    Properties:
+      TopicName: just4park-gis-data-quality-alerts
+      KmsMasterKeyId: alias/aws/sns
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  DataQualityAlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Restricts topic publishing to the two named quality alarms and this account to prevent confused-deputy publication.
+        must:
+          - Keep SourceAccount and exact SourceArn conditions on CloudWatch publishing.
+    Properties:
+      Topics:
+        - !Ref DataQualityAlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowNamedQualityAlarms
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref DataQualityAlarmTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:just4park-gis-quality-record-count'
+                  - !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:just4park-gis-quality-unknown-rate'
+
+  QualityRecordCountAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Detects successful collection cycles returning fewer than the currently verified 94 source lots; the missing-cycle alarm remains responsible for absent metrics.
+        must:
+          - Review threshold if the authoritative GIS source lot population changes.
+    Properties:
+      AlarmName: just4park-gis-quality-record-count
+      AlarmDescription: GIS collector returned fewer than 94 parking lots in a successful cycle.
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref DataQualityAlarmTopic
+      Namespace: Just4Park/GIS
+      MetricName: RecordsCollected
+      Dimensions:
+        - Name: Collector
+          Value: gis-collector
+      Statistic: Minimum
+      Period: 600
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 94
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: notBreaching
+
+  QualityUnknownRateAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Alerts when at least half of the 94-record cycle is UNKNOWN; current baseline is 39 UNKNOWN records per cycle.
+        must:
+          - Preserve UNKNOWN as an explicit quality state rather than coercing it to an occupancy value.
+    Properties:
+      AlarmName: just4park-gis-quality-unknown-rate
+      AlarmDescription: GIS collector marked at least half of the parking lots UNKNOWN in a cycle.
+      ActionsEnabled: true
+      AlarmActions:
+        - !Ref DataQualityAlarmTopic
+      Namespace: Just4Park/GIS
+      MetricName: UnknownOccupancyRecords
+      Dimensions:
+        - Name: Collector
+          Value: gis-collector
+      Statistic: Maximum
+      Period: 600
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 47
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+
+  OptionalAlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Enables email only when the owner supplies a valid endpoint; SNS confirmation is still required before delivery.
+        must:
+          - Never substitute an inferred or guessed email address.
+    Properties:
+      TopicArn: !Ref DataQualityAlarmTopic
+      Protocol: email
+      Endpoint: !Ref AlarmEmail
+
+Outputs:
+  DataCatalogDatabase:
+    Description: Dedicated Glue database for just4park GIS lake tables.
+    Value: !Ref GisLakeDatabase
+  AthenaResearchWorkGroup:
+    Description: Dedicated Athena workgroup with encrypted results and scan limits.
+    Value: !Ref ResearchWorkGroup
+  DataQualityAlertTopic:
+    Description: Dedicated SNS topic for GIS data-quality alarms.
+    Value: !Ref DataQualityAlarmTopic
