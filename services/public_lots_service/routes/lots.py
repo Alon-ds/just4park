@@ -82,15 +82,6 @@ search_replay = SearchReplay(
     ttl_seconds=settings.SEARCH_V2_REPLAY_TTL_SECONDS,
     max_entries=settings.SEARCH_V2_REPLAY_MAX_ENTRIES,
 )
-
-
-def _search_metric(name: str, amount: int = 1, *, observe: bool = False) -> None:
-    if observe:
-        search_metrics.observe_latency(float(amount))
-    else:
-        search_metrics.increment(name, amount)
-
-
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
 
