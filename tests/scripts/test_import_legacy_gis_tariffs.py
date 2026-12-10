@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import pytest
 from datetime import UTC, datetime
-from sqlalchemy import select, func
+
+import pytest
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from scripts.import_legacy_gis_tariffs import (
-    _BATCH_NAMESPACE,
     _observations,
     apply_batch,
     retire_batch,
@@ -27,23 +27,31 @@ def test_allowlist_rejects_unexpected_lot_and_fingerprint() -> None:
 def test_allowlist_requires_exact_lot_and_fingerprint_set() -> None:
     with pytest.raises(ValueError, match="missing allowlisted lot IDs"):
         validate_fingerprint_allowlist({}, {"tlv_2000": "a" * 64})
-    validate_fingerprint_allowlist(
-        {"tlv_2000": "a" * 64}, {"tlv_2000": "a" * 64}
-    )
+    validate_fingerprint_allowlist({"tlv_2000": "a" * 64}, {"tlv_2000": "a" * 64})
 
 
 @pytest.mark.asyncio
 async def test_import_batch_is_idempotent_and_retirement_is_reversible(db_session) -> None:
     db_session.add(
         PublicLot(
-            id="tlv_2000", source_id="2000", name="Fixture lot", lat=32.0, lon=34.0,
-            status=LotStatus.UNKNOWN, city="tel_aviv",
+            id="tlv_2000",
+            source_id="2000",
+            name="Fixture lot",
+            lat=32.0,
+            lon=34.0,
+            status=LotStatus.UNKNOWN,
+            city="tel_aviv",
         )
     )
     await db_session.commit()
     source = GISLotRaw(
-        lot_id="2000", name="Fixture lot", lat=32.0, lon=34.0,
-        status=LotStatus.UNKNOWN, address="Example 1", tariff_day_text="ללא תשלום",
+        lot_id="2000",
+        name="Fixture lot",
+        lat=32.0,
+        lon=34.0,
+        status=LotStatus.UNKNOWN,
+        address="Example 1",
+        tariff_day_text="ללא תשלום",
     )
     observations = _observations([source])
     factory = async_sessionmaker(db_session.bind, expire_on_commit=False)

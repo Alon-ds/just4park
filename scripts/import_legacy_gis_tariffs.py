@@ -24,8 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from scripts.import_gis_tariffs import (
     GIS_LAYER_URL,
     SOURCE_NAME,
-    _observations,
     SourceObservation,
+    _observations,
 )
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.public_lots_service.services.tariff_repository import (
@@ -37,7 +37,9 @@ from services.shared.config import settings
 from services.shared.models import ParkingTariff, TariffImportBatch
 
 ROOT = Path(__file__).resolve().parents[1]
-RECONCILIATION_CSV = ROOT / "reports/audits/search_v3_1_pricing_import_reconciliation_2026-12-10.csv"
+RECONCILIATION_CSV = (
+    ROOT / "reports/audits/search_v3_1_pricing_import_reconciliation_2026-12-10.csv"
+)
 SOURCE_BUCKET = "just4park-data-prod"
 SOURCE_KEY = "raw/gis/year=2026/month=12/day=10/collection_cycle_id=ed44a992-a780-4578-b27f-c149dbe300ac.json.gz"
 SOURCE_VERSION_ID = "hT8EsLrCCZvXdct4W55BJkelIgvq3DRC"
@@ -47,16 +49,16 @@ COLLECTED_AT = datetime.fromisoformat("2026-12-10T07:05:39.437218+00:00")
 _BATCH_NAMESPACE = UUID("6d4a497d-c6e4-4b80-9ab9-8ff6cce63720")
 
 
-def validate_fingerprint_allowlist(
-    actual: dict[str, str], allowed: dict[str, str]
-) -> None:
+def validate_fingerprint_allowlist(actual: dict[str, str], allowed: dict[str, str]) -> None:
     unexpected_lots = set(actual) - set(allowed)
     missing_lots = set(allowed) - set(actual)
     if unexpected_lots:
         raise ValueError(f"unexpected lot IDs: {sorted(unexpected_lots)}")
     if missing_lots:
         raise ValueError(f"missing allowlisted lot IDs: {sorted(missing_lots)}")
-    unexpected = [lot_id for lot_id, fingerprint in actual.items() if allowed[lot_id] != fingerprint]
+    unexpected = [
+        lot_id for lot_id, fingerprint in actual.items() if allowed[lot_id] != fingerprint
+    ]
     if unexpected:
         raise ValueError(f"unexpected tariff fingerprint for lot IDs: {sorted(unexpected)}")
 
@@ -66,7 +68,9 @@ def load_allowlist(path: Path = RECONCILIATION_CSV) -> dict[str, str]:
         rows = list(csv.DictReader(handle))
     result = {f"tlv_{row['lot_id']}": row["legacy_proposed_fingerprint"] for row in rows}
     if len(rows) != 29 or len(result) != 29 or any(len(value) != 64 for value in result.values()):
-        raise ValueError("reconciliation allowlist must contain exactly 29 unique SHA-256 fingerprints")
+        raise ValueError(
+            "reconciliation allowlist must contain exactly 29 unique SHA-256 fingerprints"
+        )
     return result
 
 
@@ -136,7 +140,9 @@ def _require_local_write_target() -> None:
         or url.port != 5433
         or url.database != "just4park"
     ):
-        raise RuntimeError("refusing apply: target must be the guarded local devloper PostgreSQL database")
+        raise RuntimeError(
+            "refusing apply: target must be the guarded local devloper PostgreSQL database"
+        )
 
 
 async def apply_batch(
@@ -149,7 +155,9 @@ async def apply_batch(
     if session_factory is None:
         _require_local_write_target()
         owned_engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
-        session_factory = async_sessionmaker(owned_engine, class_=AsyncSession, expire_on_commit=False)
+        session_factory = async_sessionmaker(
+            owned_engine, class_=AsyncSession, expire_on_commit=False
+        )
     source_fingerprints = {
         item.lot_id: _fingerprint(
             lot_id=item.lot_id,
@@ -165,7 +173,9 @@ async def apply_batch(
         )
         for item in observations
     }
-    batch_id = uuid5(_BATCH_NAMESPACE, f"{SOURCE_BUCKET}/{SOURCE_KEY}/{SOURCE_VERSION_ID}/{SOURCE_SHA256}")
+    batch_id = uuid5(
+        _BATCH_NAMESPACE, f"{SOURCE_BUCKET}/{SOURCE_KEY}/{SOURCE_VERSION_ID}/{SOURCE_SHA256}"
+    )
     inserted = 0
     try:
         async with session_factory() as session, session.begin():
@@ -230,7 +240,9 @@ async def retire_batch(
     if session_factory is None:
         _require_local_write_target()
         owned_engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
-        session_factory = async_sessionmaker(owned_engine, class_=AsyncSession, expire_on_commit=False)
+        session_factory = async_sessionmaker(
+            owned_engine, class_=AsyncSession, expire_on_commit=False
+        )
     retired_at = datetime.now(UTC)
     try:
         async with session_factory() as session, session.begin():
@@ -242,14 +254,16 @@ async def retire_batch(
             rows = list(
                 (
                     await session.scalars(
-                        select(ParkingTariff).where(
-                            ParkingTariff.source_fingerprint.in_(batch.inserted_fingerprints)
-                        ).with_for_update()
+                        select(ParkingTariff)
+                        .where(ParkingTariff.source_fingerprint.in_(batch.inserted_fingerprints))
+                        .with_for_update()
                     )
                 ).all()
             )
             if any(row.verification_status != "unverified" for row in rows):
-                raise ValueError("batch contains a tariff version that is not unverified; refusing retirement")
+                raise ValueError(
+                    "batch contains a tariff version that is not unverified; refusing retirement"
+                )
             for row in rows:
                 row.verification_status = "retired"
             batch.state = "retired"
@@ -267,7 +281,9 @@ async def main_async(args: argparse.Namespace) -> None:
         return
     allowlist = load_allowlist(args.allowlist)
     if args.source is None or args.source_version_id is None:
-        raise ValueError("--source and --source-version-id are required for a source-pinned dry-run")
+        raise ValueError(
+            "--source and --source-version-id are required for a source-pinned dry-run"
+        )
     observations, digest, collected_at = load_source_observations(
         args.source,
         version_id=args.source_version_id,
@@ -288,11 +304,19 @@ async def main_async(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=Path, help="local copy of the exact compressed S3 source object")
+    parser.add_argument(
+        "--source", type=Path, help="local copy of the exact compressed S3 source object"
+    )
     parser.add_argument("--source-version-id", help="S3 VersionId recorded in the audit")
     parser.add_argument("--allowlist", type=Path, default=RECONCILIATION_CSV)
-    parser.add_argument("--apply", action="store_true", help="write the verified allowlisted batch to local dev PostgreSQL")
-    parser.add_argument("--retire-batch", help="reversibly retire only newly inserted versions from this batch")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="write the verified allowlisted batch to local dev PostgreSQL",
+    )
+    parser.add_argument(
+        "--retire-batch", help="reversibly retire only newly inserted versions from this batch"
+    )
     asyncio.run(main_async(parser.parse_args()))
 
 

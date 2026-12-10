@@ -413,6 +413,7 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
 
     from services.public_lots_service.services.occupancy_provider import OccupancyReading
     from services.public_lots_service.services.pricing import Tariff
+    from services.public_lots_service.services.search_metrics import search_metrics
     from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
 
     class FrozenDateTime(datetime):
@@ -515,20 +516,38 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
         duration_minutes=60,
     )
     user = SimpleNamespace(id="search-singleflight-canonical-test")
+    logical_request_id = f"canonical-{canonical_row_in_radius}"
+    metrics_before = search_metrics.snapshot()
 
-    first = asyncio.create_task(lots_routes.search_v2(body, user=user, session=session))
+    first = asyncio.create_task(
+        lots_routes.search_v2(
+            body, user=user, session=session, x_search_request_id=logical_request_id
+        )
+    )
     await occupancy_started.wait()
-    second = asyncio.create_task(lots_routes.search_v2(body, user=user, session=session))
+    second = asyncio.create_task(
+        lots_routes.search_v2(
+            body, user=user, session=session, x_search_request_id=logical_request_id
+        )
+    )
     await asyncio.sleep(0)
     finish_occupancy.set()
     first_result, second_result = await asyncio.gather(first, second)
+    retry_result = await lots_routes.search_v2(
+        body, user=user, session=session, x_search_request_id=logical_request_id
+    )
 
     assert session.execute_calls == 1
     assert calls == {"occupancy": 1, "drive": 1, "walk": 1, "prediction": 1, "pricing": 1}
+    assert retry_result.total_candidates == first_result.total_candidates
     assert first_result.total_candidates == 1
     assert first_result.shortlisted == 1
     assert [item.lot_id for item in first_result.recommendations] == ["tlv_2000"]
     assert [item.lot_id for item in second_result.recommendations] == ["tlv_2000"]
+    metrics_after = search_metrics.snapshot()
+    assert metrics_after["backend_executions"] - metrics_before.get("backend_executions", 0) == 1
+    assert metrics_after["prediction_batches"] - metrics_before.get("prediction_batches", 0) == 1
+    assert metrics_after["pricing_batches"] - metrics_before.get("pricing_batches", 0) == 1
 
 
 async def test_synthetic_0200_forecast_zero_is_preserved_without_current_override(

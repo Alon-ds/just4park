@@ -1,8 +1,9 @@
 """Add source pinned tariff import batch audit."""
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
+
+from alembic import op
 
 revision = "b17c0ffee002"
 down_revision = "b16c0ffee001"
@@ -22,9 +23,16 @@ def upgrade() -> None:
         sa.Column("collected_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("inserted_fingerprints", postgresql.JSONB(), nullable=False),
         sa.Column("state", sa.String(length=16), server_default="applied", nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("retired_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("source_bucket", "source_key", "source_version_id", name="uq_tariff_import_source_version"),
+        sa.UniqueConstraint(
+            "source_bucket",
+            "source_key",
+            "source_version_id",
+            name="uq_tariff_import_source_version",
+        ),
     )
 
 
