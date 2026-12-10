@@ -27,6 +27,8 @@ def read_manifest(media_dir: Path) -> list[dict[str, Any]]:
     ):
         raise ValueError("Manifest must contain exactly the six approved demo identities")
     for entry in entries:
+        if Path(entry["filename"]).name != entry["filename"]:
+            raise ValueError("Manifest filenames must be simple basenames")
         path = media_dir / entry["filename"]
         content = path.read_bytes()
         digest = hashlib.sha256(content).hexdigest()
@@ -152,14 +154,26 @@ async def import_entry(
         "ai_generated": True,
         "illustrative_only": True,
     }
-    if metadata.get("approved_demo_media") != desired_record:
-        metadata["approved_demo_media"] = desired_record
+    current_listing = await api_json(
+        client, "GET", f"/marketplace/v1/listings/{listing_id}", token=token
+    )
+    current_metadata = dict(current_listing.get("listing_metadata") or {})
+    current_record = current_metadata.get("approved_demo_media")
+    if current_record and (
+        current_record.get("asset_key") == desired_record["asset_key"]
+        and current_record.get("sha256") != desired_record["sha256"]
+    ):
+        raise RuntimeError(
+            f"Stored approved asset for {demo_id} changed during import; refusing overwrite"
+        )
+    if current_metadata.get("approved_demo_media") != desired_record:
+        current_metadata["approved_demo_media"] = desired_record
         await api_json(
             client,
             "PUT",
             f"/marketplace/v1/listings/{listing_id}",
             token=token,
-            json={"listing_metadata": metadata},
+            json={"listing_metadata": current_metadata},
         )
     return "imported" if was_uploaded else "reused"
 

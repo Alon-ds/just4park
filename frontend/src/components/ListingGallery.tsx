@@ -15,6 +15,18 @@ export function ListingGallery({ photos, title, compact = false }: Props) {
   useEffect(() => setIndex(0), [photoKey]);
   if (!photos.length) return <div className="listing-gallery-empty" role="img" aria-label="אין עדיין תמונות לחניה">תמונות החניה יתווספו בקרוב</div>;
   const step = (delta: number) => setIndex((current) => (current + delta + photos.length) % photos.length);
+  const openGallery = () => {
+    const element = dialog.current;
+    if (!element) return;
+    if (typeof element.showModal === "function") element.showModal();
+    else element.setAttribute("open", "");
+  };
+  const closeGallery = () => {
+    const element = dialog.current;
+    if (!element) return;
+    if (typeof element.close === "function") element.close();
+    else element.removeAttribute("open");
+  };
   return <div className={`listing-gallery ${compact ? "compact" : ""}`}>
     <div className="listing-gallery-main">
       <ListingMediaImage className="listing-gallery-image" src={photos[index].url} alt={photos[index].alt || title} requiresAuth={photos[index].requiresAuth} />
@@ -24,13 +36,13 @@ export function ListingGallery({ photos, title, compact = false }: Props) {
         <span className="gallery-count" aria-live="polite">{index + 1} / {photos.length}</span>
       </>}
       {photos[index].aiGeneratedDemoAsset && <span className="demo-ai-badge">נוצר ב־AI · להמחשה</span>}
-      {!compact && <button className="gallery-expand" type="button" onClick={() => dialog.current?.showModal()}>הצגת כל התמונות</button>}
+      {!compact && <button className="gallery-expand" type="button" onClick={openGallery}>הצגת כל התמונות</button>}
     </div>
     {!compact && photos.length > 1 && <div className="listing-gallery-thumbs" aria-label="תמונות נוספות">
       {photos.map((photo, idx) => <button type="button" key={`${photo.url}-${idx}`} aria-label={`תמונה ${idx + 1}`} aria-pressed={index === idx} onClick={() => setIndex(idx)}><ListingMediaImage className="listing-gallery-thumb-image" src={photo.url} alt="" requiresAuth={photo.requiresAuth} /></button>)}
     </div>}
-    <dialog ref={dialog} className="gallery-dialog" aria-label={`גלריית ${title}`} onClick={(event) => { if (event.target === dialog.current) dialog.current?.close(); }}>
-      <button className="gallery-close" type="button" aria-label="סגירת גלריה" onClick={() => dialog.current?.close()}>×</button>
+    <dialog ref={dialog} className="gallery-dialog" aria-label={`גלריית ${title}`} onClick={(event) => { if (event.target === dialog.current) closeGallery(); }}>
+      <button className="gallery-close" type="button" aria-label="סגירת גלריה" onClick={closeGallery}>×</button>
       {photos.length > 1 && <button type="button" className="gallery-arrow gallery-prev" aria-label="התמונה הקודמת" onClick={() => step(-1)}>‹</button>}
       <ListingMediaImage className="listing-gallery-fullscreen-image" src={photos[index].url} alt={photos[index].alt || title} requiresAuth={photos[index].requiresAuth} />
       {photos.length > 1 && <button type="button" className="gallery-arrow gallery-next" aria-label="התמונה הבאה" onClick={() => step(1)}>›</button>}
