@@ -177,8 +177,11 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
 
 test("Appeals shows the approved submission step and launches only through the local bridge", async ({ page }) => {
   await installApiMock(page, { approvedResponse: true });
-  const cors = { "Access-Control-Allow-Origin": "http://127.0.0.1:5199", "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Authorization, Content-Type" };
-  await page.route("http://127.0.0.1:8765/challenge", (route) => route.fulfill({ headers: cors, json: { nonce: "synthetic-nonce" } }));
+  const cors = { "Access-Control-Allow-Origin": "http://localhost:5173", "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Authorization, Content-Type" };
+  await page.route("http://127.0.0.1:8765/challenge", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ headers: cors, json: { nonce: "synthetic-nonce" } });
+  });
   let launches = 0;
   await page.route("http://127.0.0.1:8765/launch", (route) => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
