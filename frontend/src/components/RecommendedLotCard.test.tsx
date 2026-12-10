@@ -327,17 +327,21 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(he.lot.estimateDisclaimer)).toBeInTheDocument();
   });
 
-  it("does not present an estimated zero quote as guaranteed free parking", () => {
+  it("shows a source-backed free estimate as approximate zero, not guaranteed free parking", async () => {
     const lot = makeLot({
       price: {
         ...makeLot().price,
         total_agorot: 0,
         status: "estimated",
         tariff_confidence: "published_estimate",
+        limitations: ["ייתכנו שינויים בהתאם לשילוט במקום."],
       },
     });
     render(<RecommendedLotCard lot={lot} rank={1} />);
-    expect(screen.getByText(`${he.lot.estimatedCost}: כ־0.00 ${he.common.shekel}`)).toBeInTheDocument();
+    expect(screen.getByText(`${he.lot.estimatedCost}: כ־0 ${he.common.shekel}`)).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
+    expect(screen.getByText("ייתכנו שינויים בהתאם לשילוט במקום.")).toBeInTheDocument();
   });
 
   it("fires compare toggle callback", async () => {

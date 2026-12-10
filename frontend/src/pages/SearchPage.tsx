@@ -170,6 +170,8 @@ export function SearchPage() {
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(null);
   // Stale-request guard: only the most recent search can update state.
   const searchSerialRef = useRef(0);
+  // Closes the gap before React commits `busy` after a submit event.
+  const activeSearchKeysRef = useRef(new Set<string>());
   // Stale-request guard for ETA calculations.
   const etaSerialRef = useRef(0);
   // Stale-request guard for GPS acquisition.
@@ -683,6 +685,22 @@ export function SearchPage() {
       return;
     }
 
+    const requestKey = JSON.stringify({
+      userId: user?.id ?? null,
+      target,
+      departureLocal,
+      arrivalLocal,
+      exitLocal,
+      parkingKind,
+      originAtSearch,
+      exitTimeFixed,
+      confirmedArrival,
+      manualArrival,
+      options: searchOptions,
+    });
+    if (activeSearchKeysRef.current.has(requestKey)) return;
+    activeSearchKeysRef.current.add(requestKey);
+
     const serial = ++searchSerialRef.current;
 
     setBusy(true);
@@ -735,6 +753,7 @@ export function SearchPage() {
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
+    activeSearchKeysRef.current.delete(requestKey);
 
     // Discard stale responses.
     if (!mountedRef.current || searchSerialRef.current !== serial) return;

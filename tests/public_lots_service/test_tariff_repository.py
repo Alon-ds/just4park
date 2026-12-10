@@ -51,6 +51,9 @@ async def test_tariff_ingestion_is_idempotent_and_versions_changed_evidence(db_s
         "verified_at": datetime(2026, 12, 7, tzinfo=UTC),
         "raw_source_text": "Hourly rate: ILS 10",
         "rules": [{"type": "hourly", "amount_agorot": 1000, "increment_minutes": 60}],
+        "discount_conditions": [
+            {"type": "resident_discount", "percent": 75, "eligibility": "eligible resident"}
+        ],
     }
 
     first = await upsert_tariff(db_session, **common)
@@ -178,7 +181,6 @@ async def test_search_tariff_batch_uses_one_database_read_for_multiple_lots(db_s
         )
     finally:
         event.remove(engine, "before_cursor_execute", count_tariff_reads)
-
     assert tariff_reads == 1
     assert len(resolved) == 2
     for index, lot in enumerate(lots, start=1):
@@ -186,6 +188,88 @@ async def test_search_tariff_batch_uses_one_database_read_for_multiple_lots(db_s
         assert record is not None
         assert calculate_price(duration_minutes=60, tariff=tariff).total_agorot == index * 1000
 
+
+@pytest.mark.asyncio
+async def test_requested_unverified_gis_version_resolves_as_estimate_without_substitution(db_session) -> None:
+    lot = PublicLot(
+        id="versioned-estimate-lot",
+        source_id="versioned-estimate-source",
+        name="Versioned estimate lot",
+        lat=32.0,
+        lon=34.0,
+        status=LotStatus.UNKNOWN,
+        city="tel_aviv",
+    )
+    db_session.add(lot)
+    await db_session.flush()
+    url = "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970"
+    first = await upsert_tariff(
+        db_session,
+        lot_id=lot.id,
+        source_name="Tel Aviv GIS layer 970",
+        source_url=url,
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        raw_source_text="tariff_day_text=16 ₪ לשעה ראשונה, then 4 ₪ per quarter hour",
+        rules=[{
+            "type": "first_hour_increment",
+            "first_hour_agorot": 1600,
+            "increment_minutes": 15,
+            "increment_agorot": 400,
+        }],
+    )
+    second = await upsert_tariff(
+        db_session,
+        lot_id=lot.id,
+        source_name="Tel Aviv GIS layer 970",
+        source_url=url,
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        raw_source_text="tariff_day_text=17 ₪ לשעה ראשונה, then 4 ₪ per quarter hour",
+        rules=[{
+            "type": "first_hour_increment",
+            "first_hour_agorot": 1700,
+            "increment_minutes": 15,
+            "increment_agorot": 400,
+        }],
+    )
+    await db_session.flush()
+    assert (first.version, second.version) == (1, 2)
+
+    arrival = datetime(2026, 12, 10, 10, tzinfo=UTC)
+    stale, selected = await resolve_tariff_for_stay(
+        db_session,
+        lot.id,
+        arrival,
+        arrival.replace(hour=12),
+        tariff_version=first.version,
+    )
+    assert selected is None
+    assert calculate_price(duration_minutes=120, tariff=stale).status == "unavailable"
+
+    quote, selected = await resolve_tariff_for_stay(
+        db_session,
+        lot.id,
+        arrival,
+        arrival.replace(hour=12),
+        tariff_version=second.version,
+    )
+    assert selected is second
+    assert quote.estimate_only is True
+    result = calculate_price(duration_minutes=120, tariff=quote, arrival_at=arrival)
+    assert (result.status, result.total_agorot) == ("estimated", 3300)
+
+    nonexistent, selected = await resolve_tariff_for_stay(
+        db_session,
+        lot.id,
+        arrival,
+        arrival.replace(hour=12),
+        tariff_version=99,
+    )
+    assert selected is None
+    assert calculate_price(duration_minutes=120, tariff=nonexistent).status == "unavailable"
 
 @pytest.mark.asyncio
 async def test_unverified_source_evidence_can_be_stored_without_inventing_effective_date(

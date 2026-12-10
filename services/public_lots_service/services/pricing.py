@@ -53,6 +53,7 @@ class Tariff:
     incremental_agorot: int | None = None
     free_stay_minutes: int = 0
     estimate_only: bool = False
+    published_free: bool = False
     pricing_windows: tuple[PricingWindow, ...] = ()
     estimate_limitations: tuple[str, ...] = ()
 
@@ -169,6 +170,14 @@ def _calculate_published_estimate(
         or tariff.free_stay_minutes < 0
     ):
         return PriceCalculation("unavailable", None, 0, False, "published tariff evidence is incomplete")
+
+    if tariff.published_free:
+        if tariff.hourly_agorot is not None or tariff.entry_fee_agorot is not None or tariff.pricing_windows:
+            return PriceCalculation("unavailable", None, 0, False, "published free tariff is ambiguous")
+        return PriceCalculation(
+            "estimated", 0, (duration_minutes + 59) // 60, False,
+            rule_summary="Published source states parking is free; entrance signage may differ.",
+        )
 
     # GIS tariffs with explicit, time-independent billing rules can be estimated
     # without a published effective date. Their evidence remains unverified.

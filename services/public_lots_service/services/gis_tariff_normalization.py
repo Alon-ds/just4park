@@ -49,6 +49,7 @@ _FREE_STAY_RE = re.compile(
     r"(?:השהי[יה]|שהיה)\s+בחניון\s+עד\s*(\d+)\s*דקות?\s*(?:ללא\s+תשלום|חינם)"
     r"|עד\s*(\d+)\s*דקות\s*(?:ללא\s+תשלום|חינם)"
 )
+_EXPLICIT_FREE_RE = re.compile(r"ללא\s+תשלום|חינם")
 _RESIDENT_PERCENT_RE = re.compile(
     r"הנחת\s+תושב(?:ים)?(?:\s+בסך)?\s*(\d{1,2})\s*%"
     r"|(?:(\d{1,2})\s*%\s*הנחה[^%]{0,40}תושב)"
@@ -61,10 +62,53 @@ _WINDOW_FIELD = {
 _DAY_RANGE_RE = re.compile(
     r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
 )
+_DAY_SELECTOR_RE = re.compile(
+    r"(?:(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
+    r"|בימי\s*([אבגדהוש])(?:[׳'`\"״])?|שבת(?:\s+ו/או\s+חג)?)"
+)
 _TIME_RANGE_RE = re.compile(
-    r"(?P<start>\d{1,2}:\d{2})\s*(?:ועד|עד|[-–])\s*(?:(?:השעה|שעה)\s*)?(?P<end>\d{1,2}:\d{2})"
+    r"(?P<start>\d{1,2}:\d{2})(?:\s*(?:בבוקר|בערב|בלילה|אחר הצהריים))?\s*"
+    r"(?:ועד|עד|[-–])\s*(?:(?:השעה|שעה)\s*)?(?P<end>\d{1,2}:\d{2})"
 )
 _DAY_NUMBERS = {"א": 6, "ב": 0, "ג": 1, "ד": 2, "ה": 3, "ו": 4, "ש": 5}
+_SAME_DAY_FIXED_RE = re.compile(r"משעה\s*(\d{1,2}:\d{2})\s*כניסה\s+חד\s+פעמית")
+_FRIDAY_SATURDAY_FIXED_RE = re.compile(
+    r"(?:בימי\s+)?(?:יום\s+)?שישי\s*(?:,|ו)\s*(?:יום\s+)?שבת"
+    r"|(?:^|[.\s‡])ו\s*[-–]\s*ש\s+כניסה\s+חד\s+פעמית"
+)
+
+
+def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int, int]]:
+    cycle = (6, 0, 1, 2, 3, 4, 5)
+    selectors = list(_DAY_SELECTOR_RE.finditer(source))
+    segments: list[tuple[tuple[int, ...], int, int]] = []
+    for index, selector in enumerate(selectors):
+        end = selectors[index + 1].start() if index + 1 < len(selectors) else len(source)
+        time_match = _TIME_RANGE_RE.search(source, selector.end(), end)
+        if time_match is None:
+            continue
+        first_day, last_day, single_day = selector.groups()
+        if single_day:
+            weekdays = (_DAY_NUMBERS[single_day],)
+        elif "שבת" in selector.group(0):
+            weekdays = (5,)
+        elif first_day in _DAY_NUMBERS and last_day in _DAY_NUMBERS:
+            first_index = cycle.index(_DAY_NUMBERS[first_day])
+            last_index = cycle.index(_DAY_NUMBERS[last_day])
+            weekdays = cycle[first_index : last_index + 1] if first_index <= last_index else ()
+        else:
+            weekdays = ()
+        try:
+            start_h, start_m = (int(part) for part in time_match.group("start").split(":"))
+            end_h, end_m = (int(part) for part in time_match.group("end").split(":"))
+            start, finish = start_h * 60 + start_m, end_h * 60 + end_m
+        except (TypeError, ValueError):
+            continue
+        if weekdays and 0 <= start < 1440 and 0 <= finish < 1440:
+            segment = (tuple(weekdays), start, finish)
+            if segment not in segments:
+                segments.append(segment)
+    return segments
 
 
 @dataclass(frozen=True)
@@ -93,7 +137,7 @@ def _has_calendar_window(rule: Mapping[str, Any]) -> bool:
 def _has_explicit_day_night_pair(
     values: Mapping[str, str], rules: list[dict[str, Any]]
 ) -> bool:
-    """Recognize a same-field weekday hourly/fixed-entry schedule with full bounds."""
+    """Recognize explicit weekday day/night billing in combined or split GIS fields."""
     hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
     fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
     free = [rule for rule in rules if rule.get("type") == "free_stay"]
@@ -101,10 +145,16 @@ def _has_explicit_day_night_pair(
         return False
     hour_rule, fixed_rule = hourly[0], fixed[0]
     metadata = {"source_component", "source_components", "window_text", "window_texts"}
-    component = hour_rule.get("source_components")
+    hour_components = hour_rule.get("source_components")
+    fixed_components = fixed_rule.get("source_components")
     if (
-        not isinstance(component, list) or len(component) != 1
-        or fixed_rule.get("source_components") != component
+        not isinstance(hour_components, list) or len(hour_components) != 1
+        or hour_components[0] not in {"tariff_day_text", "tariff_day_window"}
+        or not isinstance(fixed_components, list) or not fixed_components
+        or len(fixed_components) != len(set(fixed_components))
+        or any(component not in {
+            "tariff_day_text", "tariff_day_window", "tariff_night_text", "tariff_night_window"
+        } for component in fixed_components)
         or set(hour_rule) - metadata != {
             "type", "first_hour_agorot", "increment_minutes", "increment_agorot"
         }
@@ -130,30 +180,84 @@ def _has_explicit_day_night_pair(
     ):
         return False
 
-    source = values.get(component[0], "")
-    weekday_matches = list(_DAY_RANGE_RE.finditer(source))
-    time_matches = list(_TIME_RANGE_RE.finditer(source))
-    first_hour_text = _FIRST_HOUR_RE.search(source)
-    fixed_text = _FIXED_ENTRY_RE.search(source)
-    if (
-        len(weekday_matches) != 1 or len(time_matches) != 2
-        or first_hour_text is None or fixed_text is None
-        or first_hour_text.start() < time_matches[0].end()
-        or first_hour_text.start() >= time_matches[1].start()
-        or fixed_text.start() < time_matches[1].end()
-        or "למחרת" not in source[time_matches[1].start() : fixed_text.end() + 40]
-    ):
+    day_source = " ".join(values.get(key, "") for key in ("tariff_day_text", "tariff_day_window")).strip()
+    night_source = " ".join(values.get(key, "") for key in ("tariff_night_text", "tariff_night_window")).strip()
+    day_segments = _calendar_schedule_segments(day_source)
+    night_segments = _calendar_schedule_segments(night_source)
+    if not night_segments and not night_source:
+        weekday_groups = {match.groups() for match in _DAY_RANGE_RE.finditer(day_source)}
+        day_times = list(_TIME_RANGE_RE.finditer(day_source))
+        if len(weekday_groups) == 1 and len(day_times) == 2 and "למחרת" in day_source:
+            cycle = (6, 0, 1, 2, 3, 4, 5)
+            first_day, last_day = next(iter(weekday_groups))
+            first_index, last_index = cycle.index(_DAY_NUMBERS[first_day]), cycle.index(_DAY_NUMBERS[last_day])
+            weekdays = cycle[first_index : last_index + 1] if first_index <= last_index else ()
+            if weekdays:
+                day_start = int(day_times[0].group("start").split(":")[0]) * 60 + int(day_times[0].group("start").split(":")[1])
+                day_end = int(day_times[0].group("end").split(":")[0]) * 60 + int(day_times[0].group("end").split(":")[1])
+                night_start = int(day_times[1].group("start").split(":")[0]) * 60 + int(day_times[1].group("start").split(":")[1])
+                night_end = int(day_times[1].group("end").split(":")[0]) * 60 + int(day_times[1].group("end").split(":")[1])
+                if night_start == day_end and night_end == day_start and night_start > night_end:
+                    day_segments = [(weekdays, day_start, day_end)]
+                    night_segments = [(weekdays, night_start, night_end)]
+    first_hour_text = _FIRST_HOUR_RE.search(day_source)
+    fixed_context = night_source or day_source
+    fixed_text = _FIXED_ENTRY_RE.search(fixed_context)
+    if not day_segments or not night_segments or first_hour_text is None or fixed_text is None:
         return False
-    day_start, day_end = time_matches[0].group("start"), time_matches[0].group("end")
-    night_start, night_end = time_matches[1].group("start"), time_matches[1].group("end")
-    if night_start != day_end or night_end != day_start:
+    day_by_weekday: dict[int, tuple[int, int]] = {}
+    for weekdays, start, end in day_segments:
+        if start >= end:
+            return False
+        for weekday in weekdays:
+            if weekday in day_by_weekday:
+                return False
+            day_by_weekday[weekday] = (start, end)
+    night_by_weekday: dict[int, tuple[int, int]] = {}
+    for weekdays, start, end in night_segments:
+        for weekday in weekdays:
+            if weekday in night_by_weekday:
+                return False
+            night_by_weekday[weekday] = (start, end)
+    for weekday, (start, end) in day_by_weekday.items():
+        night = night_by_weekday.get(weekday)
+        if night is None or end != night[0] or start != night[1] or night[0] <= night[1]:
+            return False
+    return all(
+        weekday in day_by_weekday or (end <= start and (end != start or weekday == 5))
+        for weekday, (start, end) in night_by_weekday.items()
+    ) and all(weekday in night_by_weekday for weekday in day_by_weekday)
+
+
+def _has_bounded_day_and_entry_schedule(
+    values: Mapping[str, str], rules: list[dict[str, Any]]
+) -> bool:
+    """Recognize entry pricing bounded to the selected local calendar day."""
+    hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
+    fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
+    free = [rule for rule in rules if rule.get("type") == "free_stay"]
+    if len(hourly) != 1 or len(fixed) != 1 or len(free) > 1:
         return False
-    days = weekday_matches[0].groups()
-    cycle = (6, 0, 1, 2, 3, 4, 5)
-    if any(day not in _DAY_NUMBERS for day in days):
+    components = fixed[0].get("source_components")
+    if not isinstance(components, list) or not components:
         return False
-    first_index, last_index = (cycle.index(_DAY_NUMBERS[day]) for day in days)
-    return last_index >= first_index
+    fixed_source = " ".join(values.get(key, "") for key in components if isinstance(key, str))
+    hourly_components = hourly[0].get("source_components")
+    if not isinstance(hourly_components, list) or not hourly_components:
+        return False
+    hourly_source = " ".join(
+        values.get(key, "") for key in hourly_components if isinstance(key, str)
+    )
+    segments = _calendar_schedule_segments(hourly_source)
+    if not segments:
+        return False
+    fixed_starts = {
+        int(match.group(1).split(":")[0]) * 60 + int(match.group(1).split(":")[1])
+        for match in _SAME_DAY_FIXED_RE.finditer(fixed_source)
+    }
+    bounded_evening = any(end in fixed_starts for _, _, end in segments)
+    weekend = _FRIDAY_SATURDAY_FIXED_RE.search(fixed_source) is not None
+    return bounded_evening or weekend
 
 
 def _agorot(value: str) -> int | None:
@@ -359,6 +463,21 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
     if invalid:
         return NormalizedGISTariff("invalid", (), tuple(discounts), tuple(sorted(missing)))
     if price_field_matches == 0:
+        explicit_free_components = [
+            component
+            for component in _PRICE_FIELDS
+            if _EXPLICIT_FREE_RE.search(values[component])
+            and not _FREE_STAY_RE.search(values[component])
+            and not _MONEY_RE.search(values[component])
+        ]
+        if len(explicit_free_components) == 1:
+            return NormalizedGISTariff(
+                "parseable",
+                ({"type": "free_parking", "source_components": explicit_free_components},),
+                tuple(discounts),
+                tuple(sorted(missing)),
+                estimated_calculation_ready=True,
+            )
         if has_price_text:
             return NormalizedGISTariff(
                 "ambiguous", tuple(rules), tuple(discounts),
@@ -373,10 +492,11 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
     free_rules = [rule for rule in rules if rule.get("type") == "free_stay"]
     supported_types = {"first_hour_increment", "fixed_entry"}
     explicit_day_night = _has_explicit_day_night_pair(values, rules)
-    if explicit_day_night:
+    bounded_day_entry = _has_bounded_day_and_entry_schedule(values, rules)
+    if explicit_day_night or bounded_day_entry:
         missing.discard("calendar window interpretation")
         missing.discard("fixed-entry validity")
-    estimated_ready = explicit_day_night or (
+    estimated_ready = explicit_day_night or bounded_day_entry or (
         len(tariff_rules) == 1
         and tariff_rules[0].get("type") in supported_types
         and len(free_rules) <= 1

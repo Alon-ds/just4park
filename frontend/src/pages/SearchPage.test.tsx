@@ -219,6 +219,22 @@ describe("SearchPage proactive suggestion", () => {
     resolveV2(makeV2Response());
     expect(searchV2Spy).toHaveBeenCalledOnce();
   });
+
+  it("coalesces duplicate synchronous submits for the same search", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    const destination = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.click(destination);
+    const suggestions = await screen.findAllByRole("option");
+    await user.click(suggestions[0]);
+
+    const form = screen.getByRole("button", { name: he.search.submit }).closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    fireEvent.submit(form!);
+
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
+  });
 });
 
 describe("SearchPage redesigned form", () => {
