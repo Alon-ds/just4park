@@ -9,15 +9,24 @@
 
 ## Active PostgreSQL state
 
-Read-only query of the active `just4park` database at audit time:
+Read-only query of the active `just4park` database at final audit check (2026-12-10 04:43 UTC):
 
-- `occupancy_snapshots`: 11,001 rows total.
+- `occupancy_snapshots`: 11,380 rows total.
 - Legacy rows (`collection_cycle_id IS NULL`): 9,121.
-- Cycle-keyed rows: 1,880 across 20 outbox cycles; all 20 outbox rows say `archived`.
+- Cycle-keyed rows: 2,259 across 24 outbox cycles; all 24 outbox rows say `archived` (0 pending, 0 failed).
 - Legacy `source=live`: 9,121 rows, 8,477 distinct `(lot_id, observed_at, source)` identities, 145 lots. Statuses: 5,168 known/non-UNKNOWN and 3,953 UNKNOWN.
 - The legacy rows span `2026-12-08T22:29:19.998344Z` through `2026-12-09T16:06:15.392347Z` by fetched_at.
 
-The supplied figure of 10,907 is stale by 94 rows; it reflected 19 cycles. The active poller has since added two further cycles (188 rows), so the current total is 11,001.
+The supplied figure of 10,907 is stale. The current total grew as the already-running local poller continued collection; no rows were deleted. At final check, four latest consecutive 10-minute local cycles were verified against their exact S3 object versions:
+
+| Cycle ID | Scheduled UTC | Fetched UTC | PostgreSQL and raw S3 records | Raw S3 key / VersionId | Raw SHA-256 | Parquet S3 key / VersionId | Parquet SHA-256 |
+|---|---|---|---:|---|---|---|---|
+| `226e5021-a19e-4b3d-8cb6-c5aa9d52b98c` | 04:15:38.109632 | 04:15:39.363938 | 94 | `raw/gis/year=2026/month=12/day=10/collection_cycle_id=226e5021-a19e-4b3d-8cb6-c5aa9d52b98c.json.gz` / `xInd7JOgvbvgvaYfH3IwveC3sd7vwe2F` | `d056412e46de8a15ca57214c56eb0c6bb6ec345afb3de71876242f161fe45717` | `analytics/gis/year=2026/month=12/day=10/collection_cycle_id=226e5021-a19e-4b3d-8cb6-c5aa9d52b98c.parquet` / `1TRzVQml8FWrTP_0AvXF6GwwYA4k0nx2` | `0c93ba5472dfc34b208bd6e0ed1205f4f674045836f7ede3927d9eb20114713e` |
+| `3ff5e6b4-dffc-4602-a661-1582864bc49d` | 04:25:38.279387 | 04:25:41.078981 | 97 | `raw/gis/year=2026/month=12/day=10/collection_cycle_id=3ff5e6b4-dffc-4602-a661-1582864bc49d.json.gz` / `mE.1zgq10ECHtQzO.PvGG0XcwrhKC8uX` | `e4e7ebd9ed62f43c680018fa01a000224b061fe71d231cf120bdd6b54694ec19` | `analytics/gis/year=2026/month=12/day=10/collection_cycle_id=3ff5e6b4-dffc-4602-a661-1582864bc49d.parquet` / `ZdHksX2ojCiIM6dTKod1_3uNS6oxgs.l` | `2e83a73339d071e3845d908a5ef5be4223956c4654e8bc15fef36e3a6952dae4` |
+| `57e2dca9-381d-4aff-9f81-b7e6a5c61a08` | 04:35:38.197160 | 04:35:39.721568 | 94 | `raw/gis/year=2026/month=12/day=10/collection_cycle_id=57e2dca9-381d-4aff-9f81-b7e6a5c61a08.json.gz` / `TWFie29JXYXHBNfP5YGUDj8sXYzzYey7` | `ac4ec7ef5a1358ececcb9a4490fc6e883ced0517e071c8280f17ebf35ec10922` | `analytics/gis/year=2026/month=12/day=10/collection_cycle_id=57e2dca9-381d-4aff-9f81-b7e6a5c61a08.parquet` / `AvoRSxf5IRX01ye9MZWTsRk0A4_c0gl8` | `5a8911b2436a71f26a66b51c42e045733bfddae65cd7648c0775b13c6ebac92f` |
+| `8f14b225-2e15-4750-a788-283e2a2acf2d` | 04:45:38.159501 | 04:45:40.423825 | 94 | `raw/gis/year=2026/month=12/day=10/collection_cycle_id=8f14b225-2e15-4750-a788-283e2a2acf2d.json.gz` / `g7D.gM0fVfxBwAB1wl1Wb84b8dx791Xu` | `6ffb5c84d98f831fb2c9b5ff2c10c5570bb0a08c5c3bdd7ec4f39039fde452f1` | `analytics/gis/year=2026/month=12/day=10/collection_cycle_id=8f14b225-2e15-4750-a788-283e2a2acf2d.parquet` / `.vKCOg3kqU3RNF.6gvRFKYF5pdJ4lvAL` | `a27f54c79e20258c825edf1dfb2f7c70f86a79cb9fa072c89d57ca571044af5c` |
+
+For all eight exact S3 versions, actual bytes were downloaded and SHA-256 matched both the object's `sha256` metadata and S3's returned SHA-256 checksum. Each raw object decompressed, carried the matching cycle ID and had exactly the outbox's record count; each Parquet object had valid `PAR1` framing. These are real archived cycles from the **local** poller, not the new cloud Lambda.
 
 ## Bucket verification
 
@@ -54,11 +63,27 @@ Other S3 historical exports include a separate `occupancy_live.csv.gz` of 90,334
 - `lambda/gis_poller/handler.py` is not an independent collector: it calls `INGEST_URL` and requires `INTERNAL_API_KEY`, so it depends on the local/public-lots service.
 - `scripts/poll_gis.py` likewise posts to `GIS_INGEST_URL`; current 600-second local poller writes observations into PostgreSQL.
 - `services/public_lots_service/services/ingestion.py` commits snapshots and a full JSON payload in `GISArchiveOutbox`; cycle uniqueness makes retries idempotent. `gis_s3_archive.py` exports raw gzip and Parquet and verifies reads/checksums before marking archived.
-- The outbox row and JSON payload are currently retained after archive, so metadata/payload grows with every cycle. No bounded compaction is active.
+- The outbox row and JSON payload are currently retained after archive, so metadata/payload grows with every cycle. No bounded compaction is active. At final check there were 24 rows with status `archived`.
 - `forecast_training.py` reads up to 90 days of PostgreSQL snapshots and updates derived `LotStat`; `prune_old_snapshots()` deletes beyond 90 days and `scripts/prune_occupancy_snapshots.py` plus a systemd timer exist. This is not an S3-verified deletion path and must not be used for production retention. There is no verified S3 historical reader wired to training research.
 - Search occupancy reads the latest `OccupancySnapshot` from local PostgreSQL. Prediction shadow worker reads current occupancy from that table; migration must preserve its latest-state contract. No active model, weights, routing or Appeals code changed.
 - Exact code/test ownership for new storage-retention or prediction-history reader work is not explicitly assigned in the latest Issue #59 checkpoint. Existing uncommitted Marketplace/Appeals/frontend work was preserved. The next backend storage change should be scoped to new files plus an isolated test database, then coordinated with the prediction/data owner before changing their readers.
 
 ## Approval checkpoint
 
-This audit and verified non-destructive S3 upload are complete. Before production activation or local-history deletion, the owner must review/approve the operational cutover: install an independent Lambda collector, validate at least three scheduled cycles, switch the website/current occupancy path without changing model behavior, establish S3 historical research reads, and then enable a retention job that deletes only data whose immutable S3 versions and manifests have been verified. At present, the local Poller is still running, local Postgres still stores all 11,001 observations, and no cloud collector or S3-authoritative prediction reader is active.
+## Cloud collector implementation prepared, not deployed
+
+- Added `lambda/gis_collector/handler.py`: independent layer-970 GIS fetch directly from the municipal endpoint; deterministic UUID5 cycle ID from source and UTC scheduled time; raw gzip JSON plus normalized Zstandard Parquet; observed/fetched/scheduled timestamps; invalid or stale occupancy remains `UNKNOWN`; S3 conditional writes, version/checksum/read-back verification and retry resume when only the raw object exists. The handler does not call the local API, Docker or PostgreSQL.
+- Added `infra/aws/just4park-gis-cloud-collector.yaml`: dedicated execution and Scheduler roles, 14-day log group, retained SQS DLQ, alarms, SNS email subscription parameter, 600-second EventBridge Scheduler with flexible window off and `ScheduleState=DISABLED` by default, reserved concurrency 1. The execution role has only `GetObject`/`PutObject` on `raw/gis/*` and `analytics/gis/*`, namespace-constrained CloudWatch metrics, exact log group, and this collector's DLQ; it has no delete permission, no backup-bucket access, and uses temporary Lambda role credentials. The schedule is placed in a dedicated tagged schedule group.
+- Pinned direct and transitive Python dependencies in `lambda/gis_collector/requirements.lock`; packaging requires hashes. Built the x86_64 Python 3.12 deployment ZIP locally at `/tmp/j4p-gis-final.OfuXSq/gis-collector.zip` (80 MB ZIP; SHA-256 `62cdad71eb76225f4c92449eeeb8519f6a760c32a6ed0905ddc34dbcc7920128`). ZIP integrity passed. It was not uploaded or deployed.
+- Five isolated handler tests pass, including three consecutive simulated 10-minute schedule instants and duplicate retries (6 unique objects for 3 cycles), a temporary Parquet-write failure resumed from raw S3, deterministic cycle IDs, normalized status and SHA-256 checks. These are mock-S3 tests, not live cloud collection cycles.
+- CloudFormation `cfn-lint` for `us-east-1` passes with no findings. No stack was deployed, no paid compute provisioned, no EventBridge schedule enabled, no Lambda invoked, and no additional AWS object was written for these tests.
+
+## Not yet S3-authoritative at runtime
+
+This work does not yet switch website/Search V2 or prediction/research reads from PostgreSQL to S3, does not compact the PostgreSQL archive outbox, and does not implement S3-verified historical retention. Search and prediction currently rely on current PostgreSQL occupancy; the local poller still writes every ten minutes. All 11,001 PostgreSQL observations remain intact. This preserves existing behavior while the cloud collector is prepared, but means the owner's cloud-only objective is not yet live.
+
+## Explicit approval checkpoint
+
+The non-destructive audit, exact reconciliation, missing 658-row S3 archive, collector implementation, package and IaC validation are complete. The next production cutover still requires the owner's explicit go-ahead because the current instruction says to stop before production activation or historical deletion. The cutover will need to deploy the stack with schedule disabled; verify temporary role credentials, S3 write/read-back and failure recovery; validate three scheduled cloud cycles; switch current occupancy reads while preserving the prediction algorithm/model; then stop the existing local poller and enable the AWS schedule, maintaining exactly one collector. Historical PostgreSQL rows/outbox will remain until an S3 historical reader, retention design, restore proof and separate deletion approval are in place.
+
+At final check the local poller was still running (`running`, restart policy `unless-stopped`); local PostgreSQL stored 11,380 observations; no cloud collector or S3-authoritative prediction reader was active; and no local history had been deleted.

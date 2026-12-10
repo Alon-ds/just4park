@@ -95,7 +95,7 @@ def allowed_url(url: str, *, demo: bool) -> bool:
             return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
         return (
             parsed.scheme == "https"
-            and parsed.hostname == "www.tel-aviv.gov.il"
+            and parsed.hostname in {"www.tel-aviv.gov.il", "parking.tel-aviv.gov.il"}
             and parsed.port in (None, 443)
         )
     except ValueError:
@@ -160,10 +160,10 @@ def run(pkg: dict[str, Any], headless: bool = False) -> None:
         def on_load(page: Any) -> None:
             if not allowed_url(page.url, demo=demo):
                 return
-            done = fill_page(page, pkg["fields"], demo=demo)
+            done = fill_page(page, pkg["fields"], demo=demo) if demo or pkg.get("verified_fields") else []
             page.evaluate(
                 """(pkg) => {
-                    if (location.hostname === "www.tel-aviv.gov.il" ||
+                    if (["www.tel-aviv.gov.il", "parking.tel-aviv.gov.il"].includes(location.hostname) ||
                         (pkg.is_demo && ["localhost", "127.0.0.1"].includes(location.hostname))) {
                         return ("""
                 + PANEL_JS

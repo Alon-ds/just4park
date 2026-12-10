@@ -123,6 +123,8 @@ async def ingest(
     x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
     x_scheduled_at: Annotated[AwareDatetime | None, Header()] = None,
 ) -> dict[str, int]:
+    if not settings.GIS_LOCAL_INGEST_ENABLED:
+        raise AppError("GIS_INGEST_DISABLED", "Local GIS ingestion is disabled", 503)
     started = time.perf_counter()
     cycle_id = x_collection_cycle_id
     if settings.S3_ARCHIVE_ENABLED and cycle_id is None:

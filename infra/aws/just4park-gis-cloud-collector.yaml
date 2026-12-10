@@ -1,0 +1,451 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Independent 10-minute Tel Aviv GIS collector. The schedule is disabled unless an owner explicitly enables it.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@latest
+  com.aws.cloudformation.Context:
+    purpose: Collect public Tel Aviv parking GIS data directly into versioned S3 without calling the local API or PostgreSQL.
+    must:
+      - Keep the EventBridge Scheduler disabled by default.
+      - Scope S3 access to the production and isolated validation prefixes only.
+      - Never grant object deletion or access to the backups bucket.
+      - Retain failure messages and use bounded service retries.
+
+Parameters:
+  DataBucketName:
+    Type: String
+    Default: just4park-data-prod
+    AllowedValues:
+      - just4park-data-prod
+    Description: Existing versioned private parking data bucket.
+  CodeS3Key:
+    Type: String
+    MinLength: 1
+    Description: Version-pinned deployment zip under the lambda-artifacts/gis-collector/ prefix.
+  CodeS3ObjectVersion:
+    Type: String
+    MinLength: 1
+    Description: S3 VersionId of the tested Lambda package.
+  GisEndpoint:
+    Type: String
+    Default: https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query
+    AllowedPattern: '^https://gisn\.tel-aviv\.gov\.il/arcgis/rest/services/IView2/MapServer/970/query$'
+  ScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [DISABLED, ENABLED]
+    Description: Keep disabled until the owner completes the live cutover approval checkpoint.
+  TestScheduleState:
+    Type: String
+    Default: DISABLED
+    AllowedValues: [DISABLED, ENABLED]
+    Description: Enable only the isolated validation prefix schedule while testing the deployment.
+  AlarmEmail:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    Description: Email endpoint for CloudWatch alarms. Required when enabling the schedule.
+
+Conditions:
+  CollectorActive: !Equals [!Ref ScheduleState, ENABLED]
+  TestCollectorActive: !Equals [!Ref TestScheduleState, ENABLED]
+  HasAlarmEmail: !Not [!Equals [!Ref AlarmEmail, '']]
+
+Resources:
+  CollectorLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Retain collector audit logs while bounding their storage lifetime.
+        must: Keep retention at 14 days and do not log credentials or provider payloads.
+    Properties:
+      LogGroupName: /aws/lambda/just4park-gis-collector
+      RetentionInDays: 14
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  FailureQueue:
+    Type: AWS::SQS::Queue
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Preserve failed Scheduler deliveries and Lambda asynchronous executions for operator recovery.
+        must: Use a standard encrypted queue with finite 14-day retention.
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+      VisibilityTimeout: 180
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  CollectorExecutionRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Give the collector temporary Lambda credentials limited to immutable GIS objects and its own telemetry.
+        must: No access keys, no DeleteObject, no backups bucket, no PostgreSQL, and no unrelated S3 prefixes.
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-gis-collector-execution'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: gis-prefix-write-and-verify
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ReadAndWriteOnlyCollectorObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/raw/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/analytics/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/raw/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/analytics/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/manifests/gis/latest.json'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/manifests/gis/latest.json'
+              - Sid: PublishOnlyJust4ParkMetrics
+                Effect: Allow
+                Action: cloudwatch:PutMetricData
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    cloudwatch:namespace: Just4Park/GIS
+              - Sid: WriteOnlyCollectorLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/just4park-gis-collector:*'
+              - Sid: SendFailedExecutionsToDedicatedQueue
+                Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt FailureQueue.Arn
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  SchedulerInvocationRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allow only the dedicated Scheduler to invoke the collector and place undeliverable schedules on its DLQ.
+        must: Trust EventBridge Scheduler from this account and grant only the named collector and dedicated queue.
+    Properties:
+      RoleName: !Sub '${AWS::StackName}-scheduler-invocation'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnEquals:
+                aws:SourceArn:
+                  - !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/just4park-gis/just4park-gis-every-10min'
+                  - !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/just4park-gis/just4park-gis-validation-every-10min'
+      Policies:
+        - PolicyName: invoke-gis-collector-and-dead-letter
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt GisCollector.Arn
+              - Effect: Allow
+                Action: sqs:SendMessage
+                Resource: !GetAtt FailureQueue.Arn
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  GisCollector:
+    Type: AWS::Lambda::Function
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Fetch the municipal GIS layer directly and archive each deterministic cycle to S3.
+        must: Do not call the local website/API, Docker, or PostgreSQL; keep one concurrent collection execution.
+    Properties:
+      FunctionName: just4park-gis-collector
+      Description: Direct Tel Aviv layer 970 collector; versioned S3 output only.
+      Runtime: python3.12
+      Handler: handler.handler
+      PackageType: Zip
+      Code:
+        S3Bucket: !Ref DataBucketName
+        S3Key: !Ref CodeS3Key
+        S3ObjectVersion: !Ref CodeS3ObjectVersion
+      Role: !GetAtt CollectorExecutionRole.Arn
+      Architectures:
+        - x86_64
+      MemorySize: 1024
+      Timeout: 120
+      EphemeralStorage:
+        Size: 512
+      ReservedConcurrentExecutions: 1
+      LoggingConfig:
+        LogFormat: JSON
+        ApplicationLogLevel: INFO
+        SystemLogLevel: WARN
+        LogGroup: !Ref CollectorLogGroup
+      Environment:
+        Variables:
+          S3_DATA_BUCKET: !Ref DataBucketName
+          GIS_URL: !Ref GisEndpoint
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  CollectorAsyncFailureConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Retry transient function failures and retain exhausted events in the dedicated DLQ.
+        must: Limit retries and retain original event for deterministic cycle recovery.
+    Properties:
+      FunctionName: !Ref GisCollector
+      Qualifier: '$LATEST'
+      MaximumEventAgeInSeconds: 3600
+      MaximumRetryAttempts: 2
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt FailureQueue.Arn
+
+  GisScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolate and tag this project's scheduled collector.
+        must: Do not place unrelated schedules in this group.
+    Properties:
+      Name: just4park-gis
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  GisSchedule:
+    Type: AWS::Scheduler::Schedule
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Trigger one cloud collection on a fixed 10-minute cadence.
+        must: Flexible time window is off; default state is disabled until controlled cutover approval.
+    Properties:
+      Name: just4park-gis-every-10min
+      Description: Collect Tel Aviv parking GIS every ten minutes.
+      GroupName: !Ref GisScheduleGroup
+      State: !Ref ScheduleState
+      ScheduleExpression: rate(10 minutes)
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !GetAtt GisCollector.Arn
+        RoleArn: !GetAtt SchedulerInvocationRole.Arn
+        Input: '{"scheduled_at":"<aws.scheduler.scheduled-time>"}'
+        DeadLetterConfig:
+          Arn: !GetAtt FailureQueue.Arn
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 600
+          MaximumRetryAttempts: 2
+
+  GisValidationSchedule:
+    Type: AWS::Scheduler::Schedule
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Run real scheduled validation cycles without contaminating production prefixes.
+        must: Route every validation event to the S3 validation prefix only.
+    Properties:
+      Name: just4park-gis-validation-every-10min
+      Description: Isolated validation collection to the validation S3 prefix.
+      GroupName: !Ref GisScheduleGroup
+      State: !Ref TestScheduleState
+      ScheduleExpression: rate(10 minutes)
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      Target:
+        Arn: !GetAtt GisCollector.Arn
+        RoleArn: !GetAtt SchedulerInvocationRole.Arn
+        Input: '{"scheduled_at":"<aws.scheduler.scheduled-time>","archive_prefix":"validation"}'
+        DeadLetterConfig:
+          Arn: !GetAtt FailureQueue.Arn
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 600
+          MaximumRetryAttempts: 2
+  AlarmTopic:
+    Type: AWS::SNS::Topic
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Deliver collector failure and freshness alarms to the owner's selected email address.
+        must: Never embed email credentials or other secrets in the template.
+    Properties:
+      DisplayName: just4park GIS collector alarms
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAlarmEmail
+    Properties:
+      Protocol: email
+      TopicArn: !Ref AlarmTopic
+      Endpoint: !Ref AlarmEmail
+
+  AlarmTopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref AlarmTopic
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudWatchAlarmsFromThisAccount
+            Effect: Allow
+            Principal:
+              Service: cloudwatch.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref AlarmTopic
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:just4park-gis-*'
+
+  CollectorErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Notify when the collector returns a failed Lambda invocation.
+        must: Do not alarm on missing invocation metrics while the schedule is disabled.
+    Properties:
+      AlarmName: just4park-gis-collector-errors
+      AlarmDescription: The just4park GIS collector had a failed invocation.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref GisCollector
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  NoSuccessfulCollectionAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: CollectorActive
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Alert when no fully archived collection has been confirmed for 20 minutes.
+        must: Alarm on missing custom metrics and require an email before the schedule can be enabled.
+    Properties:
+      AlarmName: just4park-gis-no-success-20min
+      AlarmDescription: No verified GIS collection was archived in the last 20 minutes.
+      Namespace: Just4Park/GIS
+      MetricName: SuccessfulCollection
+      Dimensions:
+        - Name: Collector
+          Value: gis-collector
+      Statistic: Maximum
+      Period: 1200
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  NoSuccessfulValidationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: TestCollectorActive
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Detect a missed isolated scheduled validation cycle.
+        must: Keep validation metrics separate from production success metrics.
+    Properties:
+      AlarmName: just4park-gis-no-validation-20min
+      AlarmDescription: No verified validation GIS cycle was archived in the last 20 minutes.
+      Namespace: Just4Park/GIS
+      MetricName: SuccessfulCollection
+      Dimensions:
+        - Name: Collector
+          Value: gis-collector-validation
+      Statistic: Maximum
+      Period: 1200
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: LessThanThreshold
+      TreatMissingData: breaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      Tags:
+        - Key: Project
+          Value: just4park
+
+  CollectorDLQAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Alert when scheduler or Lambda retries have exhausted and messages remain in the DLQ.
+        must: Preserve DLQ messages for operator replay and never delete them automatically.
+    Properties:
+      AlarmName: just4park-gis-dlq-visible
+      AlarmDescription: One or more GIS collector executions need recovery from the DLQ.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt FailureQueue.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      DatapointsToAlarm: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+      Tags:
+        - Key: Project
+          Value: just4park
+
+Outputs:
+  CollectorFunctionArn:
+    Value: !GetAtt GisCollector.Arn
+  ScheduleArn:
+    Value: !GetAtt GisSchedule.Arn
+  FailureQueueArn:
+    Value: !GetAtt FailureQueue.Arn
+  AlarmTopicArn:
+    Value: !Ref AlarmTopic
+  ScheduleState:
+    Value: !Ref ScheduleState

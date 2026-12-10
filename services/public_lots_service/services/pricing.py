@@ -20,8 +20,12 @@ class PricingWindow:
     start_minute: int
     end_minute: int
     hourly_agorot: int | None = None
+    first_hour_agorot: int | None = None
+    billing_increment_minutes: int | None = None
+    incremental_agorot: int | None = None
     fixed_entry_agorot: int | None = None
     overnight: bool = False
+    continues_after_end: bool = False
 
 
 @dataclass(frozen=True)
@@ -239,6 +243,20 @@ def _calculate_published_estimate(
     if window is None:
         return PriceCalculation("unavailable", None, 0, False, "published tariff does not cover this calendar window")
 
+    local_exit = local_arrival + timedelta(minutes=duration_minutes)
+
+    def window_end() -> datetime:
+        ends_tomorrow = window.overnight and minute >= window.start_minute
+        end_date = local_arrival.date() + timedelta(days=1) if ends_tomorrow else local_arrival.date()
+        return datetime.combine(
+            end_date,
+            datetime.min.time().replace(
+                hour=window.end_minute // 60,
+                minute=window.end_minute % 60,
+            ),
+            tzinfo=LOCAL_TZ,
+        )
+
     if duration_minutes <= tariff.free_stay_minutes:
         return PriceCalculation(
             "estimated",
@@ -248,9 +266,36 @@ def _calculate_published_estimate(
             rule_summary=f"Published free-stay threshold: up to {tariff.free_stay_minutes} minutes; it is not deducted from longer stays.",
         )
 
+    if window.first_hour_agorot is not None:
+        first = window.first_hour_agorot
+        increment = window.billing_increment_minutes
+        amount = window.incremental_agorot
+        if (
+            not isinstance(first, int) or isinstance(first, bool) or first < 0
+            or not isinstance(increment, int) or isinstance(increment, bool)
+            or increment <= 0 or increment > 60
+            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
+            or window.hourly_agorot is not None or window.fixed_entry_agorot is not None
+        ):
+            return PriceCalculation("unavailable", None, 0, False, "published tiered window is invalid")
+        if not window.continues_after_end and local_exit > window_end():
+            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+        total = first
+        if duration_minutes > 60:
+            total += ((duration_minutes - 60 + increment - 1) // increment) * amount
+        return PriceCalculation(
+            "estimated", total, (duration_minutes + 59) // 60, False,
+            rule_summary=(
+                f"Published daytime rate: {first} agorot for the first hour or part; "
+                f"each additional started {increment}-minute interval costs {amount} agorot."
+            ),
+        )
+
     if window.hourly_agorot is not None and window.fixed_entry_agorot is None:
         if window.hourly_agorot < 0:
             return PriceCalculation("unavailable", None, 0, False, "published hourly tariff is invalid")
+        if not window.continues_after_end and local_exit > window_end():
+            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
         total = (window.hourly_agorot * duration_minutes + 59) // 60
         return PriceCalculation(
             "estimated",
@@ -264,16 +309,7 @@ def _calculate_published_estimate(
         )
 
     if window.fixed_entry_agorot is not None and window.hourly_agorot is None:
-        next_day = local_arrival.date() + timedelta(days=1)
-        limit = datetime.combine(
-            next_day,
-            datetime.min.time().replace(
-                hour=window.end_minute // 60,
-                minute=window.end_minute % 60,
-            ),
-            tzinfo=LOCAL_TZ,
-        )
-        local_exit = (arrival_at.astimezone(LOCAL_TZ) + timedelta(minutes=duration_minutes))
+        limit = window_end()
         if window.fixed_entry_agorot < 0 or local_exit > limit:
             return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
         return PriceCalculation(

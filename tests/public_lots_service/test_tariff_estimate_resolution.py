@@ -153,6 +153,69 @@ def test_gis_estimate_rejects_window_without_calendar_support_and_bad_increment(
     _, estimate = _select_published_estimate([gis], "tlv_12")
     assert estimate is None
 
+
+def test_gis_day_and_evening_tariff_uses_only_explicit_window_semantics() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[
+            {"type": "first_hour_increment", "first_hour_agorot": 1600,
+             "increment_minutes": 15, "increment_agorot": 400,
+             "source_components": ["tariff_day_text"]},
+            {"type": "fixed_entry", "amount_agorot": 2400,
+             "source_components": ["tariff_day_text"]},
+            {"type": "free_stay", "minutes": 15},
+        ],
+    )
+    gis.raw_source_text = (
+        "tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 "
+        "לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, "
+        "משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪\n"
+        "tariff_notes=רכב הנכנס לפי מחירון שעתי החל מ07:00 ישלם לפי תעריף שעתי ביציאה"
+    )
+    _, estimate = _select_published_estimate([gis], "tlv_12")
+    assert estimate is not None and estimate.estimate_only and not estimate.verified
+
+    tz = "2026-12-10T"
+    day = datetime.fromisoformat(tz + "10:00:00+02:00")
+    day_two_hours = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=day)
+    day_three_hours = calculate_price(duration_minutes=180, tariff=estimate, arrival_at=day)
+    assert (day_two_hours.status, day_two_hours.total_agorot) == ("estimated", 3200)
+    assert (day_three_hours.status, day_three_hours.total_agorot) == ("estimated", 4800)
+
+    evening = datetime.fromisoformat(tz + "19:00:00+02:00")
+    evening_quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=evening)
+    assert (evening_quote.status, evening_quote.total_agorot) == ("estimated", 2400)
+    crossing = datetime.fromisoformat(tz + "15:00:00+02:00")
+    crossing_quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=crossing)
+    assert (crossing_quote.status, crossing_quote.total_agorot) == ("estimated", 3200)
+
+
+def test_gis_day_night_tariff_rejects_unpublished_cross_window_behavior() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[
+            {"type": "first_hour_increment", "first_hour_agorot": 1600,
+             "increment_minutes": 15, "increment_agorot": 400,
+             "source_components": ["tariff_day_text"]},
+            {"type": "fixed_entry", "amount_agorot": 2400,
+             "source_components": ["tariff_day_text"]},
+        ],
+    )
+    gis.raw_source_text = (
+        "tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 "
+        "לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, "
+        "משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪"
+    )
+    _, estimate = _select_published_estimate([gis], "tlv_12")
+    assert estimate is not None
+    arrival = datetime.fromisoformat("2026-12-10T15:00:00+02:00")
+    quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=arrival)
+    assert (quote.status, quote.total_agorot) == ("unavailable", None)
+
     rules[0].pop("window_texts")
     rules[0]["increment_minutes"] = 0
     _, estimate = _select_published_estimate([gis], "tlv_12")

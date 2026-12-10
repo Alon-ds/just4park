@@ -43,6 +43,40 @@ async def test_live_reading_used_when_fresh(db_session: AsyncSession):
     assert 4.9 < (reading.freshness_minutes or 0) < 5.5
 
 
+async def test_s3_live_reading_replaces_database_history_when_enabled(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.public_lots_service.services import s3_occupancy_reader
+
+    monkeypatch.setattr(settings, "GIS_S3_LATEST_ENABLED", True)
+    await add_lot(db_session, "tlv_1", 32.08, 34.78)
+    await add_snapshot(db_session, "tlv_1", minutes_ago=1, status=LotStatus.FULL)
+    now = datetime.now(UTC)
+    fetched = now - timedelta(minutes=2)
+    observed = now - timedelta(minutes=3)
+
+    async def fake_read(lot_ids, now):
+        return (
+            {
+                "tlv_1": s3_occupancy_reader.S3OccupancyState(
+                    status=LotStatus.AVAILABLE,
+                    observed_at=observed,
+                    fetched_at=fetched,
+                )
+            }
+            if "tlv_1" in lot_ids
+            else {}
+        )
+
+    monkeypatch.setattr(s3_occupancy_reader, "get_latest_occupancies", fake_read)
+
+    reading = await get_occupancy(db_session, "tlv_1", now, now=now)
+    assert reading.status == LotStatus.AVAILABLE
+    assert reading.source == "live"
+    assert reading.observed_at == observed
+    assert reading.fetched_at == fetched
+
+
 async def test_stale_reading_flagged(db_session: AsyncSession):
     await add_lot(db_session, "lot1", 32.08, 34.78)
     await add_snapshot(db_session, "lot1", minutes_ago=11)

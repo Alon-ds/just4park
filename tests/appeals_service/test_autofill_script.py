@@ -96,6 +96,8 @@ def test_fills_fields_but_never_submits_or_ticks() -> None:
     "url,demo,expected",
     [
         ("https://www.tel-aviv.gov.il/form", False, True),
+        ("https://parking.tel-aviv.gov.il/report-generic/identification", False, True),
+        ("https://parking.tel-aviv.gov.il.evil.example/form", False, False),
         ("https://www.tel-aviv.gov.il.evil.example/form", False, False),
         ("https://evil.example/form", False, False),
         ("https://www.tel-aviv.gov.il:444/form", False, False),

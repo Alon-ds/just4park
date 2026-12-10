@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     S3_DATA_BUCKET: str = ""
     S3_BACKUP_BUCKET: str = ""
     S3_ARCHIVE_ENABLED: bool = False
+    GIS_S3_LATEST_ENABLED: bool = False
+    GIS_S3_LATEST_MANIFEST_KEY: str = "manifests/gis/latest.json"
+    GIS_S3_LATEST_CACHE_SECONDS: int = Field(default=30, ge=0, le=300)
+    GIS_LOCAL_INGEST_ENABLED: bool = True
     S3_MODEL_STORAGE_ENABLED: bool = False
     S3_MODEL_KEY: str = ""
     S3_MODEL_VERSION_ID: str = ""
