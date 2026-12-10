@@ -82,6 +82,13 @@ a { color: var(--primary); }
 .listing-cover { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:var(--radius, 12px); background:#f1f5f9; }
 .demo-badge { display:inline-flex; margin:.25rem 0; background:#eff6ff; color:#1d4ed8; }
 .listing-details { border-top:1px solid #e2e8f0; margin-top:.75rem; padding-top:.5rem; }
+.private-map-popover { width:min(220px,70vw); }
+.private-map-popover .listing-cover-frame { margin-bottom:.4rem; }
+.booking-thumbnail { width:100%; max-width:240px; margin:0; }
+.booking-request-row .booking-thumbnail { flex:0 0 144px; width:144px; }
+.host-inbox-item .booking-thumbnail { max-width:100%; }
+.booking-cover { max-width:320px; }
+.booking-listing-title { margin:.15rem 0 .7rem; }
 .host-nav { display:flex; flex-wrap:wrap; gap:.5rem; background:#fff; padding:.75rem; border-radius:1rem; }
 .host-nav button[aria-current="page"] { background:#0f766e; color:#fff; }
 .host-page { background:#fff; border-radius:1rem; padding:1rem; }

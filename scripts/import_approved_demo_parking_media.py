@@ -46,7 +46,7 @@ async def api_json(
     **kwargs: Any,
 ) -> Any:
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    response = await client.request(method, path, headers=headers, **kwargs)
+    response = await client.request(method, f"/api{path}", headers=headers, **kwargs)
     if not response.is_success:
         raise RuntimeError(f"{method} {path} failed ({response.status_code}): {response.text}")
     if response.status_code == 204:
@@ -55,7 +55,7 @@ async def api_json(
 
 
 async def login(client: httpx.AsyncClient, email: str) -> str:
-    response = await client.post("/users/auth/dev-login", json={"email": email, "roles": ["host"]})
+    response = await client.post("/api/users/auth/dev-login", json={"email": email, "roles": ["host"]})
     if not response.is_success:
         raise RuntimeError(f"Development host login failed for {email} ({response.status_code})")
     return response.json()["access_token"]
@@ -63,7 +63,7 @@ async def login(client: httpx.AsyncClient, email: str) -> str:
 
 async def get_image_hash(client: httpx.AsyncClient, token: str, image: dict[str, Any]) -> str:
     response = await client.get(
-        f"/marketplace{image['url']}", headers={"Authorization": f"Bearer {token}"}
+        f"/api/marketplace{image['url']}", headers={"Authorization": f"Bearer {token}"}
     )
     if not response.is_success:
         raise RuntimeError(f"Cannot verify stored media ({response.status_code})")
@@ -103,7 +103,7 @@ async def import_entry(
     if matching is None:
         path = media_dir / entry["filename"]
         response = await client.post(
-            f"/marketplace/v1/listings/{listing_id}/images",
+            f"/api/marketplace/v1/listings/{listing_id}/images",
             headers={"Authorization": f"Bearer {token}"},
             files={"file": (path.name, path.read_bytes(), "image/webp")},
         )
@@ -155,7 +155,7 @@ async def import_entry(
 
 async def run(media_dir: Path, base_url: str) -> None:
     entries = read_manifest(media_dir)
-    async with httpx.AsyncClient(base_url=base_url.rstrip("/") + "/api", timeout=60) as client:
+    async with httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=60) as client:
         listings_by_demo: dict[str, tuple[dict[str, Any], str]] = {}
         for host_number in range(1, 5):
             token = await login(client, f"host{host_number:02d}@just4park.test")

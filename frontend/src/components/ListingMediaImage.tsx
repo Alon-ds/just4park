@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getToken } from "../api/client";
+import { API, getToken } from "../api/client";
 
 interface Props {
   src: string;
@@ -12,6 +12,7 @@ export function ListingMediaImage({ src, alt, className, requiresAuth = false }:
   const imageRef = useRef<HTMLImageElement>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [loadError, setLoadError] = useState(false);
+  const resolvedSrc = src.startsWith("/v1/") ? `${API.marketplace}${src}` : src;
 
   useEffect(() => {
     if (!requiresAuth) {
@@ -29,7 +30,7 @@ export function ListingMediaImage({ src, alt, className, requiresAuth = false }:
         return;
       }
       try {
-        const response = await fetch(src, {
+        const response = await fetch(resolvedSrc, {
           headers: { Authorization: `Bearer ${token}` },
           signal: abort.signal,
         });
@@ -64,11 +65,11 @@ export function ListingMediaImage({ src, alt, className, requiresAuth = false }:
       abort.abort();
       if (object) URL.revokeObjectURL(object);
     };
-  }, [requiresAuth, src]);
+  }, [requiresAuth, resolvedSrc]);
 
   return <img
     ref={imageRef}
-    src={requiresAuth ? objectUrl ?? undefined : src}
+    src={requiresAuth ? objectUrl ?? undefined : resolvedSrc}
     alt={alt}
     className={className}
     loading="lazy"

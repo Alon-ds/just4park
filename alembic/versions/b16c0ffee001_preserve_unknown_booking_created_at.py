@@ -6,6 +6,7 @@ table so downgrade can restore them exactly. No booking rows are removed.
 """
 
 import sqlalchemy as sa
+import uuid
 from alembic import op
 
 revision = "b16c0ffee001"
@@ -17,13 +18,14 @@ HISTORICAL_BOOKING_IDS = (
     "d1c4ac1e-ada6-4dbc-8b4f-c668c45c714d",
     "fb115b59-0e57-4d33-bea1-56d489c5088c",
 )
+_HISTORICAL_UUIDS = tuple(uuid.UUID(value) for value in HISTORICAL_BOOKING_IDS)
 
 
 def upgrade() -> None:
     bind = op.get_bind()
     rows = bind.execute(
         sa.text("SELECT id, created_at FROM bookings WHERE id = ANY(:ids) ORDER BY id"),
-        {"ids": list(HISTORICAL_BOOKING_IDS)},
+        {"ids": list(_HISTORICAL_UUIDS)},
     ).all()
     found = {str(row.id): row.created_at for row in rows}
     if set(found) != set(HISTORICAL_BOOKING_IDS) or any(value is None for value in found.values()):
@@ -39,12 +41,12 @@ def upgrade() -> None:
             "INSERT INTO _b16_booking_created_at_rollback (booking_id, previous_created_at) "
             "SELECT id, created_at FROM bookings WHERE id = ANY(:ids)"
         ),
-        {"ids": list(HISTORICAL_BOOKING_IDS)},
+        {"ids": list(_HISTORICAL_UUIDS)},
     )
     op.alter_column("bookings", "created_at", existing_type=sa.DateTime(timezone=True), nullable=True)
     bind.execute(
         sa.text("UPDATE bookings SET created_at = NULL WHERE id = ANY(:ids)"),
-        {"ids": list(HISTORICAL_BOOKING_IDS)},
+        {"ids": list(_HISTORICAL_UUIDS)},
     )
 
 
