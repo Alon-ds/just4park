@@ -105,6 +105,7 @@ def _to_out(booking: Booking, listing: Listing, payment: Payment) -> BookingOut:
         nav_lat=listing.lat,
         nav_lon=listing.lon,
         total=payment.amount,
+        created_at=booking.created_at,
     )
 
 
@@ -114,7 +115,7 @@ async def _list_out(session: AsyncSession, *where: ColumnElement[bool]) -> list[
         .join(Listing, Listing.id == Booking.listing_id)
         .join(Payment, Payment.booking_id == Booking.id)
         .where(*where)
-        .order_by(Booking.start_at.desc(), Booking.id)
+        .order_by(Booking.created_at.desc(), Booking.id)
     )
     return [_to_out(b, lst, p) for b, lst, p in rows.all()]
 

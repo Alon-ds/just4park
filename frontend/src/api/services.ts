@@ -13,6 +13,8 @@ import type {
   GateLineDraft,
   Lot,
   Listing,
+  ListingImage,
+  ListingHostDetails,
   ListingCreate,
   ListingSearchItem,
   ListingState,
@@ -163,6 +165,23 @@ export const marketplaceApi = {
     http
       .post<Quote>(`${API.marketplace}/v1/quotes`, { listing_id, start_at, end_at })
       .then((r) => r.data),
+  listingImages: (id: string) =>
+    http.get<ListingImage[]>(`${API.marketplace}/v1/listings/${id}/images`).then((r) => r.data),
+  uploadListingImage: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return http.post<ListingImage>(`${API.marketplace}/v1/listings/${id}/images`, form).then((r) => r.data);
+  },
+  setCoverImage: (listingId: string, imageId: string) =>
+    http.put<ListingImage>(`${API.marketplace}/v1/listings/${listingId}/images/${imageId}/cover`).then((r) => r.data),
+  reorderListingImages: (listingId: string, image_ids: string[]) =>
+    http.put<ListingImage[]>(`${API.marketplace}/v1/listings/${listingId}/images/order`, { image_ids }).then((r) => r.data),
+  removeListingImage: (listingId: string, imageId: string) =>
+    http.delete(`${API.marketplace}/v1/listings/${listingId}/images/${imageId}`).then(() => undefined),
+  getListing: (id: string) => http.get<Listing>(`${API.marketplace}/v1/listings/${id}`).then((r) => r.data),
+  hostListingDetails: (id: string) => http.get<ListingHostDetails>(`${API.marketplace}/v1/listings/${id}/host-details`).then((r) => r.data),
+  updateListing: (id: string, body: Record<string, unknown>) =>
+    http.put<Listing>(`${API.marketplace}/v1/listings/${id}`, body).then((r) => r.data),
   getQuote: (id: string) =>
     http.get<Quote>(`${API.marketplace}/v1/quotes/${id}`).then((r) => r.data),
   confirmBooking: (quote_id: string, idempotency_key: string) =>

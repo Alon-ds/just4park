@@ -7,7 +7,8 @@ import { Map } from "../components/Map";
 import { he } from "../i18n/he";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { formatDateTime, localInputToUtcIso, toLocalInput } from "../lib/time";
-import { AvailabilityCalendar } from "../components/AvailabilityCalendar";
+import { HostAvailabilityCalendar } from "../components/HostAvailabilityCalendar";
+import { HostListingEditor } from "../components/HostListingEditor";
 import type { Booking, Listing, PackageType } from "../types";
 
 interface WindowDraft {
@@ -29,7 +30,7 @@ function defaultWindow(): WindowDraft {
 
 export function HostPage() {
   const { user, hasRole, refresh } = useAuth();
-  const [tab, setTab] = useState<"messages" | "calendar" | "listings" | "profile">("messages");
+  const [tab, setTab] = useState<"messages" | "calendar" | "listings" | "reservations" | "earnings" | "profile">("messages");
   const [bookings, setBookings] = useState<Record<string, Booking[]>>({});
   const [becoming, setBecoming] = useState(false);
   const [becomeError, setBecomeError] = useState<string | null>(null);
@@ -44,12 +45,16 @@ export function HostPage() {
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState(false);
   const [confirmPauseId, setConfirmPauseId] = useState<string | null>(null);
+  const [editingListingId, setEditingListingId] = useState<string | null>(null);
+  const [showCreateListing, setShowCreateListing] = useState(false);
+  const [calendarListingId, setCalendarListingId] = useState("");
+  const allBookings = Object.values(bookings).flat();
+  const activityDate = (booking: Booking) => booking.created_at || booking.start_at;
+  const requests = allBookings.filter((booking) => booking.status === "pending").sort((a, b) => activityDate(b).localeCompare(activityDate(a)));
+  const fifoRequests = [...requests].sort((a, b) => activityDate(a).localeCompare(activityDate(b)));
+  const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
   const isHost = hasRole("host");
-
-  const pendingRequests = Object.values(bookings)
-    .flat()
-    .filter((b) => b.status === "pending");
 
   async function resolveRequest(action: () => Promise<unknown>) {
     setBusy(true);
@@ -70,6 +75,7 @@ export function HostPage() {
     try {
       const mine = await marketplaceApi.myListings();
       setListings(mine);
+      setCalendarListingId((current) => mine.some((l) => l.id === current) ? current : mine[0]?.id ?? "");
       setLoadError(null);
       const entries = await Promise.all(
         mine.map(async (l) => [l.id, await marketplaceApi.listingBookings(l.id).catch(() => [])] as const),
@@ -151,6 +157,7 @@ export function HostPage() {
       setPin(null);
       setWindows([defaultWindow()]);
       setEligible(false);
+      setShowCreateListing(false);
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -180,46 +187,41 @@ export function HostPage() {
     }
   }
 
-  async function deleteWindow(listing: Listing, windowId: string) {
-    const remaining = listing.availability_windows.filter((w) => w.id !== windowId);
-    if (remaining.length === 0) {
-      setLoadError(he.host.cannotDeleteLastWindow);
-      return;
-    }
-    try {
-      await marketplaceApi.updateListingWindows(
-        listing.id,
-        remaining.map((w) => ({
-          start_at: w.start_at,
-          end_at: w.end_at,
-          package_type: w.package_type,
-          price: Number(w.price),
-        })),
-      );
-      await load();
-    } catch (err) {
-      setLoadError(errorMessage(err));
-    }
-  }
-
   return (
     <div className="stack host-page" dir="rtl">
       <h1>מרחב המארח</h1>
       <nav className="host-nav" aria-label="ניווט מארח">
-        {([["messages", "שיחות"], ["calendar", "יומן"], ["listings", "החניות שלי"], ["profile", "פרופיל"]] as const).map(([id, label]) =>
+        {([["messages", "שיחות"], ["calendar", "יומן"], ["listings", "החניות שלי"], ["reservations", "הזמנות"], ["earnings", "הכנסות"], ["profile", "פרופיל"]] as const).map(([id, label]) =>
           <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>
         )}
       </nav>
       {tab === "messages" && <section className="card stack" aria-labelledby="host-messages-heading">
         <h2 id="host-messages-heading">שיחות</h2>
-        <p className="muted">אין עדיין שיחות. פניות חדשות יופיעו כאן לאחר פתיחת האפשרות להזמנת בקשות.</p>
+        {loadError && <p className="error" role="alert">{loadError}</p>}
+        <p className="muted">כאן מוצגות בקשות הזמנה אמיתיות. שיחות צ׳אט אינן זמינות עדיין.</p>
+        <div className="host-inbox-layout">
+          <section className="host-inbox-list" aria-label="בקשות, מהחדשה לישנה">
+            <h3>בקשות אחרונות</h3>
+            {requests.length === 0 && <p className="muted">אין בקשות הזמנה פתוחות.</p>}
+            {requests.map((req) => <button className="host-inbox-item" data-testid="booking-request" type="button" key={req.id} aria-pressed={selectedRequestId === req.id} onClick={() => setSelectedRequestId(req.id)}><strong>בקשת חניה</strong><span>{formatDateTime(activityDate(req))}</span><span>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</span><b>₪{Number(req.total).toFixed(2)}</b></button>)}
+          </section>
+          <section className="host-inbox-detail" aria-label="פרטי הבקשה שנבחרה">
+            <h3>פרטי בקשה</h3>
+            {(() => { const req = requests.find((request) => request.id === selectedRequestId) ?? fifoRequests[0]; return req ? <><p><strong>{listings.find((listing) => listing.id === req.listing_id)?.listing_metadata?.title ?? "חניה"}</strong></p><p>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</p><p>נשלחה: {formatDateTime(activityDate(req))}</p><p>סכום ההזמנה: ₪{Number(req.total).toFixed(2)}</p><div className="booking-actions"><button type="button" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}>{he.host.requestApprove}</button><button type="button" className="secondary" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}>{he.host.requestReject}</button></div></> : <p className="muted">בחירת בקשה תציג כאן את הפרטים.</p>; })()}
+          </section>
+        </div>
+        <section className="host-fifo-queue" aria-label="תור טיפול לפי סדר הגעה"><h3>תור טיפול · הישנה תחילה</h3>{fifoRequests.length === 0 ? <p className="muted">אין בקשות שממתינות לטיפול.</p> : <ol>{fifoRequests.map((request) => <li key={request.id}>{listings.find((listing) => listing.id === request.listing_id)?.listing_metadata?.title ?? "חניה"} · {formatDateTime(activityDate(request))}</li>)}</ol>}</section>
       </section>}
       {tab === "calendar" && <section className="stack"><h2>יומן זמינות</h2>
-        {listings.length === 0 ? <p className="muted">אין חניות להצגה ביומן.</p> : listings.map((listing) => <article className="card" key={listing.id}><h3>{listing.listing_metadata?.title ?? "חניה"}</h3><AvailabilityCalendar windows={listing.availability_windows} /></article>)}
+        {listings.length === 0 ? <p className="muted">אין חניות להצגה ביומן.</p> : <><label>בחירת חניה<select value={calendarListingId} onChange={(e) => setCalendarListingId(e.target.value)}>{listings.map((listing) => <option key={listing.id} value={listing.id}>{listing.listing_metadata?.title ?? `חניה · ${listing.id.slice(0,8)}`}</option>)}</select></label>{listings.filter((listing) => listing.id === calendarListingId).map((listing) => <HostAvailabilityCalendar key={listing.id} listing={listing} bookings={bookings[listing.id] ?? []} onChanged={load}/>)}</>}
       </section>}
       {tab === "profile" && <section className="card stack"><h2>פרופיל</h2><p>{user?.email}</p><p className="muted">סוג חשבון: מארח</p></section>}
+      {tab === "reservations" && <section className="stack"><h2>הזמנות</h2>{allBookings.length ? allBookings.sort((a,b) => a.start_at.localeCompare(b.start_at)).map((booking) => <article className="card booking-request-row" key={booking.id}><div><strong>{listings.find((l) => l.id === booking.listing_id)?.listing_metadata?.title ?? "חניה"}</strong><p>{formatDateTime(booking.start_at)} – {formatDateTime(booking.end_at)}</p></div><span>{he.booking.statusValues[booking.status] ?? booking.status}</span><strong>₪{Number(booking.total).toFixed(2)}</strong></article>) : <p className="muted">אין הזמנות להצגה.</p>}</section>}
+      {tab === "earnings" && <section className="card stack"><h2>הכנסות</h2><p className="muted">הסכום כולל תשלומים שמסומנים כשולמו במערכת.</p><strong className="host-earnings">₪{allBookings.filter((booking) => booking.payment_status === "paid").reduce((sum, booking) => sum + Number(booking.total), 0).toFixed(2)}</strong><p>{allBookings.filter((booking) => booking.payment_status === "paid").length} תשלומים שהושלמו</p>{allBookings.filter((booking) => booking.payment_status === "pending").length > 0 && <p className="muted">{allBookings.filter((booking) => booking.payment_status === "pending").length} תשלומים ממתינים</p>}</section>}
       {tab === "listings" && <div className="stack">
-      <form className="card stack" onSubmit={onSubmit}>
+      {editingListingId && listings.find((l) => l.id === editingListingId) && <HostListingEditor listing={listings.find((l) => l.id === editingListingId)!} onClose={() => setEditingListingId(null)} onSaved={async () => { await load(); setEditingListingId(null); }} />}
+      <button type="button" className="secondary host-create-toggle" aria-expanded={showCreateListing} onClick={() => setShowCreateListing((open) => !open)}>{showCreateListing ? "סגירת טופס פרסום" : "הוספת חניה חדשה"}</button>
+      {showCreateListing && <form className="card stack" onSubmit={onSubmit}>
         <h1>{he.host.createHeading}</h1>
 
         <div>
@@ -310,42 +312,7 @@ export function HostPage() {
         <button type="submit" disabled={busy}>
           {he.host.submit}
         </button>
-      </form>
-
-      <section>
-        <h2>{he.host.requests}</h2>
-        {pendingRequests.length === 0 && (
-          <p className="muted small">{he.host.noRequests}</p>
-        )}
-        {pendingRequests.map((req) => (
-          <article key={req.id} className="card" data-testid="booking-request">
-            <header className="card-head">
-              <span className="badge status-UNKNOWN">{he.host.requestPending}</span>
-            </header>
-            <p className="muted small">
-              {he.host.requestInterval}: {formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}
-              {" · "}{he.common.shekel}{Number(req.total).toFixed(2)}
-            </p>
-            <div className="booking-actions">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}
-              >
-                {he.host.requestApprove}
-              </button>
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}
-              >
-                {he.host.requestReject}
-              </button>
-            </div>
-          </article>
-        ))}
-      </section>
+      </form>}
 
       <section>
         <h2>{he.host.mine}</h2>
@@ -358,8 +325,9 @@ export function HostPage() {
         <div className="cards">
           {listings.map((l) => (
             <article className="card" key={l.id} data-testid="my-listing">
+              {(l.listing_metadata?.image_url ?? l.listing_metadata?.gallery_image_urls?.[0]) && <img className="listing-cover" src={l.listing_metadata.image_url ?? l.listing_metadata.gallery_image_urls?.[0]} alt="איור המחשה של החניה"/>}
               <header className="card-head">
-                <h3>{he.host.accessOptions[l.access_type] ?? l.access_type}</h3>
+                <h3>{l.listing_metadata?.title ?? he.host.accessOptions[l.access_type] ?? l.access_type}</h3>
                 <span className={`badge ${l.state === "active" ? "status-AVAILABLE" : "status-UNKNOWN"}`}>
                   {he.host.state[l.state]}
                 </span>
@@ -370,37 +338,13 @@ export function HostPage() {
               {(["daily", "nightly", "hourly"] as const).map((pkg) => {
                 const ws = l.availability_windows.filter((w) => w.package_type === pkg);
                 if (ws.length === 0) return null;
+                const prices = [...new Set(ws.map((window) => Number(window.price)))].sort((a, b) => a - b);
                 return (
                   <div key={pkg} className="window-group">
-                    <h5 className="muted small" style={{ margin: "0.5rem 0 0.25rem" }}>
-                      {he.listing.package[pkg]}
-                    </h5>
-                    <ul className="plain">
-                      {ws.map((w) => (
-                        <li key={w.id} className="window-row-compact">
-                          <span>
-                            {formatDateTime(w.start_at)} – {formatDateTime(w.end_at)} ·{" "}
-                            {he.common.shekel}{Number(w.price).toFixed(2)}
-                          </span>
-                          {l.availability_windows.length > 1 && (
-                            <button
-                              type="button"
-                              className="link small"
-                              aria-label={he.host.removeWindow}
-                              onClick={() => void deleteWindow(l, w.id)}
-                            >
-                              {he.host.removeWindow}
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="muted small">{he.listing.package[pkg]} · {ws.length} חלונות · ₪{prices[0]}{prices.length > 1 ? `–₪${prices.at(-1)}` : ""}</p>
                   </div>
                 );
               })}
-              {l.availability_windows.length > 0 && (
-                <AvailabilityCalendar windows={l.availability_windows} />
-              )}
               <h4>{he.host.bookings}</h4>
               {(bookings[l.id] ?? []).length === 0 ? (
                 <p className="muted small">{he.host.noBookings}</p>
@@ -430,6 +374,8 @@ export function HostPage() {
                   {l.state === "active" ? he.host.pause : he.host.resume}
                 </button>
               ))}
+              <button type="button" className="secondary" onClick={() => setEditingListingId(l.id)}>עריכת החניה</button>
+              <button type="button" className="secondary" onClick={() => { setCalendarListingId(l.id); setTab("calendar"); }}>ניהול זמינות ביומן</button>
             </article>
           ))}
         </div>

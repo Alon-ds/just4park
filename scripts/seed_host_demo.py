@@ -74,6 +74,9 @@ async def seed(session: AsyncSession) -> dict[str, int]:
             "description": description,
             "dimensions": dimensions,
             "image_url": f"/demo-parking/demo-{index:03d}.svg",
+            "gallery_image_urls": [
+                f"/demo-parking/demo-{index:03d}-{view}.svg" for view in range(1, 6)
+            ],
             "price_ils": {k: v for k, v in {"hourly": hourly, "daily": daily, "nightly": nightly, "monthly": monthly}.items() if v is not None},
             "coordinates_approximate": True,
             "navigation_enabled": False,

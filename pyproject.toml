@@ -28,6 +28,7 @@ dependencies = [
     "pyarrow>=17,<25",
     "cryptography>=42",
     "python-multipart<1",
+    "pillow>=10,<14",
 ]
 
 [project.optional-dependencies]

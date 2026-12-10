@@ -88,6 +88,7 @@ describe("HostPage", () => {
     renderPage();
     await user.click(await screen.findByRole("button", { name: he.host.becomeHost }));
     expect(becomeHost).toHaveBeenCalledTimes(1);
+    await user.click(await screen.findByRole("button", { name: "הוספת חניה חדשה" }));
     expect(await screen.findByRole("heading", { name: he.host.createHeading })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: he.host.becomeHost })).not.toBeInTheDocument();
   });
@@ -120,7 +121,7 @@ describe("HostPage", () => {
     me.mockResolvedValue(host);
     listingBookings.mockResolvedValue([pendingBooking]);
     renderPage();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "שיחות" }));
     expect(await screen.findByRole("button", { name: he.host.requestApprove })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.host.requestReject })).toBeInTheDocument();
   });
@@ -132,7 +133,7 @@ describe("HostPage", () => {
     approveBooking.mockResolvedValue({ ...pendingBooking, status: "confirmed" });
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     expect(approveBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -144,7 +145,7 @@ describe("HostPage", () => {
     declineBooking.mockResolvedValue({ ...pendingBooking, status: "declined" });
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestReject }));
     expect(declineBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -158,13 +159,13 @@ describe("HostPage", () => {
     approveBooking.mockRejectedValue(new Error("Booking request has expired"));
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     await waitFor(() => expect(screen.queryByTestId("booking-request")).not.toBeInTheDocument());
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
-  it("shows delete button on availability windows when listing has multiple", async () => {
+  it("routes availability management to the calendar instead of expanding every window in the listing card", async () => {
     const window1: AvailabilityWindow = { id: "w1", start_at: "2026-12-05T08:00:00Z", end_at: "2026-12-05T18:00:00Z", package_type: "hourly", price: "10.00" };
     const window2: AvailabilityWindow = { id: "w2", start_at: "2026-12-06T08:00:00Z", end_at: "2026-12-06T18:00:00Z", package_type: "hourly", price: "10.00" };
     const listingWithWindows: Listing = { ...listing, availability_windows: [window1, window2] };
@@ -173,7 +174,20 @@ describe("HostPage", () => {
     updateListingWindows.mockResolvedValue(listingWithWindows);
     renderPage();
     await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
-    await waitFor(() => expect(screen.getAllByRole("button", { name: he.host.removeWindow })).toHaveLength(2));
+    expect(await screen.findByRole("button", { name: "ניהול זמינות ביומן" })).toBeInTheDocument();
+  });
+
+  it("shows the first demo gallery image on a host listing card", async () => {
+    const listingWithGallery: Listing = {
+      ...listing,
+      listing_metadata: { title: "חניה לדוגמה", gallery_image_urls: ["/demo-parking/demo-001-1.svg"] },
+    };
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([listingWithGallery]);
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    const cover = await screen.findByAltText("איור המחשה של החניה");
+    expect(cover).toHaveAttribute("src", "/demo-parking/demo-001-1.svg");
   });
 
   it("shows an unpublished draft without a publication shortcut", async () => {

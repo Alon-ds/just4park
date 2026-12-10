@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import clock
+from services.marketplace_service.services.listing_images import image_out
 from services.marketplace_service.services.quotes import (
     covering_window,
     overlapping_bookings_stmt,
@@ -20,6 +21,7 @@ from services.shared.models import (
     Booking,
     BookingStatus,
     Listing,
+    ListingImage,
     ListingState,
     PackageType,
 )
@@ -58,6 +60,18 @@ def _windows(
         )
         for w in items
     ]
+
+
+def _ensure_non_overlapping_windows(items: list[AvailabilityWindowCreate]) -> None:
+    ordered = sorted(items, key=lambda item: (item.package_type.value, item.start_at))
+    previous: dict[PackageType, AvailabilityWindowCreate] = {}
+    for item in ordered:
+        prior = previous.get(item.package_type)
+        if prior is not None and item.start_at < prior.end_at:
+            raise AppError(
+                "VALIDATION", "Availability windows of the same rental type cannot overlap", 422
+            )
+        previous[item.package_type] = item
 
 
 async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
@@ -141,12 +155,16 @@ async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOu
 
 async def list_demo_inventory(session: AsyncSession) -> list[ListingOut]:
     rows = (
-        await session.execute(
-            select(Listing)
-            .where(Listing.listing_metadata["demo"].as_boolean().is_(True))
-            .order_by(Listing.listing_metadata["demo_listing_id"].as_string())
+        (
+            await session.execute(
+                select(Listing)
+                .where(Listing.listing_metadata["demo"].as_boolean().is_(True))
+                .order_by(Listing.listing_metadata["demo_listing_id"].as_string())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [await _out(session, row) for row in rows]
 
 
@@ -167,20 +185,35 @@ async def update_listing(
         raise AppError(FORBIDDEN, "Draft publication requires verification and review", 403)
     if data.access_type is not None:
         listing.access_type = data.access_type
+    if data.lat is not None:
+        listing.lat = data.lat
+    if data.lon is not None:
+        listing.lon = data.lon
+    if data.city is not None:
+        listing.city = data.city
     if data.state is not None:
         listing.state = data.state
+    if data.parking_right_type is not None:
+        listing.parking_right_type = data.parking_right_type
+    if data.rental_eligibility is not None:
+        listing.rental_eligibility = data.rental_eligibility
+    if "access_instructions" in data.model_fields_set:
+        listing.access_instructions = data.access_instructions
     if "vehicle_limits" in data.model_fields_set:
         listing.vehicle_limits = data.vehicle_limits
     if "listing_metadata" in data.model_fields_set:
         listing.listing_metadata = data.listing_metadata
     if data.availability_windows is not None:
         proposed = data.availability_windows
+        _ensure_non_overlapping_windows(proposed)
         reservations = (
             await session.execute(
                 select(Booking)
                 .where(
                     Booking.listing_id == listing_id,
-                    Booking.status.in_((BookingStatus.CONFIRMED, BookingStatus.IN_USE)),
+                    Booking.status.in_(
+                        (BookingStatus.HELD, BookingStatus.CONFIRMED, BookingStatus.IN_USE)
+                    ),
                     Booking.end_at > clock.utcnow(),
                 )
                 .with_for_update()
@@ -257,6 +290,16 @@ async def search_listings(
         .scalars()
         .all()
     }
+    image_rows = (
+        await session.scalars(
+            select(ListingImage)
+            .where(ListingImage.listing_id.in_(ids))
+            .order_by(ListingImage.listing_id, ListingImage.position)
+        )
+    ).all()
+    images_by_listing: dict[uuid.UUID, list[ListingImage]] = {}
+    for image in image_rows:
+        images_by_listing.setdefault(image.listing_id, []).append(image)
     items: list[ListingSearchItem] = []
     for listing, distance in nearby:
         if listing.id in booked:
@@ -280,6 +323,7 @@ async def search_listings(
                 distance_m=round(distance, 1),
                 total=total,
                 listing_metadata=listing.listing_metadata,
+                images=[image_out(image) for image in images_by_listing.get(listing.id, [])],
             )
         )
     return sorted(items, key=lambda i: i.distance_m)

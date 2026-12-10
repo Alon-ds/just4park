@@ -32,6 +32,18 @@ class AvailabilityWindowOut(BaseModel):
     price: Decimal
 
 
+class ListingImageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    listing_id: uuid.UUID
+    content_type: str
+    size_bytes: int
+    position: int
+    is_cover: bool
+    url: str
+
+
 class ListingCreate(BaseModel):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
@@ -48,7 +60,13 @@ class ListingUpdate(BaseModel):
     """Partial update: omitted fields are left unchanged."""
 
     access_type: str | None = None
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    city: str | None = Field(default=None, min_length=1, max_length=100)
     state: ListingState | None = None
+    parking_right_type: str | None = None
+    rental_eligibility: str | None = None
+    access_instructions: str | None = Field(default=None, max_length=4000)
     vehicle_limits: dict[str, Any] | None = None
     listing_metadata: dict[str, Any] | None = None
     availability_windows: list[AvailabilityWindowCreate] | None = Field(default=None, min_length=1)
@@ -71,6 +89,10 @@ class ListingOut(BaseModel):
     availability_windows: list[AvailabilityWindowOut]
 
 
+class ListingHostDetailsOut(ListingOut):
+    access_instructions: str | None = None
+
+
 class ListingSearchItem(BaseModel):
     id: uuid.UUID
     lat: float
@@ -81,3 +103,4 @@ class ListingSearchItem(BaseModel):
     distance_m: float
     total: Decimal
     listing_metadata: dict[str, Any] | None = None
+    images: list[ListingImageOut] = Field(default_factory=list)

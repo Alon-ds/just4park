@@ -286,7 +286,8 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(cards.first()).toContainText(he.lot.predictionUnavailable);
   await expect(cards.first()).not.toContainText(/\d+%/);
   await expect(cards.first()).not.toContainText(he.lot.syntheticPrediction);
-  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.lot.availableNow}`);
+  await expect(cards.first()).toContainText(`${he.lot.currentOccupancy}: ${he.lot.currentStatusUnknown}`);
+  await expect(cards.first()).not.toContainText(`${he.lot.currentOccupancy}: ${he.lot.availableNow}`);
   await expect(cards.first().getByTestId("current-occupancy")).toContainText(he.lot.stale);
   await expect(cards.first()).toContainText(he.lot.parkingDuration);
   await expect(cards.first()).toContainText(he.lot.parkingExit);

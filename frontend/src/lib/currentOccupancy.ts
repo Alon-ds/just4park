@@ -1,8 +1,12 @@
 import { he } from "../i18n/he";
 import type { LotStatus } from "../types";
 
-export function currentOccupancyLabel(status: LotStatus, source: string = "live"): string {
-  if (source !== "live") return he.lot.currentStatusUnknown;
+export function currentOccupancyLabel(
+  status: LotStatus,
+  source: string = "live",
+  isStale: boolean = false,
+): string {
+  if (source !== "live" || isStale) return he.lot.currentStatusUnknown;
   switch (status) {
     case "AVAILABLE": return he.lot.availableNow;
     case "LIMITED": return he.lot.partiallyOccupied;

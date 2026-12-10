@@ -15,6 +15,7 @@ const listing: ListingSearchItem = {
   distance_m: 350,
   package_type: "hourly",
   listing_metadata: null,
+  images: [],
 };
 
 describe("ListingCard", () => {

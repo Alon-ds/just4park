@@ -131,7 +131,8 @@ describe("RecommendedLotCard", () => {
     const current = screen.getByTestId("current-occupancy");
     expect(current).toContainElement(screen.getByRole("alert"));
     expect(current).toContainElement(screen.getByText(/10:30/));
-    expect(current).toHaveTextContent(he.lot.availableNow);
+    expect(current).toHaveTextContent(he.lot.currentStatusUnknown);
+    expect(current).not.toHaveTextContent(he.lot.availableNow);
   });
 
   it.each([

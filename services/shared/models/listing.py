@@ -4,7 +4,20 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, Numeric, String
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -43,6 +56,7 @@ class Listing(Base):
     parking_right_type: Mapped[str | None] = mapped_column(String, default=None)
     rental_eligibility: Mapped[str | None] = mapped_column(String, default=None)
     listing_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSONB, default=None)
+    access_instructions: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 class AvailabilityWindow(Base):
@@ -56,3 +70,26 @@ class AvailabilityWindow(Base):
         Enum(PackageType, name="package_type", values_callable=enum_values)
     )
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+
+class ListingImage(Base):
+    __tablename__ = "listing_images"
+    __table_args__ = (
+        UniqueConstraint("listing_id", "position", name="uq_listing_images_position"),
+        Index(
+            "uq_listing_images_cover",
+            "listing_id",
+            unique=True,
+            postgresql_where=text("is_cover IS TRUE"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listings.id", ondelete="CASCADE"), index=True
+    )
+    storage_key: Mapped[str] = mapped_column(String(80), unique=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    position: Mapped[int] = mapped_column(Integer)
+    is_cover: Mapped[bool] = mapped_column(default=False, server_default=text("false"))

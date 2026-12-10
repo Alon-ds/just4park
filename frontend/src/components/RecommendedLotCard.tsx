@@ -90,7 +90,11 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
     && probability !== null && probability !== undefined;
   const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
-  const currentStatus = currentOccupancyLabel(currentOccupancy.tier, currentOccupancy.source);
+  const currentStatus = currentOccupancyLabel(
+    currentOccupancy.tier,
+    currentOccupancy.source,
+    currentOccupancy.is_stale,
+  );
   const observedAt = currentOccupancy.source === "live"
     ? formatObservationTime(currentOccupancy.observed_at)
     : null;

@@ -14,7 +14,13 @@ from services.shared.models.booking import (
     PaymentStatus,
     Quote,
 )
-from services.shared.models.listing import AvailabilityWindow, Listing, ListingState, PackageType
+from services.shared.models.listing import (
+    AvailabilityWindow,
+    Listing,
+    ListingImage,
+    ListingState,
+    PackageType,
+)
 from services.shared.models.public_lot import (
     GateEvent,
     GateEventType,
@@ -44,6 +50,7 @@ __all__ = [
     "GISArchiveOutbox",
     "GISArchiveWatermark",
     "Listing",
+    "ListingImage",
     "ListingState",
     "LotStat",
     "LotStatus",

@@ -176,6 +176,7 @@ export interface ListingSearchItem {
   distance_m: number;
   total: string;
   listing_metadata: ListingMetadata | null;
+  images: ListingImage[];
 }
 
 export interface ListingMetadata {
@@ -187,9 +188,21 @@ export interface ListingMetadata {
   description?: string;
   dimensions?: string;
   image_url?: string;
+  gallery_image_urls?: string[];
+  amenities?: string[];
   price_ils?: Partial<Record<PackageType, number>>;
   coordinates_approximate?: boolean;
   navigation_enabled?: boolean;
+}
+
+export interface ListingImage {
+  id: string;
+  listing_id: string;
+  content_type: string;
+  size_bytes: number;
+  position: number;
+  is_cover: boolean;
+  url: string;
 }
 
 export interface AvailabilityWindow {
@@ -222,6 +235,10 @@ export interface Listing {
   availability_windows: AvailabilityWindow[];
 }
 
+export interface ListingHostDetails extends Listing {
+  access_instructions: string | null;
+}
+
 export interface ListingCreate {
   lat: number;
   lon: number;
@@ -250,6 +267,7 @@ export interface Booking {
   nav_lat: number;
   nav_lon: number;
   total: string;
+  created_at?: string;
 }
 
 export interface Routine {

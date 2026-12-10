@@ -120,6 +120,8 @@ services:
       MARKETPLACE_REQUEST_BOOKING_ENABLED: ${MARKETPLACE_REQUEST_BOOKING_ENABLED:-false}
     ports:
       - "127.0.0.1:8003:8003"
+    volumes:
+      - ./data/listing-media:/app/data/listing-media
     depends_on:
       postgres:
         condition: service_healthy
