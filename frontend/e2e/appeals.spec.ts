@@ -1,5 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { he } from "../src/i18n/he";
 
@@ -7,6 +7,12 @@ const appeals = he.appeals;
 const id = "e2e-appeal-synthetic-01";
 const hash = "a".repeat(64);
 const unknownDeadlineWarning = "לא ניתן לקבוע מועד הגשה לפי המידע המאומת הזמין.";
+const screenshotDir = path.resolve("../reports/audits/appeals-v6-1/screenshots");
+
+async function screenshot(page: Page, name: string) {
+  await mkdir(screenshotDir, { recursive: true });
+  await page.screenshot({ path: path.join(screenshotDir, name), fullPage: true });
+}
 const meta = {
   grounds: [{ key: "signage_unclear", label: "השילוט לא ברור" }],
   authorities: [{ key: "tel_aviv", label: "עיריית תל אביב-יפו" }],
@@ -39,8 +45,8 @@ const appeal = (status: string, extractionOk: boolean) => ({
   responses: {},
   case_summary: "",
   review: { deadline: null, route: null, rules: [], questions: [], questionnaire: [], warnings: [unknownDeadlineWarning], can_draft: status !== "extracted" },
-  draft: status === "drafted" ? { id: "draft-e2e", version: 1, body: "טיוטה סינתטית לבדיקה בלבד. אין בה מועד הגשה מחושב.",
-    text_hash: hash, citations: [], edited_by_user: false, approved: false, unfilled_placeholders: [] } : null,
+  draft: ["drafted", "approved", "pending_user_submit"].includes(status) ? { id: "draft-e2e", version: 1, body: "טיוטה סינתטית לבדיקה בלבד. אין בה מועד הגשה מחושב.",
+    text_hash: hash, citations: [], edited_by_user: false, approved: ["approved", "pending_user_submit"].includes(status), unfilled_placeholders: [] } : null,
   document: { content_type: "image/png", size_bytes: 512, uploaded_at: "2026-12-09T10:00:00Z",
     purge_after: "2027-03-09T10:00:00Z", deleted: false },
   evidence_documents: [],
@@ -49,10 +55,11 @@ const appeal = (status: string, extractionOk: boolean) => ({
   disclaimer: meta.disclaimer,
 });
 
-async function installApiMock(page: Page, options: { failExtraction?: boolean; legacyResponse?: boolean } = {}) {
+async function installApiMock(page: Page, options: { failExtraction?: boolean; legacyResponse?: boolean; approvedResponse?: boolean } = {}) {
+  const draftRequests: string[] = [];
   let current = options.legacyResponse
     ? appeal("confirmed", true)
-    : options.failExtraction ? appeal("uploaded", false) : appeal("extracted", true);
+    : options.approvedResponse ? appeal("approved", true) : options.failExtraction ? appeal("uploaded", false) : appeal("extracted", true);
   if (options.legacyResponse) {
     delete current.responses;
     delete current.case_summary;
@@ -85,6 +92,7 @@ async function installApiMock(page: Page, options: { failExtraction?: boolean; l
       return route.fulfill({ json: current });
     }
     if (method === "PUT" && url.pathname.endsWith("/answers")) {
+      draftRequests.push("answers");
       current = appeal("confirmed", true);
       current.ground = request.postDataJSON().ground;
       current.facts = request.postDataJSON().facts;
@@ -92,6 +100,7 @@ async function installApiMock(page: Page, options: { failExtraction?: boolean; l
       return route.fulfill({ json: current });
     }
     if (method === "POST" && url.pathname.endsWith("/drafts")) {
+      draftRequests.push("drafts");
       current = appeal("drafted", true);
       return route.fulfill({ json: current });
     }
@@ -99,7 +108,7 @@ async function installApiMock(page: Page, options: { failExtraction?: boolean; l
     return route.fulfill({ status: 404, json: { detail: "Unexpected Appeals request" } });
   });
   await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
-  return { apiErrors };
+  return { apiErrors, draftRequests };
 }
 
 async function captureBrowserErrors(page: Page, testInfo: TestInfo) {
@@ -116,7 +125,7 @@ async function captureBrowserErrors(page: Page, testInfo: TestInfo) {
 
 test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and shows unknown deadline", async ({ page }, testInfo) => {
   const browserErrors = await captureBrowserErrors(page, testInfo);
-  const { apiErrors } = await installApiMock(page);
+  const { apiErrors, draftRequests } = await installApiMock(page);
   await page.goto("/appeals");
   await expect(page.getByRole("heading", { name: appeals.title })).toBeVisible();
   const fixturePath = path.resolve("../benchmarks/appeals/synthetic_v1/documents/ticket-02.png");
@@ -124,33 +133,66 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
   await page.getByLabel(appeals.upload).setInputFiles({ name: "synthetic-ticket.png", mimeType: "image/png", buffer: bytes });
   await page.locator("form button[type='submit']").first().click();
   await expect(page.locator("progress")).toBeVisible();
-  await expect(page.getByText(appeals.stepFields)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "בדקנו את הדוח שלך" })).toBeVisible();
   await expect(page.getByTestId("field-ticket_number").locator("input")).toHaveValue("0000123456");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await screenshot(page, "01-ticket-1440.png");
+  await page.getByText("עריכת פרטי הדוח ופרטי המבקש").click();
+  await screenshot(page, "01b-applicant-1440.png");
 
   await page.getByTestId("field-vehicle_plate").locator("input").fill("12-345-67");
   await page.getByTestId("field-location").locator("input").fill("רחוב דיזנגוף 10, תל אביב");
   await page.getByRole("button", { name: appeals.confirmFields }).click();
   await expect(page.getByTestId("deadline-unknown")).toContainText("לא ניתן לקבוע מועד הגשה");
-  await expect(page.getByText(unknownDeadlineWarning, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(unknownDeadlineWarning, { exact: true })).toHaveCount(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await screenshot(page, "02-circumstances-1280.png");
 
   await page.getByRole("checkbox", { name: "השילוט לא ברור" }).check();
   await page.getByLabel(appeals.facts).fill("התמרור היה מוסתר בעת החניה.");
-  await page.getByRole("button", { name: appeals.saveAnswers }).click();
   await page.getByRole("button", { name: appeals.makeDraft }).click();
   await expect(page.getByLabel(appeals.stepDraft)).toContainText("טיוטה סינתטית");
+  expect(draftRequests).toEqual(["answers", "drafts"]);
   await expect(page.getByLabel(appeals.stepDraft)).not.toContainText("90");
+  await screenshot(page, "03-draft-1280.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await screenshot(page, "04-draft-mobile-390.png");
   await page.screenshot({ path: testInfo.outputPath("appeals-workflow-saved.png"), fullPage: true });
 
   await page.reload();
   await expect(page.getByTestId("appeal-row")).toContainText("0000123456");
   await page.getByRole("button", { name: appeals.open }).click();
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /פרטי הדוח/ }).click();
   await page.getByRole("button", { name: appeals.editTicket }).click();
   await expect(page.getByTestId("field-vehicle_plate").locator("input")).toHaveValue("12-345-67");
   await expect(page.getByTestId("field-location").locator("input")).toHaveValue("רחוב דיזנגוף 10, תל אביב");
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /נוסח הערעור/ }).click();
   await expect(page.getByLabel(appeals.stepDraft)).toContainText("טיוטה סינתטית");
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /נסיבות המקרה/ }).click();
   await expect(page.getByTestId("deadline-unknown")).toBeVisible();
   await expect(apiErrors).toEqual([]);
   expect(await browserErrors()).toEqual([]);
+});
+
+test("Appeals shows the approved submission step and launches only through the local bridge", async ({ page }) => {
+  await installApiMock(page, { approvedResponse: true });
+  const cors = { "Access-Control-Allow-Origin": "http://127.0.0.1:5199", "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Authorization, Content-Type" };
+  await page.route("http://127.0.0.1:8765/challenge", (route) => route.fulfill({ headers: cors, json: { nonce: "synthetic-nonce" } }));
+  let launches = 0;
+  await page.route("http://127.0.0.1:8765/launch", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    launches += 1;
+    expect(route.request().postDataJSON()).toMatchObject({ appeal_id: id, text_hash: hash, nonce: "synthetic-nonce" });
+    return route.fulfill({ status: 202, headers: cors, json: { status: "browser_opening" } });
+  });
+  await page.goto("/appeals");
+  await page.getByRole("button", { name: appeals.open }).click();
+  await expect(page.getByText(appeals.stepSend)).toBeVisible();
+  await screenshot(page, "05-submission-1440.png");
+  await page.getByLabel(appeals.consent).check();
+  await page.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" }).click();
+  await expect.poll(() => launches).toBe(1);
 });
 
 test("Appeals displays failed extraction and still supports manual entry", async ({ page }) => {
@@ -170,9 +212,11 @@ test("Appeals opens a historical confirmed appeal without optional fields", asyn
   await installApiMock(page, { legacyResponse: true });
   await page.goto("/appeals");
   await page.getByRole("button", { name: appeals.open }).click();
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /פרטי הדוח/ }).click();
   await page.getByRole("button", { name: appeals.editTicket }).click();
   await expect(page.getByTestId("field-ticket_number").locator("input")).toHaveValue("0000123456");
   await expect(page.getByTestId("field-authority").locator("select")).toHaveValue("tel_aviv");
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /נסיבות המקרה/ }).click();
   await expect(page.getByTestId("deadline-unknown")).toBeVisible();
   await expect(page.getByLabel(appeals.upload)).toHaveCount(0);
   await expect(page.getByLabel("העלה מסמך תומך")).toHaveCount(0);

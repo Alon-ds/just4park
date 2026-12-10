@@ -147,12 +147,13 @@ async function openWith(appeal: Appeal) {
   render(<AppealsPage />);
   const row = await screen.findByTestId("appeal-row");
   await userEvent.click(within(row).getByRole("button", { name: t.open }));
-  await screen.findByText(t.stepFields);
+  await screen.findByRole("navigation", { name: "שלבי הערעור" });
 }
 
 describe("AppealsPage", () => {
   beforeEach(() => {
     Object.values(api).forEach((f) => f.mockReset());
+    vi.unstubAllGlobals();
     api.meta.mockResolvedValue(meta);
     api.list.mockResolvedValue([]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -166,7 +167,7 @@ describe("AppealsPage", () => {
     await userEvent.upload(screen.getByLabelText(t.upload), file);
     await userEvent.click(screen.getByRole("button", { name: t.upload }));
     expect(api.upload).toHaveBeenCalledWith(file, expect.any(Function));
-    expect(await screen.findByText(t.stepFields)).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "בדקנו את הדוח שלך" })).toBeInTheDocument();
     // Verify every displayed value immediately after upload, without manual entry.
     for (const [key, field] of Object.entries(extracted.fields)) {
       const wrapper = screen.getByTestId(`field-${key}`);
@@ -175,6 +176,27 @@ describe("AppealsPage", () => {
       expect(control).toHaveValue(field.value ?? "");
     }
     expect(api.updateFields).not.toHaveBeenCalled();
+  });
+
+  it("opens the existing appeal after a duplicate upload", async () => {
+    const id = "2e48af8f-c28f-446b-aef1-692efd8319f8";
+    api.upload.mockRejectedValue({ isAxiosError: true, response: { data: { error: { code: "DUPLICATE_APPEAL", details: { existing_appeal_id: id } } } } });
+    api.get.mockResolvedValue({ ...extracted, id });
+    render(<AppealsPage />);
+    const file = new File(["x"], "ticket.png", { type: "image/png" });
+    await userEvent.upload(screen.getByLabelText(t.upload), file);
+    await userEvent.click(screen.getByRole("button", { name: t.upload }));
+    expect(api.get).toHaveBeenCalledWith(id);
+    expect(await screen.findByRole("heading", { name: "בדקנו את הדוח שלך" })).toBeInTheDocument();
+  });
+
+  it("shows field-specific validation errors returned by the API", async () => {
+    await openWith(extracted);
+    api.updateFields.mockRejectedValue({ isAxiosError: true, response: { data: { error: { code: "VALIDATION", message: "Request validation failed", details: { errors: [{ loc: ["body", "applicant_id_number"] }] } } } } });
+    await userEvent.click(screen.getByRole("button", { name: t.confirmFields }));
+    const idField = screen.getByTestId("field-applicant_id_number");
+    expect(await within(idField).findByRole("alert")).toHaveTextContent("ביקורת תקינה");
+    expect(within(idField).getByRole("textbox")).toHaveAttribute("aria-invalid", "true");
   });
 
   it("retries extraction from the stored document", async () => {
@@ -259,6 +281,10 @@ describe("AppealsPage", () => {
       evidence: "אישור",
       review: {
         ...extracted.review,
+        questions: [
+          { key: "questionnaire:paid", text: "האם שולמה חניה?", blocking: true },
+          { key: "questionnaire:payment_evidence", text: "האם יש קבלה?", blocking: true },
+        ],
         questionnaire: [
           { key: "paid", label: "האם שולמה חניה?", input_type: "choice", options: ["yes", "no"], required: true, value: "" },
           { key: "payment_evidence", label: "האם יש קבלה?", input_type: "choice", options: ["yes", "no"], required: true, value: "" },
@@ -277,7 +303,7 @@ describe("AppealsPage", () => {
       "yes",
     );
     await userEvent.click(screen.getByLabelText("תקלה בתשלום באפליקציה"));
-    await userEvent.click(screen.getByRole("button", { name: t.saveAnswers }));
+    await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
     expect(api.updateAnswers).toHaveBeenCalledWith("ap1", {
       ground: "paid",
       grounds: ["paid", "app_failure"],
@@ -287,27 +313,10 @@ describe("AppealsPage", () => {
     });
   });
 
-  it("uploads supporting evidence and refreshes the stored document list", async () => {
+  it("keeps evidence management out of the streamlined workflow", async () => {
     await openWith({ ...extracted, status: "confirmed" });
-    const file = new File(["%PDF-1.4"], "receipt.pdf", { type: "application/pdf" });
-    await userEvent.upload(screen.getByLabelText(heAppeals.uploadEvidence), file);
-    const withEvidence = {
-      ...extracted,
-      status: "confirmed" as const,
-      evidence_documents: [{
-        id: "e1",
-        content_type: "application/pdf",
-        size_bytes: file.size,
-        uploaded_at: extracted.created_at,
-        purge_after: "2027-02-27T10:00:00Z",
-        deleted: false,
-      }],
-    };
-    api.uploadEvidence.mockResolvedValue({ id: "e1" });
-    api.get.mockResolvedValue(withEvidence);
-    await userEvent.click(screen.getByRole("button", { name: heAppeals.uploadEvidence }));
-    expect(api.uploadEvidence).toHaveBeenCalledWith("ap1", file);
-    expect(await screen.findByText(/application\/pdf/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(heAppeals.uploadEvidence)).not.toBeInTheDocument();
+    expect(api.deleteEvidence).not.toHaveBeenCalled();
   });
 
   it("opens a historical confirmed appeal without newer optional response fields", async () => {
@@ -330,7 +339,7 @@ describe("AppealsPage", () => {
     } as unknown as Appeal;
 
     await openWith(historical);
-
+    await userEvent.click(within(screen.getByRole("navigation", { name: "שלבי הערעור" })).getByRole("button", { name: /פרטי הדוח/ }));
     await userEvent.click(screen.getByRole("button", { name: t.editTicket }));
 
     expect(screen.getByDisplayValue("12345678")).toBeInTheDocument();
@@ -338,6 +347,7 @@ describe("AppealsPage", () => {
     expect(screen.queryByRole("heading", { name: heAppeals.supportingEvidence })).toBeNull();
     expect(screen.queryByLabelText(heAppeals.uploadEvidence)).toBeNull();
     expect(screen.getByTestId("field-ticket_number")).toHaveTextContent(t.fieldStatus.valid);
+    await userEvent.click(within(screen.getByRole("navigation", { name: "שלבי הערעור" })).getByRole("button", { name: /נסיבות המקרה/ }));
     expect(screen.getByTestId("deadline-unknown")).toBeInTheDocument();
   });
 
@@ -346,7 +356,6 @@ describe("AppealsPage", () => {
     expect(screen.queryByTestId("placeholders")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: t.approve })).toBeEnabled();
     expect(screen.queryByTestId("deadline")).not.toBeInTheDocument();
-    expect(screen.getByTestId("deadline-unknown")).toHaveTextContent(/לא ניתן לקבוע מועד הגשה/);
     const box = screen.getByRole("textbox", { name: t.stepDraft });
     await userEvent.clear(box);
     await userEvent.type(box, "\u05dc\u05db\u05d1\u05d5\u05d3 \u05d9\u05e9\u05e8\u05d0\u05dc");
@@ -365,15 +374,48 @@ describe("AppealsPage", () => {
       review: { ...extracted.review, can_draft: true },
     };
     await openWith(confirmedAppeal);
+    api.updateAnswers.mockResolvedValue(confirmedAppeal);
     api.createDraft.mockResolvedValue(drafted);
     await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
+    expect(api.updateAnswers).toHaveBeenCalledWith("ap1", {
+      ground: "signage_unclear",
+      grounds: ["signage_unclear"],
+      facts: "פרטי המקרה",
+      evidence: "",
+      responses: {},
+    });
     expect(api.createDraft).toHaveBeenCalledWith("ap1", "bedrock");
     expect(await screen.findByText(t.draftDeterministic)).toBeInTheDocument();
   });
 
+  it("saves current answers and shows blocking questions before requesting a draft", async () => {
+    const confirmedAppeal: Appeal = {
+      ...extracted,
+      status: "confirmed",
+      ground: "signage_unclear",
+      facts: "",
+      review: { ...extracted.review, can_draft: false },
+    };
+    await openWith(confirmedAppeal);
+    const blocked = {
+      ...confirmedAppeal,
+      review: {
+        ...confirmedAppeal.review,
+        questions: [{ key: "facts", text: "מה קרה בפועל?", blocking: true }],
+      },
+    };
+    api.updateAnswers.mockResolvedValue(blocked);
+
+    await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
+
+    expect(api.updateAnswers).toHaveBeenCalledOnce();
+    expect(await within(screen.getByTestId("questions")).findByText("מה קרה בפועל?")).toBeInTheDocument();
+    expect(api.createDraft).not.toHaveBeenCalled();
+  });
+
   it("offers the Tel Aviv form and keeps manual confirmation behind explicit consent", async () => {
     await openWith(approved);
-    const prepare = screen.getByRole("button", { name: "המשכתי לטופס העירייה, להזנת אסמכתא" });
+    const prepare = screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" });
     expect(prepare).toBeDisabled();
     expect(screen.getByText(t.sendIntro)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /טופס ביטול דוח חניה בעיריית תל אביב-יפו/ })).toHaveAttribute(
@@ -383,14 +425,18 @@ describe("AppealsPage", () => {
     expect(screen.queryByText(/pip install playwright/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: t.download })).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText(t.consent));
-    api.autofill.mockResolvedValue({ version: 1, never_submit: true, fields: [] });
+    vi.stubGlobal("localStorage", { getItem: () => "test-token" });
+    const bridgeFetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "one-time-test-nonce" }) })
+      .mockResolvedValueOnce({ ok: true });
+    vi.stubGlobal("fetch", bridgeFetch);
     api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "authority" });
     await userEvent.click(prepare);
-    expect(api.autofill).toHaveBeenCalledWith("ap1", {
-      text_hash: HASH,
-      target: "authority",
-      confirm: true,
-    });
+    expect(bridgeFetch).toHaveBeenCalledWith("http://127.0.0.1:8765/launch", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH }),
+    }));
+    expect(api.autofill).not.toHaveBeenCalled();
 
     const report = await screen.findByRole("button", { name: t.report });
     expect(report).toBeDisabled();
@@ -406,5 +452,17 @@ describe("AppealsPage", () => {
     await userEvent.click(report);
     expect(api.markSubmitted).toHaveBeenCalledWith("ap1", "DEMO-123456", expect.any(String));
     expect(await screen.findByTestId("submitted")).toHaveTextContent("DEMO-123456");
+  });
+
+  it("explains when live municipal data transfer is disabled", async () => {
+    await openWith(approved);
+    vi.stubGlobal("localStorage", { getItem: () => "test-token" });
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "test-nonce" }) })
+      .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "live_transfer_disabled" }) }));
+    await userEvent.click(screen.getByLabelText(t.consent));
+    await userEvent.click(screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("נדרש אישור להעברת פרטים אישיים");
+    expect(api.get).toHaveBeenCalledOnce();
   });
 });

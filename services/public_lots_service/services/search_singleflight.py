@@ -96,6 +96,7 @@ class SearchReplay:
         operation: Callable[[], Awaitable[T]],
         *,
         refresh: bool = False,
+        ttl_for_result: Callable[[T], float] | None = None,
     ) -> T:
         async with self._lock:
             now = self._clock()
@@ -109,12 +110,18 @@ class SearchReplay:
 
         async def execute() -> T:
             result = await operation()
+            ttl = (
+                self._ttl
+                if ttl_for_result is None
+                else min(self._ttl, max(0.0, ttl_for_result(result)))
+            )
             async with self._lock:
                 self._expire(self._clock())
-                self._completed[key] = (self._clock() + self._ttl, _copy_result(result))
-                self._completed.move_to_end(key)
-                while len(self._completed) > self._max_entries:
-                    self._completed.popitem(last=False)
+                if ttl > 0:
+                    self._completed[key] = (self._clock() + ttl, _copy_result(result))
+                    self._completed.move_to_end(key)
+                    while len(self._completed) > self._max_entries:
+                        self._completed.popitem(last=False)
             return result
 
         return await self._inflight.run(key, execute)

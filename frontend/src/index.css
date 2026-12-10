@@ -319,6 +319,32 @@ button.secondary:disabled:hover { background: #fff; }
 
 /* Appeals: Hebrew body text in textareas, not the browser monospace default */
 textarea.letter { font-family: inherit; line-height: 1.6; text-align: right; }
+.appeals-page { max-width: 1100px; }
+.appeals-progress { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; }
+.appeals-progress button { background: #fff; color: var(--muted); border: 1px solid var(--border); text-align: right; font-weight: 500; }
+.appeals-progress button.active { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); }
+.appeals-progress button:disabled { opacity: .6; cursor: default; }
+.appeals-progress button span { display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--grey-soft); margin-inline-end: .3rem; }
+.appeals-progress button.active span { background: var(--primary); color: #fff; }
+.appeals-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(220px, 3fr); align-items: start; gap: 1rem; }
+.appeals-layout.stage-one { grid-template-columns: 1fr; }
+.appeals-main { min-width: 0; }
+.appeals-sidebar { border: 1px solid var(--border); border-radius: var(--radius-card); padding: 1rem; background: #fff; }
+.appeals-sidebar[hidden] { display: none; }
+.appeals-fields { border-top: 1px solid var(--border); padding-top: .7rem; }
+.appeals-fields summary { color: var(--primary); cursor: pointer; font-weight: 600; margin-bottom: .7rem; }
+.appeals-ticket-summary { display: grid; gap: .45rem; margin: 0; }
+.appeals-ticket-summary div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; padding-block: .3rem; border-bottom: 1px solid var(--border); }
+.appeals-ticket-summary div:last-child { border-bottom: 0; }
+.appeals-ticket-summary dt { color: var(--muted); }
+.appeals-ticket-summary dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 767px) {
+  .appeals-layout { grid-template-columns: 1fr; }
+  .appeals-sidebar { order: -1; }
+  .appeals-progress { gap: .25rem; }
+  .appeals-progress button { padding: .35rem; font-size: .75rem; text-align: center; }
+  .appeals-progress button span { display: block; margin: 0 auto .15rem; }
+}
 /* Gate camera demo */
 .gate-frame { position: relative; width: 100%; max-width: 760px; }
 .gate-frame img { display: block; width: 100%; height: auto; border-radius: 8px; }

@@ -24,6 +24,7 @@ from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
 from services.public_lots_service.services.occupancy_provider import (
+    STALE_AFTER,
     OccupancyReading,
     get_occupancies,
     get_occupancy,
@@ -290,6 +291,28 @@ def _availability_source(source: str) -> AvailabilitySource:
     )
 
 
+def _search_response_replay_ttl_seconds(response: SearchResponseV2) -> float:
+    """Never replay live occupancy beyond its current-reading freshness window."""
+    current_readings = [
+        item.current_occupancy
+        for item in [*response.recommendations, *response.unknown_price_alternatives]
+    ]
+    live_readings = [
+        reading for reading in current_readings if reading.source == AvailabilitySource.live
+    ]
+    if not live_readings:
+        return settings.SEARCH_V2_REPLAY_TTL_SECONDS
+    if any(item.observed_at is None for item in live_readings):
+        return 0.0
+    remaining = min(
+        (item.observed_at + STALE_AFTER - response.generated_at).total_seconds()
+        for item in live_readings
+        if item.observed_at is not None
+    )
+    # Leave a small margin for serialization and scheduling at the boundary.
+    return max(0.0, min(settings.SEARCH_V2_REPLAY_TTL_SECONDS, remaining - 0.25))
+
+
 @router.post("/search/v2", response_model=SearchResponseV2)
 async def search_v2(
     body: SearchRequestV2,
@@ -311,6 +334,7 @@ async def search_v2(
         key,
         lambda: _search_v2_execute(body=body, user=user, session=session),
         refresh=x_search_refresh,
+        ttl_for_result=_search_response_replay_ttl_seconds,
     )
 
 

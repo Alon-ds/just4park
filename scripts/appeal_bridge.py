@@ -1,0 +1,148 @@
+"""Local, visible Appeals browser launcher. Run on the owner's Mac, never in Docker.
+
+The bridge accepts only the local Just4Park origin, obtains an approved package from
+the authenticated Appeals API, and never accepts a URL, command, or package from a caller.
+It does not submit municipal forms.
+"""
+
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from scripts import appeal_autofill
+
+ORIGIN = "http://127.0.0.1:5199"
+APPEALS_API = "http://127.0.0.1:8005/v1/appeals"
+HOST = "127.0.0.1"
+PORT = 8765
+NONCE_LIFETIME = 30
+_nonces: dict[str, float] = {}
+_active: set[str] = set()
+_lock = threading.Lock()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, _format: str, *_args: object) -> None:
+        # Never log URLs, tokens, private appeal text, or applicant details.
+        pass
+
+    def _reply(self, status: int, body: dict[str, object]) -> None:
+        data = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Access-Control-Allow-Origin", ORIGIN)
+        self.send_header("Vary", "Origin")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _trusted(self) -> bool:
+        return self.headers.get("Origin") == ORIGIN and self.client_address[0] == HOST
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        if not self._trusted() or self.path not in {"/challenge", "/launch"}:
+            self.send_error(403)
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", ORIGIN)
+        self.send_header("Access-Control-Allow-Methods", "POST")
+        self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+        self.send_header("Access-Control-Max-Age", "0")
+        self.end_headers()
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._trusted():
+            self._reply(403, {"error": "origin_rejected"})
+            return
+        if self.path == "/challenge":
+            with _lock:
+                now = time.monotonic()
+                for key, expiry in list(_nonces.items()):
+                    if expiry <= now:
+                        del _nonces[key]
+                nonce = secrets.token_urlsafe(32)
+                _nonces[nonce] = now + NONCE_LIFETIME
+            self._reply(200, {"nonce": nonce, "expires_in": NONCE_LIFETIME})
+            return
+        if self.path != "/launch":
+            self._reply(404, {"error": "not_found"})
+            return
+        if os.environ.get("APPEALS_BRIDGE_LIVE_ENABLED") != "true":
+            self._reply(403, {"error": "live_transfer_disabled"})
+            return
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or not 0 < int(length) <= 2048:
+            self._reply(400, {"error": "invalid_request"})
+            return
+        try:
+            body = json.loads(self.rfile.read(int(length)))
+            appeal_id = str(uuid.UUID(body["appeal_id"]))
+            text_hash = body["text_hash"]
+            nonce = body["nonce"]
+            bearer = self.headers.get("Authorization", "")
+            if not isinstance(text_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", text_hash):
+                raise ValueError
+            if not isinstance(nonce, str) or not bearer.startswith("Bearer ") or len(bearer) > 4096:
+                raise ValueError
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+            self._reply(400, {"error": "invalid_request"})
+            return
+        with _lock:
+            expiry = _nonces.pop(nonce, 0.0)
+            if expiry <= time.monotonic():
+                self._reply(409, {"error": "authorization_expired_or_replayed"})
+                return
+            if appeal_id in _active:
+                self._reply(409, {"error": "already_open"})
+                return
+            _active.add(appeal_id)
+        try:
+            payload = json.dumps({"text_hash": text_hash, "target": "authority", "confirm": True}).encode()
+            request = Request(
+                f"{APPEALS_API}/{appeal_id}/autofill", data=payload, method="POST",
+                headers={"Authorization": bearer, "Content-Type": "application/json"},
+            )
+            with urlopen(request, timeout=12) as response:  # noqa: S310 - fixed loopback URL
+                package = json.load(response)
+            if package.get("text_hash") != text_hash or package.get("is_demo") is not False or not package.get("never_submit"):
+                raise ValueError("invalid approved package")
+            if not appeal_autofill.allowed_url(str(package.get("start_url", "")), demo=False):
+                raise ValueError("unapproved municipal origin")
+        except (HTTPError, URLError, ValueError, TimeoutError, json.JSONDecodeError):
+            with _lock:
+                _active.discard(appeal_id)
+            self._reply(502, {"error": "approved_package_unavailable"})
+            return
+
+        def launch() -> None:
+            try:
+                appeal_autofill.run(package, headless=False)
+            finally:
+                with _lock:
+                    _active.discard(appeal_id)
+
+        threading.Thread(target=launch, name="appeal-visible-browser", daemon=True).start()
+        self._reply(202, {"status": "browser_opening"})
+
+
+def main() -> None:
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    print(f"Appeals local browser bridge listening on {HOST}:{PORT}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

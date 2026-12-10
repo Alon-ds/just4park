@@ -186,7 +186,7 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         if name in body.model_fields_set:
             values[name] = getattr(body, name)
     if body.violation_date > clock.utcnow().date():
-        raise AppError(VALIDATION, "violation_date is in the future", 422)
+        raise AppError(VALIDATION, "violation_date is in the future", 422, {"field": "violation_date"})
 
     dup = await session.execute(
         select(Appeal.id).where(
@@ -202,6 +202,7 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         raise _duplicate(dup_id)
 
     old = appeal.fields or {}
+    changed_facts = any((old.get(name) or {}).get("value") != value for name, value in values.items())
     new_fields: dict[str, Any] = {}
     for name, value in values.items():
         prev = old.get(name) or {}
@@ -232,8 +233,13 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
     appeal.authority = authority
     appeal.violation_date = body.violation_date
     appeal.violation_reason = values["violation_reason"]
-    # Any approval was for a letter built from the old facts.
-    appeal.status = AppealStatus.CONFIRMED
+    # An unchanged reconfirmation must preserve an approved draft.
+    if changed_facts or appeal.status in (AppealStatus.UPLOADED, AppealStatus.EXTRACTED):
+        if changed_facts:
+            draft = await current_draft(session, appeal.id)
+            if draft:
+                draft.approved_at = None
+        appeal.status = AppealStatus.CONFIRMED
     try:
         await session.commit()
     except IntegrityError as exc:
@@ -302,6 +308,14 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
             item.input_type == "choice" and answer and answer not in item.options
         ):
             raise AppError(VALIDATION, "Invalid questionnaire answer", 422, {"field": key})
+    previous_answers = appeal.answers or {}
+    changed_facts = (
+        appeal.ground != selected[0]
+        or previous_answers.get("grounds", [appeal.ground] if appeal.ground else []) != selected
+        or (appeal.user_facts or "") != body.facts
+        or str(previous_answers.get("evidence") or "") != body.evidence.strip()
+        or (previous_answers.get("responses") or {}) != body.responses
+    )
     appeal.ground = selected[0]
     appeal.user_facts = body.facts or None
     appeal.answers = {
@@ -310,7 +324,12 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
         "evidence": body.evidence.strip(),
         "responses": body.responses,
     }
-    if appeal.status in (AppealStatus.DRAFTED, AppealStatus.APPROVED):
+    if changed_facts and appeal.status in (
+        AppealStatus.DRAFTED, AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT,
+    ):
+        draft = await current_draft(session, appeal.id)
+        if draft:
+            draft.approved_at = None
         appeal.status = AppealStatus.CONFIRMED
     await session.commit()
     return appeal

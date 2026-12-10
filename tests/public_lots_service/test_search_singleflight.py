@@ -1,4 +1,6 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 
@@ -115,3 +117,50 @@ async def test_replay_refresh_bypasses_completed_result_but_keeps_singleflight()
     assert await replay.run("k", operation, refresh=True) == 2
     assert await replay.run("k", operation) == 2
     assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_replay_result_ttl_can_expire_before_the_default_bound() -> None:
+    from services.public_lots_service.services.search_singleflight import SearchReplay
+
+    now = [100.0]
+    replay = SearchReplay(ttl_seconds=8, max_entries=2, clock=lambda: now[0])
+    calls = 0
+
+    async def operation() -> dict[str, float]:
+        nonlocal calls
+        calls += 1
+        return {"freshness_deadline_seconds": 2.0}
+
+    def ttl(result: dict[str, float]) -> float:
+        return result["freshness_deadline_seconds"]
+
+    assert await replay.run("same-logical-search", operation, ttl_for_result=ttl) == {
+        "freshness_deadline_seconds": 2.0
+    }
+    now[0] = 101.9
+    await replay.run("same-logical-search", operation, ttl_for_result=ttl)
+    assert calls == 1
+    now[0] = 102.1
+    await replay.run("same-logical-search", operation, ttl_for_result=ttl)
+    assert calls == 2
+
+
+def test_search_replay_ttl_stops_before_live_occupancy_becomes_stale() -> None:
+    from services.public_lots_service.routes.lots import _search_response_replay_ttl_seconds
+    from services.shared.schemas.search_v2 import AvailabilitySource
+
+    generated_at = datetime(2030, 1, 1, tzinfo=UTC)
+    live = SimpleNamespace(
+        current_occupancy=SimpleNamespace(
+            source=AvailabilitySource.live,
+            observed_at=generated_at - timedelta(minutes=9, seconds=59),
+        )
+    )
+    response = SimpleNamespace(
+        recommendations=[live], unknown_price_alternatives=[], generated_at=generated_at
+    )
+    assert _search_response_replay_ttl_seconds(response) == pytest.approx(0.75)
+
+    live.current_occupancy.observed_at = None
+    assert _search_response_replay_ttl_seconds(response) == 0

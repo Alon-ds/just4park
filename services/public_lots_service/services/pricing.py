@@ -283,6 +283,16 @@ def _calculate_published_estimate(
         for candidate in tariff.pricing_windows:
             if candidate is window or not _window_matches(candidate, boundary):
                 continue
+            candidate_amounts = (
+                candidate.hourly_agorot,
+                candidate.first_hour_agorot,
+                candidate.fixed_entry_agorot,
+            )
+            if not any(
+                isinstance(amount, int) and not isinstance(amount, bool) and amount >= 0
+                for amount in candidate_amounts
+            ):
+                continue
             other_rate = (
                 candidate.hourly_agorot,
                 candidate.first_hour_agorot,

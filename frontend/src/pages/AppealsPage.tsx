@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { errorMessage } from "../api/client";
+import axios from "axios";
+import { errorMessage, getToken } from "../api/client";
 import { appealsApi } from "../api/services";
 import { he } from "../i18n/he";
 import { heAppeals } from "../i18n/heAppeals";
@@ -41,6 +42,49 @@ function formatDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
+function appealError(error: unknown): { code?: string; details?: unknown; message?: string } | null {
+  if (!axios.isAxiosError(error)) return null;
+  const body = error.response?.data as { error?: { code?: string; details?: unknown; message?: string } } | undefined;
+  return body?.error ?? null;
+}
+
+function duplicateAppealId(error: unknown): string | null {
+  const response = appealError(error);
+  if (response?.code !== "DUPLICATE_APPEAL") return null;
+  const details = response.details as { existing_appeal_id?: unknown } | null;
+  const id = details?.existing_appeal_id;
+  return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : null;
+}
+
+function fieldValidationErrors(error: unknown): Record<string, string> {
+  const response = appealError(error);
+  if (response?.code !== "VALIDATION") return {};
+  const details = response.details as { errors?: unknown; field?: unknown } | null;
+  const messages: Record<string, string> = {
+    ticket_number: "מספר הדוח חייב להכיל 5–15 ספרות.",
+    authority: "יש לבחור רשות נתמכת.",
+    violation_date: "יש להזין תאריך עבירה תקין.",
+    violation_time: "יש להזין שעה תקינה בפורמט HH:MM.",
+    violation_reason: "יש להשלים את סיבת הדוח.",
+    payment_deadline: "יש להזין תאריך תשלום תקין.",
+    applicant_id_number: "מספר תעודת הזהות חייב להכיל תשע ספרות וביקורת תקינה.",
+  };
+  const found: Record<string, string> = {};
+  if (typeof details?.field === "string" && details.field in messages) {
+    found[details.field] = details.field === "violation_date" && response.message === "violation_date is in the future"
+      ? "תאריך העבירה אינו יכול להיות בעתיד."
+      : messages[details.field];
+  }
+  if (!Array.isArray(details?.errors)) return found;
+  for (const item of details.errors) {
+    if (!item || typeof item !== "object" || !("loc" in item)) continue;
+    const loc = (item as { loc: unknown }).loc;
+    const key = Array.isArray(loc) ? loc.at(-1) : null;
+    if (typeof key === "string" && key in messages) found[key] = messages[key];
+  }
+  return found;
+}
+
 export function AppealsPage() {
   const [meta, setMeta] = useState<AppealsMeta | null>(null);
   const [list, setList] = useState<AppealSummary[]>([]);
@@ -49,6 +93,7 @@ export function AppealsPage() {
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const actionInFlight = useRef(false);
 
   const loadList = useCallback(async () => {
     try {
@@ -64,6 +109,8 @@ export function AppealsPage() {
   }, [loadList]);
 
   async function run(fn: () => Promise<Appeal | void>) {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError(null);
     try {
@@ -72,13 +119,15 @@ export function AppealsPage() {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   }
 
   async function onUpload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!file) return;
+    if (!file || actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setError(null);
     setUploadProgress(0);
@@ -87,15 +136,26 @@ export function AppealsPage() {
       setAppeal(created);
       void loadList();
     } catch (err) {
+      const existingId = duplicateAppealId(err);
+      if (existingId) {
+        try {
+          setAppeal(await appealsApi.get(existingId));
+          void loadList();
+          return;
+        } catch {
+          // Preserve the original duplicate message if the existing appeal cannot be opened.
+        }
+      }
       setError(errorMessage(err));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
       setUploadProgress(null);
     }
   }
 
   return (
-    <section className="stack narrow wide">
+    <section className="stack narrow appeals-page">
       <h1>{t.title}</h1>
       <p className="warning" role="note">
         {meta?.disclaimer ?? appeal?.disclaimer}
@@ -187,9 +247,13 @@ interface FlowProps {
 function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
   const locked = appeal.status === "submitted_by_user" || appeal.status === "cancelled";
   const fieldsConfirmed = !["uploaded", "extracted"].includes(appeal.status);
+  const completedStage = appeal.draft?.approved ? 4 : appeal.draft ? 3 : fieldsConfirmed ? 2 : 1;
+  const [stage, setStage] = useState(completedStage);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [editFields, setEditFields] = useState(!fieldsConfirmed);
   useEffect(() => { if (fieldsConfirmed) setEditFields(false); }, [fieldsConfirmed, appeal.id]);
+  useEffect(() => { setStage(completedStage); }, [appeal.id, appeal.status, appeal.draft?.id, completedStage]);
+  const stages = ["פרטי הדוח", "נסיבות המקרה", "נוסח הערעור", "הגשה לעירייה"];
   return (
     <>
       <div className="row">
@@ -210,18 +274,38 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
           </button>
         </div>
       )}
-      {editFields || !fieldsConfirmed ? (
-        <FieldsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />
-      ) : (
-        <section className="card stack" aria-label={t.stepFields}>
-          <h2>{t.stepFields}</h2>
-          <p>{t.ticketSummary(appeal.fields.ticket_number?.value ?? "—", appeal.fields.violation_reason?.value ?? "—")}</p>
-          <button type="button" className="link" disabled={locked} onClick={() => setEditFields(true)}>{t.editTicket}</button>
-        </section>
-      )}
-      {fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />}
-      {appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} />}
-      {appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
+      <nav className="appeals-progress" aria-label="שלבי הערעור">
+        {stages.map((label, index) => (
+          <button key={label} type="button" className={stage === index + 1 ? "active" : ""}
+            aria-current={stage === index + 1 ? "step" : undefined}
+            disabled={index + 1 > completedStage}
+            onClick={() => { setStage(index + 1); if (index === 0) setEditFields(false); }}>
+            <span>{index + 1}</span> {label}
+          </button>
+        ))}
+      </nav>
+      <div className={`appeals-layout ${stage === 1 ? "stage-one" : ""}`}>
+        <main className="appeals-main">
+          {stage === 1 && (editFields || !fieldsConfirmed ? (
+            <FieldsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />
+          ) : (
+            <section className="card stack" aria-label={t.stepFields}>
+              <h2>בדקנו את הדוח שלך</h2>
+              <p className="muted">מילאנו באופן אוטומטי את הפרטים שזוהו בדוח.</p>
+              <TicketSummary appeal={appeal} />
+              <button type="button" className="secondary" disabled={locked} onClick={() => setEditFields(true)}>{t.editTicket}</button>
+              <button type="button" disabled={locked} onClick={() => setStage(2)}>אישור הפרטים והמשך</button>
+            </section>
+          ))}
+          {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />}
+          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} />}
+          {stage === 4 && appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
+        </main>
+        <aside className="appeals-sidebar" aria-label="סיכום הדוח" hidden={stage === 1}>
+          <TicketSummary appeal={appeal} />
+          <p className="muted small">שלב {stage} מתוך 4</p>
+        </aside>
+      </div>
       {!locked && (
         confirmCancel ? (
           <div className="warning row" role="alertdialog" aria-label={t.cancelConfirm}>
@@ -252,12 +336,28 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
   );
 }
 
+function TicketSummary({ appeal }: { appeal: Appeal }) {
+  const fields = appeal.fields;
+  const labels: [string, string][] = [
+    ["authority", "רשות"], ["ticket_number", "מספר דוח"], ["vehicle_plate", "מספר רכב"],
+    ["amount", "סכום"], ["violation_date", "תאריך"], ["violation_time", "שעה"],
+    ["location", "מיקום"], ["violation_reason", "סיבת הדוח"],
+  ];
+  return <dl className="appeals-ticket-summary">{labels.map(([key, label]) => (
+    <div key={key}><dt>{label}</dt><dd>{key === "authority" && fields[key]?.value === "tel_aviv" ? "עיריית תל אביב-יפו" : fields[key]?.value || "—"}</dd></div>
+  ))}</dl>;
+}
+
 function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   const initial = useMemo(
     () => Object.fromEntries([...FIELD_ORDER, ...APPLICANT_FIELDS.map(([key]) => key)].map((k) => [k, appeal.fields[k]?.value ?? ""])) as Record<string, string>,
     [appeal.fields],
   );
   const [values, setValues] = useState(initial);
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState(
+    !appeal.extraction_ok || [...REQUIRED].some((key) => !appeal.fields[key]?.value),
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const previousId = useRef(appeal.id);
   const previousServerValues = useRef(initial);
@@ -291,8 +391,10 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       className="card stack"
       onSubmit={(e) => {
         e.preventDefault();
-        void run(() =>
-          appealsApi.updateFields(appeal.id, {
+        setValidationErrors({});
+        void run(async () => {
+          try {
+            return await appealsApi.updateFields(appeal.id, {
             ticket_number: values.ticket_number.replace(/\D/g, ""),
             authority: values.authority,
             violation_date: values.violation_date,
@@ -310,14 +412,23 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             vehicle_owner_name: values.vehicle_owner_name || null,
             applicant_phone: values.applicant_phone || null,
             applicant_email: values.applicant_email || null,
-          }),
-        );
+            });
+          } catch (error) {
+            setValidationErrors(fieldValidationErrors(error));
+            throw error;
+          }
+        });
       }}
     >
-      <h2>{t.stepFields}</h2>
+      <h2>בדקנו את הדוח שלך</h2>
+      <p className="muted">מילאנו באופן אוטומטי את הפרטים שזוהו בדוח.</p>
+      <TicketSummary appeal={appeal} />
       <p className="muted" role="status">
         {t.populatedFields(FIELD_ORDER.filter((key) => Boolean(values[key])).length, FIELD_ORDER.length)}
       </p>
+      <details className="appeals-fields" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
+        <summary>עריכת פרטי הדוח ופרטי המבקש</summary>
+        <div className="stack">
       {FIELD_ORDER.map((k) => {
         const f = appeal.fields[k];
         const isMissingRequired = REQUIRED.has(k) && !values[k];
@@ -362,8 +473,10 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
                 required={REQUIRED.has(k)}
                 dir={k === "ticket_number" || k === "vehicle_plate" ? "ltr" : undefined}
                 onChange={(e) => setValues({ ...values, [k]: e.target.value })}
+                aria-invalid={Boolean(validationErrors[k])}
               />
             )}
+            {validationErrors[k] && <span className="error small" role="alert">{validationErrors[k]}</span>}
           </label>
         );
       })}
@@ -378,9 +491,13 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             dir={key === "applicant_id_number" || key === "applicant_phone" || key === "applicant_email" ? "ltr" : undefined}
             pattern={key === "applicant_id_number" ? "[0-9]{9}" : undefined}
             onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+            aria-invalid={Boolean(validationErrors[key])}
           />
+          {validationErrors[key] && <span className="error small" role="alert">{validationErrors[key]}</span>}
         </label>
       ))}
+        </div>
+      </details>
       {appeal.review.warnings.includes("applicant_owner_mismatch") && (
         <p className="warning" role="alert">שם בעל הרכב שונה משם המבקש. יש לבדוק מי מגיש את הבקשה.</p>
       )}
@@ -445,7 +562,6 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
   const [facts, setFacts] = useState(appeal.facts ?? "");
   const [evidence, setEvidence] = useState(appeal.evidence ?? "");
   const [responses, setResponses] = useState<Record<string, string>>(appeal.responses ?? {});
-  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   useEffect(() => {
     setGrounds(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []));
     setFacts(appeal.facts ?? "");
@@ -454,10 +570,14 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
   }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses]);
   const rv = appeal.review;
   const questionnaire = rv.questionnaire ?? [];
-  const evidenceDocuments = appeal.evidence_documents;
+  const requiredQuestions = questionnaire.filter((item) =>
+    rv.questions.some((question) => question.blocking && question.key === `questionnaire:${item.key}`),
+  );
+  const answersPayload = () => ({ ground: grounds[0], grounds, facts, evidence, responses });
   return (
     <div className="card stack">
-      <h2>{t.stepQuestions}</h2>
+      <h2>ספר לנו מה קרה</h2>
+      <p className="muted">אין צורך לנסח בשפה משפטית. תאר את האירוע במילים שלך.</p>
       {rv.deadline && (
         <p className={rv.deadline.status === "ok" ? "note" : "warning"} data-testid="deadline">
           {t.deadline}: {formatDate(rv.deadline.deadline)} ·{" "}
@@ -469,7 +589,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           {t.deadlineUnknown}
         </p>
       )}
-      {rv.warnings.filter((w) => w !== t.deadlineUnknown).map((w) => (
+      {rv.warnings.filter((w) => !w.startsWith("לא ניתן לקבוע מועד הגשה")).map((w) => (
         <p key={w} className="warning">
           {w}
         </p>
@@ -488,7 +608,11 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
-          void run(() => appealsApi.updateAnswers(appeal.id, { ground: grounds[0], grounds, facts, evidence, responses }));
+          void run(async () => {
+            const updated = await appealsApi.updateAnswers(appeal.id, answersPayload());
+            if (!updated.review.can_draft) return updated;
+            return appealsApi.createDraft(appeal.id, meta.drafting_provider ?? "deterministic");
+          });
         }}
       >
         <fieldset>
@@ -526,11 +650,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           <span className="label">מה קרה בפועל?</span>
           <textarea className="letter" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} />
         </label>
-        <label>
-          <span className="label">{t.evidence}</span>
-          <input value={evidence} onChange={(e) => setEvidence(e.target.value)} />
-        </label>
-        {questionnaire.map((question) => (
+        {requiredQuestions.map((question) => (
           <label key={question.key} data-testid={`questionnaire-${question.key}`}>
             <span className="label">{question.label}{question.required ? " *" : ""}</span>
             {question.input_type === "choice" ? (
@@ -562,72 +682,8 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
             <pre>{appeal.case_summary}</pre>
           </div>
         )}
-        {evidenceDocuments && <section className="stack" aria-label={heAppeals.supportingEvidence}>
-          <h3>{heAppeals.supportingEvidence}</h3>
-          <label>
-            <span className="label">{heAppeals.uploadEvidence}</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,application/pdf"
-              onChange={(event) => setEvidenceFile(event.target.files?.[0] ?? null)}
-            />
-          </label>
-          <button
-            type="button"
-            disabled={busy || !evidenceFile}
-            onClick={() => {
-              if (!evidenceFile) return;
-              void run(async () => {
-                await appealsApi.uploadEvidence(appeal.id, evidenceFile);
-                setEvidenceFile(null);
-                return appealsApi.get(appeal.id);
-              });
-            }}
-          >
-            {heAppeals.uploadEvidence}
-          </button>
-          {evidenceDocuments.map((document) => (
-            <div className="row" key={document.id}>
-              <span>{document.content_type} · {Math.ceil(document.size_bytes / 1024)} KB</span>
-              {document.deleted ? (
-                <span className="muted small">{t.fileDeleted}</span>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => void run(async () => {
-                      const blob = await appealsApi.getEvidence(appeal.id, document.id);
-                      window.open(URL.createObjectURL(blob), "_blank", "noopener");
-                    })}
-                  >
-                    {t.viewFile}
-                  </button>
-                  <button
-                    type="button"
-                    className="link"
-                    onClick={() => void run(async () => {
-                      await appealsApi.deleteEvidence(appeal.id, document.id);
-                      return appealsApi.get(appeal.id);
-                    })}
-                  >
-                    {heAppeals.deleteEvidence}
-                  </button>
-                </>
-              )}
-            </div>
-          ))}
-          <p className="muted small">{heAppeals.evidenceUploaded}</p>
-        </section>}
         <div className="booking-actions">
-            <button type="submit" disabled={busy || grounds.length === 0}>
-            {t.saveAnswers}
-          </button>
-          <button
-            type="button"
-            disabled={busy || !rv.can_draft}
-            onClick={() => run(() => appealsApi.createDraft(appeal.id, meta.drafting_provider ?? "deterministic"))}
-          >
+          <button type="submit" disabled={busy || grounds.length === 0}>
             {busy ? t.draftingProgress : t.makeDraft}
           </button>
         </div>
@@ -735,12 +791,12 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
 
 function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
-  const target = "authority" as const;
   const [copyMsg, setCopyMsg] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [prepared, setPrepared] = useState(appeal.status === "pending_user_submit");
   const [ref, setRef] = useState("");
   const [reportConsent, setReportConsent] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
   const [key] = useState(newKey);
 
   async function copyDraft() {
@@ -773,6 +829,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו
       </a>
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
+      <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}
       </button>
@@ -783,20 +840,35 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       <button
         type="button"
         disabled={busy || !consent || prepared}
-        onClick={() =>
-          run(async () => {
-            await appealsApi.autofill(appeal.id, {
-              text_hash: draft.text_hash,
-              target,
-              confirm: true,
+        onClick={() => void run(async () => {
+          setLaunchError(null);
+          try {
+            const token = getToken();
+            if (!token) throw new Error("missing_token");
+            const challenge = await fetch("http://127.0.0.1:8765/challenge", { method: "POST" });
+            if (!challenge.ok) throw new Error("bridge_unavailable");
+            const { nonce } = await challenge.json() as { nonce: string };
+            const launch = await fetch("http://127.0.0.1:8765/launch", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ nonce, appeal_id: appeal.id, text_hash: draft.text_hash }),
             });
+            if (!launch.ok) {
+              const reason = await launch.json().catch(() => ({})) as { error?: string };
+              throw new Error(reason.error === "live_transfer_disabled" ? "live_transfer_disabled" : "launch_failed");
+            }
             setPrepared(true);
             return appealsApi.get(appeal.id);
-          })
-        }
+          } catch (error) {
+            setLaunchError(error instanceof Error && error.message === "live_transfer_disabled"
+              ? "המילוי באתר העירייה עדיין לא הופעל. נדרש אישור להעברת פרטים אישיים לאתר העירייה."
+              : "לא ניתן לפתוח את הדפדפן המקומי. הפעל את גשר Appeals במחשב ונסה שוב.");
+          }
+        })}
       >
-        המשכתי לטופס העירייה, להזנת אסמכתא
+        פתח את אתר העירייה ומלא את הערעור
       </button>
+      {launchError && <p className="error" role="alert">{launchError}</p>}
       {prepared && (
         <div className="stack">
           <form

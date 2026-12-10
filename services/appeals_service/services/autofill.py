@@ -22,16 +22,18 @@ class SiteProfile:
     note: str
 
 
-# The live Tel Aviv page lists the cancellation forms. Its form fields have not been mapped, so the
-# script fills what it can by label and the side panel covers the rest.
+# The official cancellation entry point redirects to a separate identification step.
+# Later fields remain unverified, so automated filling stays gated.
 PROFILES: dict[str, SiteProfile] = {
     "tel_aviv": SiteProfile(
         authority="tel_aviv",
-        start_url="https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx",
+        start_url="https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel",
         verified_fields=False,
         note=(
-            "\u05d6\u05d4 \u05d0\u05ea\u05e8 \u05d4\u05e2\u05d9\u05e8\u05d9\u05d9\u05d4 \u05d4\u05d0\u05de\u05d9\u05ea\u05d9. \u05d1\u05d7\u05e8 \u05d1\u05d5 \u05d0\u05ea \u05d4\u05d8\u05d5\u05e4\u05e1 \u05d4\u05de\u05ea\u05d0\u05d9\u05dd. \u05d4\u05de\u05e2\u05e8\u05db\u05ea \u05ea\u05e0\u05e1\u05d4 \u05dc\u05de\u05dc\u05d0 \u05e9\u05d3\u05d5\u05ea \u05dc\u05e4\u05d9 \u05d4\u05db\u05d5\u05ea\u05e8\u05d5\u05ea "
-            "\u05e9\u05dc\u05d4\u05dd, \u05d5\u05de\u05d4 \u05e9\u05dc\u05d0 \u05d9\u05de\u05d5\u05dc\u05d0 \u05de\u05d5\u05e4\u05d9\u05e2 \u05d1\u05d7\u05dc\u05d5\u05e0\u05d9\u05ea \u05d4\u05e6\u05d3 \u05dc\u05d4\u05e2\u05ea\u05e7\u05d4. \u05d0\u05ea\u05d4 \u05dc\u05d5\u05d7\u05e5 \u05e2\u05dc \u05e9\u05dc\u05d9\u05d7\u05d4 \u05d1\u05e2\u05e6\u05de\u05da."
+            "אתר העירייה מפנה תחילה להזדהות. יש להשלים את האימות בעצמך. "
+            "שדות הטופס שאחרי ההזדהות עדיין לא אומתו למילוי אוטומטי; "
+            "הפרטים והנוסח מוצגים בחלונית להעתקה ידנית. "
+            "בדוק את הטופס ושלח אותו בעצמך בלבד."
         ),
     ),
 }
@@ -61,6 +63,9 @@ LABELS: dict[str, list[str]] = {
         "\u05e9\u05dd \u05d4\u05de\u05d1\u05e7\u05e9",
         "\u05e9\u05dd",
     ],
+    "address": ["כתובת המבקש", "כתובת מגורים", "כתובת"],
+    "phone": ["מספר טלפון נייד", "טלפון נייד", "טלפון"],
+    "email": ["דואר אלקטרוני", "כתובת דוא\"ל", "דוא\"ל"],
     "violation_date": [
         "\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d3\u05d5\u05d7",
         "\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05e2\u05d1\u05d9\u05e8\u05d4",
@@ -79,6 +84,9 @@ FIELD_TITLES = {
     "vehicle_plate": "\u05de\u05e1\u05e4\u05e8 \u05e8\u05db\u05d1",
     "id_number": "\u05ea\u05e2\u05d5\u05d3\u05ea \u05d6\u05d4\u05d5\u05ea",
     "full_name": "\u05e9\u05dd \u05de\u05dc\u05d0",
+    "address": "כתובת המבקש",
+    "phone": "טלפון",
+    "email": "דואר אלקטרוני",
     "violation_date": "\u05ea\u05d0\u05e8\u05d9\u05da \u05d4\u05d3\u05d5\u05d7",
     "letter": "\u05e0\u05d5\u05e1\u05d7 \u05d4\u05d1\u05e7\u05e9\u05d4",
 }
@@ -114,6 +122,9 @@ def build_package(
         "violation_date": value("violation_date"),
         "full_name": (full_name or "").strip() or value("applicant_full_name"),
         "id_number": (id_number or "").strip() or value("applicant_id_number"),
+        "address": value("applicant_address"),
+        "phone": value("applicant_phone"),
+        "email": value("applicant_email"),
         "letter": letter,
     }
     return {

@@ -627,7 +627,7 @@ async def test_authority_target_uses_real_site_profile(
     assert resp.status_code == 200
     pkg = resp.json()
     assert pkg["is_demo"] is False
-    assert pkg["start_url"].startswith("https://www.tel-aviv.gov.il/")
+    assert pkg["start_url"] == "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     assert pkg["verified_fields"] is False
 
 
@@ -747,11 +747,35 @@ async def test_changing_fields_after_approval_requires_new_draft(
         },
     )
     assert resp.json()["status"] == "confirmed"
+    assert resp.json()["draft"]["approved"] is False
     resp = await client.post(
         f"/v1/appeals/{aid}/autofill",
         json={"text_hash": approved["draft"]["text_hash"], "target": "demo", "confirm": True},
     )
     assert resp.status_code == 409
+
+
+async def test_saving_unchanged_answers_preserves_approval(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    approved = await to_approved(client)
+    response = await client.put(f"/v1/appeals/{approved['id']}/answers", json=ANSWERS_BODY)
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+    assert response.json()["draft"]["approved"] is True
+
+
+async def test_changing_answers_invalidates_approval(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    approved = await to_approved(client)
+    response = await client.put(
+        f"/v1/appeals/{approved['id']}/answers",
+        json={**ANSWERS_BODY, "facts": "התמרור היה מכוסה בענפים בעת החניה."},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "confirmed"
+    assert response.json()["draft"]["approved"] is False
 
 
 async def test_duplicate_file_upload_refused(

@@ -1,0 +1,115 @@
+"""Synthetic tests for the host-only municipal browser bridge."""
+
+import http.client
+import io
+import json
+import threading
+import time
+import uuid
+
+from scripts import appeal_bridge
+
+
+def _post(port: int, path: str, body: dict, *, origin: str = appeal_bridge.ORIGIN):
+    connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+    connection.request(
+        "POST", path, body=json.dumps(body),
+        headers={"Origin": origin, "Content-Type": "application/json", "Authorization": "Bearer test-jwt"},
+    )
+    response = connection.getresponse()
+    result = response.status, json.loads(response.read())
+    connection.close()
+    return result
+
+
+def test_bridge_rejects_wrong_origin_and_replay(monkeypatch):
+    monkeypatch.setenv("APPEALS_BRIDGE_LIVE_ENABLED", "true")
+    package = {
+        "text_hash": "a" * 64, "is_demo": False, "never_submit": True,
+        "start_url": "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel",
+        "fields": [],
+    }
+    monkeypatch.setattr(appeal_bridge, "urlopen", lambda *_args, **_kwargs: io.BytesIO(json.dumps(package).encode()))
+    opened = threading.Event()
+    monkeypatch.setattr(appeal_bridge.appeal_autofill, "run", lambda *_args, **_kwargs: opened.set())
+    server = appeal_bridge.ThreadingHTTPServer(("127.0.0.1", 0), appeal_bridge.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        status, _ = _post(port, "/challenge", {}, origin="https://evil.example")
+        assert status == 403
+        status, issued = _post(port, "/challenge", {})
+        assert status == 200
+        payload = {"nonce": issued["nonce"], "appeal_id": str(uuid.uuid4()), "text_hash": "a" * 64}
+        status, _ = _post(port, "/launch", payload)
+        assert status == 202
+        assert opened.wait(2)
+        status, _ = _post(port, "/launch", payload)
+        assert status == 409
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_bridge_rejects_unapproved_package(monkeypatch):
+    monkeypatch.setenv("APPEALS_BRIDGE_LIVE_ENABLED", "true")
+    package = {
+        "text_hash": "b" * 64, "is_demo": False, "never_submit": True,
+        "start_url": "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel",
+    }
+    monkeypatch.setattr(appeal_bridge, "urlopen", lambda *_args, **_kwargs: io.BytesIO(json.dumps(package).encode()))
+    server = appeal_bridge.ThreadingHTTPServer(("127.0.0.1", 0), appeal_bridge.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        _, issued = _post(port, "/challenge", {})
+        status, _ = _post(port, "/launch", {
+            "nonce": issued["nonce"], "appeal_id": str(uuid.uuid4()), "text_hash": "a" * 64,
+        })
+        assert status == 502
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_bridge_rejects_expired_authorization(monkeypatch) -> None:
+    monkeypatch.setenv("APPEALS_BRIDGE_LIVE_ENABLED", "true")
+    server = appeal_bridge.ThreadingHTTPServer(("127.0.0.1", 0), appeal_bridge.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        _, issued = _post(port, "/challenge", {})
+        with appeal_bridge._lock:
+            appeal_bridge._nonces[issued["nonce"]] = time.monotonic() - 1
+        status, _ = _post(port, "/launch", {
+            "nonce": issued["nonce"], "appeal_id": str(uuid.uuid4()), "text_hash": "a" * 64,
+        })
+        assert status == 409
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_bridge_live_transfer_is_disabled_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("APPEALS_BRIDGE_LIVE_ENABLED", raising=False)
+    server = appeal_bridge.ThreadingHTTPServer(("127.0.0.1", 0), appeal_bridge.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        port = server.server_address[1]
+        _, issued = _post(port, "/challenge", {})
+        status, result = _post(port, "/launch", {
+            "nonce": issued["nonce"], "appeal_id": str(uuid.uuid4()), "text_hash": "a" * 64,
+        })
+        assert status == 403
+        assert result["error"] == "live_transfer_disabled"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)

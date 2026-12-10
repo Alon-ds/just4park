@@ -399,6 +399,59 @@ def test_explicit_entry_rate_continuation_precedes_fallback_assumption() -> None
     assert not quote.limitations
 
 
+def test_entry_time_fallback_covers_overnight_exit_into_next_tariff_period() -> None:
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[
+            {"type": "first_hour_increment", "first_hour_agorot": 1600,
+             "increment_minutes": 15, "increment_agorot": 400,
+             "source_components": ["tariff_day_text"]},
+            {"type": "fixed_entry", "amount_agorot": 2400,
+             "source_components": ["tariff_night_text"]},
+            {"type": "free_stay", "minutes": 0},
+        ],
+    )
+    gis.lot_id = "tlv_11"
+    gis.raw_source_text = (
+        "tariff_day_text=שעתי בימים א` - ה` מהשעה 07:00 עד 19:00, "
+        "שעתי בימי ו` מהשעה 07:00 עד 16:00 "
+        "לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪\n"
+        "tariff_night_text=חד פעמי 24 ₪ בימים א` - ה` מהשעה 19:00 עד 07:00 "
+        "ובימי ו` מהשעה 16:00 עד 07:00, ובימי ש` וחגים מהשעה 07:00 עד 07:00"
+    )
+    _, estimate = _select_published_estimate([gis], "tlv_11")
+    assert estimate is not None
+
+    overnight = calculate_price(
+        duration_minutes=9 * 60,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-10T23:00:00+02:00"),
+    )
+    assert (overnight.status, overnight.total_agorot) == ("estimated", 2400)
+    assert any("Assumed the tariff applicable at entry" in item for item in overnight.limitations)
+
+
+def test_entry_time_fallback_does_not_fill_a_missing_boundary_tariff_amount() -> None:
+    estimate = Tariff(
+        hourly_agorot=None,
+        source="https://example.org/tariffs",
+        currency="ILS",
+        estimate_only=True,
+        pricing_windows=(
+            PricingWindow((3,), 7 * 60, 19 * 60, hourly_agorot=1600, continues_after_end=False),
+            PricingWindow((3,), 19 * 60, 7 * 60, overnight=True),
+        ),
+    )
+    quote = calculate_price(
+        duration_minutes=30,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-10T18:45:00+02:00"),
+    )
+    assert (quote.status, quote.total_agorot) == ("unavailable", None)
+
+
 def test_gis_estimate_combines_separate_day_and_night_source_fields() -> None:
     gis = make_record(
         source_name="Tel Aviv GIS layer 970",
