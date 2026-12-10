@@ -11,6 +11,16 @@ The old `just4park-canonical-5199` checkout and `integration/canonical-5199` bra
 
 Default local frontend: http://localhost:5173; backend services: ports 8001–8006; PostgreSQL: host port 5433. Check the active Compose project and working directory before restarting services. Do not stop unrelated containers or delete volumes.
 
+### Local RDS development runtime
+
+The controlled RDS runtime uses the untracked, owner-local `compose.rds.yml` overlay together with the normal root Compose files and the existing private AWS/Location overrides. Its credentials and RDS CA bundle are mounted read-only from `/Users/alon/.just4park-secrets`; do not commit those files. Start/recreate only after verifying the current checkout, Compose project and overlays:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.rds.yml up -d --build
+```
+
+The overlay removes application dependencies on the local PostgreSQL service while preserving its container and volume for rollback. See [the RDS migration audit](docs/audits/rds-migration-2026-12-10.md) for verified database identity, migration evidence, runtime status, security blocker and rollback steps. This local development cutover is not a production deployment.
+
 ## Running locally / demo
 
 ```bash

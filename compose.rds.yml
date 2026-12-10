@@ -46,6 +46,11 @@ services:
 
   cv-edge-service:
     <<: *rds-runtime
+    build:
+      context: .
+      dockerfile: Dockerfile.cv.rds
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     depends_on: !override
       public-lots-service:
         condition: service_started
