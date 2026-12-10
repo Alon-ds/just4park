@@ -27,7 +27,7 @@ from services.shared.models import (
     Payment,
     User,
 )
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, _test_database_connect_args
 from tests.marketplace_service.conftest import at, book, quote
 
 
@@ -263,7 +263,9 @@ async def _concurrent_posts(
     payload: dict[str, str] | None = None,
 ) -> list[httpx.Response]:
     """Run POSTs at the same time, each request on its own database session."""
-    engine = create_async_engine(TEST_DATABASE_URL, pool_size=len(calls))
+    engine = create_async_engine(
+        TEST_DATABASE_URL, pool_size=len(calls), connect_args=_test_database_connect_args()
+    )
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def per_request_session() -> AsyncGenerator[AsyncSession]:
@@ -613,7 +615,7 @@ async def test_concurrent_overlapping_bookings_exactly_one_wins(
     q2 = await make_quote(authed_client_b, listing, 11, 13)
 
     # Requests now get independent sessions/connections instead of the shared test session.
-    engine = create_async_engine(TEST_DATABASE_URL)
+    engine = create_async_engine(TEST_DATABASE_URL, connect_args=_test_database_connect_args())
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def per_request_session() -> AsyncGenerator[AsyncSession]:
@@ -987,7 +989,9 @@ async def test_concurrent_approval_and_instant_booking_confirm_only_one(
         authed_client, await make_quote(authed_client, listing, 10, 12), "race-d"
     )
     instant_quote = await make_quote(authed_client_b, listing, 11, 13)
-    engine = create_async_engine(TEST_DATABASE_URL, pool_size=2)
+    engine = create_async_engine(
+        TEST_DATABASE_URL, pool_size=2, connect_args=_test_database_connect_args()
+    )
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
     async def per_request_session() -> AsyncGenerator[AsyncSession]:

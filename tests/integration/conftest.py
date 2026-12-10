@@ -24,6 +24,7 @@ from tests.conftest import (
     TEST_DATABASE_URL,
     _validate_test_url_configuration,
     assert_disposable_test_database,
+    _test_database_connect_args,
 )
 
 INTERNAL_KEY = "integration-internal-key"
@@ -68,7 +69,9 @@ async def services_up(monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[Service
     _validate_test_url_configuration()
     monkeypatch.setattr(settings, "ENV", "dev")
     monkeypatch.setattr(settings, "INTERNAL_API_KEY", INTERNAL_KEY)
-    engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)
+    engine: AsyncEngine = create_async_engine(
+        TEST_DATABASE_URL, connect_args=_test_database_connect_args()
+    )
     async with engine.begin() as conn:
         await assert_disposable_test_database(conn)
         await conn.run_sync(Base.metadata.drop_all)

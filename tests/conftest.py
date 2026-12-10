@@ -34,13 +34,31 @@ DESTRUCTIVE_TEST_DATABASE = os.environ.get("JUST4PARK_ALLOW_DESTRUCTIVE_TESTS")
 
 def _test_environment() -> tuple[str, bool]:
     is_ci = os.environ.get("CI", "").lower() == "true"
-    expected = "ci" if is_ci else "test"
     configured = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
+    if configured == "rds_migration_rehearsal" and not is_ci:
+        return configured, False
+    expected = "ci" if is_ci else "test"
     if configured != expected:
         raise RuntimeError(
             f"Refusing destructive test fixture: expected JUST4PARK_DATABASE_CLASS={expected}."
         )
     return expected, is_ci
+
+
+def _test_database_connect_args() -> dict[str, str]:
+    """Read a protected isolated-test password without placing it in the URL."""
+    password_file = os.environ.get("TEST_DATABASE_PASSWORD_FILE")
+    if not password_file:
+        return {}
+    if make_url(TEST_DATABASE_URL).password is not None:
+        raise RuntimeError("TEST_DATABASE_URL must omit its password when a password file is set")
+    path = Path(password_file)
+    if not path.is_file() or path.stat().st_mode & 0o077:
+        raise RuntimeError("test database password file must be a protected local file")
+    password = path.read_text(encoding="utf-8").strip()
+    if not password:
+        raise RuntimeError("test database password file is empty")
+    return {"password": password}
 
 
 def _validate_test_url_configuration() -> tuple[str, bool]:
@@ -83,6 +101,7 @@ async def assert_disposable_test_database(connection: AsyncConnection) -> None:
 
     from scripts.database_target_guard import (
         MigrationTarget,
+        RDS_B14_INTEGRATION_TEST,
         current_git_branch,
         expected_source_revision,
         inspect_compose_postgres,
@@ -90,7 +109,15 @@ async def assert_disposable_test_database(connection: AsyncConnection) -> None:
     )
 
     root = Path(__file__).resolve().parent.parent
-    compose = None if is_ci else inspect_compose_postgres()
+    compose = (
+        None
+        if is_ci
+        else inspect_compose_postgres(
+            RDS_B14_INTEGRATION_TEST[3]
+            if environment == "rds_migration_rehearsal"
+            else "just4park-postgres-1"
+        )
+    )
     target = MigrationTarget(
         environment=environment,
         url_host=parsed_url.host or "",
@@ -120,7 +147,9 @@ async def assert_disposable_test_database(connection: AsyncConnection) -> None:
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession]:
     _validate_test_url_configuration()
-    engine: AsyncEngine = create_async_engine(TEST_DATABASE_URL)
+    engine: AsyncEngine = create_async_engine(
+        TEST_DATABASE_URL, connect_args=_test_database_connect_args()
+    )
     async with engine.begin() as conn:
         await assert_disposable_test_database(conn)
         await conn.run_sync(Base.metadata.drop_all)

@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Any
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+MIGRATION_DATABASE_ENVIRONMENTS = frozenset(
+    {"development", "ci", "appeals_test", "migration_rehearsal", "rds_migration_rehearsal", "rds_cutover"}
+)
 DEVELOPMENT_PROJECT = "just4park"
 DEVELOPMENT_DATABASE = "just4park"
 DEVELOPMENT_USER = "postgres"
@@ -66,6 +69,22 @@ PUBLIC_PARKING_SPRINT11_REHEARSAL = (
     "just4park-sprint11-pricing-postgres-1",
     55440,
     "just4park-sprint11-pricing-data",
+)
+RDS_B14_MIGRATION_REHEARSAL = (
+    "just4park-rds-rehearsal-b14",
+    "j4p_rds_rehearsal_b14",
+    "j4p_rds_rehearsal_runner",
+    "just4park-rds-rehearsal-b14-postgres-1",
+    55483,
+    "just4park_rds_rehearsal_b14_data",
+)
+RDS_B14_INTEGRATION_TEST = (
+    "just4park-rds-rehearsal-b14",
+    "j4p_rds_rehearsal_test_b14",
+    "j4p_rds_rehearsal_runner",
+    "just4park-rds-rehearsal-b14-postgres-1",
+    55483,
+    "just4park_rds_rehearsal_b14_data",
 )
 
 
@@ -346,6 +365,59 @@ def validate_migration_target(
             raise ValueError("migration rehearsal must use only its dedicated loopback port")
         return
 
+    if target.environment == "rds_migration_rehearsal" and not ci:
+        profiles = (RDS_B14_MIGRATION_REHEARSAL, RDS_B14_INTEGRATION_TEST)
+        profile = next(
+            (
+                value
+                for value in profiles
+                if target.url_database == value[1]
+                and target.url_username == value[2]
+                and target.url_port == value[4]
+            ),
+            None,
+        )
+        if profile is None:
+            raise ValueError("RDS rehearsal requires an approved B14 database profile")
+        project, database, username, container, port, volume = profile
+        if target.git_branch != "devloper":
+            raise ValueError("RDS migration rehearsal is restricted to branch devloper")
+        if (
+            target.url_host != "127.0.0.1"
+            or target.url_port != port
+            or target.url_database != database
+            or target.url_username != username
+            or target.database_name != database
+            or target.database_user != username
+            or target.is_superuser
+            or target.database_owner != username
+        ):
+            raise ValueError("RDS rehearsal requires its isolated non-superuser database")
+        compose = target.compose
+        if compose is None:
+            raise ValueError("RDS rehearsal requires verified Compose identity")
+        if (
+            compose.project != project
+            or Path(compose.working_dir).resolve() != Path(repository_root).resolve()
+            or compose.service != POSTGRES_SERVICE
+            or compose.container_name != container
+            or compose.source_revision != expected_revision
+            or compose.tmpfs_paths
+            or compose.volume_mounts != (("volume", "/var/lib/postgresql/data", volume),)
+            or target.git_revision != expected_revision
+        ):
+            raise ValueError("RDS rehearsal Compose identity, revision, or volume is not approved")
+        try:
+            server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
+            network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
+        except ValueError as exc:
+            raise ValueError("RDS rehearsal database address is invalid") from exc
+        if server_ip not in network_ips:
+            raise ValueError("RDS rehearsal DB address is outside its Compose network")
+        if compose.published_endpoints != (("127.0.0.1", port, 5432),):
+            raise ValueError("RDS rehearsal must use only its dedicated loopback port")
+        return
+
     if target.environment == "appeals_test" and not ci:
         profiles = (
             (
@@ -440,6 +512,16 @@ def validate_test_target(
 ) -> None:
     """Permit destructive fixtures only on the named isolated test database."""
     _validate_database_url_identity(target)
+    if target.environment == "rds_migration_rehearsal" and not ci:
+        if approved_database != RDS_B14_INTEGRATION_TEST[1]:
+            raise ValueError("B14 destructive tests require explicit approval for the isolated test DB")
+        validate_migration_target(
+            target,
+            repository_root=repository_root,
+            expected_revision=target.git_revision,
+            ci=False,
+        )
+        return
     if approved_database != TEST_DATABASE:
         raise ValueError("destructive tests require explicit approval for just4park_test")
     if target.environment == "ci" and ci:

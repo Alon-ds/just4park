@@ -13,7 +13,9 @@ from scripts.database_target_guard import (
     APPEALS_MIGRATION_TEST_V2,
     APPEALS_RUNTIME_MIGRATION_REHEARSAL,
     APPEALS_SPRINT05B_TEST,
+    MIGRATION_DATABASE_ENVIRONMENTS,
     PUBLIC_PARKING_SPRINT11_REHEARSAL,
+    RDS_B14_MIGRATION_REHEARSAL,
     current_git_branch,
     expected_source_revision,
     inspect_compose_postgres,
@@ -75,7 +77,7 @@ def validate_migration_connection(connection: Connection) -> None:
     """Verify full database and checkout identity before Alembic mutates it."""
     environment = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
     ci = os.environ.get("CI", "").lower() == "true"
-    if environment not in {"development", "ci", "appeals_test", "migration_rehearsal", "rds_cutover"}:
+    if environment not in MIGRATION_DATABASE_ENVIRONMENTS:
         raise RuntimeError("Refusing migration: set an approved database class")
     if environment in {"ci", "appeals_test"} and not ci and environment == "ci":
         raise RuntimeError("Refusing CI migration outside CI")
@@ -130,11 +132,14 @@ def validate_migration_connection(connection: Connection) -> None:
                             APPEALS_MIGRATION_TEST_V2,
                             APPEALS_RUNTIME_MIGRATION_REHEARSAL,
                             APPEALS_SPRINT05B_TEST,
+                            RDS_B14_MIGRATION_REHEARSAL,
                         )
                     if environment == "appeals_test" and configured_url.database == profile[1]
                     ),
                 PUBLIC_PARKING_SPRINT11_REHEARSAL[3]
                 if environment == "migration_rehearsal"
+                else RDS_B14_MIGRATION_REHEARSAL[3]
+                if environment == "rds_migration_rehearsal"
                 else "appeals-sprint02-test-postgres-1"
                 if environment == "appeals_test"
                 else "just4park-postgres-1",

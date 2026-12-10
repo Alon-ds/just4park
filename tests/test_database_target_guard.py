@@ -332,6 +332,89 @@ def test_migration_guard_rejects_wrong_pricing_rehearsal_port_user_and_volume() 
         raise AssertionError("migration rehearsal must reject a mismatched DB endpoint or volume")
 
 
+def _rds_b14_rehearsal_target(**changes):
+    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+
+    target = MigrationTarget(
+        environment="rds_migration_rehearsal",
+        url_host="127.0.0.1",
+        url_port=55483,
+        url_database="j4p_rds_rehearsal_b14",
+        url_username="j4p_rds_rehearsal_runner",
+        database_name="j4p_rds_rehearsal_b14",
+        database_user="j4p_rds_rehearsal_runner",
+        server_address="172.31.0.2",
+        server_port=5432,
+        git_revision="abc1234-dirty",
+        schema_revision="c2d3e4f5a601",
+        known_schema_revisions=frozenset({"c2d3e4f5a601"}),
+        compose=ComposeTarget(
+            project="just4park-rds-rehearsal-b14",
+            working_dir="/workspace/just4park",
+            service="postgres",
+            container_name="just4park-rds-rehearsal-b14-postgres-1",
+            source_revision="abc1234-dirty",
+            network_addresses=("172.31.0.2",),
+            published_endpoints=(("127.0.0.1", 55483, 5432),),
+            volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park_rds_rehearsal_b14_data"),),
+        ),
+        git_branch="devloper",
+        is_superuser=False,
+        database_owner="j4p_rds_rehearsal_runner",
+    )
+    return replace(target, **changes)
+
+
+def test_migration_guard_accepts_only_isolated_b14_rds_rehearsal_target() -> None:
+    from scripts.database_target_guard import (
+        MIGRATION_DATABASE_ENVIRONMENTS,
+        validate_migration_target,
+    )
+
+    assert "rds_migration_rehearsal" in MIGRATION_DATABASE_ENVIRONMENTS
+    validate_migration_target(
+        _rds_b14_rehearsal_target(),
+        repository_root="/workspace/just4park",
+        expected_revision="abc1234-dirty",
+    )
+
+
+def test_migration_guard_rejects_b14_rehearsal_identity_or_volume_mismatch() -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    original = _rds_b14_rehearsal_target()
+    for target in (
+        _rds_b14_rehearsal_target(url_port=55440),
+        _rds_b14_rehearsal_target(url_username="postgres"),
+        _rds_b14_rehearsal_target(
+            compose=replace(
+                original.compose,
+                volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park_pgdata"),),
+            )
+        ),
+    ):
+        with pytest.raises(ValueError):
+            validate_migration_target(
+                target,
+                repository_root="/workspace/just4park",
+                expected_revision="abc1234-dirty",
+            )
+
+
+def test_destructive_test_guard_accepts_only_b14_integration_database() -> None:
+    from scripts.database_target_guard import validate_test_target
+
+    target = _rds_b14_rehearsal_target(
+        url_database="j4p_rds_rehearsal_test_b14",
+        database_name="j4p_rds_rehearsal_test_b14",
+    )
+    validate_test_target(
+        target,
+        repository_root="/workspace/just4park",
+        approved_database="j4p_rds_rehearsal_test_b14",
+    )
+
+
 def test_compose_postgres_inspection_reads_loopback_binding_on_internal_network(
     monkeypatch,
 ) -> None:

@@ -1,0 +1,25 @@
+# Isolated Phase B14 PostgreSQL rehearsal. Start with a unique Compose project;
+# the dedicated named volume is intentionally retained after the rehearsal.
+services:
+  postgres:
+    image: just4park/rds-rehearsal-b14:pg16.16-vector0.8.6
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${B14_BOOTSTRAP_PASSWORD:?set B14_BOOTSTRAP_PASSWORD from a protected local file}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    ports:
+      - "127.0.0.1:55483:5432"
+    volumes:
+      - just4park_rds_rehearsal_b14_data:/var/lib/postgresql/data
+    labels:
+      org.opencontainers.image.revision: ${JUST4PARK_SOURCE_REVISION:?set verified checkout revision}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  just4park_rds_rehearsal_b14_data:
+    name: just4park_rds_rehearsal_b14_data

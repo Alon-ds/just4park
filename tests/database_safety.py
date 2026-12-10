@@ -19,6 +19,8 @@ _LOCAL_TEST_HOSTS = {"localhost", "127.0.0.1", "::1"}
 _LOCAL_DATABASE = "just4park_test"
 _LOCAL_ROLE = "j4p_test_runner"
 _CI_ROLE = "just4park_test_runner"
+_RDS_B14_TEST_DATABASE = "j4p_rds_rehearsal_test_b14"
+_RDS_B14_TEST_ROLE = "j4p_rds_rehearsal_runner"
 
 
 def validate_test_database_url(
@@ -29,6 +31,14 @@ def validate_test_database_url(
     database = (url.database or "").lower()
     if host not in _LOCAL_TEST_HOSTS:
         raise ValueError("test database host must be loopback")
+    if environment == "rds_migration_rehearsal" and not ci:
+        if approved_database != _RDS_B14_TEST_DATABASE or database != _RDS_B14_TEST_DATABASE:
+            raise ValueError("B14 destructive tests require explicit approval for their exact database")
+        if url.port != 55483:
+            raise ValueError("B14 destructive tests require their dedicated loopback port")
+        if url.username != _RDS_B14_TEST_ROLE:
+            raise ValueError("B14 destructive tests require the restricted rehearsal role")
+        return
     if approved_database != _LOCAL_DATABASE or database != _LOCAL_DATABASE:
         raise ValueError("test database must be explicitly approved as just4park_test")
     if environment == "test" and not ci:
