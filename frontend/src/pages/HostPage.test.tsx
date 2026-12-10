@@ -199,7 +199,7 @@ describe("HostPage", () => {
     myListings.mockResolvedValue([listingWithGallery]);
     renderPage();
     await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
-    const cover = await screen.findByAltText("איור המחשה של החניה");
+    const cover = await screen.findByAltText("חניה לדוגמה · תמונת המחשה");
     expect(cover).toHaveAttribute("src", "/demo-parking/demo-001-1.svg");
   });
 

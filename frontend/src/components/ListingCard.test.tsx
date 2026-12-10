@@ -68,6 +68,6 @@ describe("ListingCard", () => {
     };
     render(<MemoryRouter><ListingCard listing={withApprovedMedia} startAt="2030-01-01T08:00:00Z" endAt="2030-01-01T10:00:00Z" /></MemoryRouter>);
     expect(screen.getByRole("img", { name: /חניה מקורה עם שער/ })).toBeInTheDocument();
-    expect(screen.getByText("נוצר ב־AI · להמחשה")).toBeInTheDocument();
+    expect(screen.getAllByText("נוצר ב־AI · להמחשה").length).toBeGreaterThan(0);
   });
 });

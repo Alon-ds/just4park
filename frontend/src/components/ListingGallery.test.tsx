@@ -11,7 +11,7 @@ describe("ListingGallery", () => {
     const photo = screen.getByRole("img", { name: /חניה מקורה עם שער/ });
     expect(photo).toHaveAttribute("loading", "lazy");
     expect(photo).toHaveAttribute("decoding", "async");
-    expect(screen.getByText("נוצר ב־AI · להמחשה")).toBeVisible();
+    expect(screen.getAllByText("נוצר ב־AI · להמחשה")[0]).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "הצגת כל התמונות" }));
     expect(screen.getByRole("dialog", { name: "גלריית חניה" })).toBeVisible();
   });

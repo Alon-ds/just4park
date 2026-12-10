@@ -21,7 +21,10 @@ def read_manifest(media_dir: Path) -> list[dict[str, Any]]:
     if manifest.get("schema_version") != 1:
         raise ValueError("Unsupported approved media manifest version")
     entries = manifest.get("images")
-    if not isinstance(entries, list) or {entry.get("demo_id") for entry in entries} != EXPECTED_DEMO_IDS:
+    if (
+        not isinstance(entries, list)
+        or {entry.get("demo_id") for entry in entries} != EXPECTED_DEMO_IDS
+    ):
         raise ValueError("Manifest must contain exactly the six approved demo identities")
     for entry in entries:
         path = media_dir / entry["filename"]
@@ -30,7 +33,9 @@ def read_manifest(media_dir: Path) -> list[dict[str, Any]]:
         if digest != entry.get("sha256"):
             raise ValueError(f"SHA-256 mismatch for {entry['filename']}")
         if entry.get("generated") is not True or entry.get("illustrative_only") is not True:
-            raise ValueError(f"Manifest must identify {entry['demo_id']} as generated and illustrative")
+            raise ValueError(
+                f"Manifest must identify {entry['demo_id']} as generated and illustrative"
+            )
         with Image.open(path) as image:
             if image.format != "WEBP" or (image.width, image.height) != (1440, 1080):
                 raise ValueError(f"Unexpected format or dimensions for {entry['filename']}")
@@ -55,7 +60,9 @@ async def api_json(
 
 
 async def login(client: httpx.AsyncClient, email: str) -> str:
-    response = await client.post("/api/users/auth/dev-login", json={"email": email, "roles": ["host"]})
+    response = await client.post(
+        "/api/users/auth/dev-login", json={"email": email, "roles": ["host"]}
+    )
     if not response.is_success:
         raise RuntimeError(f"Development host login failed for {email} ({response.status_code})")
     return response.json()["access_token"]
@@ -85,7 +92,9 @@ async def import_entry(
         import_record.get("asset_key") == f"{APPROVED_PACKAGE}:{demo_id}"
         and import_record.get("sha256") != entry["sha256"]
     ):
-        raise RuntimeError(f"Stored approved asset for {demo_id} has a different checksum; refusing overwrite")
+        raise RuntimeError(
+            f"Stored approved asset for {demo_id} has a different checksum; refusing overwrite"
+        )
 
     images = await api_json(
         client, "GET", f"/marketplace/v1/listings/{listing_id}/images", token=token
@@ -108,7 +117,9 @@ async def import_entry(
             files={"file": (path.name, path.read_bytes(), "image/webp")},
         )
         if not response.is_success:
-            raise RuntimeError(f"Image upload for {demo_id} failed ({response.status_code}): {response.text}")
+            raise RuntimeError(
+                f"Image upload for {demo_id} failed ({response.status_code}): {response.text}"
+            )
         matching = response.json()
         was_uploaded = True
         if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
@@ -170,7 +181,9 @@ async def run(media_dir: Path, base_url: str) -> None:
 
         if set(listings_by_demo) != EXPECTED_DEMO_IDS:
             missing = sorted(EXPECTED_DEMO_IDS - set(listings_by_demo))
-            raise RuntimeError(f"Could not resolve all approved demo identities to their owners: {missing}")
+            raise RuntimeError(
+                f"Could not resolve all approved demo identities to their owners: {missing}"
+            )
 
         for entry in entries:
             listing, token = listings_by_demo[entry["demo_id"]]
