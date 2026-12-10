@@ -1,6 +1,8 @@
 import subprocess
 from dataclasses import replace
 
+import pytest
+
 
 def _development_target(**changes):
     from scripts.database_target_guard import ComposeTarget, MigrationTarget
@@ -38,6 +40,45 @@ def test_migration_guard_accepts_exact_active_development_target() -> None:
     validate_migration_target(
         _development_target(), repository_root="/workspace/just4park", expected_revision="abc1234"
     )
+
+
+def test_rds_cutover_guard_requires_exact_snapshot_and_identity(monkeypatch) -> None:
+    from scripts.database_target_guard import validate_migration_target
+
+    target = _development_target(
+        environment="rds_cutover",
+        url_host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
+        url_port=5432,
+        url_username="j4p_admin",
+        database_user="j4p_admin",
+        database_owner="j4p_admin",
+        schema_revision="c2d3e4f5a601",
+        known_schema_revisions=frozenset({"c2d3e4f5a601"}),
+        compose=None,
+    )
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_CUTOVER_SNAPSHOT_ID", "just4park-dev-pre-final-cutover-20261210-1127"
+    )
+    validate_migration_target(
+        target, repository_root="/workspace/just4park", expected_revision="abc1234"
+    )
+    for change in (
+        {"url_host": "other.rds.amazonaws.com"},
+        {"database_user": "just4park_app"},
+        {"git_branch": "main-1"},
+        {"schema_revision": "f5a601b2c3d4"},
+    ):
+        with pytest.raises(ValueError):
+            validate_migration_target(
+                replace(target, **change),
+                repository_root="/workspace/just4park",
+                expected_revision="abc1234",
+            )
+    monkeypatch.delenv("JUST4PARK_RDS_CUTOVER_SNAPSHOT_ID")
+    with pytest.raises(ValueError, match="RDS cutover"):
+        validate_migration_target(
+            target, repository_root="/workspace/just4park", expected_revision="abc1234"
+        )
 
 
 def test_migration_guard_accepts_revision_neutral_active_postgres_image() -> None:

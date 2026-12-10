@@ -269,6 +269,24 @@ def validate_migration_target(
     _validate_database_url_identity(target)
     _validate_schema_revision(target)
 
+    if target.environment == "rds_cutover" and not ci:
+        if (
+            target.git_branch != "devloper"
+            or target.git_revision != expected_revision
+            or target.url_host != "just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com"
+            or target.url_port != 5432
+            or target.url_database != DEVELOPMENT_DATABASE
+            or target.url_username != "j4p_admin"
+            or target.database_user != "j4p_admin"
+            or target.database_owner != "j4p_admin"
+            or target.compose is not None
+            or target.schema_revision != "c2d3e4f5a601"
+            or os.environ.get("JUST4PARK_RDS_CUTOVER_SNAPSHOT_ID")
+            != "just4park-dev-pre-final-cutover-20261210-1127"
+        ):
+            raise ValueError("RDS cutover migration identity or snapshot gate failed")
+        return
+
     if target.environment == "ci" and ci:
         if (
             target.url_host.lower() not in LOCAL_HOSTS

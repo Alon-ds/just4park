@@ -75,7 +75,7 @@ def validate_migration_connection(connection: Connection) -> None:
     """Verify full database and checkout identity before Alembic mutates it."""
     environment = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
     ci = os.environ.get("CI", "").lower() == "true"
-    if environment not in {"development", "ci", "appeals_test", "migration_rehearsal"}:
+    if environment not in {"development", "ci", "appeals_test", "migration_rehearsal", "rds_cutover"}:
         raise RuntimeError("Refusing migration: set an approved database class")
     if environment in {"ci", "appeals_test"} and not ci and environment == "ci":
         raise RuntimeError("Refusing CI migration outside CI")
@@ -99,6 +99,12 @@ def validate_migration_connection(connection: Connection) -> None:
                WHERE database.datname = current_database()"""
         )
     ).one()
+    if environment == "rds_cutover":
+        ssl_enabled = connection.execute(
+            text("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+        ).scalar_one()
+        if not ssl_enabled or not settings.DATABASE_SSL_CA or not settings.DATABASE_PASSWORD_FILE:
+            raise RuntimeError("RDS cutover requires verified TLS and protected credentials")
     root = Path(__file__).resolve().parent.parent
     expected_revision = expected_source_revision(root)
     script = context.script
@@ -114,7 +120,7 @@ def validate_migration_connection(connection: Connection) -> None:
         known_schema_revisions=known_revisions,
         compose=(
             None
-            if ci
+            if ci or environment == "rds_cutover"
             else inspect_compose_postgres(
                 next(
                     (
