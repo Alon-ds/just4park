@@ -65,6 +65,23 @@ APPROVED_CANONICAL_LOT_ALIASES: dict[str, str] = {
     "tlv_257": "tlv_2035",
 }
 
+PENDING_CANONICAL_LOT_ALIASES: dict[str, str] = {
+    alias: canonical
+    for alias, canonical in PROPOSED_CANONICAL_LOT_ALIASES.items()
+    if alias not in APPROVED_CANONICAL_LOT_ALIASES
+}
+
+# Pairs rejected from automatic collapsing and retained for manual review.
+# Each tuple is (GIS-active source ID, other source ID), per the V3.1 audit.
+MANUAL_REVIEW_CANONICAL_PAIRS: tuple[tuple[str, str], ...] = (
+    ("tlv_2002", "tlv_246"),
+    ("tlv_2011", "tlv_233"),
+    ("tlv_2033", "tlv_301"),
+    ("tlv_2028", "tlv_211"),
+    ("tlv_2036", "tlv_73"),
+    ("tlv_80", "tlv_206"),
+)
+
 
 def canonical_aliases_enabled() -> bool:
     """Approval gate: aliases stay separate unless explicitly enabled at runtime."""

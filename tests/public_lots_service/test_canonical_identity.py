@@ -4,6 +4,7 @@ import pytest
 
 from services.public_lots_service.services.canonical_identity import (
     CANONICAL_LOT_ALIASES,
+    PROPOSED_CANONICAL_LOT_ALIASES,
     canonical_lot_id,
     collapse_candidate_rows,
 )
@@ -66,6 +67,20 @@ def test_approved_identity_map_is_explicit_and_reversible(monkeypatch) -> None:
     monkeypatch.setattr(canonical_identity.settings, "SEARCH_V2_CANONICAL_ALIASES_ENABLED", True)
     assert canonical_identity.canonical_lot_id("tlv_249") == "tlv_2000"
     assert canonical_identity.canonical_lot_id("tlv_244") == "tlv_244"
+
+
+def test_identity_pairs_are_partitioned_into_approved_pending_and_manual_review() -> None:
+    from services.public_lots_service.services.canonical_identity import (
+        MANUAL_REVIEW_CANONICAL_PAIRS,
+        PENDING_CANONICAL_LOT_ALIASES,
+    )
+
+    assert len(CANONICAL_LOT_ALIASES) == 18
+    assert len(PENDING_CANONICAL_LOT_ALIASES) == 7
+    assert len(MANUAL_REVIEW_CANONICAL_PAIRS) == 6
+    assert len(CANONICAL_LOT_ALIASES) + len(PENDING_CANONICAL_LOT_ALIASES) == len(
+        PROPOSED_CANONICAL_LOT_ALIASES
+    )
 
 
 def test_cyclic_identity_mapping_fails_closed() -> None:
