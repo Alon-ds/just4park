@@ -169,7 +169,7 @@ def test_source_backed_gis_quarter_hour_tariff_estimates_all_requested_durations
     assert selected.effective_from is None
 
     arrival = datetime.fromisoformat("2026-12-09T10:00:00+02:00")
-    expected = {15: 0, 30: 1600, 60: 1600, 61: 2000, 75: 2000,
+    expected = {10: 0, 15: 0, 16: 1600, 30: 1600, 60: 1600, 61: 2000, 75: 2000,
                 90: 2400, 120: 3200, 180: 4800, 360: 9600}
     for minutes, total in expected.items():
         quote = calculate_price(duration_minutes=minutes, tariff=estimate, arrival_at=arrival)
@@ -381,3 +381,26 @@ def test_gis_estimate_combines_separate_day_and_night_source_fields() -> None:
             arrival_at=datetime.fromisoformat(timestamp),
         )
         assert (weekend_quote.status, weekend_quote.total_agorot) == ("estimated", 2400)
+
+
+def test_sapir_source_backed_free_estimate_is_zero_with_signage_disclosure() -> None:
+    fields = {"tariff_day_text": "ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום."}
+    parsed = normalize_gis_tariff(fields)
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=list(parsed.rules),
+    )
+    gis.lot_id = "tlv_2007"
+    gis.raw_source_text = gis_tariff_source_text(fields)
+
+    _, estimate = _select_published_estimate([gis], "tlv_2007")
+    assert estimate is not None and estimate.published_free is True
+    quote = calculate_price(
+        duration_minutes=120,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-10T19:19:00+02:00"),
+    )
+    assert (quote.status, quote.total_agorot) == ("estimated", 0)
+    assert any("signage" in limitation.lower() for limitation in estimate.estimate_limitations)

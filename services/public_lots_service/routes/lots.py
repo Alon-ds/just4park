@@ -1,5 +1,6 @@
 import asyncio
 import hmac
+import json
 import logging
 import time
 import uuid
@@ -17,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.prediction_service.serving import PredictionRequest, predict_availability_batch
 from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
+from services.public_lots_service.services.canonical_identity import collapse_candidate_rows
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.ingestion import ingest_lots
@@ -36,6 +38,7 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
+from services.public_lots_service.services.search_singleflight import SearchSingleFlight
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
@@ -73,6 +76,7 @@ from services.shared.schemas.search_v2 import (
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
 logger = logging.getLogger(__name__)
 _RouteValue = TypeVar("_RouteValue")
+search_singleflight = SearchSingleFlight()
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
@@ -288,6 +292,20 @@ async def search_v2(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> SearchResponseV2:
+    # Coalesce only concurrent identical requests for the same authenticated
+    # user. Completed responses are never cached, preserving traffic freshness.
+    request_json = json.dumps(
+        body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
+    )
+    key = f"{user.id}:{request_json}"
+    return await search_singleflight.run(
+        key, lambda: _search_v2_execute(body=body, user=user, session=session)
+    )
+
+
+async def _search_v2_execute(
+    *, body: SearchRequestV2, user: User, session: AsyncSession
+) -> SearchResponseV2:
     now = datetime.now(UTC)
     departure = body.departure_at or now
     arrival_time = body.arrival_at or departure
@@ -327,21 +345,32 @@ async def search_v2(
             )
         )
     ).all()
-    total_candidates = len(rows)
-    db_candidates = [(lot, float(d)) for lot, d in rows]
+    raw_candidates = [(lot, float(d)) for lot, d in rows]
+    db_candidates = collapse_candidate_rows(
+        raw_candidates, lot_id=lambda lot: lot.id
+    )
+    total_candidates = len(db_candidates)
+    duplicates_removed = len(raw_candidates) - total_candidates
+    if duplicates_removed:
+        logger.info(
+            "Search V2 canonical identity collapsed %d duplicate rows (%d -> %d)",
+            duplicates_removed,
+            len(raw_candidates),
+            total_candidates,
+        )
 
     # 2. Batch occupancy.
     current_readings = await get_occupancies(
-        session, [lot.id for lot, _ in db_candidates], now, now=now
+        session, [canonical_id for canonical_id, _, _ in db_candidates], now, now=now
     )
 
     # 3. Build candidates.
     candidates: list[_CandidateV2] = []
-    for lot, dist in db_candidates:
-        reading = current_readings[lot.id]
+    for canonical_id, _lot, dist in db_candidates:
+        reading = current_readings[canonical_id]
         candidates.append(
             _CandidateV2(
-                lot_id=lot.id,
+                lot_id=canonical_id,
                 # Forecast/sample evidence is not validated for production ranking.
                 status=reading.status if reading.source == "live" else LotStatus.UNKNOWN,
                 confidence=reading.confidence if reading.source == "live" else 0.0,
@@ -359,7 +388,9 @@ async def search_v2(
 
     # 5. Shortlist by straight-line distance before AWS routing.
     shortlist = sorted(constrained.passed, key=lambda c: c.distance_m)[:SHORTLIST_CAP]
-    lot_lookup: dict[str, PublicLot] = {lot.id: lot for lot, _ in db_candidates}
+    lot_lookup: dict[str, PublicLot] = {
+        canonical_id: lot for canonical_id, lot, _ in db_candidates
+    }
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
     #    Routing happens BEFORE pricing so each lot's parking_arrival_at informs
@@ -733,7 +764,7 @@ async def search_v2(
             ),
         )
         return RecommendedLotSchema(
-            lot_id=lot.id,
+            lot_id=c.lot_id,
             name=lot.name,
             lat=lot.lat,
             lon=lot.lon,

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -124,7 +125,38 @@ def predict_availability_batch(
     if mode == "experimental_preview" and settings.ENV == "dev":
         preview_model = preview_model or _configured_v1_model()
     results: dict[str, PredictionResult] = {}
+    unique_requests: list[PredictionRequest] = []
+    seen_inputs: set[str] = set()
     for request in requests:
+        input_key = json.dumps(
+            {
+                "lot_id": request.lot_id,
+                "forecast_issue_time": request.forecast_issue_time.astimezone(UTC).isoformat(),
+                "target_arrival_time": request.target_arrival_time.astimezone(UTC).isoformat(),
+                "current_status": request.current_status,
+                "current_source": request.current_source,
+                "current_observed_at": (
+                    request.current_observed_at.astimezone(UTC).isoformat()
+                    if request.current_observed_at
+                    else None
+                ),
+                "current_is_stale": request.current_is_stale,
+                "current_fetched_at": (
+                    request.current_fetched_at.astimezone(UTC).isoformat()
+                    if request.current_fetched_at
+                    else None
+                ),
+                "research_context": request.research_context,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+            default=str,
+        )
+        if input_key not in seen_inputs:
+            seen_inputs.add(input_key)
+            unique_requests.append(request)
+
+    for request in unique_requests:
         issue = request.forecast_issue_time.astimezone(UTC)
         target = request.target_arrival_time.astimezone(UTC)
         exact_horizon = (target - issue).total_seconds() / 60

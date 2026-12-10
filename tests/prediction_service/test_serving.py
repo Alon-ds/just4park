@@ -190,6 +190,27 @@ def test_validated_model_is_served_only_after_release_gate(monkeypatch) -> None:
     assert served.model_version == "calibrated-v1"
 
 
+def test_identical_model_inputs_are_inferred_once_per_batch(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "validated_real")
+    monkeypatch.setattr(settings, "PREDICTION_RELEASE_GATE_PASSED", True)
+    issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
+    request = PredictionRequest("lot", issue, issue + timedelta(minutes=60))
+    calls = 0
+
+    def predict(_request: PredictionRequest) -> float:
+        nonlocal calls
+        calls += 1
+        return 0.73
+
+    result = predict_availability_batch(
+        [request, request], validated_models={60: ("calibrated-v1", predict)}
+    )
+
+    assert calls == 1
+    assert result["lot"].status == "validated_real"
+    assert result["lot"].probability_available == 0.73
+
+
 @pytest.mark.parametrize(
     "invalid_probability", [True, None, "0.8", float("nan"), float("inf"), -0.01, 1.01]
 )

@@ -1,5 +1,6 @@
 """Hard constraints of Search V2 through the real endpoint. The route provider is mocked."""
 
+import asyncio
 import hashlib
 import json
 from collections.abc import Awaitable, Callable
@@ -402,6 +403,131 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         if failure == "prediction"
         else "synthetic"
     )
+
+
+@pytest.mark.parametrize("canonical_row_in_radius", [True, False])
+async def test_search_coalesces_identical_requests_and_canonicalizes_before_providers(
+    monkeypatch: pytest.MonkeyPatch, canonical_row_in_radius: bool
+) -> None:
+    from types import SimpleNamespace
+
+    from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.public_lots_service.services.pricing import Tariff
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return ARRIVAL.astimezone(tz) if tz else ARRIVAL.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "disabled")
+    canonical = SimpleNamespace(
+        id="tlv_2000", name="שלונסקי", lat=CENTER[0], lon=CENTER[1], address="שלונסקי 16"
+    )
+    alias = SimpleNamespace(
+        id="tlv_249", name="שלונסקי", lat=CENTER[0], lon=CENTER[1], address="שלונסקי 16"
+    )
+
+    class Result:
+        def all(self):
+            rows = [(alias, 20.0)]
+            if canonical_row_in_radius:
+                rows.append((canonical, 25.0))
+            return rows
+
+    class FakeSession:
+        def __init__(self) -> None:
+            self.execute_calls = 0
+
+        async def execute(self, _query):
+            self.execute_calls += 1
+            return Result()
+
+    session = FakeSession()
+    occupancy_started = asyncio.Event()
+    finish_occupancy = asyncio.Event()
+    calls = {"occupancy": 0, "drive": 0, "walk": 0, "prediction": 0, "pricing": 0}
+
+    async def current_occupancies(_session, lot_ids, _at, now=None):
+        calls["occupancy"] += 1
+        assert lot_ids == ["tlv_2000"]
+        occupancy_started.set()
+        await finish_occupancy.wait()
+        return {
+            "tlv_2000": OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=2,
+                observed_at=ARRIVAL - timedelta(minutes=2),
+                fetched_at=ARRIVAL - timedelta(minutes=2),
+            )
+        }
+
+    async def drive(_user_id, _origin, _destination, _departure):
+        calls["drive"] += 1
+        return 600
+
+    async def walk(_user_id, _origin, _destination):
+        calls["walk"] += 1
+        return (300, 400.0)
+
+    def predict(requests):
+        calls["prediction"] += 1
+        assert [request.lot_id for request in requests] == ["tlv_2000"]
+        return prediction_serving.predict_availability_batch(requests)
+
+    async def resolve(_session, windows):
+        calls["pricing"] += 1
+        assert list(windows) == ["tlv_2000"]
+        return {
+            "tlv_2000": (
+                Tariff(
+                    hourly_agorot=1000,
+                    verified=True,
+                    source="synthetic-test-source",
+                    currency="ILS",
+                    billing_unit="hour",
+                    billing_increment_minutes=60,
+                ),
+                SimpleNamespace(
+                    source_name="Synthetic test rate sheet",
+                    source_url="https://example.com/test-rates",
+                    verified_at=ARRIVAL,
+                    collected_at=ARRIVAL,
+                ),
+            )
+        }
+
+    monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
+    monkeypatch.setattr(routing_policy, "drive", drive)
+    monkeypatch.setattr(routing_policy, "walk", walk)
+    monkeypatch.setattr(lots_routes, "predict_availability_batch", predict)
+    monkeypatch.setattr(lots_routes, "resolve_tariffs_for_stays", resolve)
+    body = SearchRequestV2(
+        destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+        origin=CoordV2(lat=CENTER[0] - 0.01, lon=CENTER[1]),
+        arrival_at=ARRIVAL,
+        duration_minutes=60,
+    )
+    user = SimpleNamespace(id="search-singleflight-canonical-test")
+
+    first = asyncio.create_task(lots_routes.search_v2(body, user=user, session=session))
+    await occupancy_started.wait()
+    second = asyncio.create_task(lots_routes.search_v2(body, user=user, session=session))
+    await asyncio.sleep(0)
+    finish_occupancy.set()
+    first_result, second_result = await asyncio.gather(first, second)
+
+    assert session.execute_calls == 1
+    assert calls == {"occupancy": 1, "drive": 1, "walk": 1, "prediction": 1, "pricing": 1}
+    assert first_result.total_candidates == 1
+    assert first_result.shortlisted == 1
+    assert [item.lot_id for item in first_result.recommendations] == ["tlv_2000"]
+    assert [item.lot_id for item in second_result.recommendations] == ["tlv_2000"]
 
 
 async def test_synthetic_0200_forecast_zero_is_preserved_without_current_override(

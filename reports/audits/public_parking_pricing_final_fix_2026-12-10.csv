@@ -1,50 +1,50 @@
-﻿lot_id,name,classification,tariff_versions_before,latest_archived_observation_at_utc,present_in_latest_gis_cycle,latest_archive_cycle_sha256,normalizer_status,normalized_rule_types,source_tariff_fields,raw_source_evidence,current_calculable_scenarios,current_prices_agorot,reconciled_simulation_scenarios,reconciled_simulation_prices_agorot,proposed_source_fingerprint,reconciliation_action
-tlv_10,בזל,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=10
+﻿lot_id,name,classification,tariff_versions_before,archive_observation_at_utc,present_in_latest_gis_cycle,archive_payload_sha256,source_normalizer_status,source_rules,source_fields,source_evidence,current_supported_scenarios,current_totals_agorot,reconciliation_simulation_scenarios,reconciliation_simulation_totals_agorot,proposed_source_fingerprint,reconciliation_action
+tlv_10,בזל,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=10
 parking_name=בזל
 address=אשתורי הפרחי 5 תל-אביב יפו
 tariff_day_text=ימים א`-ו`/שבת/ערבי חג/חג לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 14,21",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,85155bf2c08097b81247a426596c6205c1e658b56a7068fac5f3ef87a685e7d5,idempotent: exact source fingerprint already stored
-tlv_11,תל - נורדאו,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_notes,"gis_external_id=11
+tlv_11,תל - נורדאו,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_notes,"gis_external_id=11
 parking_name=תל - נורדאו
 address=פרישמן 28 תל-אביב יפו
 tariff_day_text=שעתי בימים א` - ה`  ‡ מהשעה 07:00 עד 19:00 ‡ שעתי בימי ו` ‡ מהשעה 07:00 עד 16:00 ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_night_text=חד פעמי 24 ₪ ‡ בימים א` - ה`  ‡ מהשעה 19:00 עד 07:00 ‡ בימי ו'  ‡ מהשעה 16:00 עד 07:00 ‡ בימי ש' וחגים ‡ מהשעה 07:00 עד 07:00
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 11. ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=3200;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=3200;saturday_120=2400,759a582638b83f331a66889b5ae0b28c79552ce9d4af322a6498c3a410f4786c,idempotent: exact source fingerprint already stored
-tlv_1110,"נמל ת""א",conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry,tariff_day_text,"gis_external_id=1110
+tlv_1110,"נמל ת""א",existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry,tariff_day_text,"gis_external_id=1110
 parking_name=נמל ת""א
 address=יורדי הסירה או רח' נמל ת""א
 tariff_day_text=חד פעמי 15 ₪",,,,,660ad245b642189b880ff5eec79ad03585c8b1ec9757cff1babcd0421642116b,idempotent: exact source fingerprint already stored
-tlv_1120,"השפך (בנמל ת""א)",conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry,tariff_day_text,"gis_external_id=1120
+tlv_1120,"השפך (בנמל ת""א)",existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry,tariff_day_text,"gis_external_id=1120
 parking_name=השפך (בנמל ת""א)
 address=רחוב התערוכה / יורדי הסירה
 tariff_day_text=חד פעמי 15 ₪",,,,,079e0e3ecabfddeb1659cd97e7d71c2bdab4a1ad12cf878f1b05383f670f2295,idempotent: exact source fingerprint already stored
-tlv_12,הארד,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=12
+tlv_12,הארד,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=12
 parking_name=הארד
 address=הארד 2 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ השהייה בחניון עד 15 דקות ללא תשלום. ‡ רכב הנכנס לפי מחירון שעתי החל מ07:00 ישלם לפי תעריף שעתי ביציאה",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,ba7549d220a5294b8445ead9b19c8b3164526534ef5d9498481329b266661294,idempotent: exact source fingerprint already stored
-tlv_13,גולדה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes,"gis_external_id=13
+tlv_13,גולדה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes,"gis_external_id=13
 parking_name=גולדה
 address=ברקוביץ 7 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון. ‡ רכב הנכנס לפי מחירון שעתי החל מ07:00 ישלם לפי תעריף שעתי ביציאה.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,81e4393483cc9d2fb44b64d7e9ce65d26d15cdcfd56f569f646d6533015ee8b9,idempotent: exact source fingerprint already stored
-tlv_14,ברוריה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=14
+tlv_14,ברוריה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=14
 parking_name=ברוריה
 address=יגאל אלון 151 תל-אביב יפו
 tariff_day_text=השהייה בחניון עד 15 דקות ללא תשלום,  ‡ תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 30 רב חניון 300.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,cf2e5769fae8334031f24d51c97a7d660090745f5e0c3cb5abf876fd0ac566bb,idempotent: exact source fingerprint already stored
-tlv_15,בני דן,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=15
+tlv_15,בני דן,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=15
 parking_name=בני דן
 address=אוסישקין 7 תל-אביב יפו
 tariff_day_text=ימים א`- ו`וערבי חג משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪,
 tariff_day_window=משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪, שבת ו/או חג משעה 07:00 ועד 07:00 למחרת 24 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 15. ‡ רכב הנכנס לפי מחירון שעתי החל מ07:00 ישלם לפי תעריף שעתי ביציאה",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=3200;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=3200;saturday_120=2400,3ba379fc8c27d54a31161a5b5be6085e915f4ef557a4a13ece764b55cc7360a5,idempotent: exact source fingerprint already stored
-tlv_16,חברה חדשה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=16
+tlv_16,חברה חדשה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=16
 parking_name=חברה חדשה
 address=חברה חדשה 9 תל-אביב יפו
 tariff_day_text=ימים א`- ו` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 2  רב חניון 20. ‡",day_30;day_60;day_120;day_180;evening_120;overnight_360;friday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400;friday_120=3200,day_30;day_60;day_120;day_180;evening_120;overnight_360;friday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400;friday_120=3200,07770733d29046e787a06276d3cf4a846e8fc91729e21fbf5873fb8b5e0d8f20,idempotent: exact source fingerprint already stored
-tlv_167,חוף תל-ברוך,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=167
+tlv_167,חוף תל-ברוך,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=167
 parking_name=חוף תל-ברוך
 address=רחוב יצחק בן ארצי 34 חוף תל ברוך תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
@@ -54,30 +54,30 @@ parking_name=בוגרשוב
 address=בוגרשוב 14 תל-אביב יפו
 tariff_day_text=החניון נסגר לחנייה מיום 16.6.19
 tariff_notes=החניון נסגר לחנייה מיום 16.6.19 ‡ לטובת בניית חניון תת-קרקעי חדש",,,,,108afbe701019d4d5df3548d82ef746e1ba8a8f8ae6138070c350515d3b6eff6,idempotent: exact source fingerprint already stored
-tlv_170,קצה השדרה (רוטשילד1),conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=170
+tlv_170,קצה השדרה (רוטשילד1),existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=170
 parking_name=קצה השדרה (רוטשילד1)
 address=שדרות רוטשילד 1 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ה` ‡ בין השעות 07:00 בבוקר עד 22:00 ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪ ‡
 tariff_night_text=תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ה` בין השעות 22:00 עד 07:00 בבוקר שלמחרת ובימי שישי, שבת
 tariff_night_window=ערבי חג וחגים בין השעות 07:00 עד 07:00 בבוקר שלמחרת
 tariff_notes=רכב הנכנס לפי תעריף שעתי החל מ-07:00 ישלם לפי תעריף שעתי ביציאה ‡ השהייה בחניון עד 15 דקות ללא תשלום",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,8d343b1f7828ae1c1a1f4281507ae5678434a5071881a0ec96a7b834868b036b,idempotent: exact source fingerprint already stored
-tlv_171,הנדסה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=171
+tlv_171,הנדסה,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=171
 parking_name=הנדסה
 address=ג`ורג` וויז תל-אביב יפו(כניסה מבניין ברודקום)
 tariff_day_text=ימים א-ש משעה 07:00 - 07:00 למחרת כניסה חד פעמית 30 ש""ח
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום. ‡ בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון. ‡",,,,,08cbb1939cf388fd473989a36ebeb910bd257f12b807036cc6bd9f42ae4389bf,idempotent: exact source fingerprint already stored
-tlv_173,כיתן,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment,tariff_day_text;tariff_notes,"gis_external_id=173
+tlv_173,כיתן,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment,tariff_day_text;tariff_notes,"gis_external_id=173
 parking_name=כיתן
 address=קהילת סלוניקי 7 תל-אביב יפו
 tariff_day_text=שעתי, ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_notes=בחניון זה התשלום הינו רק בכרטיס אשראי ו/או ישומון סלולארי. ‡ לא ניתן לשלם במזומן.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,9d46d3533d32a3e4c7e2abe3878a6fdc53549b645b0364eee465d64f69cbba08,idempotent: exact source fingerprint already stored
-tlv_18,מירשם,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;daily_max,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=18
+tlv_18,מירשם,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;daily_max,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=18
 parking_name=מירשם
 address=קלצ`קין 25 תל-אביב יפו
 tariff_day_text=שעתי, ‡ 20 ₪ לשעה ‡ החיוב לפי משך החניה בדקות בפועל ‡ מקסימום ליום 52 ₪ ‡  ‡ עבור סטודנט / תושב תל אביב - יפו תו אזורי  6.5 ₪
 tariff_day_window=(בין השעות 07:00 בבוקר ועד 07:00 בבוקר למחרת)
 tariff_notes=הזיהוי באמצעות לוחית הרישוי, ההנחה תינתן לחניה רציפה של עד 96 שעות ‡ לאחר מכן החיוב יהיה לפי התעריף המלא ‡ בחניון זה התשלום הינו רק בכרטיס אשראי ו/או ישומון סלולארי. ‡ לא ניתן לשלם במזומן.",,,,,c13b5c92d4e7d40c143087a715ce8dae5483b6cbcc290d3d7931169e68ccf287,idempotent: exact source fingerprint already stored
-tlv_19,סוללים,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=19
+tlv_19,סוללים,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=19
 parking_name=סוללים
 address=הסוללים 3 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ה` ‡  ‡ בין השעות 07:00 בבוקר עד 19:00 בערב ‡  ‡ 20 ₪ לשעה ‡  ‡ החיוב לפי משך החניה בדקות בפועל
@@ -90,7 +90,7 @@ parking_name=גן הכובשים 2 - מערב
 address=יוסף לוי 7 תל-אביב יפו
 tariff_day_text=ימים א'- ש' בין השעות 06:00 בבוקר ועד 06:00 למחרת , 20 ש""ח לכניסה חד פעמית
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.",,,,,b8a78b132b761ea879e3df51606588f3a512b2ac46b9e2623846eb0826b8992c,idempotent: exact source fingerprint already stored
-tlv_20,מדעי החברה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;daily_max,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=20
+tlv_20,מדעי החברה,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,hourly_actual_minutes;daily_max,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=20
 parking_name=מדעי החברה
 address=קלאוזנר 2 תל-אביב יפו
 tariff_day_text=שעתי, ‡ 20 ₪ לשעה ‡ החיוב לפי משך החניה בדקות בפועל ‡ מקסימום ליום 44 ₪ ‡  ‡ עבור סטודנט / תושב תל אביב - יפו תו אזורי  6.5 ₪
@@ -99,24 +99,24 @@ tariff_notes=הזיהוי באמצעות לוחית הרישוי, ההנחה ת�
 tlv_2000,שלונסקי,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2000
 parking_name=שלונסקי
 address=שלונסקי 16 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,1ee51689f0866606aea1986de4993844d6e8dcf349553af1f0ee441b7ff10198,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,1ee51689f0866606aea1986de4993844d6e8dcf349553af1f0ee441b7ff10198,new source observation from latest GIS cycle; write still requires authorization
 tlv_2002,רפידים,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2002
 parking_name=רפידים
 address=רפידים 7 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,270e44c0f9a8df9f64ac30e331d3da66d2d4ce2efe67d60c44cd6a9bcf8861b3,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,270e44c0f9a8df9f64ac30e331d3da66d2d4ce2efe67d60c44cd6a9bcf8861b3,new source observation from latest GIS cycle; write still requires authorization
 tlv_2003,צבי נישרי,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2003
 parking_name=צבי נישרי
 address=צבי נשרי 2 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,26d3592c425b11c1ad49c00139690a55f4acbf703676a646c5833f6f192658b3,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,26d3592c425b11c1ad49c00139690a55f4acbf703676a646c5833f6f192658b3,new source observation from latest GIS cycle; write still requires authorization
 tlv_2004,פליטי הספר,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2004
 parking_name=פליטי הספר
 address=פליטי הספר פינת דם המכבים תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,8c653f57204d8565909e7dc94f5dbd889851eb846a237f8ce7cf2c19bae7b3df,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,8c653f57204d8565909e7dc94f5dbd889851eb846a237f8ce7cf2c19bae7b3df,new source observation from latest GIS cycle; write still requires authorization
 tlv_2005,עיר שמש,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2005
 parking_name=עיר שמש
 address=עיר שמש 40 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,40f6d5de9cc333d5f5a6b60d8d72474e6d689a1995ce0db5e94aa31c719bda07,append unverified version from latest verified archive cycle after explicit RDS approval
-tlv_2006,עין יעקב,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes,"gis_external_id=2006
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,40f6d5de9cc333d5f5a6b60d8d72474e6d689a1995ce0db5e94aa31c719bda07,new source observation from latest GIS cycle; write still requires authorization
+tlv_2006,עין יעקב,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes,"gis_external_id=2006
 parking_name=עין יעקב
 address=קויפמן 16 תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש""ח.
@@ -124,99 +124,99 @@ tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתער�
 tlv_2007,ספיר,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2007
 parking_name=ספיר
 address=אליהו ספיר תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,667862cdde09e0e1284aa553e337f9cb8b7a800f29a6dfe8909a3c8473fbd71a,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,667862cdde09e0e1284aa553e337f9cb8b7a800f29a6dfe8909a3c8473fbd71a,new source observation from latest GIS cycle; write still requires authorization
 tlv_2008,סלודור,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2008
 parking_name=סלודור
 address=רמת אביב תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,af0c2b4a1fd861761b1301ca49abd3575b536f34479ce3a720497d1417604933,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,af0c2b4a1fd861761b1301ca49abd3575b536f34479ce3a720497d1417604933,new source observation from latest GIS cycle; write still requires authorization
 tlv_2010,מכללת יפו,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2010
 parking_name=מכללת יפו
 address=רבינו ירוחם 12 פינת חבר הלאומים 5 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,5a7fc8ecae65f0a61d14145402baa4b72de421151d83c7f9f2cd3ff9163a100b,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,5a7fc8ecae65f0a61d14145402baa4b72de421151d83c7f9f2cd3ff9163a100b,new source observation from latest GIS cycle; write still requires authorization
 tlv_2011,מכללה למינהל ומכללת לוינסקי 1,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2011
 parking_name=מכללה למינהל ומכללת לוינסקי 1
 address=שושנה פרסיץ 9 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4a39bb2effdd151bcffb2a97f78eeadfc129903ab61f42ef2deaf8bcce216b84,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4a39bb2effdd151bcffb2a97f78eeadfc129903ab61f42ef2deaf8bcce216b84,new source observation from latest GIS cycle; write still requires authorization
 tlv_2012,מי ומי,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2012
 parking_name=מי ומי
 address=משה סנה 54 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,937f2994fae63d9c513ec85f701a76205691e9b903b1f9b9808b2eda4bb00b4b,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,937f2994fae63d9c513ec85f701a76205691e9b903b1f9b9808b2eda4bb00b4b,new source observation from latest GIS cycle; write still requires authorization
 tlv_2013,מטודלה,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2013
 parking_name=מטודלה
 address=בנימין מטודלה 16 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4d84b933ab3ab928b586602eff5493bf319c0c1e47cb85180c60ddb2b775ad61,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4d84b933ab3ab928b586602eff5493bf319c0c1e47cb85180c60ddb2b775ad61,new source observation from latest GIS cycle; write still requires authorization
 tlv_2014,מבצע קדש,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2014
 parking_name=מבצע קדש
 address=מבצע קדש פינת בני אפרים 220 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,22eb18a249bdd7455709fe54841457d3d9951022f263c64656411567d7487549,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,22eb18a249bdd7455709fe54841457d3d9951022f263c64656411567d7487549,new source observation from latest GIS cycle; write still requires authorization
 tlv_2016,יד אבנר,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2016
 parking_name=יד אבנר
 address=קוממיות 24 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,d716b6674e3cd53e08f6e98643675536bd1bdabaed6f69f0b2751d56c33a1fb4,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,d716b6674e3cd53e08f6e98643675536bd1bdabaed6f69f0b2751d56c33a1fb4,new source observation from latest GIS cycle; write still requires authorization
 tlv_2017,טירת צבי,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2017
 parking_name=טירת צבי
 address=יגאל אלון תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,f1f0fe75993e49ca5ab8c39e52613c79224c06bce5ece62068e59db78b2818d3,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,f1f0fe75993e49ca5ab8c39e52613c79224c06bce5ece62068e59db78b2818d3,new source observation from latest GIS cycle; write still requires authorization
 tlv_2018,טאגור,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2018
 parking_name=טאגור
 address=סמטת טאגור 38 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,88fb1438b0dc00f1077675811ca3b700e1806d037b2ca5f3fb2b9b3724e06464,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,88fb1438b0dc00f1077675811ca3b700e1806d037b2ca5f3fb2b9b3724e06464,new source observation from latest GIS cycle; write still requires authorization
 tlv_202,אחימאיר,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=202
 parking_name=אחימאיר
 address=אחימאיר אבא 28 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,70121f03a39e65d207da274e137f5750e1ee5b323c75c230c251e5c701e67198,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,70121f03a39e65d207da274e137f5750e1ee5b323c75c230c251e5c701e67198,new source observation from latest GIS cycle; write still requires authorization
 tlv_2020,וולפסון 2,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2020
 parking_name=וולפסון 2
 address=הטייסים 39 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,553d3d059a3368ef029d6bd7383bf1da0bb5327b96dedc62a5533371120a1390,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,553d3d059a3368ef029d6bd7383bf1da0bb5327b96dedc62a5533371120a1390,new source observation from latest GIS cycle; write still requires authorization
 tlv_2021,הרב קוק,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2021
 parking_name=הרב קוק
 address=הרב קוק פינת הארי תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7f9bbd9fffe7ce3b547ac14d577b93b30ad599a80e3413d397010b244e9b0055,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7f9bbd9fffe7ce3b547ac14d577b93b30ad599a80e3413d397010b244e9b0055,new source observation from latest GIS cycle; write still requires authorization
 tlv_2022,המערכה,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2022
 parking_name=המערכה
 address=המערכה 10 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,1a567ec626be743633a6e41df4028eb0a3fafacb7b6298b104df57fba87c984f,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,1a567ec626be743633a6e41df4028eb0a3fafacb7b6298b104df57fba87c984f,new source observation from latest GIS cycle; write still requires authorization
 tlv_2024,"הבעש""ט",explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2024
 parking_name=הבעש""ט
 address=הבעש""ט פינת יפת 171 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,86c0a2e0f08bf0feb9a571a2e3aaf05641b7bfbf7cca87fb934067bcdbeb3a43,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,86c0a2e0f08bf0feb9a571a2e3aaf05641b7bfbf7cca87fb934067bcdbeb3a43,new source observation from latest GIS cycle; write still requires authorization
 tlv_2025,"גלי צה""ל",explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2025
 parking_name=גלי צה""ל
 address=יהודה הימית 21 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,a7308908c5400460ccfec69feb5c955c5f02c9fba7760ea7950da667d82b65ec,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,a7308908c5400460ccfec69feb5c955c5f02c9fba7760ea7950da667d82b65ec,new source observation from latest GIS cycle; write still requires authorization
 tlv_2026,ברזני,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2026
 parking_name=ברזני
 address=ברזני משה 15 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,bbe3de07607833c347676c8a41b555e93ffcee46e4cf7cb96a449fda610274c1,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,bbe3de07607833c347676c8a41b555e93ffcee46e4cf7cb96a449fda610274c1,new source observation from latest GIS cycle; write still requires authorization
 tlv_2028,בן יוסף 2,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2028
 parking_name=בן יוסף 2
 address=בן יוסף 17 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,401a06b1aa9185385ab4e23d167b0ffc423d13b97723c42cf10485a159e66f34,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,401a06b1aa9185385ab4e23d167b0ffc423d13b97723c42cf10485a159e66f34,new source observation from latest GIS cycle; write still requires authorization
 tlv_2029,בית צורי,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2029
 parking_name=בית צורי
 address=בית צורי 20 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,c46c2da33b9bccd8fc39824599ce80599dc72ec0e2328f08e9ee032edea861bb,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,c46c2da33b9bccd8fc39824599ce80599dc72ec0e2328f08e9ee032edea861bb,new source observation from latest GIS cycle; write still requires authorization
 tlv_2030,בית החייל,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2030
 parking_name=בית החייל
 address=עקיבה אריה תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,9a497de2f576d44ccab2f0251095c98b54a3d807e110cdf68e2c9ceb6984b5d2,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,9a497de2f576d44ccab2f0251095c98b54a3d807e110cdf68e2c9ceb6984b5d2,new source observation from latest GIS cycle; write still requires authorization
 tlv_2033,אבולעפיה,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2033
 parking_name=אבולעפיה
 address=קבוץ גלויות 36 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,69e6119ce74dcd8b91fa9c5674c56b86467f59cbbc19ef4b89d8955253cba51e,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,69e6119ce74dcd8b91fa9c5674c56b86467f59cbbc19ef4b89d8955253cba51e,new source observation from latest GIS cycle; write still requires authorization
 tlv_2034,מכללה למינהל ומכללת לוינסקי 2,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2034
 parking_name=מכללה למינהל ומכללת לוינסקי 2
 address=שושנה פרסיץ 9 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,baa15453a45f5fafbb90db1e95336211ddb7b8ca6979a5cdedc497c868c7fd1f,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,baa15453a45f5fafbb90db1e95336211ddb7b8ca6979a5cdedc497c868c7fd1f,new source observation from latest GIS cycle; write still requires authorization
 tlv_2035,מכללה למינהל ומכללת לוינסקי 3,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2035
 parking_name=מכללה למינהל ומכללת לוינסקי 3
 address=שושנה פרסיץ 9 תל-אביב יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,2bc4668774892e92ca19cf40c55533174c7c047b91e79e77d50d02efd94dae33,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,2bc4668774892e92ca19cf40c55533174c7c047b91e79e77d50d02efd94dae33,new source observation from latest GIS cycle; write still requires authorization
 tlv_2036,אלוף,explicitly free parking,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,free_parking,tariff_day_text,"gis_external_id=2036
 parking_name=אלוף
 address=אלוף פינת בן חיל תל אביב- יפו
-tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,a8c577af99cab74eb3b7927ac769e4916a05a25e166d76db3e01318196033443,append unverified version from latest verified archive cycle after explicit RDS approval
+tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,a8c577af99cab74eb3b7927ac769e4916a05a25e166d76db3e01318196033443,new source observation from latest GIS cycle; write still requires authorization
 tlv_2037,המשתלה,existing tariff observation with unsupported rules,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,ambiguous,,tariff_day_text,"gis_external_id=2037
 parking_name=המשתלה
 address=משה וילנסקי 55 תל-אביב יפו‭
@@ -225,8 +225,8 @@ tlv_206,רידינג מערב,explicitly free parking,0,2026-12-10T04:25:41.0789
 parking_name=רידינג מערב
 address=רוקח 7 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,7f7434da267702b192d364a4fcbc308b3d2bbbfb8e22c65b3238a41559009853,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_21,ארלוזורוב - חנה וסע,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=21
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7f7434da267702b192d364a4fcbc308b3d2bbbfb8e22c65b3238a41559009853,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_21,ארלוזורוב - חנה וסע,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=21
 parking_name=ארלוזורוב - חנה וסע
 address=יעקב דורי 2 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
@@ -236,33 +236,33 @@ tlv_210,בן יוסף,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00
 parking_name=בן יוסף
 address=בן יוסף 22 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,120fb058b14c1aecd24276f248ae32821be10fc8a405f825554ac60562072a64,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,120fb058b14c1aecd24276f248ae32821be10fc8a405f825554ac60562072a64,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_211,בן יוסף 2,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=211
 parking_name=בן יוסף 2
 address=בן יוסף 15 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,4d4717b9afea9d71cba41a408b05a50257881dcb29077ca8216965416ba7a969,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4d4717b9afea9d71cba41a408b05a50257881dcb29077ca8216965416ba7a969,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_212,ברזני,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=212
 parking_name=ברזני
 address=ברזני משה 15 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,4a636dfee0eef037e3737314d0e6b788f22322e06b7e9badf9599490f19496ef,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4a636dfee0eef037e3737314d0e6b788f22322e06b7e9badf9599490f19496ef,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_215,"גלי צה""ל",explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=215
 parking_name=גלי צה""ל
 address=יהודה הימית 21 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,98ff88046c18be7ef0d1c53162657ec2e5d301308570645fac0605c3d5e11955,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,98ff88046c18be7ef0d1c53162657ec2e5d301308570645fac0605c3d5e11955,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_217,"הבעש""ט",explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=217
 parking_name=הבעש""ט
 address=הבעש""ט פינת יפת 171 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,50d5a1bdb39893a3cc47ba9c90d2da7206d9975b1d692ed54b7b9b33c5fc0579,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,50d5a1bdb39893a3cc47ba9c90d2da7206d9975b1d692ed54b7b9b33c5fc0579,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_219,המערכה,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=219
 parking_name=המערכה
 address=המערכה 10 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,4c294db9b5af88bb1c7e68ef557d49c1ed68636cca09c36542b0afb478e7bdd5,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_22,התחנה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=22
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,4c294db9b5af88bb1c7e68ef557d49c1ed68636cca09c36542b0afb478e7bdd5,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_22,התחנה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=22
 parking_name=התחנה
 address=המרד פינת קויפמן יחזקאל 65 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
@@ -271,44 +271,44 @@ tlv_221,וולפסון,explicitly free parking,0,2026-12-10T04:25:41.078981+00:0
 parking_name=וולפסון
 address=השלום 120 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,e4ac5f2200366b93aa0ea02e2829999eeceae36c84800604048f2297d064471d,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,e4ac5f2200366b93aa0ea02e2829999eeceae36c84800604048f2297d064471d,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_222,וולפסון 2,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=222
 parking_name=וולפסון 2
 address=הטייסים 39 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,7dbbd17e9f3b9d2c44d7abc86c4d45d3b50cfd470402b033a0caa3d3562f59c7,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7dbbd17e9f3b9d2c44d7abc86c4d45d3b50cfd470402b033a0caa3d3562f59c7,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_223,טאגור,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=223
 parking_name=טאגור
 address=סמטת טאגור 38 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,c92a37b26cc1a4e0836130891ed7dd16b976dcb49b12577e958add0850ab7991,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,c92a37b26cc1a4e0836130891ed7dd16b976dcb49b12577e958add0850ab7991,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_224,טירת צבי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=224
 parking_name=טירת צבי
 address=יגאל אלון תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,2f87d261d4b037fe0d56358b3ea08296b358e14163e50d26756a4cd328900dc5,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,2f87d261d4b037fe0d56358b3ea08296b358e14163e50d26756a4cd328900dc5,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_225,יד אבנר,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=225
 parking_name=יד אבנר
 address=קוממיות 24 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,83272305ba19ffbb6f221a7038a880106dacce8bf9182c61ce74b1813d062ff8,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,83272305ba19ffbb6f221a7038a880106dacce8bf9182c61ce74b1813d062ff8,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_227,יסוד המעלה 2,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,partial,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=227
 parking_name=יסוד המעלה 2
 address=יסוד המעלה 59 תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 8 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 12 ₪. בימי שישי ,שבת ערבי חג וחג כניסה חד פעמית 12 ₪.
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,45c214f49460ddfcd738a854ee3fb4926103ac725df3a1265242f746cc66e3ab,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,45c214f49460ddfcd738a854ee3fb4926103ac725df3a1265242f746cc66e3ab,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_228,לבון,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=228
 parking_name=לבון
 address=לבון תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,d0125077078098c8b03778009942e820af58ef96d464b24df24fe028a48a7fa5,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,d0125077078098c8b03778009942e820af58ef96d464b24df24fe028a48a7fa5,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_229,מבצע קדש,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=229
 parking_name=מבצע קדש
 address=מבצע קדש פינת בני אפרים 220 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,3af76c268e004784a9db48e49421d83e0f372822a1eb35dc38d15a0a21775460,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_23,מפעל הפיס,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=23
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,3af76c268e004784a9db48e49421d83e0f372822a1eb35dc38d15a0a21775460,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_23,מפעל הפיס,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=23
 parking_name=מפעל הפיס
 address=ליאונרדו דה וינצ'י 6 תל-אביב יפו
 tariff_day_text=ימים א-ה 07:00 - 16:00 לשעה ראשונה או חלק ממנה 8 ₪, כל ¼ שעה נוספת או חלק ממנה 2 ₪, משעה 16:00 כניסה חד פעמית 16 ₪. ו-ש כניסה חד פעמית 16 ש""ח
@@ -317,34 +317,34 @@ tlv_231,מי ומי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,F
 parking_name=מי ומי
 address=משה סנה 54 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,a760f8e8666aa6999f1eed838a6639bd08fcedca12f1994b4a259fb7fdf74baf,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,a760f8e8666aa6999f1eed838a6639bd08fcedca12f1994b4a259fb7fdf74baf,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_233,מכללה למינהל ומכללת לוינסקי 1,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=233
 parking_name=מכללה למינהל ומכללת לוינסקי 1
 address=שושנה פרסיץ 9 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,b789fbc6baf05b7b390dd88858bbf37132ecd8cfb33ecfd3fc108b852952a157,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,b789fbc6baf05b7b390dd88858bbf37132ecd8cfb33ecfd3fc108b852952a157,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_234,מכללת יפו,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=234
 parking_name=מכללת יפו
 address=רבינו ירוחם 12 פינת חבר הלאומים 5 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,54eaf0f0bba8bf0b4047ae0815dc75848b92a5f6fb9ea2feb3b32a40f9114bbd,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,54eaf0f0bba8bf0b4047ae0815dc75848b92a5f6fb9ea2feb3b32a40f9114bbd,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_236,מרים החשמונאית,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=236
 parking_name=מרים החשמונאית
 address=מרים החשמונאית 38 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,d748a3b7a347548c29a52747c83e1f6f423f329d99342519f6d5ea51eb8ef6c6,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,d748a3b7a347548c29a52747c83e1f6f423f329d99342519f6d5ea51eb8ef6c6,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_237,משה דיין,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=237
 parking_name=משה דיין
 address=משה דיין 16 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,5d4c9e83b7bf75638ea0f595270f00d0cc851c1b49c518f80fd45c31d22a64a8,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,5d4c9e83b7bf75638ea0f595270f00d0cc851c1b49c518f80fd45c31d22a64a8,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_238,סוזן דלל,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,partial,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=238
 parking_name=סוזן דלל
 address=המסילה פינת פינס תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 16 ש""ח. שישי,שבת ערבי חג וחג כניסה חד פעמית 16 ש""ח.
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,ad4dd13464650adb657b8035d1dd2dab4a58675aac30cee94fe5eddfad14d4c9,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_24,דובנוב,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=24
+source_imported_at=11/2/2025 9:05:58 AM",,,,,ad4dd13464650adb657b8035d1dd2dab4a58675aac30cee94fe5eddfad14d4c9,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_24,דובנוב,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=24
 parking_name=דובנוב
 address=דובנוב 4 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
@@ -353,48 +353,48 @@ tlv_240,סלודור,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,
 parking_name=סלודור
 address=רמת אביב תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,47647e3f589440af402d7e409ad21b521cd531189a27a3f3317067e8794f5ceb,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,47647e3f589440af402d7e409ad21b521cd531189a27a3f3317067e8794f5ceb,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_241,ספיר,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=241
 parking_name=ספיר
 address=אליהו ספיר תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,6d0dbf932bf4852a739d60fad9241f2a2eede58634833384b613bc13bd6eb7f9,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,6d0dbf932bf4852a739d60fad9241f2a2eede58634833384b613bc13bd6eb7f9,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_242,עין יעקב,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,partial,first_hour_increment;fixed_entry,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=242
 parking_name=עין יעקב
 address=קויפמן 16 תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש""ח.
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,e8aae8fda421a1ecfaab9095c98fceae413f8186c4e8f0cac05f7f557e045e3c,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,e8aae8fda421a1ecfaab9095c98fceae413f8186c4e8f0cac05f7f557e045e3c,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_243,עיר שמש,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=243
 parking_name=עיר שמש
 address=עיר שמש 40 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,7baf653d899e310181ef4226d8adbc702cbaaa2aaafb03b0f72029b2ea66c506,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7baf653d899e310181ef4226d8adbc702cbaaa2aaafb03b0f72029b2ea66c506,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_244,פליטי הספר,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=244
 parking_name=פליטי הספר
 address=פליטי הספר פינת דם המכבים תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,348ee3a6c1b3c7d4d3068f5094ff91bfe74d78bb466f4c53296c123343e0fc07,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,348ee3a6c1b3c7d4d3068f5094ff91bfe74d78bb466f4c53296c123343e0fc07,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_245,צבי נישרי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=245
 parking_name=צבי נישרי
 address=צבי נשרי 2 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,da899de7861d6d53a94aaf37899c6386d44e8909efbdfa9b3df6ce324c258751,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,da899de7861d6d53a94aaf37899c6386d44e8909efbdfa9b3df6ce324c258751,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_246,רפידים,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=246
 parking_name=רפידים
 address=רפידים 7 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,27b765417b1b85bde2fbaa7b0d7b65082ff395f0ee5c87f20c6193ca71665476,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,27b765417b1b85bde2fbaa7b0d7b65082ff395f0ee5c87f20c6193ca71665476,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_248,שלומציון המלכה,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=248
 parking_name=שלומציון המלכה
 address=שלומציון 38 פינת בובליק 16 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,274bda868f0ccf108b10ee9cc968d0a9471dc27ced5ca351b39f87a577338cec,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,274bda868f0ccf108b10ee9cc968d0a9471dc27ced5ca351b39f87a577338cec,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_249,שלונסקי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=249
 parking_name=שלונסקי
 address=שלונסקי 16 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,0027795b05c59c3ac576a7622ddd27ed69269d7f5309b50708f152b89841ef11,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,0027795b05c59c3ac576a7622ddd27ed69269d7f5309b50708f152b89841ef11,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_25,סינרמה,existing tariff observation with unsupported rules,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,ambiguous,free_stay,tariff_day_text;tariff_notes,"gis_external_id=25
 parking_name=סינרמה
 address=יצחק שדה 45 תל-אביב יפו
@@ -404,18 +404,18 @@ tlv_250,תל ברוך,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00
 parking_name=תל ברוך
 address=בקר אהרון 18 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,6392490f955d7259e88b25635fdbe1e946475e2eccd36dcd1ea014a718cdf6d2,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,6392490f955d7259e88b25635fdbe1e946475e2eccd36dcd1ea014a718cdf6d2,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_256,מכללה למינהל ומכללת לוינסקי 2,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=256
 parking_name=מכללה למינהל ומכללת לוינסקי 2
 address=שושנה פרסיץ 9 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,355f14dd3aebc627d6101e9c27690ca8956a7113888d9d3cab85449f7740974c,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,355f14dd3aebc627d6101e9c27690ca8956a7113888d9d3cab85449f7740974c,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_257,מכללה למינהל ומכללת לוינסקי 3,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=257
 parking_name=מכללה למינהל ומכללת לוינסקי 3
 address=שושנה פרסיץ 9 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,b902633d05f2792345425721cd1dac1e9c9dee6b3f8aa667504ab0ad3b693cf1,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_26,"בית האצ""ל",conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=26
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,b902633d05f2792345425721cd1dac1e9c9dee6b3f8aa667504ab0ad3b693cf1,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_26,"בית האצ""ל",existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=26
 parking_name=בית האצ""ל
 address=נחום גולדמן 2 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
@@ -425,8 +425,8 @@ parking_name=הברזל
 address=הברזל 24 תל-אביב יפו
 tariff_day_text=החניון נסגר לעבודות החל מה-10/11/2014
 tariff_notes=סגור החל מה-10/11/2014
-source_imported_at=11/2/2025 9:05:58 AM",,,,,a41e24603b3b6fb870c096eec34f9396d60e05971c227e8aef57f62c1485053b,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_28,נחושת,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=28
+source_imported_at=11/2/2025 9:05:58 AM",,,,,a41e24603b3b6fb870c096eec34f9396d60e05971c227e8aef57f62c1485053b,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_28,נחושת,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=28
 parking_name=נחושת
 address=הנחושת 6 תל-אביב יפו
 tariff_day_text=ימים א`- ו` 07:00 - 16:00 לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ש""ח. שבת כניסה חד פעמית 20 ש""ח
@@ -436,8 +436,8 @@ parking_name=לסקוב
 address=לסקוב 13 תל-אביב יפו
 tariff_day_text=ימים א-ה משעה 07:00 - 16:00 לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש""ח
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,92df2dd84a9bc37a1c08669044fe9d47144621061babd4e9f2521792c0c8368c,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_30,לולאה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=30
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;friday_120;saturday_120,day_30=1200;day_60=1200;day_120=2400;day_180=3600;evening_120=2000;friday_120=2000;saturday_120=2000,92df2dd84a9bc37a1c08669044fe9d47144621061babd4e9f2521792c0c8368c,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_30,לולאה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=30
 parking_name=לולאה
 address=פרשת דרכים 10 תל אביב 
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
@@ -446,34 +446,34 @@ tlv_300,בית החיל,explicitly free parking,0,2026-12-10T04:25:41.078981+00:
 parking_name=בית החיל
 address=עקיבה אריה תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,97783599fdd38eb5c4b083eb89bc8b04d8500eea55ca9c1f3ab8dd6d14b6fed4,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,97783599fdd38eb5c4b083eb89bc8b04d8500eea55ca9c1f3ab8dd6d14b6fed4,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_301,אבולעפיה,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=301
 parking_name=אבולעפיה
 address=קבוץ גלויות 36 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,b756ff5a9cbb765ae866d20fcd8c0f6d9137743091582e9220aec58e3296b7bc,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,b756ff5a9cbb765ae866d20fcd8c0f6d9137743091582e9220aec58e3296b7bc,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_302,אחימאיר,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=302
 parking_name=אחימאיר
 address=אחימאיר אבא 28 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,3eb548064ae966179fb542e0dd5dc2b619b79fb96fb8dee038015309f7b4119e,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,3eb548064ae966179fb542e0dd5dc2b619b79fb96fb8dee038015309f7b4119e,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_304,אלפסי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=304
 parking_name=אלפסי
 address=אלפסי יצחק 12 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,7b22812808f2fa7ecbaba3cb63f412713dc7f85a1e11dff923a5105ed7486a73,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,7b22812808f2fa7ecbaba3cb63f412713dc7f85a1e11dff923a5105ed7486a73,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_307,בית צורי,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,parseable,free_parking,tariff_day_text;source_imported_at,"gis_external_id=307
 parking_name=בית צורי
 address=בית צורי 20 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,30ef37194c99ccc749250cbfff75982948a0888ae57ddbbc75e3723d7998bd9d,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_31,סעדיה גאון,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=31
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,30ef37194c99ccc749250cbfff75982948a0888ae57ddbbc75e3723d7998bd9d,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_31,סעדיה גאון,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=31
 parking_name=סעדיה גאון
 address=צקלג 7 תל-אביב-יפו
 tariff_day_text=שעתי תקף בימים א` - ה` בין השעות 07:00 בבוקר עד 16:00 אחר הצהריים ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪ ‡ רכב הנכנס לפי תערי
 tariff_day_window=‡ תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ה` בין השעות 16:00 עד 07:00 בבוקר שלמחרת ובימי שישי,
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 10,11,13,14,15,16,17,18.  ‡",day_30;day_60;day_120;day_180;evening_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400,day_30;day_60;day_120;day_180;evening_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400,8dbfe59b3ec83c774e2043846a57239c9ba40ee12b2dcd619f0bfdad19165fe6,idempotent: exact source fingerprint already stored
-tlv_32,הצפירה 1,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=32
+tlv_32,הצפירה 1,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=32
 parking_name=הצפירה 1
 address=הצפירה 2 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
@@ -482,8 +482,8 @@ tlv_320,הרב קוק,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00
 parking_name=הרב קוק
 address=הרב קוק פינת הארי תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,dc155e258d90eec75d10432dbeae85619735a274a2f2018b986fca5edb8d10dd,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_33,הצפירה 2,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=33
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,dc155e258d90eec75d10432dbeae85619735a274a2f2018b986fca5edb8d10dd,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_33,הצפירה 2,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=33
 parking_name=הצפירה 2
 address=הצפירה 8 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
@@ -492,19 +492,19 @@ tlv_330,מטודלה,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,
 parking_name=מטודלה
 address=בנימין מטודלה 16 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,2176cbf7e3679c14b4b2216172e18d6a254c01ea86799c3cba6cc1b4c2b87901,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,2176cbf7e3679c14b4b2216172e18d6a254c01ea86799c3cba6cc1b4c2b87901,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_34,ג'ורג' וויז מערב/מזרח - עבודה סוציאלית,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,partial,fixed_entry,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=34
 parking_name=ג'ורג' וויז מערב/מזרח - עבודה סוציאלית
 address=ג`ורג` וויז 83 תל-אביב יפו
 tariff_day_text=ימים א-ש משעה 07:00 - 07:00 למחרת כניסה חד פעמית 20 ש""ח
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,783bdd263c04dd16e0350aab6c234ed1a6ceb2ce9b8be8400673c35382657bcf,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,783bdd263c04dd16e0350aab6c234ed1a6ceb2ce9b8be8400673c35382657bcf,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_37,ברושים - הנדסאים,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,ambiguous,,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=37
 parking_name=ברושים - הנדסאים
 address=בן ישי 1 תל-אביב יפו
 tariff_day_text=ימים א-ש משעה 07:00 - 07:00 למחרת 12ש""ח לשעה או חלק ממנה , כל 1/4 שעה נוספת או חלק ממנה 3 ש""ח
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,c667c95544fc0c4ca465ed3b8f90f43e57184bcc81341ec96f23175800e8c290,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,c667c95544fc0c4ca465ed3b8f90f43e57184bcc81341ec96f23175800e8c290,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_39,רפואת שיניים ,existing tariff observation with unsupported rules,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,ambiguous,,tariff_day_text;tariff_notes,"gis_external_id=39
 parking_name=רפואת שיניים 
 address=קלצ`קין 6 תל-אביב יפו
@@ -515,13 +515,13 @@ parking_name=רפואת שיניים 2
 address=קלצ`קין 4 תל-אביב יפו
 tariff_day_text=ימים א-ש כניסה חד פעמית 24 ש""ח
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,83e7a10bf888fa8dd541e03f7433dc53b8813b05b4b33b41f502d0b7b0c19617,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_41,גולדמן,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=41
+source_imported_at=11/2/2025 9:05:58 AM",,,,,83e7a10bf888fa8dd541e03f7433dc53b8813b05b4b33b41f502d0b7b0c19617,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_41,גולדמן,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=41
 parking_name=גולדמן
 address=גולדמן נחום 2ב תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום,",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,9919170cf62e07d06dcfe68506940f8f29e53ef4212b1ca90278e3ae086f16fc,idempotent: exact source fingerprint already stored
-tlv_42,התרבות,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=42
+tlv_42,התרבות,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_night_window;tariff_notes,"gis_external_id=42
 parking_name=התרבות
 address=הוברמן 1 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ה` ‡ בין השעות 07:00 בבוקר עד 22:00 ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪ ‡
@@ -529,7 +529,7 @@ tariff_day_window=רכב הנכנס לפי תעריף שעתי החל מ-07:00 �
 tariff_night_text=למחרת כניסה חד פעמית 24 ש""ח
 tariff_night_window=תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ה` בין השעות 22:00 עד 07:00 בבוקר שלמחרת ובימי שישי, שבת
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום. ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 10,11,13,14,15,16,17,18.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,8c5a434ce94910581605570f2531bf886ceec04887e93ac4a3c09818367c35ce,idempotent: exact source fingerprint already stored
-tlv_43,"פלמ""ח",conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=43
+tlv_43,"פלמ""ח",existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=43
 parking_name=פלמ""ח
 address=יגאל אלון 68 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב.
@@ -543,25 +543,25 @@ parking_name=סולד
 address=הנריטה סולד 4 תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ₪. בימי שישי ,שבת ערבי חג וחג כניסה חד פעמית 20 ₪.
 tariff_notes=השהיה בחניון עד 10 דקות ללא תשלום!! ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.חניון קרוב לבית מהשעה 19:00 - 08:00 למחרת לבעלי תו אזורי מתאים
-source_imported_at=11/2/2025 9:05:58 AM",,,,,ba180c67c4108ddf2cd6457eb956586040cc82c645c3bfe80457df7218532278,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,ba180c67c4108ddf2cd6457eb956586040cc82c645c3bfe80457df7218532278,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_46,בלומפילד,existing source data not imported into parking_tariffs,0,2026-12-10T04:25:41.078981+00:00,False,97f36ec66ab7654608d9dd01cf46a2f90b41e561873f8aa3ebb3ee22e52a2d47,ambiguous,free_stay,tariff_day_text;tariff_notes;source_imported_at,"gis_external_id=46
 parking_name=בלומפילד
 address=התחיה 13 תל-אביב יפו
 tariff_day_text=ימים א'-ש' בין השעות 07:00 בבוקר ל- 07:00 בבוקר למחרת 16 ש""ח לכניסה חד פעמית
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום!! ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.חניון קרוב לבית מהשעה 19:00 - 08:00 למחרת לבעלי תו אזורי מתאים
-source_imported_at=11/2/2025 9:05:58 AM",,,,,cc32d4d2a7a36bfdb10697df5fd684fd7baa24401dacdf66218971863fdc7e67,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_47,מרכזים,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=47
+source_imported_at=11/2/2025 9:05:58 AM",,,,,cc32d4d2a7a36bfdb10697df5fd684fd7baa24401dacdf66218971863fdc7e67,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_47,מרכזים,existing tariff observation with unsupported rules,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=47
 parking_name=מרכזים
 address=הזרם 12 תל-אביב יפו
 tariff_day_text=ימים א-ש כניסה חד פעמית 24 ש""ח
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 50 רב חניון 500. ‡",,,,,c10928d152bffd65492369705d9528fa41c0bdc4c2a2b613fbca683b5306b8f4,idempotent: exact source fingerprint already stored
-tlv_48,כרמל 1,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=48
+tlv_48,כרמל 1,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_notes,"gis_external_id=48
 parking_name=כרמל 1
 address=קלישר פינת הכרמל תל-אביב יפו
 tariff_day_text=ימים א`- ו` וערבי חג משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, ימים א` ו` וערבי חג
 tariff_day_window=החל משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪, שבת ו/או חג משעה 07:00 ועד 07:00 למחרת 24 ₪
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום. ‡ לתושבי תל אביב-יפו בעלי תו אזורי תינתן הנחה של 50%. ‡",day_30;day_60;day_120;day_180;evening_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400;friday_120=3200;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400;friday_120=3200;saturday_120=2400,7d62790e45b964eb7b348a4b37a74d7f270f37f9d9e94ff9ed9e02b7c0c4f747,idempotent: exact source fingerprint already stored
-tlv_49,מרד,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=49
+tlv_49,מרד,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=49
 parking_name=מרד
 address=המרד 32 תל-אביב יפו
 tariff_day_text=ימים א-ה משעה 07:00 - 16:00 לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש""ח
@@ -570,28 +570,28 @@ tlv_496,רידינג מזרח 1,explicitly free parking,0,2026-12-10T04:25:41.07
 parking_name=רידינג מזרח 1
 address=רוקח 15 תל-אביב יפו
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,88d32e773620567883fcafc67535e471987292b4b0909e3ea8312a269bdcfdd3,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_50,פנחס רוזן,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=50
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,88d32e773620567883fcafc67535e471987292b4b0909e3ea8312a269bdcfdd3,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_50,פנחס רוזן,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=50
 parking_name=פנחס רוזן
 address=פנחס רוזן 51 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 9,10 רב חניון 90,100. ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,15e01e9423901832644607b1dcd35170ee8c6fba6bb40a4da96087c601d33384,idempotent: exact source fingerprint already stored
-tlv_51,התקומה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=51
+tlv_51,התקומה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=51
 parking_name=התקומה
 address=המרד 36 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום,  ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 4 רב חניון 40.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,84df7de09dd84de8d567eaf64633315e60495aa877061f73119692f345bd93d1,idempotent: exact source fingerprint already stored
-tlv_52,החשמל,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=52
+tlv_52,החשמל,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=52
 parking_name=החשמל
 address=לבונטין 20 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום. ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 10,11,13,14,15",day_30;day_60;day_120;day_180;evening_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400,day_30;day_60;day_120;day_180;evening_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;overnight_360=2400,e91503277620b4e7a38afa7228d4333f1920b8f61f26b14c7d436da7c7930967,idempotent: exact source fingerprint already stored
-tlv_53,גן הכובשים 1 - מזרח,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=53
+tlv_53,גן הכובשים 1 - מזרח,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=53
 parking_name=גן הכובשים 1 - מזרח
 address=יוסף לוי 5 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום,  ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 4 רב חניון 40.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,ec1de1f2f91a54f16ff34203387826ce6ed7f76af4600bd4f09c6fa62fd27e9a,idempotent: exact source fingerprint already stored
-tlv_54,מונטיפיורי,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=54
+tlv_54,מונטיפיורי,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=54
 parking_name=מונטיפיורי
 address=מונטיפיורי 5 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
@@ -601,15 +601,15 @@ parking_name=בית הדר ב
 address=הרכבת 20 תל-אביב יפו
 tariff_day_text=לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 כניסה חד פעמית 16 ₪.שישי שבת ערבי חג וחג כניסה חד פעמית 16 ש""ח.
 tariff_notes=בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,c5bd3203cc6de5aa0e75be30afc13607832762313159559eac417f02f4d84369,historical archive only: not present in latest GIS cycle; no active import proposed
-tlv_57,בן יוסף,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_notes,"gis_external_id=57
+source_imported_at=11/2/2025 9:05:58 AM",,,,,c5bd3203cc6de5aa0e75be30afc13607832762313159559eac417f02f4d84369,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
+tlv_57,בן יוסף,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_day_window;tariff_night_text;tariff_notes,"gis_external_id=57
 parking_name=בן יוסף
 address= בן יוסף 22 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ה` ‡ בין השעות 07:00 בבוקר עד 16:00 אחר הצהריים ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_day_window=רכב הנכנס לפי תעריף שעתי החל מ-07:00 ישלם לפי תעריף שעתי ביציאה ‡  ‡
 tariff_night_text=תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ה` בין השעות 16:00 עד 07:00 בבוקר שלמחרת ובימי שישי, שבת, ערבי חג וחגים בין השעות 07:00 עד 07:00 בבוקר שלמ
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום ‡ בחניון זה התשלום הינו רק בכרטיס אשראי ו/או ישומון סלולארי. ‡ לא ניתן לשלם במזומן.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400;friday_120=2400;saturday_120=2400,daffe5ea94b1431cb747abd11a02c331b583e02b4fcb47ce5038db74d03963e6,idempotent: exact source fingerprint already stored
-tlv_58,רבניצקי,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=58
+tlv_58,רבניצקי,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=58
 parking_name=רבניצקי
 address=רבניצקי 6 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 06:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 06:00 למחרת כניסה חד פעמית 24 ₪
@@ -618,17 +618,17 @@ tlv_60,גלית,existing tariff observation with unsupported rules,1,2026-12-10T
 parking_name=גלית
 address=וינגייט 3 - 1 תל-אביב יפו
 tariff_notes=החניון בהפעלת חברת היכלי הספורט 03-6376000 ‡ https://www.sportpalace.co.il/menora-mivtachim/%d7%93%d7%a8%d7%9b%d7%99-%d7%94%d7%92%d7%a2%d7%94/ ‡",,,,,c7814edf8876cdc86f1fdb30cd506d9d0523c315e49da35752c7db2dbce1cab9,idempotent: exact source fingerprint already stored
-tlv_61,גני יהושע,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=61
+tlv_61,גני יהושע,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=61
 parking_name=גני יהושע
 address=רוקח 94 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום,  ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,a47b15f775830105258da8fe3fca3953d27ee1d4266760aaa2258bb0ec3e0827,idempotent: exact source fingerprint already stored
-tlv_62,גולפיטק,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=62
+tlv_62,גולפיטק,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=62
 parking_name=גולפיטק
 address=רוקח 80 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום,  ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,3060e31e6b685799a836a7d63b1837a032538bf404cde11e79c4a91d4faa414b,idempotent: exact source fingerprint already stored
-tlv_63,הלוחמים,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=63
+tlv_63,הלוחמים,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=63
 parking_name=הלוחמים
 address=הלוחמים 15 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 20 ש""ח תקף ל- 24 שעות מרגע כניסת הרכב
@@ -638,12 +638,12 @@ parking_name=סמולרש
 address=ג`ורג` וייז 16 תל-אביב יפו
 tariff_day_text=השהייה בחניון עד 15 דקות ללא תשלום ‡ תעריף שעתי בכל ימות השבוע, לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3
 tariff_notes=לתשומת לב החונים, בסיום שעות פעילות החניון, לא תתאפשר יציאת רכבים מהחניון. ‡ השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 50% מתעריף החניון.",,,,,b83a1db98ed274508dfd098e579e33ed4c853120637d7a22a50e7ca84bede77f,idempotent: exact source fingerprint already stored
-tlv_65,בית הדר א,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=65
+tlv_65,בית הדר א,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=65
 parking_name=בית הדר א
 address=הרכבת 3 תל-אביב יפו
 tariff_day_text=ימים א`- ה` משעה 07:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 07:00 למחרת כניסה חד פעמית 24 ₪
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.חניון קרוב לבית מהשעה 19:00 - 08:00 למחרת לבעלי תו אזורי 1, רב חניון 10-15. ‡ רכב הנכנס לפי מחירון שעתי החל מ07:00 ישלם לפי תעריף שעתי ביציאה ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=2400;cross_boundary_120=3200;overnight_360=2400,cc28305e7e8cb7519a839dae83d1f70215ca53571b0360fa1e209ce1148f1d08,idempotent: exact source fingerprint already stored
-tlv_66,שרתון,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=66
+tlv_66,שרתון,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=66
 parking_name=שרתון
 address=הנמל 1 תל-אביב יפו
 tariff_day_text=ימים א`- ו` משעה 06:00 ועד השעה 16:00 לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪, משעה 16:00 עד השעה 06:00 למחרת כניסה חד פעמית 24 ₪
@@ -658,7 +658,7 @@ parking_name=אליפלט
 address=אליפלט 4 תל-אביב יפו
 tariff_day_text=ימים א'-ש' ערבי חג וחג בין השעות 07:00 בבוקר ל- 07:00 בבוקר למחרת 16 ש""ח לכניסה חד פעמית
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום!! ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.חניון קרוב לבית מהשעה 19:00 - 08:00 למחרת לבעלי תו אזורי מתאים
-source_imported_at=11/2/2025 9:05:58 AM",,,,,96af823cd85b8a543abfb226c6e5a7f53747ee5d6a431dc49969b93cc0faf805,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,,,96af823cd85b8a543abfb226c6e5a7f53747ee5d6a431dc49969b93cc0faf805,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_72,סוציאלית (מעונות),existing tariff observation with unsupported rules,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,ambiguous,,tariff_day_text;tariff_notes,"gis_external_id=72
 parking_name=סוציאלית (מעונות)
 address=שבט בנימין 1
@@ -668,53 +668,53 @@ tlv_73,אלוף,explicitly free parking,0,2026-12-10T04:25:41.078981+00:00,False
 parking_name=אלוף
 address=אלוף פינת בית חיל
 tariff_day_text=ללא תשלום - יתכנו שינויים, בהתאם לשילוט במקום.
-source_imported_at=11/2/2025 9:05:58 AM",,,,,087163e76b42cfe2b2551faf1418a57109c6915b4a0db58862fb23f3d7f4b6a0,historical archive only: not present in latest GIS cycle; no active import proposed
+source_imported_at=11/2/2025 9:05:58 AM",,,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=0;day_60=0;day_120=0;day_180=0;evening_120=0;cross_boundary_120=0;overnight_360=0;friday_120=0;saturday_120=0,087163e76b42cfe2b2551faf1418a57109c6915b4a0db58862fb23f3d7f4b6a0,new archived source observation; absent from latest GIS cycle; preserve as dated unverified history only
 tlv_75,המוזיאונים,existing tariff observation with unsupported rules,1,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,ambiguous,,tariff_day_text;tariff_notes,"gis_external_id=75
 parking_name=המוזיאונים
 address=קלאוזנר 12 תל אביב - יפו
 tariff_day_text=חד פעמי, ‡ 44 ₪  ‡  ‡ עבור סטודנט / תושב תל אביב - יפו תו אזורי  20 ₪
 tariff_notes=הזיהוי באמצעות לוחית הרישוי, ההנחה תינתן לחניה רציפה של עד 96 שעות ‡ לאחר מכן החיוב יהיה לפי התעריף המלא ‡  ‡ שימו לב לשעות פעילות החניון : ‡ בימים א` - ה` בין השעות 7:00 עד 23:00 ‡ בימי ו` וערבי חג בין השעות 07:00 עד 14:00 ‡ בימי שבת וחג בין השעות 08:0",,,,,66c58c56875bf934a6d85c62855fa58204d4ba1686f0a89b19bafcf85dc36abf,idempotent: exact source fingerprint already stored
-tlv_76,אסותא,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=76
+tlv_76,אסותא,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=76
 parking_name=אסותא
 address=ז`בוטינסקי 62 תל-אביב יפו
 tariff_day_text=תעריף שעתי בכל ימות השבוע לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1,2 רב חניון 10,11,13,14,15,22",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,c8b270de02a1ecf8478ba193e0e00abe5d063397b5e386dc70215ed05f6584f8,idempotent: exact source fingerprint already stored
-tlv_77,ארלוזורוב 17,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=77
+tlv_77,ארלוזורוב 17,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=77
 parking_name=ארלוזורוב 17
 address=ארלוזורוב 17 תל-אביב יפו
 tariff_day_text=תעריף שעתי בכל ימות השבוע לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1, רב חניון 10,11,13,14,15",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;overnight_360=9600;friday_120=3200;saturday_120=3200,509bad464c91e8645584e0dd0801ca6b191818e543f390a794e087f12085d320,idempotent: exact source fingerprint already stored
-tlv_78,כרמל 2 ,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=78
+tlv_78,כרמל 2 ,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=78
 parking_name=כרמל 2 
 address=סמטת הכרמל 3 תל אביב 
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב.
 tariff_notes=השהיה בחניון עד 15 דקות ללא תשלום. ‡ לתושבי תל אביב-יפו בעלי תו אזורי תינתן הנחה של 50%.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,ba8609f604769c60bda026c81f5180d70adafe20f2e2a69c58a65fee9f783468,idempotent: exact source fingerprint already stored
-tlv_80,רידינג מערב,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=80
+tlv_80,רידינג מערב,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=80
 parking_name=רידינג מערב
 address=רידינג על שפת הירקון
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 16,17,18.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,c1b95cf4e1cfea09443b35ba008e3033e6a11ef175ff029fe1f8dfd506aa01f6,idempotent: exact source fingerprint already stored
-tlv_81,רידינג מזרח,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=81
+tlv_81,רידינג מזרח,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=81
 parking_name=רידינג מזרח
 address=רוקח 15 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1 רב חניון 16,17,18. ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,e9ecc327b12e349c95fdff1285effc716130e11e3915ac36bcc4bc3ecb34f0f5,idempotent: exact source fingerprint already stored
-tlv_83,צמרות,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=83
+tlv_83,צמרות,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,fixed_entry;free_stay,tariff_day_text;tariff_notes,"gis_external_id=83
 parking_name=צמרות
 address=אלכסנדר בוסקוביץ 1 תל-אביב יפו
 tariff_day_text=תעריף לכניסה חד פעמית 24 ₪, תקף ל-24 שעות מרגע כניסת הרכב
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 1,2 רב חניון 20. ‡",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=2400;day_60=2400;day_120=2400;day_180=2400;evening_120=2400;cross_boundary_120=2400;overnight_360=2400;friday_120=2400;saturday_120=2400,056f6254269011e5fa436218c46b17330c25c7c27ea66bfaa330f1815616f1b1,idempotent: exact source fingerprint already stored
-tlv_833,ליבר,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=833
+tlv_833,ליבר,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=833
 parking_name=ליבר
 address=פינס 41 תל-אביב יפו
 tariff_day_text=תעריף שעתי בכל ימות השבוע לשעה ראשונה או חלק ממנה 12 ₪, כל ¼ שעה נוספת או חלק ממנה 3 ₪
 tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון. ‡ לבעלי תו אזורי 4 רב חניון .50,56.",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1200;day_60=1200;day_120=2400;day_180=3600;evening_120=2400;cross_boundary_120=2400;overnight_360=7200;friday_120=2400;saturday_120=2400,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;overnight_360;friday_120;saturday_120,day_30=1200;day_60=1200;day_120=2400;day_180=3600;evening_120=2400;cross_boundary_120=2400;overnight_360=7200;friday_120=2400;saturday_120=2400,ce37e60efc0c916bffacbb1ef65c814984b9e9488772a88e4d5b25ab6cd01adc,idempotent: exact source fingerprint already stored
-tlv_86,רמז-ארלוזורוב,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=86
+tlv_86,רמז-ארלוזורוב,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,partial,first_hour_increment;free_stay,tariff_day_text;tariff_notes,"gis_external_id=86
 parking_name=רמז-ארלוזורוב
 address=רמז 1 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ו` (ערבי חג) ‡ בין השעות 07:00 בבוקר עד 21:00 בערב ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪ ‡ רכב הנכנס לפי
 tariff_notes=רכב הנכנס לפי תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ו` (ערבי חג) בין השעות 21:00 עד 07:00 בבוקר שלמחרת ‡ ובימי שבת וחגים בין השעות 07:00 עד 07:00 בבוקר שלמחרת ‡  ‡ השהייה בחניון עד 15 דקות ללא תשלום, ‡ בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החני",day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;friday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;friday_120=3200,day_30;day_60;day_120;day_180;evening_120;cross_boundary_120;friday_120,day_30=1600;day_60=1600;day_120=3200;day_180=4800;evening_120=3200;cross_boundary_120=3200;friday_120=3200,31e77029a75ba1bb0865b5d4da345fa2bf5fd98b0afa75b082bc34a23adfc637,idempotent: exact source fingerprint already stored
-tlv_88,כיכר עליה,conflicting source data,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_notes,"gis_external_id=88
+tlv_88,כיכר עליה,existing calculable tariff,2,2026-12-10T07:05:39.437218+00:00,True,4b2deb98a6850ae125b07cab6277b70bee3162abb9869606cf96f3ef0cc1b71b,parseable,first_hour_increment;fixed_entry;free_stay,tariff_day_text;tariff_night_text;tariff_notes,"gis_external_id=88
 parking_name=כיכר עליה
 address=צלנוב 22 תל-אביב יפו
 tariff_day_text=שעתי תקף בימים א` - ו` (ערבי חג) ‡ בין השעות 07:00 בבוקר עד 16:00 אחר הצהריים ‡ לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪
