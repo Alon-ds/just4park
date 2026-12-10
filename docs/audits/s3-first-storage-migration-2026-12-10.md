@@ -1,3 +1,7 @@
+# Follow-up status
+
+This audit records the earlier pre-deployment snapshot. The collector has since been deployed and validated; see [Cloud GIS Collector Phase 11 execution audit](cloud-gis-collector-phase11-2026-12-10.md) for the current AWS schedule, S3 verification, local cutover, and remaining live Search V2 limitation.
+
 # S3-first parking observation migration audit — 2026-12-10
 
 ## Scope and safety
