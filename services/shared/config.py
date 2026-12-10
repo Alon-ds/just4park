@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/just4park"
+    DATABASE_PASSWORD_FILE: str = ""
+    DATABASE_SSL_CA: str = ""
+    DATABASE_POOL_SIZE: int = Field(default=5, ge=1, le=20)
+    DATABASE_MAX_OVERFLOW: int = Field(default=10, ge=0, le=20)
     ENV: str = "prod"  # fail closed: local development sets ENV=dev in .env
     JWT_SECRET: str = DEV_JWT_SECRET
     GOOGLE_CLIENT_ID: str = ""

@@ -3,6 +3,8 @@ services:
   public-lots-service:
     environment:
       S3_DATA_BUCKET: just4park-data-prod
+      GIS_S3_LATEST_ENABLED: ${GIS_S3_LATEST_ENABLED:-true}
+      GIS_LOCAL_INGEST_ENABLED: ${GIS_LOCAL_INGEST_ENABLED:-false}
       S3_ARCHIVE_ENABLED: "true"
       S3_MODEL_STORAGE_ENABLED: "true"
       S3_MODEL_KEY: models/parking-availability-v1/1.0.0/parking-v1.json

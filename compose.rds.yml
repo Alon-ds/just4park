@@ -1,0 +1,54 @@
+# Local-only RDS runtime overlay. Supply .env.rds to Compose interpolation with
+# --env-file .env --env-file .env.rds. The database password itself is mounted
+# from a protected file and never placed in Compose environment values.
+x-rds-runtime: &rds-runtime
+  environment:
+    DATABASE_URL: ${RDS_DATABASE_URL:?set RDS_DATABASE_URL in .env.rds}
+    DATABASE_PASSWORD_FILE: /run/secrets/rds-db-password
+    DATABASE_SSL_CA: /run/certs/rds-global-bundle.pem
+    DATABASE_POOL_SIZE: ${RDS_DATABASE_POOL_SIZE:-2}
+    DATABASE_MAX_OVERFLOW: ${RDS_DATABASE_MAX_OVERFLOW:-1}
+  volumes:
+    - ${RDS_PASSWORD_FILE_HOST_PATH:?set RDS_PASSWORD_FILE_HOST_PATH in .env.rds}:/run/secrets/rds-db-password:ro
+    - ${RDS_CA_BUNDLE_HOST_PATH:?set RDS_CA_BUNDLE_HOST_PATH in .env.rds}:/run/certs/rds-global-bundle.pem:ro
+
+services:
+  # Excluding this profile from the RDS runtime leaves the local container and
+  # its pgdata volume intact and available for rollback.
+  postgres:
+    profiles: [local-db]
+
+  user-service:
+    <<: *rds-runtime
+    depends_on: !reset []
+
+  public-lots-service:
+    <<: *rds-runtime
+    depends_on: !reset []
+
+  marketplace-service:
+    <<: *rds-runtime
+    depends_on: !reset []
+
+  ai-service:
+    <<: *rds-runtime
+    depends_on: !override
+      rag-indexer:
+        condition: service_completed_successfully
+
+  rag-indexer:
+    <<: *rds-runtime
+    depends_on: !reset []
+
+  appeals-service:
+    <<: *rds-runtime
+    depends_on: !reset []
+
+  cv-edge-service:
+    <<: *rds-runtime
+    depends_on: !override
+      public-lots-service:
+        condition: service_started
+
+  gis-poller:
+    <<: *rds-runtime

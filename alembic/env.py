@@ -21,7 +21,7 @@ from scripts.database_target_guard import (
     validate_migration_target,
 )
 from services.shared.config import settings
-from services.shared.database import Base
+from services.shared.database import Base, database_connect_args
 from services.shared.models import *  # noqa: F403
 
 # this is the Alembic Config object, which provides
@@ -156,6 +156,7 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=database_connect_args(),
     )
 
     # Start the transaction at the engine boundary. The identity checks below
