@@ -23,7 +23,9 @@ class SearchMetrics:
     def snapshot(self) -> dict[str, int | float | None]:
         with self._lock:
             ordered = sorted(self._latencies)
-            p95 = ordered[min(len(ordered) - 1, int((len(ordered) - 1) * 0.95))] if ordered else None
+            p95 = (
+                ordered[min(len(ordered) - 1, int((len(ordered) - 1) * 0.95))] if ordered else None
+            )
             result: dict[str, int | float | None] = dict(self._counts)
             result["execution_latency_p95_seconds"] = p95
             result["latency_samples"] = len(ordered)

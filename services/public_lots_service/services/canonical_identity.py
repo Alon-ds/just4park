@@ -45,12 +45,24 @@ PROPOSED_CANONICAL_LOT_ALIASES: dict[str, str] = {
 }
 
 APPROVED_CANONICAL_LOT_ALIASES: dict[str, str] = {
-    "tlv_249": "tlv_2000", "tlv_245": "tlv_2003", "tlv_242": "tlv_2006",
-    "tlv_241": "tlv_2007", "tlv_240": "tlv_2008", "tlv_234": "tlv_2010",
-    "tlv_231": "tlv_2012", "tlv_229": "tlv_2014", "tlv_225": "tlv_2016",
-    "tlv_224": "tlv_2017", "tlv_222": "tlv_2020", "tlv_320": "tlv_2021",
-    "tlv_219": "tlv_2022", "tlv_215": "tlv_2025", "tlv_212": "tlv_2026",
-    "tlv_307": "tlv_2029", "tlv_256": "tlv_2034", "tlv_257": "tlv_2035",
+    "tlv_249": "tlv_2000",
+    "tlv_245": "tlv_2003",
+    "tlv_242": "tlv_2006",
+    "tlv_241": "tlv_2007",
+    "tlv_240": "tlv_2008",
+    "tlv_234": "tlv_2010",
+    "tlv_231": "tlv_2012",
+    "tlv_229": "tlv_2014",
+    "tlv_225": "tlv_2016",
+    "tlv_224": "tlv_2017",
+    "tlv_222": "tlv_2020",
+    "tlv_320": "tlv_2021",
+    "tlv_219": "tlv_2022",
+    "tlv_215": "tlv_2025",
+    "tlv_212": "tlv_2026",
+    "tlv_307": "tlv_2029",
+    "tlv_256": "tlv_2034",
+    "tlv_257": "tlv_2035",
 }
 
 

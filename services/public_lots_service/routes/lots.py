@@ -39,8 +39,8 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
-from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.public_lots_service.services.search_metrics import search_metrics
+from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
@@ -89,6 +89,7 @@ def _search_metric(name: str, amount: int = 1, *, observe: bool = False) -> None
         search_metrics.observe_latency(float(amount))
     else:
         search_metrics.increment(name, amount)
+
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
@@ -308,9 +309,7 @@ async def search_v2(
 ) -> SearchResponseV2:
     # Stable client request IDs provide short-lived idempotency across retries
     # and duplicate UI effects. A refresh explicitly requests new live data.
-    request_json = json.dumps(
-        body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
-    )
+    request_json = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     request_id = x_search_request_id or hashlib.sha256(request_json.encode()).hexdigest()
     if len(request_id) > 128 or not request_id.strip():
         raise AppError(VALIDATION, "X-Search-Request-Id must be 1-128 characters", 422)
@@ -319,7 +318,7 @@ async def search_v2(
     return await search_replay.run(
         key,
         lambda: _search_v2_execute(body=body, user=user, session=session),
-        refresh=x_search_refresh,
+        refresh=x_search_refresh or x_search_request_id is None,
     )
 
 
@@ -368,9 +367,7 @@ async def _search_v2_execute(
         )
     ).all()
     raw_candidates = [(lot, float(d)) for lot, d in rows]
-    db_candidates = collapse_candidate_rows(
-        raw_candidates, lot_id=lambda lot: lot.id
-    )
+    db_candidates = collapse_candidate_rows(raw_candidates, lot_id=lambda lot: lot.id)
     search_metrics.increment("canonical_candidates", len(db_candidates))
     total_candidates = len(db_candidates)
     duplicates_removed = len(raw_candidates) - total_candidates
@@ -411,9 +408,7 @@ async def _search_v2_execute(
 
     # 5. Shortlist by straight-line distance before AWS routing.
     shortlist = sorted(constrained.passed, key=lambda c: c.distance_m)[:SHORTLIST_CAP]
-    lot_lookup: dict[str, PublicLot] = {
-        canonical_id: lot for canonical_id, lot, _ in db_candidates
-    }
+    lot_lookup: dict[str, PublicLot] = {canonical_id: lot for canonical_id, lot, _ in db_candidates}
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
     #    Routing happens BEFORE pricing so each lot's parking_arrival_at informs
@@ -481,7 +476,10 @@ async def _search_v2_execute(
             )
 
         search_metrics.increment("driving_provider_calls", len(shortlist) if origin else 0)
-        search_metrics.increment("walking_provider_calls", len(shortlist) if body.max_walking_distance_m is not None else 0)
+        search_metrics.increment(
+            "walking_provider_calls",
+            len(shortlist) if body.max_walking_distance_m is not None else 0,
+        )
 
         routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
 

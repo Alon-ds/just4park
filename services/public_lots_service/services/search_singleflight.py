@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
-from collections import OrderedDict
-from copy import deepcopy
 import time
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable
+from copy import deepcopy
 from typing import TypeVar
 
 T = TypeVar("T")

@@ -421,6 +421,7 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
             return ARRIVAL.astimezone(tz) if tz else ARRIVAL.replace(tzinfo=None)
 
     monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "SEARCH_V2_CANONICAL_ALIASES_ENABLED", True)
     monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
     monkeypatch.setattr(settings, "PREDICTION_MODE", "disabled")
     canonical = SimpleNamespace(
@@ -835,7 +836,11 @@ async def test_haarad_published_estimate_matches_quote_and_search_v2(
     exit_at = arrival + timedelta(hours=2)
     quote = await authed_client.post(
         "/v1/pricing/quote",
-        json={"lot_or_listing_id": "a", "arrival_at": arrival.isoformat(), "exit_at": exit_at.isoformat()},
+        json={
+            "lot_or_listing_id": "a",
+            "arrival_at": arrival.isoformat(),
+            "exit_at": exit_at.isoformat(),
+        },
     )
     search_result = await search(arrival_at=arrival.isoformat(), exit_at=exit_at.isoformat())
 
