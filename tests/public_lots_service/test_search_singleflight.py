@@ -76,3 +76,42 @@ async def test_owner_cancellation_cancels_shared_operation_and_cleans_flight() -
         await waiter
     assert await flight.run("user-a:request", lambda: asyncio.sleep(0, result="retry")) == "retry"
     assert calls == 1
+
+
+@pytest.mark.asyncio
+async def test_replay_coalesces_sequential_submissions_until_expiry() -> None:
+    from services.public_lots_service.services.search_singleflight import SearchReplay
+
+    now = [100.0]
+    replay = SearchReplay(ttl_seconds=10, max_entries=2, clock=lambda: now[0])
+    calls = 0
+
+    async def operation() -> str:
+        nonlocal calls
+        calls += 1
+        return f"result-{calls}"
+
+    assert await replay.run("user:req-1", operation) == "result-1"
+    assert await replay.run("user:req-1", operation) == "result-1"
+    assert calls == 1
+    now[0] = 111.0
+    assert await replay.run("user:req-1", operation) == "result-2"
+    assert calls == 2
+
+
+@pytest.mark.asyncio
+async def test_replay_refresh_bypasses_completed_result_but_keeps_singleflight() -> None:
+    from services.public_lots_service.services.search_singleflight import SearchReplay
+
+    replay = SearchReplay(ttl_seconds=10, max_entries=2, clock=lambda: 100.0)
+    calls = 0
+
+    async def operation() -> int:
+        nonlocal calls
+        calls += 1
+        return calls
+
+    assert await replay.run("k", operation) == 1
+    assert await replay.run("k", operation, refresh=True) == 2
+    assert await replay.run("k", operation) == 2
+    assert calls == 2

@@ -88,6 +88,8 @@ Resources:
           Columns:
             - Name: source
               Type: string
+            - Name: schema_version
+              Type: bigint
             - Name: collection_cycle_id
               Type: string
             - Name: scheduled_at
@@ -101,7 +103,7 @@ Resources:
             - Name: unknown_occupancy_count
               Type: bigint
             - Name: records
-              Type: array<struct<lot_id:string,name:string,lat:double,lon:double,status:string,occupancy_status:string,observed_at:string,provider_observed_at_ms:bigint,capacity:bigint,tariff_day:double,tariff_night:double,tariff_daily:double,address:string,tariff_notes:string,opening_hours:string,source_imported_at:string>>
+              Type: array<struct<lot_id:string,name:string,lat:double,lon:double,status:string,occupancy_status:string,observed_at:string,provider_observed_at_ms:bigint,capacity:bigint,tariff_day:double,tariff_day_text:string,tariff_day_window:string,tariff_night:double,tariff_night_text:string,tariff_night_window:string,tariff_daily:double,tariff_daily_text:string,tariff_daily_window:string,tariff_monthly_day_text:string,tariff_monthly_day_window:string,tariff_monthly_night_text:string,tariff_monthly_night_window:string,address:string,tariff_notes:string,opening_hours:string,source_imported_at:string>>
           Location: !Sub 's3://${DataBucketName}/raw/gis/'
           Compressed: true
           InputFormat: org.apache.hadoop.mapred.TextInputFormat
@@ -189,6 +191,112 @@ Resources:
             - Name: source
               Type: string
           Location: !Sub 's3://${DataBucketName}/analytics/gis/'
+          InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
+          OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
+          SerdeInfo:
+            SerializationLibrary: org.apache.hadoop.hive.ql.io.parquet.serde.ParquetHiveSerDe
+
+  SilverTariffCyclesV2:
+    Type: AWS::Glue::Table
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Catalogs immutable schema-v2 Parquet with complete day, night, daily, monthly and source timestamp tariff evidence while retaining the existing v1 table.
+        must:
+          - Keep all tariff evidence nullable and source text unmodified.
+          - Keep occupancy fields and UNKNOWN values compatible with v1.
+          - Do not rewrite historical Parquet objects.
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      DatabaseName: !Ref GisLakeDatabase
+      TableInput:
+        Name: gis_silver_tariff_cycles_v2
+        Description: Schema-v2 GIS cycles with complete source tariff text and monthly windows
+        TableType: EXTERNAL_TABLE
+        Parameters:
+          classification: parquet
+          EXTERNAL: 'TRUE'
+          projection.enabled: 'true'
+          projection.year.type: integer
+          projection.year.range: '2025,2035'
+          projection.month.type: integer
+          projection.month.range: '1,12'
+          projection.month.digits: '2'
+          projection.day.type: integer
+          projection.day.range: '1,31'
+          projection.day.digits: '2'
+          storage.location.template: !Sub 's3://${DataBucketName}/analytics/gis-v2/year=${!year}/month=${!month}/day=${!day}/'
+        PartitionKeys:
+          - Name: year
+            Type: string
+          - Name: month
+            Type: string
+          - Name: day
+            Type: string
+        StorageDescriptor:
+          Columns:
+            - Name: schema_version
+              Type: smallint
+            - Name: collection_cycle_id
+              Type: string
+            - Name: scheduled_at
+              Type: timestamp
+            - Name: fetched_at
+              Type: timestamp
+            - Name: lot_source_id
+              Type: string
+            - Name: name
+              Type: string
+            - Name: latitude
+              Type: double
+            - Name: longitude
+              Type: double
+            - Name: status
+              Type: string
+            - Name: occupancy_status
+              Type: string
+            - Name: observed_at
+              Type: timestamp
+            - Name: provider_observed_at_ms
+              Type: bigint
+            - Name: capacity
+              Type: bigint
+            - Name: tariff_day
+              Type: double
+            - Name: tariff_day_text
+              Type: string
+            - Name: tariff_day_window
+              Type: string
+            - Name: tariff_night
+              Type: double
+            - Name: tariff_night_text
+              Type: string
+            - Name: tariff_night_window
+              Type: string
+            - Name: tariff_daily
+              Type: double
+            - Name: tariff_daily_text
+              Type: string
+            - Name: tariff_daily_window
+              Type: string
+            - Name: tariff_monthly_day_text
+              Type: string
+            - Name: tariff_monthly_day_window
+              Type: string
+            - Name: tariff_monthly_night_text
+              Type: string
+            - Name: tariff_monthly_night_window
+              Type: string
+            - Name: address
+              Type: string
+            - Name: tariff_notes
+              Type: string
+            - Name: opening_hours
+              Type: string
+            - Name: source_imported_at
+              Type: string
+            - Name: source
+              Type: string
+          Location: !Sub 's3://${DataBucketName}/analytics/gis-v2/'
           InputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetInputFormat
           OutputFormat: org.apache.hadoop.hive.ql.io.parquet.MapredParquetOutputFormat
           SerdeInfo:

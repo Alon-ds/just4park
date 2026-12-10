@@ -25,6 +25,7 @@ logger = logging.getLogger()
 logger.setLevel(logging.INFO)
 
 SOURCE_ID = "tel-aviv-gis-layer-970"
+SCHEMA_VERSION = 2
 GIS_URL = os.getenv(
     "GIS_URL",
     "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query",
@@ -88,7 +89,7 @@ def object_keys(
     root = f"{archive_prefix}/" if archive_prefix else ""
     return {
         "raw": f"{root}raw/gis/{partition}.json.gz",
-        "parquet": f"{root}analytics/gis/{partition}.parquet",
+        "parquet": f"{root}analytics/gis-v2/{partition}.parquet",
         "latest": f"{root}manifests/gis/latest.json",
     }
 
@@ -157,8 +158,18 @@ def _normalize_feature(feature: dict[str, Any], fetched_at: datetime) -> dict[st
         "provider_observed_at_ms": epoch_ms if isinstance(epoch_ms, int) else None,
         "capacity": _capacity(attrs.get("mispar_mekomot_bchenyon")),
         "tariff_day": _number(attrs.get("taarif_yom")),
+        "tariff_day_text": _text(attrs.get("taarif_yom")),
+        "tariff_day_window": _text(attrs.get("chalon_taarif_yom")),
         "tariff_night": _number(attrs.get("taarif_layla")),
+        "tariff_night_text": _text(attrs.get("taarif_layla")),
+        "tariff_night_window": _text(attrs.get("chalon_zman_taarif_layla")),
         "tariff_daily": _number(attrs.get("taarif_yomi")),
+        "tariff_daily_text": _text(attrs.get("taarif_yomi")),
+        "tariff_daily_window": _text(attrs.get("chalon_zman_taarif_yomi")),
+        "tariff_monthly_day_text": _text(attrs.get("taarif_yom_manuy_chodshi")),
+        "tariff_monthly_day_window": _text(attrs.get("chalon_zman_yom_taarif_yomi")),
+        "tariff_monthly_night_text": _text(attrs.get("taarif_layla_manuy_chodshi")),
+        "tariff_monthly_night_window": _text(attrs.get("chalon_zman_layal_taarif_yomi")),
         "address": _text(attrs.get("ktovet")),
         "tariff_notes": _text(attrs.get("hearot_taarif")),
         "opening_hours": _text(attrs.get("chalon_zman_chenyon_patoach")),
@@ -202,6 +213,7 @@ def _raw_bytes(payload: dict[str, Any]) -> bytes:
 def _parquet_bytes(payload: dict[str, Any]) -> bytes:
     schema = pa.schema(
         [
+            ("schema_version", pa.int16()),
             ("collection_cycle_id", pa.string()),
             ("scheduled_at", pa.timestamp("us", tz="UTC")),
             ("fetched_at", pa.timestamp("us", tz="UTC")),
@@ -215,8 +227,18 @@ def _parquet_bytes(payload: dict[str, Any]) -> bytes:
             ("provider_observed_at_ms", pa.int64()),
             ("capacity", pa.int64()),
             ("tariff_day", pa.float64()),
+            ("tariff_day_text", pa.string()),
+            ("tariff_day_window", pa.string()),
             ("tariff_night", pa.float64()),
+            ("tariff_night_text", pa.string()),
+            ("tariff_night_window", pa.string()),
             ("tariff_daily", pa.float64()),
+            ("tariff_daily_text", pa.string()),
+            ("tariff_daily_window", pa.string()),
+            ("tariff_monthly_day_text", pa.string()),
+            ("tariff_monthly_day_window", pa.string()),
+            ("tariff_monthly_night_text", pa.string()),
+            ("tariff_monthly_night_window", pa.string()),
             ("address", pa.string()),
             ("tariff_notes", pa.string()),
             ("opening_hours", pa.string()),
@@ -230,6 +252,7 @@ def _parquet_bytes(payload: dict[str, Any]) -> bytes:
     for record in payload["records"]:
         rows.append(
             {
+                "schema_version": int(payload.get("schema_version", 1)),
                 "collection_cycle_id": payload["collection_cycle_id"],
                 "scheduled_at": scheduled,
                 "fetched_at": fetched,
@@ -245,8 +268,18 @@ def _parquet_bytes(payload: dict[str, Any]) -> bytes:
                 "provider_observed_at_ms": record["provider_observed_at_ms"],
                 "capacity": record["capacity"],
                 "tariff_day": record["tariff_day"],
+                "tariff_day_text": record.get("tariff_day_text"),
+                "tariff_day_window": record.get("tariff_day_window"),
                 "tariff_night": record["tariff_night"],
+                "tariff_night_text": record.get("tariff_night_text"),
+                "tariff_night_window": record.get("tariff_night_window"),
                 "tariff_daily": record["tariff_daily"],
+                "tariff_daily_text": record.get("tariff_daily_text"),
+                "tariff_daily_window": record.get("tariff_daily_window"),
+                "tariff_monthly_day_text": record.get("tariff_monthly_day_text"),
+                "tariff_monthly_day_window": record.get("tariff_monthly_day_window"),
+                "tariff_monthly_night_text": record.get("tariff_monthly_night_text"),
+                "tariff_monthly_night_window": record.get("tariff_monthly_night_window"),
                 "address": record["address"],
                 "tariff_notes": record["tariff_notes"],
                 "opening_hours": record["opening_hours"],
@@ -331,6 +364,37 @@ def _decode_existing_cycle(data: bytes, cycle_id: str) -> dict[str, Any]:
     payload = json.loads(gzip.decompress(data))
     if payload.get("collection_cycle_id") != cycle_id:
         raise RuntimeError("existing raw object belongs to a different collection cycle")
+    return payload
+
+
+def _upgrade_payload(payload: dict[str, Any]) -> dict[str, Any]:
+    """Recover normalized tariff text from the immutable original GIS response."""
+    if int(payload.get("schema_version", 1)) >= SCHEMA_VERSION:
+        return payload
+    fetched_at = datetime.fromisoformat(payload["fetched_at"])
+    source_features = payload.get("raw_source_payload", {}).get("features", [])
+    if not isinstance(source_features, list):
+        source_features = []
+    recovered = (
+        {row["lot_id"]: row for row in _parse_features(source_features, fetched_at)}
+        if source_features
+        else {}
+    )
+    tariff_fields = (
+        "tariff_day", "tariff_day_text", "tariff_day_window",
+        "tariff_night", "tariff_night_text", "tariff_night_window",
+        "tariff_daily", "tariff_daily_text", "tariff_daily_window",
+        "tariff_monthly_day_text", "tariff_monthly_day_window",
+        "tariff_monthly_night_text", "tariff_monthly_night_window",
+        "tariff_notes", "source_imported_at",
+    )
+    for row in payload.get("records", []):
+        source = recovered.get(str(row.get("lot_id")))
+        if source is None:
+            continue
+        for field in tariff_fields:
+            row[field] = source.get(field)
+    payload["schema_version"] = SCHEMA_VERSION
     return payload
 
 
@@ -466,9 +530,14 @@ def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
             response = client.get(GIS_URL, params=QUERY_PARAMS)
             response.raise_for_status()
             source_payload = response.json()
+        if not isinstance(source_payload, dict):
+            raise ValueError("GIS response root must be a JSON object")
+        if "features" not in source_payload or not isinstance(source_payload["features"], list):
+            raise ValueError("GIS response must contain a features array")
         fetched_at = datetime.now(UTC)
         records = _parse_features(source_payload.get("features"), fetched_at)
         payload = {
+            "schema_version": SCHEMA_VERSION,
             "source": SOURCE_ID,
             "collection_cycle_id": cycle_id,
             "scheduled_at": scheduled_text,
@@ -490,10 +559,11 @@ def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
             raw, raw_version = stored
             payload = _decode_existing_cycle(raw, cycle_id)
             duplicate = True
+        payload = _upgrade_payload(payload)
         raw_sha = _sha256(raw)
     else:
         raw, raw_version = existing_raw
-        payload = _decode_existing_cycle(raw, cycle_id)
+        payload = _upgrade_payload(_decode_existing_cycle(raw, cycle_id))
         raw_sha = _sha256(raw)
 
     parquet = _parquet_bytes(payload)

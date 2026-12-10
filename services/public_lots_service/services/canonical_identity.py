@@ -10,11 +10,13 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import TypeVar
 
+from services.shared.config import settings
+
 LotRow = TypeVar("LotRow")
 
 # alias lot ID -> active canonical lot ID. See
 # reports/audits/search_v3_1_canonical_identity_audit_2026-12-10.csv.
-CANONICAL_LOT_ALIASES: dict[str, str] = {
+PROPOSED_CANONICAL_LOT_ALIASES: dict[str, str] = {
     "tlv_249": "tlv_2000",
     "tlv_245": "tlv_2003",
     "tlv_244": "tlv_2004",
@@ -42,10 +44,31 @@ CANONICAL_LOT_ALIASES: dict[str, str] = {
     "tlv_210": "tlv_57",
 }
 
+APPROVED_CANONICAL_LOT_ALIASES: dict[str, str] = {
+    "tlv_249": "tlv_2000", "tlv_245": "tlv_2003", "tlv_242": "tlv_2006",
+    "tlv_241": "tlv_2007", "tlv_240": "tlv_2008", "tlv_234": "tlv_2010",
+    "tlv_231": "tlv_2012", "tlv_229": "tlv_2014", "tlv_225": "tlv_2016",
+    "tlv_224": "tlv_2017", "tlv_222": "tlv_2020", "tlv_320": "tlv_2021",
+    "tlv_219": "tlv_2022", "tlv_215": "tlv_2025", "tlv_212": "tlv_2026",
+    "tlv_307": "tlv_2029", "tlv_256": "tlv_2034", "tlv_257": "tlv_2035",
+}
+
+
+def canonical_aliases_enabled() -> bool:
+    """Approval gate: aliases stay separate unless explicitly enabled at runtime."""
+    return settings.SEARCH_V2_CANONICAL_ALIASES_ENABLED
+
+
+CANONICAL_LOT_ALIASES: dict[str, str] = APPROVED_CANONICAL_LOT_ALIASES
+
 
 def canonical_lot_id(lot_id: str, aliases: dict[str, str] | None = None) -> str:
     """Resolve alias chains and fail closed on malformed/cyclic mappings."""
-    mapping = CANONICAL_LOT_ALIASES if aliases is None else aliases
+    mapping = (
+        (APPROVED_CANONICAL_LOT_ALIASES if canonical_aliases_enabled() else {})
+        if aliases is None
+        else aliases
+    )
     current = lot_id
     seen = {current}
     while current in mapping:

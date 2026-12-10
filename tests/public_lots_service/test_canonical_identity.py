@@ -30,9 +30,26 @@ def test_alias_keeps_nearest_spatial_row_when_canonical_is_outside_radius() -> N
 
 
 def test_identity_map_contains_only_audited_high_confidence_pairs() -> None:
-    assert len(CANONICAL_LOT_ALIASES) == 25
-    assert canonical_lot_id("tlv_249") == "tlv_2000"
+    assert len(CANONICAL_LOT_ALIASES) == 18
+    assert canonical_lot_id("tlv_249") == "tlv_249"  # approval gate is closed by default
     assert canonical_lot_id("tlv_246") == "tlv_246"  # manual review
+
+
+def test_approved_identity_map_is_explicit_and_reversible(monkeypatch) -> None:
+    from services.public_lots_service.services import canonical_identity
+
+    expected = {
+        "tlv_249": "tlv_2000", "tlv_245": "tlv_2003", "tlv_242": "tlv_2006",
+        "tlv_241": "tlv_2007", "tlv_240": "tlv_2008", "tlv_234": "tlv_2010",
+        "tlv_231": "tlv_2012", "tlv_229": "tlv_2014", "tlv_225": "tlv_2016",
+        "tlv_224": "tlv_2017", "tlv_222": "tlv_2020", "tlv_320": "tlv_2021",
+        "tlv_219": "tlv_2022", "tlv_215": "tlv_2025", "tlv_212": "tlv_2026",
+        "tlv_307": "tlv_2029", "tlv_256": "tlv_2034", "tlv_257": "tlv_2035",
+    }
+    assert canonical_identity.PROPOSED_CANONICAL_LOT_ALIASES == expected
+    monkeypatch.setattr(canonical_identity.settings, "SEARCH_V2_CANONICAL_ALIASES_ENABLED", True)
+    assert canonical_identity.canonical_lot_id("tlv_249") == "tlv_2000"
+    assert canonical_identity.canonical_lot_id("tlv_244") == "tlv_244"
 
 
 def test_cyclic_identity_mapping_fails_closed() -> None:

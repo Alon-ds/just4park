@@ -60,6 +60,9 @@ class Settings(BaseSettings):
     AWS_LOCATION_API_KEY_FILE: str = ""
     # Provider calls are fail-closed until explicitly enabled by server policy.
     SEARCH_V2_ROUTING_ENABLED: bool = False
+    SEARCH_V2_CANONICAL_ALIASES_ENABLED: bool = False
+    SEARCH_V2_REPLAY_TTL_SECONDS: float = Field(default=8.0, gt=0, le=30)
+    SEARCH_V2_REPLAY_MAX_ENTRIES: int = Field(default=512, ge=1, le=10000)
     SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)
     SEARCH_V2_ROUTE_TIMEOUT_SECONDS: float = Field(default=8.0, gt=0, le=30)
     # Per process, not shared between replicas. One search uses up to 20 calls.

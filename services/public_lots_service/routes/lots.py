@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -38,7 +39,8 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
-from services.public_lots_service.services.search_singleflight import SearchSingleFlight
+from services.public_lots_service.services.search_singleflight import SearchReplay
+from services.public_lots_service.services.search_metrics import search_metrics
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
@@ -76,7 +78,17 @@ from services.shared.schemas.search_v2 import (
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
 logger = logging.getLogger(__name__)
 _RouteValue = TypeVar("_RouteValue")
-search_singleflight = SearchSingleFlight()
+search_replay = SearchReplay(
+    ttl_seconds=settings.SEARCH_V2_REPLAY_TTL_SECONDS,
+    max_entries=settings.SEARCH_V2_REPLAY_MAX_ENTRIES,
+)
+
+
+def _search_metric(name: str, amount: int = 1, *, observe: bool = False) -> None:
+    if observe:
+        search_metrics.observe_latency(float(amount))
+    else:
+        search_metrics.increment(name, amount)
 
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
@@ -291,21 +303,31 @@ async def search_v2(
     body: SearchRequestV2,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    x_search_request_id: Annotated[str | None, Header(alias="X-Search-Request-Id")] = None,
+    x_search_refresh: Annotated[bool, Header(alias="X-Search-Refresh")] = False,
 ) -> SearchResponseV2:
-    # Coalesce only concurrent identical requests for the same authenticated
-    # user. Completed responses are never cached, preserving traffic freshness.
+    # Stable client request IDs provide short-lived idempotency across retries
+    # and duplicate UI effects. A refresh explicitly requests new live data.
     request_json = json.dumps(
         body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")
     )
-    key = f"{user.id}:{request_json}"
-    return await search_singleflight.run(
-        key, lambda: _search_v2_execute(body=body, user=user, session=session)
+    request_id = x_search_request_id or hashlib.sha256(request_json.encode()).hexdigest()
+    if len(request_id) > 128 or not request_id.strip():
+        raise AppError(VALIDATION, "X-Search-Request-Id must be 1-128 characters", 422)
+    key = f"{user.id}:{request_id}:{request_json}"
+    search_metrics.increment("logical_search_requests")
+    return await search_replay.run(
+        key,
+        lambda: _search_v2_execute(body=body, user=user, session=session),
+        refresh=x_search_refresh,
     )
 
 
 async def _search_v2_execute(
     *, body: SearchRequestV2, user: User, session: AsyncSession
 ) -> SearchResponseV2:
+    started_at = time.perf_counter()
+    search_metrics.increment("backend_executions")
     now = datetime.now(UTC)
     departure = body.departure_at or now
     arrival_time = body.arrival_at or departure
@@ -349,6 +371,7 @@ async def _search_v2_execute(
     db_candidates = collapse_candidate_rows(
         raw_candidates, lot_id=lambda lot: lot.id
     )
+    search_metrics.increment("canonical_candidates", len(db_candidates))
     total_candidates = len(db_candidates)
     duplicates_removed = len(raw_candidates) - total_candidates
     if duplicates_removed:
@@ -457,6 +480,9 @@ async def _search_v2_execute(
                 walk_geometry=walking_geometry,
             )
 
+        search_metrics.increment("driving_provider_calls", len(shortlist) if origin else 0)
+        search_metrics.increment("walking_provider_calls", len(shortlist) if body.max_walking_distance_m is not None else 0)
+
         routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
 
     elif body.routing_enabled and (body.origin or body.max_walking_distance_m is not None):
@@ -495,6 +521,9 @@ async def _search_v2_execute(
     ]
     prediction_failed = False
     try:
+        if prediction_requests:
+            search_metrics.increment("prediction_batches")
+            search_metrics.increment("prediction_inference_calls", len(prediction_requests))
         predictions = predict_availability_batch(prediction_requests)
     except Exception:
         predictions = {}
@@ -570,6 +599,8 @@ async def _search_v2_execute(
         if arrival is not None and exit_at is not None:
             quote_windows[candidate.lot_id] = (arrival, exit_at)
     try:
+        if quote_windows:
+            search_metrics.increment("pricing_batches")
         batch_tariffs = await resolve_tariffs_for_stays(session, quote_windows)
     except Exception:
         batch_tariffs = {}
@@ -815,7 +846,7 @@ async def _search_v2_execute(
             ),
         )
 
-    return SearchResponseV2(
+    response = SearchResponseV2(
         recommendations=[
             recommendation(item) for item in ranking_v2.rank(priced, radius_m=body.radius_m)[:3]
         ],
@@ -830,3 +861,13 @@ async def _search_v2_execute(
         constraint_messages=list(dict.fromkeys(constraint_messages)),
         degradation_messages=list(dict.fromkeys(degradation_messages)),
     )
+    search_metrics.observe_latency(time.perf_counter() - started_at)
+    return response
+
+
+@router.get("/search/v2/metrics", include_in_schema=False)
+async def search_v2_metrics(
+    _user: User = Depends(get_current_user),
+) -> dict[str, int | float | None]:
+    """Authenticated process-local execution counters, without request payloads."""
+    return search_metrics.snapshot()

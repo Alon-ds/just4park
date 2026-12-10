@@ -112,8 +112,10 @@ Resources:
                     s3:prefix:
                       - raw/gis/*
                       - analytics/gis/*
+                      - analytics/gis-v2/*
                       - validation/raw/gis/*
                       - validation/analytics/gis/*
+                      - validation/analytics/gis-v2/*
                       - manifests/gis/latest.json
                       - validation/manifests/gis/latest.json
               - Sid: ReadAndWriteOnlyCollectorObjects
@@ -124,8 +126,10 @@ Resources:
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/raw/gis/*'
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/analytics/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/analytics/gis-v2/*'
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/raw/gis/*'
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/analytics/gis/*'
+                  - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/analytics/gis-v2/*'
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/manifests/gis/latest.json'
                   - !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/validation/manifests/gis/latest.json'
               - Sid: PublishOnlyJust4ParkMetrics

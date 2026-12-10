@@ -20,6 +20,7 @@ uv pip install \
   --require-hashes \
   -r "$script_dir/requirements.lock"
 cp "$script_dir/handler.py" "$build_dir/package/handler.py"
+cp "$script_dir/tariff_reconciliation.py" "$build_dir/package/tariff_reconciliation.py"
 (
   cd "$build_dir/package"
   zip -q -r "$output_path" . -x '*/__pycache__/*' '*.pyc'
