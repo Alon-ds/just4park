@@ -274,10 +274,57 @@ async def retire_batch(
             await owned_engine.dispose()
 
 
+async def restore_batch(
+    batch_id: UUID,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> int:
+    """Restore a retired batch's own versions to unverified, without deleting history."""
+    owned_engine = None
+    if session_factory is None:
+        _require_local_write_target()
+        owned_engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        session_factory = async_sessionmaker(
+            owned_engine, class_=AsyncSession, expire_on_commit=False
+        )
+    try:
+        async with session_factory() as session, session.begin():
+            batch = await session.get(TariffImportBatch, batch_id, with_for_update=True)
+            if batch is None:
+                raise ValueError("tariff import batch does not exist")
+            if batch.state == "applied":
+                return 0
+            rows = list(
+                (
+                    await session.scalars(
+                        select(ParkingTariff)
+                        .where(ParkingTariff.source_fingerprint.in_(batch.inserted_fingerprints))
+                        .with_for_update()
+                    )
+                ).all()
+            )
+            if any(row.verification_status != "retired" for row in rows):
+                raise ValueError(
+                    "batch contains a tariff version that is not retired; refusing restoration"
+                )
+            for row in rows:
+                row.verification_status = "unverified"
+            batch.state = "applied"
+            batch.retired_at = None
+            return len(rows)
+    finally:
+        if owned_engine is not None:
+            await owned_engine.dispose()
+
+
 async def main_async(args: argparse.Namespace) -> None:
     if args.retire_batch:
         count = await retire_batch(UUID(args.retire_batch))
         print(f"retired_versions={count} batch_id={args.retire_batch}")
+        return
+    if args.restore_batch:
+        count = await restore_batch(UUID(args.restore_batch))
+        print(f"restored_versions={count} batch_id={args.restore_batch}")
         return
     allowlist = load_allowlist(args.allowlist)
     if args.source is None or args.source_version_id is None:
@@ -316,6 +363,9 @@ def main() -> None:
     )
     parser.add_argument(
         "--retire-batch", help="reversibly retire only newly inserted versions from this batch"
+    )
+    parser.add_argument(
+        "--restore-batch", help="restore only a retired batch's versions to unverified"
     )
     asyncio.run(main_async(parser.parse_args()))
 

@@ -81,8 +81,10 @@ async def test_stale_reading_flagged(db_session: AsyncSession):
     await add_lot(db_session, "lot1", 32.08, 34.78)
     await add_snapshot(db_session, "lot1", minutes_ago=11)
     reading = await get_occupancy(db_session, "lot1", datetime.now(UTC))
-    assert reading.source == "live"
+    assert reading.source == "none"
     assert reading.is_stale is True
+    assert reading.status == LotStatus.UNKNOWN
+    assert reading.confidence == 0
 
 
 async def test_staleness_boundary_is_ten_minutes(db_session: AsyncSession):
@@ -195,8 +197,9 @@ async def test_snapshot_between_ten_and_sixty_minutes_stays_live_but_stale(
     now = datetime.now(UTC)
     await _stat(db_session, "lot1", 0.95, now)
     reading = await get_occupancy(db_session, "lot1", now, now=now)
-    assert (reading.source, reading.is_stale) == ("live", True)
-    assert reading.status == LotStatus.AVAILABLE
+    assert (reading.source, reading.is_stale) == ("none", True)
+    assert reading.status == LotStatus.UNKNOWN
+    assert reading.confidence == 0
 
 
 async def test_sample_snapshot_is_labelled_sample(db_session: AsyncSession):

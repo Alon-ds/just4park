@@ -1,5 +1,5 @@
-from datetime import UTC, date, datetime, timedelta
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -402,7 +402,9 @@ async def test_search_ten_to_sixty_minutes_still_flagged_stale(
     lot = (await authed_client.get(SEARCH, params={"lat": CENTER[0], "lon": CENTER[1]})).json()[
         "lots"
     ][0]
-    assert lot["source"] == "live" and lot["is_stale"] is True
+    assert lot["source"] == "none" and lot["is_stale"] is True
+    assert lot["status"] == LotStatus.UNKNOWN.value
+    assert lot["confidence"] == 0
 
 
 async def test_ingest_with_no_gis_lots_is_502_and_writes_nothing(

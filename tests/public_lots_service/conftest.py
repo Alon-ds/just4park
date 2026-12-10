@@ -6,7 +6,9 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.main import app
+from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.routing_policy import routing_policy
+from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot, User
 
 CENTER = (32.0853, 34.7818)
@@ -16,6 +18,12 @@ CENTER = (32.0853, 34.7818)
 def fresh_routing_policy():
     """Provider limits and the client are process-wide; keep tests independent."""
     routing_policy.reset()
+
+
+@pytest.fixture(autouse=True)
+def fresh_search_replay(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep process-local idempotency state independent across test cases."""
+    monkeypatch.setattr(lots_routes, "search_replay", SearchReplay())
     yield
     routing_policy.reset()
 

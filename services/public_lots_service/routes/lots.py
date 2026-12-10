@@ -298,8 +298,9 @@ async def search_v2(
     x_search_request_id: Annotated[str | None, Header(alias="X-Search-Request-Id")] = None,
     x_search_refresh: Annotated[bool, Header(alias="X-Search-Refresh")] = False,
 ) -> SearchResponseV2:
-    # Stable client request IDs provide short-lived idempotency across retries
-    # and duplicate UI effects. A refresh explicitly requests new live data.
+    # Stable client request IDs, or a deterministic body hash when omitted,
+    # provide short-lived idempotency across retries and duplicate UI effects.
+    # X-Search-Refresh explicitly requests new live data.
     request_json = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
     request_id = x_search_request_id or hashlib.sha256(request_json.encode()).hexdigest()
     if len(request_id) > 128 or not request_id.strip():
@@ -309,7 +310,7 @@ async def search_v2(
     return await search_replay.run(
         key,
         lambda: _search_v2_execute(body=body, user=user, session=session),
-        refresh=x_search_refresh or x_search_request_id is None,
+        refresh=x_search_refresh,
     )
 
 

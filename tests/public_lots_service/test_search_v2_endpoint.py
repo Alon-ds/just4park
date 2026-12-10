@@ -406,8 +406,18 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
 
 
 @pytest.mark.parametrize("canonical_row_in_radius", [True, False])
+@pytest.mark.parametrize("explicit_request_id", [False, True])
+@pytest.mark.parametrize(
+    ("alias_id", "canonical_id", "lot_name"),
+    [("tlv_249", "tlv_2000", "שלונסקי"), ("tlv_241", "tlv_2007", "ספיר")],
+)
 async def test_search_coalesces_identical_requests_and_canonicalizes_before_providers(
-    monkeypatch: pytest.MonkeyPatch, canonical_row_in_radius: bool
+    monkeypatch: pytest.MonkeyPatch,
+    canonical_row_in_radius: bool,
+    explicit_request_id: bool,
+    alias_id: str,
+    canonical_id: str,
+    lot_name: str,
 ) -> None:
     from types import SimpleNamespace
 
@@ -426,10 +436,10 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
     monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
     monkeypatch.setattr(settings, "PREDICTION_MODE", "disabled")
     canonical = SimpleNamespace(
-        id="tlv_2000", name="שלונסקי", lat=CENTER[0], lon=CENTER[1], address="שלונסקי 16"
+        id=canonical_id, name=lot_name, lat=CENTER[0], lon=CENTER[1], address="Test address"
     )
     alias = SimpleNamespace(
-        id="tlv_249", name="שלונסקי", lat=CENTER[0], lon=CENTER[1], address="שלונסקי 16"
+        id=alias_id, name=lot_name, lat=CENTER[0], lon=CENTER[1], address="Test address"
     )
 
     class Result:
@@ -454,11 +464,11 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
 
     async def current_occupancies(_session, lot_ids, _at, now=None):
         calls["occupancy"] += 1
-        assert lot_ids == ["tlv_2000"]
+        assert lot_ids == [canonical_id]
         occupancy_started.set()
         await finish_occupancy.wait()
         return {
-            "tlv_2000": OccupancyReading(
+            canonical_id: OccupancyReading(
                 status=LotStatus.AVAILABLE,
                 confidence=1.0,
                 source="live",
@@ -479,12 +489,12 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
 
     def predict(requests):
         calls["prediction"] += 1
-        assert [request.lot_id for request in requests] == ["tlv_2000"]
+        assert [request.lot_id for request in requests] == [canonical_id]
         return prediction_serving.predict_availability_batch(requests)
 
     async def resolve(_session, windows):
         calls["pricing"] += 1
-        assert list(windows) == ["tlv_2000"]
+        assert list(windows) == [canonical_id]
         return {
             "tlv_2000": (
                 Tariff(
@@ -515,8 +525,17 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
         arrival_at=ARRIVAL,
         duration_minutes=60,
     )
-    user = SimpleNamespace(id="search-singleflight-canonical-test")
-    logical_request_id = f"canonical-{canonical_row_in_radius}"
+    user = SimpleNamespace(
+        id=(
+            f"search-singleflight-canonical-test-{alias_id}-{canonical_row_in_radius}-"
+            f"{explicit_request_id}"
+        )
+    )
+    logical_request_id = (
+        f"canonical-{alias_id}-{canonical_row_in_radius}-{explicit_request_id}"
+        if explicit_request_id
+        else None
+    )
     metrics_before = search_metrics.snapshot()
 
     first = asyncio.create_task(
@@ -542,8 +561,8 @@ async def test_search_coalesces_identical_requests_and_canonicalizes_before_prov
     assert retry_result.total_candidates == first_result.total_candidates
     assert first_result.total_candidates == 1
     assert first_result.shortlisted == 1
-    assert [item.lot_id for item in first_result.recommendations] == ["tlv_2000"]
-    assert [item.lot_id for item in second_result.recommendations] == ["tlv_2000"]
+    assert [item.lot_id for item in first_result.recommendations] == [canonical_id]
+    assert [item.lot_id for item in second_result.recommendations] == [canonical_id]
     metrics_after = search_metrics.snapshot()
     assert metrics_after["backend_executions"] - metrics_before.get("backend_executions", 0) == 1
     assert metrics_after["prediction_batches"] - metrics_before.get("prediction_batches", 0) == 1
