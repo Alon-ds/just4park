@@ -276,7 +276,7 @@ export interface Booking {
   nav_lat: number;
   nav_lon: number;
   total: string;
-  created_at?: string;
+  created_at?: string | null;
 }
 
 export interface Routine {

@@ -11,6 +11,7 @@ import { HostAvailabilityCalendar } from "../components/HostAvailabilityCalendar
 import { HostListingEditor } from "../components/HostListingEditor";
 import { ListingCover } from "../components/ListingCover";
 import { listingCover } from "../lib/listingMedia";
+import { bookingCreatedAtLabel, compareBookingActivity } from "../lib/bookingActivity";
 import type { Booking, Listing, ListingImage, PackageType } from "../types";
 
 interface WindowDraft {
@@ -52,9 +53,10 @@ export function HostPage() {
   const [showCreateListing, setShowCreateListing] = useState(false);
   const [calendarListingId, setCalendarListingId] = useState("");
   const allBookings = Object.values(bookings).flat();
-  const activityDate = (booking: Booking) => booking.created_at || booking.start_at;
-  const requests = allBookings.filter((booking) => booking.status === "pending").sort((a, b) => activityDate(b).localeCompare(activityDate(a)));
-  const fifoRequests = [...requests].sort((a, b) => activityDate(a).localeCompare(activityDate(b)));
+  const requests = allBookings
+    .filter((booking) => booking.status === "pending")
+    .sort((a, b) => compareBookingActivity(a, b, true));
+  const fifoRequests = [...requests].sort((a, b) => compareBookingActivity(a, b, false));
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
   const isHost = hasRole("host");
@@ -210,14 +212,14 @@ export function HostPage() {
           <section className="host-inbox-list" aria-label="בקשות, מהחדשה לישנה">
             <h3>בקשות אחרונות</h3>
             {requests.length === 0 && <p className="muted">אין בקשות הזמנה פתוחות.</p>}
-            {requests.map((req) => { const listing = listings.find((item) => item.id === req.listing_id); return <button className="host-inbox-item" data-testid="booking-request" type="button" key={req.id} aria-pressed={selectedRequestId === req.id} onClick={() => setSelectedRequestId(req.id)}><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth className="booking-thumbnail"/><strong>בקשת חניה</strong><span>{formatDateTime(activityDate(req))}</span><span>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</span><b>₪{Number(req.total).toFixed(2)}</b></button>; })}
+            {requests.map((req) => { const listing = listings.find((item) => item.id === req.listing_id); return <button className="host-inbox-item" data-testid="booking-request" type="button" key={req.id} aria-pressed={selectedRequestId === req.id} onClick={() => setSelectedRequestId(req.id)}><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth className="booking-thumbnail"/><strong>בקשת חניה</strong><span>{bookingCreatedAtLabel(req, formatDateTime)}</span><span>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</span><b>₪{Number(req.total).toFixed(2)}</b></button>; })}
           </section>
           <section className="host-inbox-detail" aria-label="פרטי הבקשה שנבחרה">
             <h3>פרטי בקשה</h3>
-            {(() => { const req = requests.find((request) => request.id === selectedRequestId) ?? fifoRequests[0]; const listing = req ? listings.find((item) => item.id === req.listing_id) : undefined; return req ? <><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth/><p><strong>{listing?.listing_metadata?.title ?? "חניה"}</strong></p><p>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</p><p>נשלחה: {formatDateTime(activityDate(req))}</p><p>סכום ההזמנה: ₪{Number(req.total).toFixed(2)}</p><div className="booking-actions"><button type="button" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}>{he.host.requestApprove}</button><button type="button" className="secondary" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}>{he.host.requestReject}</button></div></> : <p className="muted">בחירת בקשה תציג כאן את הפרטים.</p>; })()}
+            {(() => { const req = requests.find((request) => request.id === selectedRequestId) ?? fifoRequests[0]; const listing = req ? listings.find((item) => item.id === req.listing_id) : undefined; return req ? <><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth/><p><strong>{listing?.listing_metadata?.title ?? "חניה"}</strong></p><p>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</p><p>נשלחה: {bookingCreatedAtLabel(req, formatDateTime)}</p><p>סכום ההזמנה: ₪{Number(req.total).toFixed(2)}</p><div className="booking-actions"><button type="button" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}>{he.host.requestApprove}</button><button type="button" className="secondary" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}>{he.host.requestReject}</button></div></> : <p className="muted">בחירת בקשה תציג כאן את הפרטים.</p>; })()}
           </section>
         </div>
-        <section className="host-fifo-queue" aria-label="תור טיפול לפי סדר הגעה"><h3>תור טיפול · הישנה תחילה</h3>{fifoRequests.length === 0 ? <p className="muted">אין בקשות שממתינות לטיפול.</p> : <ol>{fifoRequests.map((request) => <li key={request.id}>{listings.find((listing) => listing.id === request.listing_id)?.listing_metadata?.title ?? "חניה"} · {formatDateTime(activityDate(request))}</li>)}</ol>}</section>
+        <section className="host-fifo-queue" aria-label="תור טיפול לפי סדר הגעה"><h3>תור טיפול · הישנה תחילה</h3>{fifoRequests.length === 0 ? <p className="muted">אין בקשות שממתינות לטיפול.</p> : <ol>{fifoRequests.map((request) => <li key={request.id}>{listings.find((listing) => listing.id === request.listing_id)?.listing_metadata?.title ?? "חניה"} · {bookingCreatedAtLabel(request, formatDateTime)}</li>)}</ol>}</section>
       </section>}
       {tab === "calendar" && <section className="stack"><h2>יומן זמינות</h2>
         {listings.length === 0 ? <p className="muted">אין חניות להצגה ביומן.</p> : <><label>בחירת חניה<select value={calendarListingId} onChange={(e) => setCalendarListingId(e.target.value)}>{listings.map((listing) => <option key={listing.id} value={listing.id}>{listing.listing_metadata?.title ?? `חניה · ${listing.id.slice(0,8)}`}</option>)}</select></label>{listings.filter((listing) => listing.id === calendarListingId).map((listing) => <HostAvailabilityCalendar key={listing.id} listing={listing} bookings={bookings[listing.id] ?? []} onChanged={load}/>)}</>}
