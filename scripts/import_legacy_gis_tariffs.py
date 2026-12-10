@@ -25,6 +25,7 @@ from scripts.import_gis_tariffs import (
     GIS_LAYER_URL,
     SOURCE_NAME,
     _observations,
+    SourceObservation,
 )
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.public_lots_service.services.tariff_repository import (
@@ -78,7 +79,7 @@ def load_source_observations(
     *,
     version_id: str,
     allowlist: dict[str, str],
-) -> tuple[list[object], str, datetime]:
+) -> tuple[list[SourceObservation], str, datetime]:
     if version_id != SOURCE_VERSION_ID:
         raise ValueError("S3 object VersionId does not match the verified legacy version")
     compressed = path.read_bytes()
@@ -102,7 +103,6 @@ def load_source_observations(
         if not isinstance(source, dict) or not source.get("lot_id"):
             raise ValueError("legacy source contains a malformed record")
         record = dict(source)
-        record["status"] = record["status"] if hasattr(record["status"], "value") else record["status"]
         from services.shared.models import LotStatus
 
         record["status"] = LotStatus(record["status"])
@@ -139,8 +139,17 @@ def _require_local_write_target() -> None:
         raise RuntimeError("refusing apply: target must be the guarded local devloper PostgreSQL database")
 
 
-async def apply_batch(observations: list[object], collected_at: datetime) -> tuple[UUID, int]:
-    _require_local_write_target()
+async def apply_batch(
+    observations: list[SourceObservation],
+    collected_at: datetime,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> tuple[UUID, int]:
+    owned_engine = None
+    if session_factory is None:
+        _require_local_write_target()
+        owned_engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        session_factory = async_sessionmaker(owned_engine, class_=AsyncSession, expire_on_commit=False)
     source_fingerprints = {
         item.lot_id: _fingerprint(
             lot_id=item.lot_id,
@@ -157,11 +166,9 @@ async def apply_batch(observations: list[object], collected_at: datetime) -> tup
         for item in observations
     }
     batch_id = uuid5(_BATCH_NAMESPACE, f"{SOURCE_BUCKET}/{SOURCE_KEY}/{SOURCE_VERSION_ID}/{SOURCE_SHA256}")
-    engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     inserted = 0
     try:
-        async with factory() as session, session.begin():
+        async with session_factory() as session, session.begin():
             existing_batch = await session.get(TariffImportBatch, batch_id)
             if existing_batch is not None:
                 return batch_id, 0
@@ -210,16 +217,23 @@ async def apply_batch(observations: list[object], collected_at: datetime) -> tup
             )
         return batch_id, inserted
     finally:
-        await engine.dispose()
+        if owned_engine is not None:
+            await owned_engine.dispose()
 
 
-async def retire_batch(batch_id: UUID) -> int:
-    _require_local_write_target()
-    engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
-    factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+async def retire_batch(
+    batch_id: UUID,
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> int:
+    owned_engine = None
+    if session_factory is None:
+        _require_local_write_target()
+        owned_engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        session_factory = async_sessionmaker(owned_engine, class_=AsyncSession, expire_on_commit=False)
     retired_at = datetime.now(UTC)
     try:
-        async with factory() as session, session.begin():
+        async with session_factory() as session, session.begin():
             batch = await session.get(TariffImportBatch, batch_id, with_for_update=True)
             if batch is None:
                 raise ValueError("tariff import batch does not exist")
@@ -242,7 +256,8 @@ async def retire_batch(batch_id: UUID) -> int:
             batch.retired_at = retired_at
             return len(rows)
     finally:
-        await engine.dispose()
+        if owned_engine is not None:
+            await owned_engine.dispose()
 
 
 async def main_async(args: argparse.Namespace) -> None:
