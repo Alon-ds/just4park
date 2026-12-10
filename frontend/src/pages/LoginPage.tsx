@@ -41,6 +41,22 @@ export function LoginPage() {
     }
   }
 
+  async function quickDemoLogin(accountEmail: string, host: boolean) {
+    setEmail(accountEmail);
+    setIsHost(host);
+    setBusy(true);
+    setError(null);
+    try {
+      const { access_token } = await usersApi.devLogin(accountEmail, host ? ["host"] : ["driver"]);
+      await login(access_token);
+      navigate(host ? "/host" : "/", { replace: true });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="narrow">
       <h1>{he.login.title}</h1>
@@ -69,6 +85,16 @@ export function LoginPage() {
           <button type="submit" disabled={busy}>
             {he.login.devSubmit}
           </button>
+          <section className="stack demo-logins" aria-label="כניסה לחשבונות הדגמה">
+            <h3>כניסה מהירה להדגמה</h3>
+            <div className="row">
+              {[1, 2, 3, 4].map((n) => <button key={`h${n}`} type="button" className="secondary" disabled={busy} onClick={() => void quickDemoLogin(`host${String(n).padStart(2, "0")}@just4park.test`, true)}>מארח {n}</button>)}
+            </div>
+            <div className="row">
+              {[1, 2, 3].map((n) => <button key={`d${n}`} type="button" className="secondary" disabled={busy} onClick={() => void quickDemoLogin(`driver${String(n).padStart(2, "0")}@just4park.test`, false)}>נהג {n}</button>)}
+            </div>
+            <small className="muted">חשבונות הדגמה מקומיים ללא סיסמה; זמינים רק בסביבת פיתוח.</small>
+          </section>
         </form>
       )}
     </section>

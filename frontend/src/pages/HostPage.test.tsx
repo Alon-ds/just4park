@@ -48,6 +48,7 @@ const listing: Listing = {
   vehicle_limits: null,
   parking_right_type: "owned",
   rental_eligibility: "permitted",
+  listing_metadata: null,
   availability_windows: [],
 };
 const booking: Booking = {
@@ -94,6 +95,7 @@ describe("HostPage", () => {
   it("shows the bookings of each listing for a host", async () => {
     me.mockResolvedValue(host);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     await waitFor(() => expect(listingBookings).toHaveBeenCalledWith("l1"));
     const item = await screen.findByTestId("listing-booking");
     expect(item).toHaveTextContent(he.booking.statusValues.confirmed);
@@ -103,6 +105,7 @@ describe("HostPage", () => {
   it("shows confirmation when pausing a listing with active bookings", async () => {
     me.mockResolvedValue(host);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     await waitFor(() => expect(listingBookings).toHaveBeenCalled());
     const pauseBtn = await screen.findByRole("button", { name: he.host.pause });
     const user = userEvent.setup();
@@ -117,6 +120,7 @@ describe("HostPage", () => {
     me.mockResolvedValue(host);
     listingBookings.mockResolvedValue([pendingBooking]);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     expect(await screen.findByRole("button", { name: he.host.requestApprove })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.host.requestReject })).toBeInTheDocument();
   });
@@ -128,6 +132,7 @@ describe("HostPage", () => {
     approveBooking.mockResolvedValue({ ...pendingBooking, status: "confirmed" });
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     expect(approveBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -139,6 +144,7 @@ describe("HostPage", () => {
     declineBooking.mockResolvedValue({ ...pendingBooking, status: "declined" });
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestReject }));
     expect(declineBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -152,6 +158,7 @@ describe("HostPage", () => {
     approveBooking.mockRejectedValue(new Error("Booking request has expired"));
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "החניות שלי" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     await waitFor(() => expect(screen.queryByTestId("booking-request")).not.toBeInTheDocument());
     expect(screen.getByRole("alert")).toBeInTheDocument();
@@ -165,6 +172,7 @@ describe("HostPage", () => {
     myListings.mockResolvedValue([listingWithWindows]);
     updateListingWindows.mockResolvedValue(listingWithWindows);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     await waitFor(() => expect(screen.getAllByRole("button", { name: he.host.removeWindow })).toHaveLength(2));
   });
 
@@ -173,6 +181,7 @@ describe("HostPage", () => {
     myListings.mockResolvedValue([{ ...listing, state: "draft" }]);
     listingBookings.mockResolvedValue([]);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     const item = await screen.findByTestId("my-listing");
     expect(item).toHaveTextContent(he.host.state.draft);
     expect(screen.queryByRole("button", { name: he.host.resume })).not.toBeInTheDocument();

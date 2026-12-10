@@ -261,7 +261,7 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
         "inspector_note",
         "payment_deadline",
     }
-    assert set(body["fields"]) == expected_names
+    assert expected_names <= set(body["fields"])
     assert body["fields"]["violation_time"]["value"] == "17:28"
     assert body["fields"]["violation_code"]["uncertain"] is True
     assert body["fields"]["inspector_note"]["uncertain"] is True
@@ -269,7 +269,7 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
 
     stored = await db_session.get(Appeal, aid)
     assert stored is not None
-    assert set(stored.fields) == expected_names
+    assert expected_names <= set(stored.fields)
     assert (
         stored.fields["violation_code"]["value"] == "\u05e1\u05e2\u05d9\u05e3 122 \u05d0. (\u05d1)"
     )
@@ -286,7 +286,7 @@ async def test_all_11_fields_round_trip_through_db_api_and_draft(
     confirmed = await client.put(f"/v1/appeals/{aid}/fields", json=corrected)
     assert confirmed.status_code == 200, confirmed.text
     confirmed_fields = confirmed.json()["fields"]
-    assert set(confirmed_fields) == expected_names
+    assert expected_names <= set(confirmed_fields)
     assert confirmed_fields["inspector_note"]["source"] == "user"
     assert confirmed_fields["inspector_note"]["confidence"] == 1.0
     assert confirmed_fields["violation_time"]["source"] == "extracted"
@@ -399,6 +399,40 @@ async def test_failed_retry_does_not_erase_previous_extracted_values(
     assert after["extraction_ok"] is True
     assert after["fields"] == before["fields"]
     assert persisted["fields"] == before["fields"]
+
+
+async def test_applicant_identity_manual_confirmation_persists_and_is_private(
+    client: httpx.AsyncClient,
+    other_client: httpx.AsyncClient,
+    fake_extractor: FakeExtractor,
+) -> None:
+    uploaded = await upload(client)
+    assert uploaded.status_code == 201
+    aid = uploaded.json()["id"]
+    invalid = await client.put(
+        f"/v1/appeals/{aid}/fields",
+        json={**FIELDS_BODY, "applicant_id_number": "000000019"},
+    )
+    assert invalid.status_code == 422
+    confirmed = await client.put(
+        f"/v1/appeals/{aid}/fields",
+        json={
+            **FIELDS_BODY,
+            "applicant_full_name": "ישראל ישראלי",
+            "applicant_id_number": "000000018",
+            "vehicle_owner_name": "אדם אחר",
+        },
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    fields = confirmed.json()["fields"]
+    assert fields["applicant_id_number"]["value"] == "000000018"
+    assert fields["applicant_id_number"]["source"] == "user"
+    assert fields["vehicle_owner_name"]["value"] == "אדם אחר"
+    assert (await client.get(f"/v1/appeals/{aid}")).json()["fields"] == fields
+    assert (await other_client.get(f"/v1/appeals/{aid}")).status_code == 403
+    legacy_update = await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)
+    assert legacy_update.status_code == 200
+    assert legacy_update.json()["fields"]["applicant_id_number"]["value"] == "000000018"
 
 
 async def test_document_is_private_to_owner(

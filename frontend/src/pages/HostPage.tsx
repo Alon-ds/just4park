@@ -28,7 +28,8 @@ function defaultWindow(): WindowDraft {
 }
 
 export function HostPage() {
-  const { hasRole, refresh } = useAuth();
+  const { user, hasRole, refresh } = useAuth();
+  const [tab, setTab] = useState<"messages" | "calendar" | "listings" | "profile">("messages");
   const [bookings, setBookings] = useState<Record<string, Booking[]>>({});
   const [becoming, setBecoming] = useState(false);
   const [becomeError, setBecomeError] = useState<string | null>(null);
@@ -89,6 +90,7 @@ export function HostPage() {
     try {
       await usersApi.becomeHost();
       await refresh(); // roles come from the DB; the current token keeps working
+      setTab("listings");
     } catch (e) {
       setBecomeError(`${he.host.becomeHostFailed} ${errorMessage(e)}`);
     } finally {
@@ -201,7 +203,22 @@ export function HostPage() {
   }
 
   return (
-    <div className="stack">
+    <div className="stack host-page" dir="rtl">
+      <h1>מרחב המארח</h1>
+      <nav className="host-nav" aria-label="ניווט מארח">
+        {([["messages", "שיחות"], ["calendar", "יומן"], ["listings", "החניות שלי"], ["profile", "פרופיל"]] as const).map(([id, label]) =>
+          <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}>{label}</button>
+        )}
+      </nav>
+      {tab === "messages" && <section className="card stack" aria-labelledby="host-messages-heading">
+        <h2 id="host-messages-heading">שיחות</h2>
+        <p className="muted">אין עדיין שיחות. פניות חדשות יופיעו כאן לאחר פתיחת האפשרות להזמנת בקשות.</p>
+      </section>}
+      {tab === "calendar" && <section className="stack"><h2>יומן זמינות</h2>
+        {listings.length === 0 ? <p className="muted">אין חניות להצגה ביומן.</p> : listings.map((listing) => <article className="card" key={listing.id}><h3>{listing.listing_metadata?.title ?? "חניה"}</h3><AvailabilityCalendar windows={listing.availability_windows} /></article>)}
+      </section>}
+      {tab === "profile" && <section className="card stack"><h2>פרופיל</h2><p>{user?.email}</p><p className="muted">סוג חשבון: מארח</p></section>}
+      {tab === "listings" && <div className="stack">
       <form className="card stack" onSubmit={onSubmit}>
         <h1>{he.host.createHeading}</h1>
 
@@ -417,6 +434,7 @@ export function HostPage() {
           ))}
         </div>
       </section>
+      </div>}
     </div>
   );
 }

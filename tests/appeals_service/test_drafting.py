@@ -29,6 +29,21 @@ def confirmed(**overrides: str) -> dict[str, dict[str, object]]:
 FACTS = "\u05d4\u05ea\u05de\u05e8\u05d5\u05e8 \u05d4\u05d9\u05d4 \u05de\u05d5\u05e1\u05ea\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05e2\u05e0\u05e4\u05d9 \u05e2\u05e5."
 
 
+def test_applicant_details_do_not_enter_drafting_input() -> None:
+    fields = confirmed(
+        applicant_full_name="ישראל ישראלי",
+        applicant_id_number="000000018",
+        applicant_address="רחוב הדוגמה 1",
+        vehicle_owner_name="אדם אחר",
+        applicant_phone="0501234567",
+        applicant_email="private@example.test",
+    )
+    data = drafting.build_drafting_input(fields, "paid", FACTS, {}, TODAY)
+    serialized = json.dumps(data.facts, ensure_ascii=False)
+    for value in ("ישראל ישראלי", "000000018", "רחוב הדוגמה 1", "אדם אחר", "0501234567", "private@example.test"):
+        assert value not in serialized
+
+
 def test_rules_corpus_loads_every_referenced_rule() -> None:
     loaded = rules.load_rules()
     referenced = {a.route_rule for a in rules.AUTHORITIES.values()}

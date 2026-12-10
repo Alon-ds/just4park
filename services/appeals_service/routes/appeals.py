@@ -108,6 +108,16 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         and issuer_key != "tel_aviv"
     )
     warnings = list(rv.warnings)
+    applicant_name = (fields.get("applicant_full_name") or {}).get("value")
+    owner_name = (fields.get("vehicle_owner_name") or {}).get("value")
+    if (
+        isinstance(applicant_name, str)
+        and isinstance(owner_name, str)
+        and applicant_name.strip()
+        and owner_name.strip()
+        and applicant_name.strip() != owner_name.strip()
+    ):
+        warnings.append("applicant_owner_mismatch")
     if location_conflict and "authority_location_conflict" not in warnings:
         warnings.append("authority_location_conflict")
     draft = await svc.current_draft(session, appeal.id)

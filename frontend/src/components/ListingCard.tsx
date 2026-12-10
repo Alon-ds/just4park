@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useState } from "react";
 import { he } from "../i18n/he";
 import type { ListingSearchItem } from "../types";
 
@@ -11,13 +12,18 @@ interface Props {
 }
 
 export function ListingCard({ listing, startAt, endAt, selected }: Props) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const meta = listing.listing_metadata;
   const qs = new URLSearchParams({ listing: listing.id, start: startAt, end: endAt });
   return (
     <article className={`card listing ${selected ? "selected" : ""}`} data-testid="listing-card">
+      {meta?.image_url && <img className="listing-cover" src={meta.image_url} alt={meta.title ?? he.listing.title} loading="lazy" />}
       <header className="card-head">
-        <h3>{he.listing.title}</h3>
+        <h3>{meta?.title ?? he.listing.title}</h3>
         <span className="badge private">{he.listing.package[listing.package_type]}</span>
       </header>
+      {meta?.demo_label && <span className="badge demo-badge">{meta.demo_label}</span>}
+      {meta?.area && <p className="muted">{meta.area}</p>}
       <dl className="facts">
         <dt>{he.listing.total}</dt>
         <dd className="price">
@@ -29,6 +35,15 @@ export function ListingCard({ listing, startAt, endAt, selected }: Props) {
           {Math.round(listing.distance_m)} {he.common.meters}
         </dd>
       </dl>
+      <button className="secondary" type="button" aria-expanded={detailsOpen} onClick={() => setDetailsOpen((open) => !open)}>
+        {detailsOpen ? "סגירת פרטים" : "פרטי החניה"}
+      </button>
+      {detailsOpen && <div className="listing-details" dir="rtl">
+        {meta?.description && <p>{meta.description}</p>}
+        {meta?.dimensions && <p>מידות: {meta.dimensions}</p>}
+        {meta?.price_ils && <p>מחירים: {Object.entries(meta.price_ils).map(([pkg, price]) => `${he.listing.package[pkg as keyof typeof he.listing.package]} ₪${Number(price).toFixed(0)}`).join(" · ")}</p>}
+        <small className="muted">זמינות חושבה לפי התאריכים והשעות שבחרת.</small>
+      </div>}
       <Link className="btn" to={`/book?${qs.toString()}`}>
         {he.listing.book}
       </Link>

@@ -182,6 +182,9 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         "inspector_note": (body.inspector_note or "").strip() or None,
         "payment_deadline": (body.payment_deadline.isoformat() if body.payment_deadline else None),
     }
+    for name in extraction.APPLICANT_FIELDS:
+        if name in body.model_fields_set:
+            values[name] = getattr(body, name)
     if body.violation_date > clock.utcnow().date():
         raise AppError(VALIDATION, "violation_date is in the future", 422)
 
@@ -221,6 +224,9 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
                 else "extracted"
             ),
         }
+    for name in extraction.APPLICANT_FIELDS:
+        if name not in new_fields and name in old:
+            new_fields[name] = old[name]
     appeal.fields = new_fields
     appeal.ticket_number = body.ticket_number
     appeal.authority = authority
@@ -261,11 +267,13 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
 
     previous = current.fields or {}
     merged: extraction.FieldMap = {}
-    for name in extraction.FIELDS:
+    for name in (*extraction.FIELDS, *extraction.APPLICANT_FIELDS):
         old = previous.get(name)
         new = extracted[name]
         if isinstance(old, dict) and (
-            old.get("source") == "user" or (new["value"] is None and old.get("value") is not None)
+            (not ok and current.extraction_ok)
+            or old.get("source") == "user"
+            or (new["value"] is None and old.get("value") is not None)
         ):
             merged[name] = old
         else:

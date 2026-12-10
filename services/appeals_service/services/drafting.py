@@ -496,7 +496,11 @@ class DraftingFailure(RuntimeError):
         self.code = code
 
 
-_PERSONAL_FIELD_IDS = {"full_name", "id_number", "applicant_name", "applicant_id"}
+_PERSONAL_FIELD_IDS = {
+    "full_name", "id_number", "applicant_name", "applicant_id",
+    "applicant_full_name", "applicant_id_number", "applicant_address",
+    "vehicle_owner_name", "applicant_phone", "applicant_email",
+}
 _FACT_WORDS = re.compile(r"[\w\u0590-\u05ff]+", re.UNICODE)
 _HEBREW_WORDS = re.compile(r"[\u0590-\u05ff]{2,}")
 _STATUTORY_CITATION = re.compile(

@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from services.shared.schemas.booking import UTCDatetime
 
@@ -47,6 +47,24 @@ class FieldsUpdate(BaseModel):
     amount: str | None = Field(default=None, max_length=20)
     inspector_note: str | None = Field(default=None, max_length=2000)
     payment_deadline: date | None = None
+    applicant_full_name: str | None = Field(default=None, max_length=100)
+    applicant_id_number: str | None = Field(default=None, pattern=r"^\d{9}$")
+    applicant_address: str | None = Field(default=None, max_length=255)
+    vehicle_owner_name: str | None = Field(default=None, max_length=100)
+    applicant_phone: str | None = Field(default=None, max_length=30)
+    applicant_email: str | None = Field(default=None, max_length=255)
+
+    @field_validator("applicant_id_number")
+    @classmethod
+    def validate_id_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        checksum = sum((int(digit) * (1 if index % 2 == 0 else 2)) // 10 +
+                       (int(digit) * (1 if index % 2 == 0 else 2)) % 10
+                       for index, digit in enumerate(value))
+        if checksum % 10:
+            raise ValueError("Invalid Israeli identity number")
+        return value
 
 
 class AnswersUpdate(BaseModel):

@@ -40,6 +40,7 @@ class ListingCreate(BaseModel):
     parking_right_type: str
     rental_eligibility: str
     vehicle_limits: dict[str, Any] | None = None
+    listing_metadata: dict[str, Any] | None = None
     availability_windows: list[AvailabilityWindowCreate] = Field(min_length=1)
 
 
@@ -49,10 +50,13 @@ class ListingUpdate(BaseModel):
     access_type: str | None = None
     state: ListingState | None = None
     vehicle_limits: dict[str, Any] | None = None
+    listing_metadata: dict[str, Any] | None = None
     availability_windows: list[AvailabilityWindowCreate] | None = Field(default=None, min_length=1)
 
 
 class ListingOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     host_id: uuid.UUID
     lat: float
@@ -63,6 +67,7 @@ class ListingOut(BaseModel):
     vehicle_limits: dict[str, Any] | None
     parking_right_type: str | None
     rental_eligibility: str | None
+    listing_metadata: dict[str, Any] | None = None
     availability_windows: list[AvailabilityWindowOut]
 
 
@@ -75,3 +80,4 @@ class ListingSearchItem(BaseModel):
     package_type: PackageType
     distance_m: float
     total: Decimal
+    listing_metadata: dict[str, Any] | None = None

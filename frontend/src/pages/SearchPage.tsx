@@ -801,7 +801,7 @@ export function SearchPage() {
       lat: l.lat,
       lon: l.lon,
       kind: "PRIVATE" as const,
-      label: he.listing.title,
+      label: <div><strong>{l.listing_metadata?.title ?? he.listing.title}</strong><p>{l.listing_metadata?.area}</p><p>₪{Number(l.total).toFixed(2)}</p></div>,
     })),
   ];
   const walkingRoutes: MapPolyline[] = (results?.recommendations ?? [])
@@ -1213,6 +1213,7 @@ export function SearchPage() {
           {results.parkingKind !== "public" && results.listings !== null && (
             <section>
               <h2>{he.search.listingsHeading}</h2>
+              {import.meta.env.DEV && <a className="btn secondary" href="/demo-listings">כל שמונה חניות ההדגמה</a>}
               {results.listings.length === 0 && <p className="muted">{he.search.noListings}</p>}
               <div className="cards">
                 {results.listings.map((l) => (

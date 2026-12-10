@@ -78,6 +78,12 @@ a { color: var(--primary); }
 .card.selected { outline: 3px solid var(--primary); outline-offset: 1px; }
 .card-head { display: flex; justify-content: space-between; gap: .5rem; align-items: start; margin-bottom: .5rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.listing-cover { display:block; width:100%; height:170px; object-fit:cover; border-radius:var(--radius, 12px); margin-bottom:.75rem; background:#f1f5f9; }
+.demo-badge { display:inline-flex; margin:.25rem 0; background:#eff6ff; color:#1d4ed8; }
+.listing-details { border-top:1px solid #e2e8f0; margin-top:.75rem; padding-top:.5rem; }
+.host-nav { display:flex; flex-wrap:wrap; gap:.5rem; background:#fff; padding:.75rem; border-radius:1rem; }
+.host-nav button[aria-current="page"] { background:#0f766e; color:#fff; }
+.host-page { background:#fff; border-radius:1rem; padding:1rem; }
 
 /* Forms */
 label { display: flex; flex-direction: column; gap: .3rem; font-size: var(--text-label); font-weight: 600; color: var(--text); }

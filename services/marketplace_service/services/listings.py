@@ -83,6 +83,7 @@ async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
         vehicle_limits=listing.vehicle_limits,
         parking_right_type=listing.parking_right_type,
         rental_eligibility=listing.rental_eligibility,
+        listing_metadata=listing.listing_metadata,
         availability_windows=[AvailabilityWindowOut.model_validate(w) for w in windows],
     )
 
@@ -110,6 +111,7 @@ async def create_listing(
         vehicle_limits=data.vehicle_limits,
         parking_right_type=data.parking_right_type,
         rental_eligibility=data.rental_eligibility,
+        listing_metadata=data.listing_metadata,
         state=ListingState.DRAFT if draft else ListingState.ACTIVE,
     )
     session.add(listing)
@@ -137,6 +139,17 @@ async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOu
     return [await _out(session, row) for row in rows]
 
 
+async def list_demo_inventory(session: AsyncSession) -> list[ListingOut]:
+    rows = (
+        await session.execute(
+            select(Listing)
+            .where(Listing.listing_metadata["demo"].as_boolean().is_(True))
+            .order_by(Listing.listing_metadata["demo_listing_id"].as_string())
+        )
+    ).scalars().all()
+    return [await _out(session, row) for row in rows]
+
+
 async def update_listing(
     session: AsyncSession, host_id: uuid.UUID, listing_id: uuid.UUID, data: ListingUpdate
 ) -> ListingOut:
@@ -158,6 +171,8 @@ async def update_listing(
         listing.state = data.state
     if "vehicle_limits" in data.model_fields_set:
         listing.vehicle_limits = data.vehicle_limits
+    if "listing_metadata" in data.model_fields_set:
+        listing.listing_metadata = data.listing_metadata
     if data.availability_windows is not None:
         proposed = data.availability_windows
         reservations = (
@@ -210,6 +225,8 @@ async def search_listings(
                 select(Listing).where(
                     Listing.city == city,
                     Listing.state == ListingState.ACTIVE,
+                    Listing.parking_right_type.not_in(BLOCKED_PARKING_RIGHTS),
+                    Listing.rental_eligibility == ELIGIBLE_RENTAL,
                     Listing.lat.between(lat - dlat, lat + dlat),
                 )
             )
@@ -262,6 +279,7 @@ async def search_listings(
                 package_type=PackageType(window.package_type),
                 distance_m=round(distance, 1),
                 total=total,
+                listing_metadata=listing.listing_metadata,
             )
         )
     return sorted(items, key=lambda i: i.distance_m)

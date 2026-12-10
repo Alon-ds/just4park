@@ -112,8 +112,8 @@ def build_package(
         "ticket_number": value("ticket_number"),
         "vehicle_plate": value("vehicle_plate"),
         "violation_date": value("violation_date"),
-        "full_name": (full_name or "").strip() or None,
-        "id_number": (id_number or "").strip() or None,
+        "full_name": (full_name or "").strip() or value("applicant_full_name"),
+        "id_number": (id_number or "").strip() or value("applicant_id_number"),
         "letter": letter,
     }
     return {

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, Numeric, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from services.shared.database import Base
@@ -42,6 +42,7 @@ class Listing(Base):
     vehicle_limits: Mapped[dict[str, Any] | None] = mapped_column(JSON, default=None)
     parking_right_type: Mapped[str | None] = mapped_column(String, default=None)
     rental_eligibility: Mapped[str | None] = mapped_column(String, default=None)
+    listing_metadata: Mapped[dict[str, Any] | None] = mapped_column("metadata", JSONB, default=None)
 
 
 class AvailabilityWindow(Base):

@@ -20,6 +20,14 @@ const FIELD_ORDER = [
   "payment_deadline",
 ] as const;
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
+const APPLICANT_FIELDS = [
+  ["applicant_full_name", "שם מלא"],
+  ["applicant_id_number", "מספר תעודת זהות"],
+  ["applicant_address", "כתובת"],
+  ["applicant_phone", "טלפון"],
+  ["applicant_email", "דואר אלקטרוני"],
+  ["vehicle_owner_name", "שם בעל הרכב כפי שמופיע בדוח"],
+] as const;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function newKey(): string {
@@ -246,7 +254,7 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
 
 function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   const initial = useMemo(
-    () => Object.fromEntries(FIELD_ORDER.map((k) => [k, appeal.fields[k]?.value ?? ""])) as Record<string, string>,
+    () => Object.fromEntries([...FIELD_ORDER, ...APPLICANT_FIELDS.map(([key]) => key)].map((k) => [k, appeal.fields[k]?.value ?? ""])) as Record<string, string>,
     [appeal.fields],
   );
   const [values, setValues] = useState(initial);
@@ -259,7 +267,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
     setValues((current) => {
       if (resetForNewAppeal) return initial;
       const next = { ...current };
-      for (const key of FIELD_ORDER) {
+      for (const key of [...FIELD_ORDER, ...APPLICANT_FIELDS.map(([name]) => name)]) {
         const serverValue = initial[key];
         const serverMarkedUser = appeal.fields[key]?.source === "user";
         if (current[key] === previousServerValues.current[key] || serverMarkedUser) {
@@ -296,6 +304,12 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             amount: values.amount || null,
             inspector_note: values.inspector_note || null,
             payment_deadline: values.payment_deadline || null,
+            applicant_full_name: values.applicant_full_name || null,
+            applicant_id_number: values.applicant_id_number || null,
+            applicant_address: values.applicant_address || null,
+            vehicle_owner_name: values.vehicle_owner_name || null,
+            applicant_phone: values.applicant_phone || null,
+            applicant_email: values.applicant_email || null,
           }),
         );
       }}
@@ -353,6 +367,23 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
           </label>
         );
       })}
+      <h3>פרטי המבקש</h3>
+      <p className="muted small">יש לאשר את הפרטים שמופיעים בדוח ולהשלים ידנית פרטים חסרים. בעל הרכב אינו בהכרח המבקש.</p>
+      {APPLICANT_FIELDS.map(([key, label]) => (
+        <label key={key} data-testid={`field-${key}`}>
+          <span className="label">{label} {appeal.fields[key]?.uncertain && <span className="badge status-LIMITED">{t.uncertain}</span>}</span>
+          <input
+            type={key === "applicant_email" ? "email" : "text"}
+            value={values[key] ?? ""}
+            dir={key === "applicant_id_number" || key === "applicant_phone" || key === "applicant_email" ? "ltr" : undefined}
+            pattern={key === "applicant_id_number" ? "[0-9]{9}" : undefined}
+            onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+          />
+        </label>
+      ))}
+      {appeal.review.warnings.includes("applicant_owner_mismatch") && (
+        <p className="warning" role="alert">שם בעל הרכב שונה משם המבקש. יש לבדוק מי מגיש את הבקשה.</p>
+      )}
       {appeal.review.warnings.includes("authority_location_conflict") && (
         <p className="warning" role="alert">
           רשות מנפיקה ומיקום העבירה אינם תואמים. יש לבדוק ולאשר את הרשות לפני ההמשך.

@@ -175,6 +175,21 @@ export interface ListingSearchItem {
   package_type: PackageType;
   distance_m: number;
   total: string;
+  listing_metadata: ListingMetadata | null;
+}
+
+export interface ListingMetadata {
+  demo?: boolean;
+  demo_label?: string;
+  demo_listing_id?: string;
+  title?: string;
+  area?: string;
+  description?: string;
+  dimensions?: string;
+  image_url?: string;
+  price_ils?: Partial<Record<PackageType, number>>;
+  coordinates_approximate?: boolean;
+  navigation_enabled?: boolean;
 }
 
 export interface AvailabilityWindow {
@@ -203,6 +218,7 @@ export interface Listing {
   vehicle_limits: Record<string, unknown> | null;
   parking_right_type: string | null;
   rental_eligibility: string | null;
+  listing_metadata: ListingMetadata | null;
   availability_windows: AvailabilityWindow[];
 }
 
@@ -465,6 +481,12 @@ export interface AppealFieldsUpdate {
   amount?: string | null;
   inspector_note?: string | null;
   payment_deadline?: string | null;
+  applicant_full_name?: string | null;
+  applicant_id_number?: string | null;
+  applicant_address?: string | null;
+  vehicle_owner_name?: string | null;
+  applicant_phone?: string | null;
+  applicant_email?: string | null;
 }
 
 export interface AutofillPackage {

@@ -24,6 +24,7 @@ def payload(**overrides: Any) -> dict[str, Any]:
         "access_type": "gate_code",
         "parking_right_type": "owned",
         "rental_eligibility": "permitted",
+        "listing_metadata": {"demo": True, "title": "Synthetic space"},
         "availability_windows": [
             {
                 "start_at": iso(at(8)),
@@ -53,6 +54,7 @@ async def test_create_listing_as_host(authed_host_client: httpx.AsyncClient, hos
     assert body["state"] == "active"
     assert body["city"] == "tel_aviv"
     assert body["availability_windows"][0]["price"] == "15.00"
+    assert body["listing_metadata"]["title"] == "Synthetic space"
     got = await authed_host_client.get(f"/v1/listings/{body['id']}")
     assert got.status_code == 200
     assert got.json()["id"] == body["id"]
@@ -134,6 +136,16 @@ async def test_listings_require_auth(
     async with async_client(app) as client:
         assert (await client.post("/v1/listings", json=payload())).status_code == 401
         assert (await client.get("/v1/listings/mine")).status_code == 401
+
+
+async def test_development_demo_inventory_returns_database_rows(
+    authed_client: httpx.AsyncClient, make_listing: Callable[..., Awaitable[Listing]]
+) -> None:
+    await make_listing(listing_metadata={"demo": True, "demo_listing_id": "DEMO-001"})
+    await make_listing(listing_metadata={"demo": False})
+    response = await authed_client.get("/v1/listings/demo-inventory")
+    assert response.status_code == 200
+    assert [row["listing_metadata"]["demo_listing_id"] for row in response.json()] == ["DEMO-001"]
 
 
 @pytest.mark.parametrize(
@@ -277,6 +289,10 @@ async def test_search_filters_and_sorts(
     far = await make_listing(lat=CENTER[0] + 0.004)  # ~445 m
     await make_listing(lat=CENTER[0] + 0.05)  # out of radius
     await make_listing(lat=CENTER[0] + 0.002, state=ListingState.PAUSED)
+    shared = await make_listing(lat=CENTER[0] + 0.002)
+    shared.parking_right_type = "shared"
+    unknown = await make_listing(lat=CENTER[0] + 0.002)
+    unknown.rental_eligibility = "unknown"
     await make_listing(lat=CENTER[0] + 0.002, price="99.00")  # over max_price
     await make_listing(lat=CENTER[0] + 0.002, start_at=at(12))  # window starts too late
     resp = await authed_client.get(

@@ -54,6 +54,16 @@ async def my_listings(
     return await svc.list_mine(session, host.id)
 
 
+@router.get("/demo-inventory", response_model=list[ListingOut])
+async def demo_inventory(
+    _user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> list[ListingOut]:
+    if settings.ENV != "dev":
+        raise AppError("NOT_FOUND", "Not Found", 404)
+    return await svc.list_demo_inventory(session)
+
+
 @router.get("/search", response_model=list[ListingSearchItem])
 async def search(
     lat: float = Query(ge=-90, le=90),

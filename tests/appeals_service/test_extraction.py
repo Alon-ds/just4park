@@ -677,3 +677,20 @@ async def test_bedrock_client_errors_fall_back_without_exposing_details(
     assert not ok
     assert all(field["problem"] == problem for field in fields.values())
     assert "sensitive provider detail" not in caplog.text
+
+
+def test_optional_applicant_identity_preserves_zeroes_and_flags_invalid() -> None:
+    fields = extraction.build_fields({
+        "applicant_full_name": {"value": "ישראל ישראלי", "confidence": 0.9},
+        "applicant_id_number": {"value": "000000018", "confidence": 0.9},
+        "vehicle_owner_name": {"value": "אדם אחר", "confidence": 0.9},
+    })
+    assert fields["applicant_id_number"]["value"] == "000000018"
+    assert fields["applicant_id_number"]["problem"] is None
+    assert fields["vehicle_owner_name"]["value"] != fields["applicant_full_name"]["value"]
+    invalid = extraction.build_fields({
+        "applicant_id_number": {"value": "000000019", "confidence": 0.99},
+    })
+    assert invalid["applicant_id_number"]["problem"] == "invalid_id"
+    assert invalid["applicant_id_number"]["uncertain"]
+    assert fields["applicant_address"]["value"] is None
