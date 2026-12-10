@@ -8,10 +8,14 @@ import { MyBookingsPage } from "./MyBookingsPage";
 
 const myBookings = vi.fn();
 const cancelBooking = vi.fn();
+const getListing = vi.fn();
+const listingImages = vi.fn();
 vi.mock("../api/services", () => ({
   marketplaceApi: {
     myBookings: () => myBookings(),
     cancelBooking: (id: string) => cancelBooking(id),
+    getListing: (id: string) => getListing(id),
+    listingImages: (id: string) => listingImages(id),
   },
 }));
 
@@ -32,6 +36,8 @@ describe("MyBookingsPage", () => {
   beforeEach(() => {
     myBookings.mockReset().mockResolvedValue([confirmed, cancelled]);
     cancelBooking.mockReset();
+    getListing.mockReset().mockRejectedValue(new Error("not configured"));
+    listingImages.mockReset().mockResolvedValue([]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
   });
 
@@ -76,5 +82,17 @@ describe("MyBookingsPage", () => {
     myBookings.mockResolvedValue([]);
     renderPage();
     expect(await screen.findByText(he.bookings.none)).toBeInTheDocument();
+  });
+
+  it("shows the approved parking cover in driver reservations", async () => {
+    getListing.mockResolvedValue({
+      id: "l1", host_id: "host-1", lat: 32.07, lon: 34.77, city: "tel_aviv", access_type: "gate_code", state: "active",
+      vehicle_limits: null, parking_right_type: "owned", rental_eligibility: "permitted", availability_windows: [],
+      listing_metadata: { title: "חניה מקורה", approved_demo_media: { asset_key: "approved:DEMO-001", image_id: "img-1", filename: "approved.webp", sha256: "abc", alt_he: "חניה מקורה עם שער", ai_generated: true, illustrative_only: true } },
+    });
+    listingImages.mockResolvedValue([{ id: "img-1", listing_id: "l1", content_type: "image/webp", size_bytes: 20, position: 0, is_cover: true, url: "/v1/listings/l1/images/img-1/content" }]);
+    renderPage();
+    expect(await screen.findAllByRole("img", { name: /חניה מקורה עם שער/ })).toHaveLength(2);
+    expect(screen.getAllByText("נוצר ב־AI · להמחשה")).toHaveLength(2);
   });
 });
