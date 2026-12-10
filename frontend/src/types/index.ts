@@ -193,6 +193,15 @@ export interface ListingMetadata {
   price_ils?: Partial<Record<PackageType, number>>;
   coordinates_approximate?: boolean;
   navigation_enabled?: boolean;
+  approved_demo_media?: {
+    asset_key: string;
+    image_id: string;
+    filename: string;
+    sha256: string;
+    alt_he: string;
+    ai_generated: boolean;
+    illustrative_only: boolean;
+  };
 }
 
 export interface ListingImage {

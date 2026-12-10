@@ -1,0 +1,24 @@
+# Disposable Phase B16 timestamp migration rehearsal. Keep this volume after use.
+services:
+  postgres:
+    image: just4park/rds-rehearsal-b14:pg16.16-vector0.8.6
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD: ${B16_BOOTSTRAP_PASSWORD:?set from the protected local rehearsal env file}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    ports:
+      - "127.0.0.1:55484:5432"
+    volumes:
+      - just4park_rds_rehearsal_b16_data:/var/lib/postgresql/data
+    labels:
+      org.opencontainers.image.revision: ${JUST4PARK_SOURCE_REVISION:?set verified checkout revision}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  just4park_rds_rehearsal_b16_data:
+    name: just4park_rds_rehearsal_b16_data

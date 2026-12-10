@@ -270,10 +270,12 @@ async def test_listing_image_upload_gallery_and_draft_ownership(
     authed_host_client: httpx.AsyncClient,
     authed_host_b_client: httpx.AsyncClient,
     authed_client: httpx.AsyncClient,
+    async_client: Callable[[Any], httpx.AsyncClient],
     listing: Listing,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path,
 ) -> None:
+    from services.marketplace_service.main import app
     from services.marketplace_service.services import media_storage
 
     monkeypatch.setattr(media_storage, "MEDIA_ROOT", tmp_path)
@@ -291,6 +293,13 @@ async def test_listing_image_upload_gallery_and_draft_ownership(
     assert gallery.status_code == 200
     assert [item["id"] for item in gallery.json()] == [image["id"]]
     assert (await authed_client.get(image["url"])).content == png
+    anonymous_client = async_client(app)
+    try:
+        public_content = await anonymous_client.get(image["url"])
+        assert public_content.status_code == 200
+        assert public_content.content == png
+    finally:
+        await anonymous_client.aclose()
 
     draft = await authed_host_client.post("/v1/listings/drafts", json=payload())
     assert draft.status_code == 201, draft.text
@@ -301,6 +310,11 @@ async def test_listing_image_upload_gallery_and_draft_ownership(
     assert draft_image.status_code == 201, draft_image.text
     denied = await authed_client.get(draft_image.json()["url"])
     assert denied.status_code == 404
+    anonymous_client = async_client(app)
+    try:
+        assert (await anonymous_client.get(draft_image.json()["url"])).status_code == 404
+    finally:
+        await anonymous_client.aclose()
     wrong_owner = await authed_host_b_client.get(f"/v1/listings/{draft.json()['id']}/images")
     assert wrong_owner.status_code == 404
 

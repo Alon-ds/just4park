@@ -6,6 +6,7 @@ import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
+import { ListingCover } from "../components/ListingCover";
 import { Map, MARKER_COLORS } from "../components/Map";
 import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
@@ -801,7 +802,7 @@ export function SearchPage() {
       lat: l.lat,
       lon: l.lon,
       kind: "PRIVATE" as const,
-      label: <div><strong>{l.listing_metadata?.title ?? he.listing.title}</strong><p>{l.listing_metadata?.area}</p><p>₪{Number(l.total).toFixed(2)}</p></div>,
+      label: <div className="private-map-popover"><ListingCover image={l.images.find((image) => image.is_cover) ?? l.images[0]} metadata={l.listing_metadata} fallbackUrl={l.listing_metadata?.gallery_image_urls?.[0] ?? l.listing_metadata?.image_url} title={l.listing_metadata?.title ?? he.listing.title}/><strong>{l.listing_metadata?.title ?? he.listing.title}</strong>{l.listing_metadata?.approved_demo_media?.ai_generated && <small className="demo-ai-label">תמונת הדגמה שנוצרה בבינה מלאכותית</small>}<p>{l.listing_metadata?.area}</p><p>₪{Number(l.total).toFixed(2)}</p></div>,
     })),
   ];
   const walkingRoutes: MapPolyline[] = (results?.recommendations ?? [])

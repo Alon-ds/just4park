@@ -83,7 +83,9 @@ class Booking(Base):
     quote_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("quotes.id"), index=True, default=None
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=True
+    )
 
 
 class Payment(Base):

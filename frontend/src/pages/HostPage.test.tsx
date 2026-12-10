@@ -11,6 +11,7 @@ const me = vi.fn();
 const becomeHost = vi.fn();
 const myListings = vi.fn();
 const listingBookings = vi.fn();
+const listingImages = vi.fn();
 
 vi.mock("../api/client", async (orig) => ({
   ...(await orig<typeof import("../api/client")>()),
@@ -26,6 +27,7 @@ vi.mock("../api/services", () => ({
   marketplaceApi: {
     myListings: () => myListings(),
     listingBookings: (id: string) => listingBookings(id),
+    listingImages: (id: string) => listingImages(id),
     createListing: vi.fn(),
     setListingState: vi.fn(),
     updateListingWindows: (id: string, windows: unknown) => updateListingWindows(id, windows),
@@ -79,6 +81,7 @@ describe("HostPage", () => {
     becomeHost.mockReset();
     myListings.mockReset().mockResolvedValue([listing]);
     listingBookings.mockReset().mockResolvedValue([booking]);
+    listingImages.mockReset().mockResolvedValue([]);
   });
 
   it("offers become-host to a driver-only user and then shows the host UI", async () => {

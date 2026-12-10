@@ -1,7 +1,8 @@
 import { he } from "../i18n/he";
 import { formatDateTime } from "../lib/time";
 import { navigateUrl } from "../lib/places";
-import type { Booking } from "../types";
+import type { Booking, Listing, ListingImage } from "../types";
+import { ListingCover } from "./ListingCover";
 
 interface Props {
   booking: Booking;
@@ -9,11 +10,14 @@ interface Props {
   /** Present for the driver's own list: shows navigate and (when confirmed) cancel. */
   onCancel?: (b: Booking) => void;
   busy?: boolean;
+  listing?: Listing;
+  cover?: ListingImage;
 }
 
-export function BookingItem({ booking, testId, onCancel, busy }: Props) {
+export function BookingItem({ booking, testId, onCancel, busy, listing, cover }: Props) {
   return (
     <article className="card" data-testid={testId}>
+      {listing && <><ListingCover image={cover} metadata={listing.listing_metadata} fallbackUrl={listing.listing_metadata?.gallery_image_urls?.[0] ?? listing.listing_metadata?.image_url} title={listing.listing_metadata?.title ?? "חניה"} requiresAuth={listing.state !== "active"} className="booking-cover"/><h4 className="booking-listing-title">{listing.listing_metadata?.title ?? "חניה"}</h4></>}
       <header className="card-head">
         <h3>
           {formatDateTime(booking.start_at)} - {formatDateTime(booking.end_at)}

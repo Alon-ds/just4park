@@ -3,6 +3,7 @@ import { useState } from "react";
 import { he } from "../i18n/he";
 import type { ListingSearchItem } from "../types";
 import { ListingGallery } from "./ListingGallery";
+import { listingPhoto } from "../lib/listingMedia";
 
 interface Props {
   listing: ListingSearchItem;
@@ -16,7 +17,7 @@ export function ListingCard({ listing, startAt, endAt, selected }: Props) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const meta = listing.listing_metadata;
   const photos = listing.images.length
-    ? listing.images.map((photo) => ({ url: photo.url, alt: meta?.title ?? he.listing.title }))
+    ? listing.images.map((photo) => listingPhoto(photo, meta))
     : (meta?.gallery_image_urls ?? (meta?.image_url ? [meta.image_url] : [])).map((url) => ({ url, alt: `${meta?.title ?? he.listing.title} · המחשה` }));
   const qs = new URLSearchParams({ listing: listing.id, start: startAt, end: endAt });
   return (

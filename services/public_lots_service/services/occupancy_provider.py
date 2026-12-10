@@ -52,11 +52,21 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
     age = now - snapshot.observed_at
     if not timedelta(0) <= age <= SNAPSHOT_MAX_AGE:
         return None
+    if age > STALE_AFTER:
+        return OccupancyReading(
+            status=LotStatus.UNKNOWN,
+            confidence=0.0,
+            source="none",
+            is_stale=True,
+            freshness_minutes=age.total_seconds() / 60,
+            observed_at=snapshot.observed_at,
+            fetched_at=snapshot.fetched_at,
+        )
     return OccupancyReading(
         status=snapshot.status,
         confidence=snapshot.confidence,
         source="sample" if snapshot.source == "sample" else "live",
-        is_stale=age > STALE_AFTER,
+        is_stale=False,
         freshness_minutes=age.total_seconds() / 60,
         free_spots=snapshot.free_spots,
         observed_at=snapshot.observed_at,
@@ -122,11 +132,12 @@ async def get_occupancies(
                     timedelta(0) <= observed_age <= SNAPSHOT_MAX_AGE
                 ):
                     continue
+                stale = observed_age > STALE_AFTER
                 readings[lot_id] = OccupancyReading(
-                    status=state.status,
-                    confidence=0.0 if state.status == LotStatus.UNKNOWN else 1.0,
-                    source="live",
-                    is_stale=observed_age > STALE_AFTER,
+                    status=LotStatus.UNKNOWN if stale else state.status,
+                    confidence=0.0 if stale or state.status == LotStatus.UNKNOWN else 1.0,
+                    source="none" if stale else "live",
+                    is_stale=stale,
                     freshness_minutes=max(0.0, observed_age.total_seconds() / 60),
                     observed_at=state.observed_at,
                     fetched_at=state.fetched_at,

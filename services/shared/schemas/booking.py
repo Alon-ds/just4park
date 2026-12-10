@@ -50,7 +50,7 @@ class BookingOut(BaseModel):
     nav_lat: float
     nav_lon: float
     total: Decimal
-    created_at: UTCDatetime
+    created_at: UTCDatetime | None
 
 
 class BookingRequestCreate(BookingCreate):

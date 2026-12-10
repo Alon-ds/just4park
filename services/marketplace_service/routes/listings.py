@@ -10,11 +10,11 @@ from services.marketplace_service.services import bookings as booking_svc
 from services.marketplace_service.services import listing_images as images_svc
 from services.marketplace_service.services import listings as svc
 from services.marketplace_service.services import media_storage
-from services.shared.auth import get_current_user, require_role
+from services.shared.auth import get_current_user, get_optional_current_user, require_role
 from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import VALIDATION, AppError
-from services.shared.models import BookingStatus, User
+from services.shared.models import BookingStatus, Listing, ListingState, User
 from services.shared.models.user import DEFAULT_CITY
 from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.listing import (
@@ -135,10 +135,14 @@ async def delete_listing_image(
 async def get_listing_image_content(
     listing_id: uuid.UUID,
     image_id: uuid.UUID,
-    user: User = Depends(get_current_user),
+    user: User | None = Depends(get_optional_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
-    await images_svc.get_accessible_listing(session, listing_id, user.id)
+    listing = await session.get(Listing, listing_id)
+    if listing is None or (
+        listing.state is ListingState.DRAFT and (user is None or listing.host_id != user.id)
+    ):
+        raise AppError("NOT_FOUND", "Listing not found", 404)
     image = await images_svc.get_image(session, image_id)
     if image.listing_id != listing_id:
         raise AppError("NOT_FOUND", "Image not found", 404)

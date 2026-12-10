@@ -1,0 +1,78 @@
+import { useEffect, useRef, useState } from "react";
+import { getToken } from "../api/client";
+
+interface Props {
+  src: string;
+  alt: string;
+  className?: string;
+  requiresAuth?: boolean;
+}
+
+export function ListingMediaImage({ src, alt, className, requiresAuth = false }: Props) {
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    if (!requiresAuth) {
+      setObjectUrl(null);
+      setLoadError(false);
+      return;
+    }
+    let active = true;
+    let object: string | null = null;
+    const abort = new AbortController();
+    const load = async () => {
+      const token = getToken();
+      if (!token) {
+        if (active) setLoadError(true);
+        return;
+      }
+      try {
+        const response = await fetch(src, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: abort.signal,
+        });
+        if (!response.ok) throw new Error(`Image request failed: ${response.status}`);
+        object = URL.createObjectURL(await response.blob());
+        if (active) setObjectUrl(object);
+        else URL.revokeObjectURL(object);
+      } catch {
+        if (active && !abort.signal.aborted) setLoadError(true);
+      }
+    };
+    const node = imageRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      void load();
+    } else {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect();
+          void load();
+        }
+      }, { rootMargin: "200px" });
+      observer.observe(node);
+      return () => {
+        active = false;
+        abort.abort();
+        observer.disconnect();
+        if (object) URL.revokeObjectURL(object);
+      };
+    }
+    return () => {
+      active = false;
+      abort.abort();
+      if (object) URL.revokeObjectURL(object);
+    };
+  }, [requiresAuth, src]);
+
+  return <img
+    ref={imageRef}
+    src={requiresAuth ? objectUrl ?? undefined : src}
+    alt={alt}
+    className={className}
+    loading="lazy"
+    decoding="async"
+    data-load-error={loadError || undefined}
+  />;
+}

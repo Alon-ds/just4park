@@ -86,6 +86,14 @@ RDS_B14_INTEGRATION_TEST = (
     55483,
     "just4park_rds_rehearsal_b14_data",
 )
+RDS_B16_TIMESTAMP_REHEARSAL = (
+    "just4park-rds-rehearsal-b16",
+    "j4p_rds_rehearsal_b16",
+    "j4p_rds_rehearsal_b16_runner",
+    "just4park-rds-rehearsal-b16-postgres-1",
+    55484,
+    "just4park_rds_rehearsal_b16_data",
+)
 
 
 @dataclass(frozen=True)
@@ -366,7 +374,7 @@ def validate_migration_target(
         return
 
     if target.environment == "rds_migration_rehearsal" and not ci:
-        profiles = (RDS_B14_MIGRATION_REHEARSAL, RDS_B14_INTEGRATION_TEST)
+        profiles = (RDS_B14_MIGRATION_REHEARSAL, RDS_B14_INTEGRATION_TEST, RDS_B16_TIMESTAMP_REHEARSAL)
         profile = next(
             (
                 value
@@ -378,7 +386,7 @@ def validate_migration_target(
             None,
         )
         if profile is None:
-            raise ValueError("RDS rehearsal requires an approved B14 database profile")
+            raise ValueError("RDS rehearsal requires an exact approved isolated database profile")
         project, database, username, container, port, volume = profile
         if target.git_branch != "devloper":
             raise ValueError("RDS migration rehearsal is restricted to branch devloper")
@@ -406,7 +414,7 @@ def validate_migration_target(
             or compose.volume_mounts != (("volume", "/var/lib/postgresql/data", volume),)
             or target.git_revision != expected_revision
         ):
-            raise ValueError("RDS rehearsal Compose identity, revision, or volume is not approved")
+                raise ValueError("RDS rehearsal Compose identity, revision, or volume is not approved")
         try:
             server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
             network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}

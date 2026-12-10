@@ -4,6 +4,8 @@ import { marketplaceApi } from "../api/services";
 import { ListingGallery } from "./ListingGallery";
 import { he } from "../i18n/he";
 import type { Listing, ListingImage, ListingMetadata } from "../types";
+import { ListingMediaImage } from "./ListingMediaImage";
+import { listingPhoto } from "../lib/listingMedia";
 
 interface Props { listing: Listing; onClose: () => void; onSaved: () => Promise<void>; }
 
@@ -52,14 +54,14 @@ export function HostListingEditor({ listing, onClose, onSaved }: Props) {
   }
   async function cover(image: ListingImage) { try { await marketplaceApi.setCoverImage(listing.id, image.id); await refreshImages(); } catch (reason) { setError(errorMessage(reason)); } }
   async function remove(image: ListingImage) { try { await marketplaceApi.removeListingImage(listing.id, image.id); await refreshImages(); } catch (reason) { setError(errorMessage(reason)); } }
-  const photos = images.length ? images.map((image) => ({ url: image.url, alt: metadata.title ?? "חניה" })) : (metadata.gallery_image_urls ?? (metadata.image_url ? [metadata.image_url] : [])).map((url) => ({ url, alt: `${metadata.title ?? "חניה"} · המחשה` }));
+  const photos = images.length ? images.map((image) => listingPhoto(image, metadata, true)) : (metadata.gallery_image_urls ?? (metadata.image_url ? [metadata.image_url] : [])).map((url) => ({ url, alt: `${metadata.title ?? "חניה"} · המחשה` }));
   const visibleWindows = windows.slice(0, 4);
   return <section className="host-listing-editor" aria-labelledby="listing-editor-title" dir="rtl">
     <header className="detail-heading"><div><p className="caption">עריכת פרטי החניה</p><h2 id="listing-editor-title">{metadata.title ?? "חניה חדשה"}</h2></div><button type="button" className="secondary" onClick={onClose}>סגירה</button></header>
     <div className="editor-grid">
       <div className="editor-fields">
         <fieldset><legend>תמונות</legend><label>העלאת תמונות JPG, PNG או WebP<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={(event) => { void upload(event.target.files); event.currentTarget.value = ""; }} /></label>
-          <ul className="host-image-list">{images.map((image, index) => <li key={image.id}><img src={image.url} alt="תצוגה מקדימה"/><div><strong>{image.is_cover ? "תמונת כיסוי" : `תמונה ${index + 1}`}</strong><div className="row"><button type="button" className="secondary" disabled={!index} onClick={() => void moveImage(index, -1)}>הזזה למעלה</button><button type="button" className="secondary" disabled={index === images.length - 1} onClick={() => void moveImage(index, 1)}>הזזה למטה</button><button type="button" className="secondary" onClick={() => void cover(image)}>בחירת כיסוי</button><button type="button" className="danger" onClick={() => void remove(image)}>מחיקה</button></div></div></li>)}</ul>
+          <ul className="host-image-list">{images.map((image, index) => { const photo = listingPhoto(image, metadata, true); return <li key={image.id}><ListingMediaImage src={image.url} alt={photo.alt} requiresAuth/><div><strong>{image.is_cover ? "תמונת כיסוי" : `תמונה ${index + 1}`}{photo.aiGeneratedDemoAsset && <small className="demo-ai-label">נוצרה בבינה מלאכותית · המחשה בלבד</small>}</strong><div className="row"><button type="button" className="secondary" disabled={!index} onClick={() => void moveImage(index, -1)}>הזזה למעלה</button><button type="button" className="secondary" disabled={index === images.length - 1} onClick={() => void moveImage(index, 1)}>הזזה למטה</button><button type="button" className="secondary" onClick={() => void cover(image)}>בחירת כיסוי</button><button type="button" className="danger" onClick={() => void remove(image)}>מחיקה</button></div></div></li>; })}</ul>
         </fieldset>
         <fieldset><legend>כותרת ותיאור</legend><label>שם החניה<input value={metadata.title ?? ""} onChange={(e) => changeMetadata("title", e.target.value)} /></label><label>אזור כללי<input value={metadata.area ?? ""} onChange={(e) => changeMetadata("area", e.target.value)} /></label><label>תיאור<textarea rows={4} value={metadata.description ?? ""} onChange={(e) => changeMetadata("description", e.target.value)} /></label><label>מאפיינים מופרדים בפסיקים<input value={(metadata.amenities ?? []).join(", ")} onChange={(e) => setMetadata((old) => ({ ...old, amenities: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) }))} /></label></fieldset>
         <fieldset><legend>מיקום מקורב בלבד</legend><div className="row"><label>קו רוחב<input type="number" step="any" value={lat} onChange={(e) => setLat(e.target.value)} /></label><label>קו אורך<input type="number" step="any" value={lon} onChange={(e) => setLon(e.target.value)} /></label></div><small className="muted">כתובת מדויקת אינה מוצגת בדף הציבורי.</small></fieldset>

@@ -9,7 +9,9 @@ import { TEL_AVIV_CENTER } from "../lib/places";
 import { formatDateTime, localInputToUtcIso, toLocalInput } from "../lib/time";
 import { HostAvailabilityCalendar } from "../components/HostAvailabilityCalendar";
 import { HostListingEditor } from "../components/HostListingEditor";
-import type { Booking, Listing, PackageType } from "../types";
+import { ListingCover } from "../components/ListingCover";
+import { listingCover } from "../lib/listingMedia";
+import type { Booking, Listing, ListingImage, PackageType } from "../types";
 
 interface WindowDraft {
   start: string;
@@ -35,6 +37,7 @@ export function HostPage() {
   const [becoming, setBecoming] = useState(false);
   const [becomeError, setBecomeError] = useState<string | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
+  const [listingImagesById, setListingImagesById] = useState<Record<string, ListingImage[]>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pin, setPin] = useState<{ lat: number; lon: number } | null>(null);
   const [access, setAccess] = useState("gate");
@@ -55,6 +58,8 @@ export function HostPage() {
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
 
   const isHost = hasRole("host");
+  const coverFor = (listing: Listing) => listingCover(listingImagesById[listing.id] ?? []);
+  const fallbackFor = (listing: Listing) => listing.listing_metadata?.gallery_image_urls?.[0] ?? listing.listing_metadata?.image_url;
 
   async function resolveRequest(action: () => Promise<unknown>) {
     setBusy(true);
@@ -77,10 +82,12 @@ export function HostPage() {
       setListings(mine);
       setCalendarListingId((current) => mine.some((l) => l.id === current) ? current : mine[0]?.id ?? "");
       setLoadError(null);
-      const entries = await Promise.all(
-        mine.map(async (l) => [l.id, await marketplaceApi.listingBookings(l.id).catch(() => [])] as const),
-      );
-      setBookings(Object.fromEntries(entries));
+      const [bookingEntries, imageEntries] = await Promise.all([
+        Promise.all(mine.map(async (l) => [l.id, await marketplaceApi.listingBookings(l.id).catch(() => [])] as const)),
+        Promise.all(mine.map(async (l) => [l.id, await marketplaceApi.listingImages(l.id).catch(() => [])] as const)),
+      ]);
+      setBookings(Object.fromEntries(bookingEntries));
+      setListingImagesById(Object.fromEntries(imageEntries));
     } catch (e) {
       setLoadError(errorMessage(e));
     }
@@ -203,11 +210,11 @@ export function HostPage() {
           <section className="host-inbox-list" aria-label="בקשות, מהחדשה לישנה">
             <h3>בקשות אחרונות</h3>
             {requests.length === 0 && <p className="muted">אין בקשות הזמנה פתוחות.</p>}
-            {requests.map((req) => <button className="host-inbox-item" data-testid="booking-request" type="button" key={req.id} aria-pressed={selectedRequestId === req.id} onClick={() => setSelectedRequestId(req.id)}><strong>בקשת חניה</strong><span>{formatDateTime(activityDate(req))}</span><span>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</span><b>₪{Number(req.total).toFixed(2)}</b></button>)}
+            {requests.map((req) => { const listing = listings.find((item) => item.id === req.listing_id); return <button className="host-inbox-item" data-testid="booking-request" type="button" key={req.id} aria-pressed={selectedRequestId === req.id} onClick={() => setSelectedRequestId(req.id)}><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth className="booking-thumbnail"/><strong>בקשת חניה</strong><span>{formatDateTime(activityDate(req))}</span><span>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</span><b>₪{Number(req.total).toFixed(2)}</b></button>; })}
           </section>
           <section className="host-inbox-detail" aria-label="פרטי הבקשה שנבחרה">
             <h3>פרטי בקשה</h3>
-            {(() => { const req = requests.find((request) => request.id === selectedRequestId) ?? fifoRequests[0]; return req ? <><p><strong>{listings.find((listing) => listing.id === req.listing_id)?.listing_metadata?.title ?? "חניה"}</strong></p><p>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</p><p>נשלחה: {formatDateTime(activityDate(req))}</p><p>סכום ההזמנה: ₪{Number(req.total).toFixed(2)}</p><div className="booking-actions"><button type="button" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}>{he.host.requestApprove}</button><button type="button" className="secondary" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}>{he.host.requestReject}</button></div></> : <p className="muted">בחירת בקשה תציג כאן את הפרטים.</p>; })()}
+            {(() => { const req = requests.find((request) => request.id === selectedRequestId) ?? fifoRequests[0]; const listing = req ? listings.find((item) => item.id === req.listing_id) : undefined; return req ? <><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth/><p><strong>{listing?.listing_metadata?.title ?? "חניה"}</strong></p><p>{formatDateTime(req.start_at)} – {formatDateTime(req.end_at)}</p><p>נשלחה: {formatDateTime(activityDate(req))}</p><p>סכום ההזמנה: ₪{Number(req.total).toFixed(2)}</p><div className="booking-actions"><button type="button" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.approveBooking(req.id))}>{he.host.requestApprove}</button><button type="button" className="secondary" disabled={busy} onClick={() => void resolveRequest(() => marketplaceApi.declineBooking(req.id))}>{he.host.requestReject}</button></div></> : <p className="muted">בחירת בקשה תציג כאן את הפרטים.</p>; })()}
           </section>
         </div>
         <section className="host-fifo-queue" aria-label="תור טיפול לפי סדר הגעה"><h3>תור טיפול · הישנה תחילה</h3>{fifoRequests.length === 0 ? <p className="muted">אין בקשות שממתינות לטיפול.</p> : <ol>{fifoRequests.map((request) => <li key={request.id}>{listings.find((listing) => listing.id === request.listing_id)?.listing_metadata?.title ?? "חניה"} · {formatDateTime(activityDate(request))}</li>)}</ol>}</section>
@@ -216,7 +223,7 @@ export function HostPage() {
         {listings.length === 0 ? <p className="muted">אין חניות להצגה ביומן.</p> : <><label>בחירת חניה<select value={calendarListingId} onChange={(e) => setCalendarListingId(e.target.value)}>{listings.map((listing) => <option key={listing.id} value={listing.id}>{listing.listing_metadata?.title ?? `חניה · ${listing.id.slice(0,8)}`}</option>)}</select></label>{listings.filter((listing) => listing.id === calendarListingId).map((listing) => <HostAvailabilityCalendar key={listing.id} listing={listing} bookings={bookings[listing.id] ?? []} onChanged={load}/>)}</>}
       </section>}
       {tab === "profile" && <section className="card stack"><h2>פרופיל</h2><p>{user?.email}</p><p className="muted">סוג חשבון: מארח</p></section>}
-      {tab === "reservations" && <section className="stack"><h2>הזמנות</h2>{allBookings.length ? allBookings.sort((a,b) => a.start_at.localeCompare(b.start_at)).map((booking) => <article className="card booking-request-row" key={booking.id}><div><strong>{listings.find((l) => l.id === booking.listing_id)?.listing_metadata?.title ?? "חניה"}</strong><p>{formatDateTime(booking.start_at)} – {formatDateTime(booking.end_at)}</p></div><span>{he.booking.statusValues[booking.status] ?? booking.status}</span><strong>₪{Number(booking.total).toFixed(2)}</strong></article>) : <p className="muted">אין הזמנות להצגה.</p>}</section>}
+      {tab === "reservations" && <section className="stack"><h2>הזמנות</h2>{allBookings.length ? allBookings.sort((a,b) => a.start_at.localeCompare(b.start_at)).map((booking) => { const listing = listings.find((item) => item.id === booking.listing_id); return <article className="card booking-request-row" key={booking.id}><ListingCover image={listing ? coverFor(listing) : undefined} metadata={listing?.listing_metadata} fallbackUrl={listing ? fallbackFor(listing) : undefined} title={listing?.listing_metadata?.title ?? "חניה"} requiresAuth className="booking-thumbnail"/><div><strong>{listing?.listing_metadata?.title ?? "חניה"}</strong><p>{formatDateTime(booking.start_at)} – {formatDateTime(booking.end_at)}</p></div><span>{he.booking.statusValues[booking.status] ?? booking.status}</span><strong>₪{Number(booking.total).toFixed(2)}</strong></article>; }) : <p className="muted">אין הזמנות להצגה.</p>}</section>}
       {tab === "earnings" && <section className="card stack"><h2>הכנסות</h2><p className="muted">הסכום כולל תשלומים שמסומנים כשולמו במערכת.</p><strong className="host-earnings">₪{allBookings.filter((booking) => booking.payment_status === "paid").reduce((sum, booking) => sum + Number(booking.total), 0).toFixed(2)}</strong><p>{allBookings.filter((booking) => booking.payment_status === "paid").length} תשלומים שהושלמו</p>{allBookings.filter((booking) => booking.payment_status === "pending").length > 0 && <p className="muted">{allBookings.filter((booking) => booking.payment_status === "pending").length} תשלומים ממתינים</p>}</section>}
       {tab === "listings" && <div className="stack">
       {editingListingId && listings.find((l) => l.id === editingListingId) && <HostListingEditor listing={listings.find((l) => l.id === editingListingId)!} onClose={() => setEditingListingId(null)} onSaved={async () => { await load(); setEditingListingId(null); }} />}
@@ -325,7 +332,7 @@ export function HostPage() {
         <div className="cards">
           {listings.map((l) => (
             <article className="card" key={l.id} data-testid="my-listing">
-              {(l.listing_metadata?.image_url ?? l.listing_metadata?.gallery_image_urls?.[0]) && <img className="listing-cover" src={l.listing_metadata.image_url ?? l.listing_metadata.gallery_image_urls?.[0]} alt="איור המחשה של החניה"/>}
+              <ListingCover image={coverFor(l)} metadata={l.listing_metadata} fallbackUrl={fallbackFor(l)} title={l.listing_metadata?.title ?? "חניה"} requiresAuth/>
               <header className="card-head">
                 <h3>{l.listing_metadata?.title ?? he.host.accessOptions[l.access_type] ?? l.access_type}</h3>
                 <span className={`badge ${l.state === "active" ? "status-AVAILABLE" : "status-UNKNOWN"}`}>

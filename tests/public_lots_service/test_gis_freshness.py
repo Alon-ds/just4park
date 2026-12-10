@@ -21,7 +21,7 @@ EPOCH_MS = int(OBSERVED.astimezone(LOCAL).replace(tzinfo=UTC).timestamp() * 1000
 async def test_polling_same_observation_does_not_refresh_it(db_session: AsyncSession):
     raw = GISLotRaw("7", "Lot", *CENTER, LotStatus.LIMITED, observed_at=EPOCH_MS)
     await ingest_lots(db_session, [raw], now=OBSERVED)
-    for minutes, source, stale in [(10, "live", False), (60, "live", True), (61, "none", False)]:
+    for minutes, source, stale in [(10, "live", False), (60, "none", True), (61, "none", False)]:
         polled = OBSERVED + timedelta(minutes=minutes)
         await ingest_lots(db_session, [raw], now=polled)
         snapshot = (
@@ -32,7 +32,13 @@ async def test_polling_same_observation_does_not_refresh_it(db_session: AsyncSes
         assert snapshot.observed_at == OBSERVED
         reading = await get_occupancy(db_session, "tlv_7", polled, now=polled)
         assert (reading.source, reading.is_stale) == (source, stale)
-        assert reading.freshness_minutes == (None if source == "none" else minutes)
+        assert reading.freshness_minutes == (None if minutes > 60 else minutes)
+        if stale:
+            assert (reading.status, reading.confidence, reading.free_spots) == (
+                LotStatus.UNKNOWN,
+                0.0,
+                None,
+            )
 
 
 async def test_cycle_identity_preserves_new_samples_and_deduplicates_retry(

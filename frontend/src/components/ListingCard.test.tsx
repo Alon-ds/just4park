@@ -48,4 +48,26 @@ describe("ListingCard", () => {
     );
     expect(screen.getByTestId("listing-card").className).toContain("selected");
   });
+
+  it("shows the approved AI demo cover with its manifest alternative text", () => {
+    const withApprovedMedia: ListingSearchItem = {
+      ...listing,
+      listing_metadata: {
+        title: "חניה מקורה",
+        approved_demo_media: {
+          asset_key: "just4park-approved-parking-media-v1:DEMO-001",
+          image_id: "image-1",
+          filename: "demo-001.webp",
+          sha256: "abc",
+          alt_he: "חניה מקורה עם שער",
+          ai_generated: true,
+          illustrative_only: true,
+        },
+      },
+      images: [{ id: "image-1", listing_id: "l1", content_type: "image/webp", size_bytes: 10, position: 0, is_cover: true, url: "/v1/listings/l1/images/image-1/content" }],
+    };
+    render(<MemoryRouter><ListingCard listing={withApprovedMedia} startAt="2030-01-01T08:00:00Z" endAt="2030-01-01T10:00:00Z" /></MemoryRouter>);
+    expect(screen.getByRole("img", { name: /חניה מקורה עם שער/ })).toBeInTheDocument();
+    expect(screen.getByText("נוצר ב־AI · להמחשה")).toBeInTheDocument();
+  });
 });

@@ -4,6 +4,7 @@ import { errorMessage } from "../api/client";
 import { marketplaceApi } from "../api/services";
 import { ListingGallery } from "../components/ListingGallery";
 import { he } from "../i18n/he";
+import { listingPhoto } from "../lib/listingMedia";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
 import type { Listing, ListingImage, Quote } from "../types";
 
@@ -45,8 +46,8 @@ export function ListingDetailPage() {
     return [packageType, prices];
   }).filter(([, prices]) => prices.length > 0)) as Partial<Record<keyof typeof he.listing.package, number[]>> : {};
   const photos = useMemo(() => images.length
-    ? images.map((image) => ({ url: image.url, alt: meta?.title ?? "תמונת חניה" }))
-    : (meta?.gallery_image_urls ?? (meta?.image_url ? [meta.image_url] : [])).map((url) => ({ url, alt: `${meta?.title ?? "חניה"} · המחשה` })), [images, meta]);
+    ? images.map((image) => listingPhoto(image, meta, listing?.state !== "active"))
+    : (meta?.gallery_image_urls ?? (meta?.image_url ? [meta.image_url] : [])).map((url) => ({ url, alt: `${meta?.title ?? "חניה"} · המחשה` })), [images, listing?.state, meta]);
   async function requestQuote() {
     if (!listingId || !interval[0] || !interval[1]) return;
     setQuoting(true); setError(null); setQuote(null);
