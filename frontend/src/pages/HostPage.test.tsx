@@ -106,6 +106,16 @@ describe("HostPage", () => {
     expect(item).toHaveTextContent("20.00");
   });
 
+  it("renders an uploaded cover from the owner-only media API in host listing management", async () => {
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([{ ...listing, listing_metadata: { title: "חניה מקורה", approved_demo_media: { asset_key: "approved:DEMO-001", image_id: "img-1", filename: "approved.webp", sha256: "abc", alt_he: "חניה מקורה עם שער", ai_generated: true, illustrative_only: true } } }]);
+    listingImages.mockResolvedValue([{ id: "img-1", listing_id: "l1", content_type: "image/webp", size_bytes: 20, position: 0, is_cover: true, url: "/v1/listings/l1/images/img-1/content" }]);
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    expect(await screen.findByRole("img", { name: /חניה מקורה עם שער/ })).toBeInTheDocument();
+    expect(screen.getByText("נוצר ב־AI · להמחשה")).toBeInTheDocument();
+  });
+
   it("shows confirmation when pausing a listing with active bookings", async () => {
     me.mockResolvedValue(host);
     renderPage();
