@@ -152,6 +152,10 @@ def test_gis_estimate_rejects_window_without_calendar_support_and_bad_increment(
     gis.raw_source_text = "GIS tariff evidence"
     _, estimate = _select_published_estimate([gis], "tlv_12")
     assert estimate is None
+    rules[0].pop("window_texts")
+    rules[0]["increment_minutes"] = 0
+    _, estimate = _select_published_estimate([gis], "tlv_12")
+    assert estimate is None
 
 
 def test_gis_day_and_evening_tariff_uses_only_explicit_window_semantics() -> None:
@@ -215,8 +219,3 @@ def test_gis_day_night_tariff_rejects_unpublished_cross_window_behavior() -> Non
     arrival = datetime.fromisoformat("2026-12-10T15:00:00+02:00")
     quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=arrival)
     assert (quote.status, quote.total_agorot) == ("unavailable", None)
-
-    rules[0].pop("window_texts")
-    rules[0]["increment_minutes"] = 0
-    _, estimate = _select_published_estimate([gis], "tlv_12")
-    assert estimate is None

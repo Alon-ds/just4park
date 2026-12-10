@@ -61,7 +61,7 @@ Resources:
         why: Retain collector audit logs while bounding their storage lifetime.
         must: Keep retention at 14 days and do not log credentials or provider payloads.
     Properties:
-      LogGroupName: /aws/lambda/just4park-gis-collector
+      LogGroupName: /just4park/collector/just4park-gis-collector
       RetentionInDays: 14
       Tags:
         - Key: Project
@@ -127,7 +127,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/just4park-gis-collector:*'
+                Resource: !Sub 'arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/just4park/collector/just4park-gis-collector:*'
               - Sid: SendFailedExecutionsToDedicatedQueue
                 Effect: Allow
                 Action: sqs:SendMessage
@@ -154,10 +154,7 @@ Resources:
             Condition:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
-              ArnEquals:
-                aws:SourceArn:
-                  - !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/just4park-gis/just4park-gis-every-10min'
-                  - !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/just4park-gis/just4park-gis-validation-every-10min'
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule-group/just4park-gis'
       Policies:
         - PolicyName: invoke-gis-collector-and-dead-letter
           PolicyDocument:
@@ -307,6 +304,24 @@ Resources:
       Protocol: email
       TopicArn: !Ref AlarmTopic
       Endpoint: !Ref AlarmEmail
+
+  ExistingWebsiteLatestManifestRead:
+    Type: AWS::IAM::Policy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allow the existing scoped Just4Park website S3 role to read only the verified latest-cycle pointer.
+        must: Do not grant this role access to the backup bucket or unrelated data prefixes.
+    Properties:
+      PolicyName: just4park-gis-latest-manifest-read
+      Roles:
+        - just4park-gis-archive-worker
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ReadOnlyLatestGISManifest
+            Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub 'arn:${AWS::Partition}:s3:::${DataBucketName}/manifests/gis/latest.json'
 
   AlarmTopicPolicy:
     Type: AWS::SNS::TopicPolicy

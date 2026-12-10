@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections import OrderedDict
 from datetime import UTC, date, datetime
 from typing import cast
@@ -429,9 +430,10 @@ def _select_published_estimate(
         }
         # Unsupported GIS observations remain in history; an independently
         # published official operator estimate may serve as the documented fallback.
-        if len(signatures) != 1 or not _gis_estimate_supported(max(
-            latest_by_source.values(), key=lambda item: (item.collected_at, item.version)
-        )):
+        newest = max(latest_by_source.values(), key=lambda item: (item.collected_at, item.version))
+        if len(signatures) != 1 or not (
+            _gis_estimate_supported(newest) or _build_gis_day_night_estimate(newest) is not None
+        ):
             gis_candidates = []
     if gis_candidates:
         # Keep the latest observation from each GIS endpoint. If independent GIS
@@ -452,6 +454,9 @@ def _select_published_estimate(
         if len(signatures) != 1:
             return None, None
         record = max(latest_gis, key=lambda item: (item.collected_at, item.version))
+        windowed_estimate = _build_gis_day_night_estimate(record, records)
+        if windowed_estimate is not None:
+            return record, windowed_estimate
         rules = record.rules
         free = [rule for rule in rules if rule.get("type") == "free_stay"]
         hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
@@ -607,6 +612,7 @@ def _select_published_estimate(
                 start_minute=7 * 60,
                 end_minute=18 * 60,
                 hourly_agorot=hourly_amount,
+                continues_after_end=True,
             ),
             PricingWindow(
                 weekdays=(6, 0, 1, 2, 3),
@@ -667,6 +673,190 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
         and isinstance(rule.get("valid_minutes"), int)
         and not isinstance(rule.get("valid_minutes"), bool)
         and rule["valid_minutes"] > 0
+    )
+
+
+_HEBREW_DAY = {"א": 6, "ב": 0, "ג": 1, "ד": 2, "ה": 3, "ו": 4, "ש": 5}
+_WEEKDAY_RANGE_RE = re.compile(
+    r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
+)
+_TIME_RANGE_RE = re.compile(
+    r"(?P<start>\d{1,2}:\d{2})\s*(?:ועד|עד|[-–])\s*(?:(?:השעה|שעה)\s*)?(?P<end>\d{1,2}:\d{2})"
+)
+_FIRST_HOUR_TEXT_RE = re.compile(r"לשעה\s+ראשונה\s+או\s+חלק\s+ממנה")
+_FIXED_ENTRY_TEXT_RE = re.compile(r"(?:כניסה\s+חד\s+פעמית|חד\s+פעמי)")
+
+
+def _clock_minute(value: str) -> int | None:
+    try:
+        hour_text, minute_text = value.split(":", 1)
+        hour, minute = int(hour_text), int(minute_text)
+    except (ValueError, AttributeError):
+        return None
+    if not 0 <= hour < 24 or not 0 <= minute < 60:
+        return None
+    return hour * 60 + minute
+
+
+def _weekday_span(start: str, end: str) -> tuple[int, ...] | None:
+    cycle = (6, 0, 1, 2, 3, 4, 5)
+    if start not in _HEBREW_DAY or end not in _HEBREW_DAY:
+        return None
+    first, last = cycle.index(_HEBREW_DAY[start]), cycle.index(_HEBREW_DAY[end])
+    if last < first:
+        return None
+    return cycle[first : last + 1]
+
+
+def _build_gis_day_night_estimate(
+    record: ParkingTariff, records: list[ParkingTariff] | None = None
+) -> Tariff | None:
+    """Use a narrow, explicit GIS weekday day/night schedule as an estimate."""
+    hourly_rules = [rule for rule in record.rules if rule.get("type") == "first_hour_increment"]
+    fixed_rules = [rule for rule in record.rules if rule.get("type") == "fixed_entry"]
+    free_rules = [rule for rule in record.rules if rule.get("type") == "free_stay"]
+    if (
+        len(hourly_rules) != 1 or len(fixed_rules) > 1 or len(free_rules) > 1
+        or len(record.rules) != len(hourly_rules) + len(fixed_rules) + len(free_rules)
+    ):
+        return None
+
+    hourly = hourly_rules[0]
+    metadata = {"source_component", "source_components", "window_text", "window_texts"}
+    if set(hourly) - metadata != {
+        "type", "first_hour_agorot", "increment_minutes", "increment_agorot"
+    }:
+        return None
+    first = hourly.get("first_hour_agorot")
+    increment = hourly.get("increment_minutes")
+    increment_amount = hourly.get("increment_agorot")
+    if (
+        any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in (first, increment_amount))
+        or not isinstance(increment, int) or isinstance(increment, bool)
+        or not 1 <= increment <= 60
+    ):
+        return None
+
+    component = hourly.get("source_components")
+    if not isinstance(component, list) or len(component) != 1 or not isinstance(component[0], str):
+        return None
+    if fixed_rules:
+        fixed = fixed_rules[0]
+        fixed_components = fixed.get("source_components")
+        amount = fixed.get("amount_agorot")
+        if (
+            set(fixed) - metadata != {"type", "amount_agorot"}
+            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
+            or fixed_components != component
+        ):
+            return None
+    else:
+        amount = None
+
+    free_minutes = 0
+    if free_rules:
+        free = free_rules[0]
+        free_minutes = free.get("minutes")
+        if (
+            set(free) != {"type", "minutes"}
+            or not isinstance(free_minutes, int) or isinstance(free_minutes, bool)
+            or free_minutes < 0
+        ):
+            return None
+
+    fields = {
+        key: value
+        for line in (record.raw_source_text or "").splitlines()
+        for key, separator, value in [line.partition("=")]
+        if separator
+    }
+    source = fields.get(component[0], "")
+    if not source:
+        return None
+    weekdays_found = list(_WEEKDAY_RANGE_RE.finditer(source))
+    times_found = list(_TIME_RANGE_RE.finditer(source))
+    first_hour_text = _FIRST_HOUR_TEXT_RE.search(source)
+    fixed_text = _FIXED_ENTRY_TEXT_RE.search(source)
+    if len(weekdays_found) != 1 or not times_found or first_hour_text is None:
+        return None
+    weekdays = _weekday_span(*weekdays_found[0].groups())
+    start_minute = _clock_minute(times_found[0].group("start"))
+    end_minute = _clock_minute(times_found[0].group("end"))
+    if (
+        weekdays is None or start_minute is None or end_minute is None
+        or start_minute >= end_minute or first_hour_text.start() < times_found[0].end()
+    ):
+        return None
+
+    raw = record.raw_source_text or ""
+    continues_after_end = bool(
+        re.search(
+            r"רכב\s+הנכנס\s+לפי\s+(?:מחירון|תעריף)\s+שעתי.*?"
+            r"ישלם\s+לפי\s+תעריף\s+שעתי\s+ביציאה",
+            raw,
+            flags=re.DOTALL,
+        )
+    )
+    windows = [
+        PricingWindow(
+            weekdays=weekdays,
+            start_minute=start_minute,
+            end_minute=end_minute,
+            first_hour_agorot=first,
+            billing_increment_minutes=increment,
+            incremental_agorot=increment_amount,
+            continues_after_end=continues_after_end,
+        )
+    ]
+    limitations = [
+        "Published municipal GIS tariff is an estimate; no effective date is published.",
+        "Resident discounts are excluded unless profile eligibility is verified.",
+        "Holiday calendars are not evaluated; only the explicit weekday schedule is priced.",
+        "A daytime stay crossing its stated window is unavailable unless the source says its entry rate continues through exit.",
+    ]
+
+    # A fixed evening entry price is usable only when the source gives an
+    # adjacent overnight interval and explicitly says it applies to one entry.
+    if amount is not None and len(times_found) == 2 and fixed_text is not None:
+        night_start = _clock_minute(times_found[1].group("start"))
+        night_end = _clock_minute(times_found[1].group("end"))
+        if (
+            night_start == end_minute and night_end == start_minute
+            and night_start > night_end and fixed_text.start() >= times_found[1].end()
+            and "למחרת" in source[times_found[1].start() : fixed_text.end() + 40]
+        ):
+            windows.append(
+                PricingWindow(
+                    weekdays=weekdays,
+                    start_minute=night_start,
+                    end_minute=night_end,
+                    fixed_entry_agorot=amount,
+                    overnight=True,
+                )
+            )
+        else:
+            limitations.append("The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted.")
+    elif amount is not None:
+        limitations.append("The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted.")
+
+    conflicts = any(
+        other.lot_id == record.lot_id
+        and other.verification_status == "unverified"
+        and not _is_gis_source(other)
+        and other.rules != record.rules
+        for other in (records or [])
+    )
+    if conflicts:
+        limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
+    return Tariff(
+        hourly_agorot=None,
+        verified=False,
+        source=record.source_url,
+        currency="ILS",
+        free_stay_minutes=free_minutes,
+        estimate_only=True,
+        pricing_windows=tuple(windows),
+        estimate_limitations=tuple(limitations),
     )
 
 

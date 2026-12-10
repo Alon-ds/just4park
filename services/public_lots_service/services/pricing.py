@@ -25,7 +25,9 @@ class PricingWindow:
     incremental_agorot: int | None = None
     fixed_entry_agorot: int | None = None
     overnight: bool = False
-    continues_after_end: bool = False
+    # Default preserves the pre-window implementation, which priced by entry
+    # window for the full stay. GIS windows set this explicitly from source text.
+    continues_after_end: bool = True
 
 
 @dataclass(frozen=True)

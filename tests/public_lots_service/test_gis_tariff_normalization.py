@@ -18,8 +18,8 @@ def test_normalizes_gis_first_hour_increment_fixed_entry_and_discount_as_evidenc
         }
     )
 
-    assert parsed.status == "partial"
-    assert parsed.estimated_calculation_ready is False
+    assert parsed.status == "parseable"
+    assert parsed.estimated_calculation_ready is True
     assert {
         (rule["type"], rule.get("first_hour_agorot"), rule.get("increment_agorot"))
         for rule in parsed.rules
@@ -38,8 +38,9 @@ def test_normalizes_gis_first_hour_increment_fixed_entry_and_discount_as_evidenc
             "source_component": "tariff_notes",
         },
     )
-    assert "fixed-entry validity" in parsed.missing_rules
-    assert "calendar window interpretation" in parsed.missing_rules
+    assert "fixed-entry validity" not in parsed.missing_rules
+    assert "calendar window interpretation" not in parsed.missing_rules
+    assert "effective_from (not published by this layer)" in parsed.missing_rules
 
 
 def test_normalizes_actual_minute_hourly_rate_and_daily_maximum() -> None:
