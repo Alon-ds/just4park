@@ -111,3 +111,34 @@ form, tick the declarations and press send yourself, then enter the confirmation
 Just4Park. Rules live in `services/appeals_service/rules/*.md` (sample content, verify before use).
 Ticket files are encrypted at rest (`APPEALS_FILE_KEY`) and purged after 90 days
 (`python -m scripts.purge_appeal_files`, a daily systemd timer in production).
+
+<!-- just4park-aws-connect:start -->
+## AWS connectivity — local development
+
+Use `scripts/aws-connect.sh` to diagnose local AWS/Docker connectivity (including RDS, service health, and AWS SDK access).
+
+Prerequisites: Python 3, AWS CLI with access to the development AWS account, Docker Desktop / Docker Compose, and the existing just4park local services. Run the commands from the repository root unless otherwise specified.
+
+```bash
+# Read-only diagnostics (default)
+./scripts/aws-connect.sh
+
+# Repair RDS ingress for the current public IPv4, if necessary
+./scripts/aws-connect.sh --update-ip
+
+# Optional live AWS Location route request (may incur charges)
+./scripts/aws-connect.sh --route-test
+
+# Combined repair and optional live route check
+./scripts/aws-connect.sh --update-ip --route-test
+
+# Optional explicit S3 archive bucket (HEAD only)
+./scripts/aws-connect.sh --s3-bucket YOUR_BUCKET_NAME
+```
+
+If the login page loads but login fails with a database connection timeout after changing Wi-Fi/network, run `./scripts/aws-connect.sh --update-ip`. The script verifies the expected development AWS account, RDS instance and security group before adding only the current IPv4 `/32` on TCP 5432. It does not delete old rules, restart containers, change Git branches, or modify database records. Review obsolete ingress rules separately; never open PostgreSQL to `0.0.0.0/0`.
+
+You can run the script from another directory using its absolute path and, if needed, `--project /path/to/just4park`. Its current default project directory is `/Users/alon/just4park`.
+
+Exit codes: `0` = all executed checks passed; `1` = failures; `2` = warnings without failures. S3 HEAD checks access only, not writes; service health checks do not prove login, GIS ingestion, or business flows. Run a real login and the relevant integration tests after recovery. Live Location testing is opt-in. This tool is for local development, not production networking; production RDS should use private network access.
+<!-- just4park-aws-connect:end -->
