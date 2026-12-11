@@ -148,6 +148,23 @@ def test_same_timestamp_same_fetch_conflicting_rows_are_excluded():
     assert result.sample_count == 0
 
 
+def test_sparse_varying_series_is_not_assumed_independent():
+    start = datetime(2026, 11, 4, 16, 10, tzinfo=UTC)
+    rows = [
+        Observation("lot", start, start, "AVAILABLE", True),
+        Observation("lot", start + timedelta(days=7), start + timedelta(days=7), "FULL", False),
+    ]
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    result = estimate_history(
+        rows, "lot", issue + timedelta(minutes=10), issue,
+        config=V1Config(min_history_samples=2, min_history_days=2),
+    )
+    assert result.sample_count == 2
+    assert result.effective_sample_size is None
+    assert result.probability is None
+    assert result.dependence_status == "unidentified_sparse_series"
+
+
 @pytest.mark.parametrize("status,available", [("AVAILABLE", True), ("FULL", False)])
 def test_constant_series_marks_dependence_unidentified_and_abstains(
     status: str, available: bool

@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import math
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
@@ -232,22 +233,14 @@ def _deduplicate_observations(rows: Iterable[Observation]) -> list[Observation]:
 
 def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, str]:
     """Estimate an AR(1) design effect within uninterrupted ten-minute sessions."""
-    # Estimate serial dependence across repeated visits to the same local
-    # weekday/time cell; overnight and inter-day gaps are not adjacent samples.
-    groups: dict[tuple[int, int], list[Observation]] = {}
-    for row in records:
-        local = row.observed_at.astimezone(JERUSALEM)
-        groups.setdefault((local.weekday(), local.hour * 6 + local.minute // 10), []).append(row)
     ordered = sorted(records, key=lambda row: row.fetched_at)
     if len({row.available for row in ordered}) < 2:
         return None, "unidentified_constant_series"
     pairs: list[tuple[float, float]] = []
-    for group in groups.values():
-        group.sort(key=lambda row: row.observed_at)
-        pairs.extend(
-            (float(left.available), float(right.available))
-            for left, right in zip(group, group[1:])
-        )
+    for left, right in zip(ordered, ordered[1:]):
+        gap = (right.fetched_at - left.fetched_at).total_seconds()
+        if 0 < gap <= 15 * 60:
+            pairs.append((float(left.available), float(right.available)))
     if len(pairs) < 20:
         return None, "unidentified_sparse_series"
     mean = sum(float(row.available) for row in ordered) / len(ordered)
@@ -256,7 +249,9 @@ def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, 
         return None, "unidentified_constant_series"
     rho = sum((x - mean) * (y - mean) for x, y in pairs) / variance
     rho = min(max(rho, 0.0), 0.95)
-    ess = len(ordered) / (1.0 + rho * max(len(pairs) / len(ordered), 0.0))
+    pair_fraction = min(1.0, len(pairs) / len(ordered))
+    design_effect = 1.0 + (2.0 * pair_fraction * rho / (1.0 - rho))
+    ess = len(ordered) / design_effect
     return min(float(len(ordered)), max(1.0, ess)), "estimated_ar1"
 
 
@@ -394,11 +389,6 @@ def estimate_history(
     if dependence_status in {"unidentified_sparse_series", "unidentified_constant_series"} and n == 1:
         ess = 1.0
         dependence_status = "independent_single_observation"
-    if dependence_status == "unidentified_sparse_series" and n >= 1:
-        # A lone corrected event has no temporal sequence to estimate, but it
-        # remains one independent observation rather than being discarded.
-        ess = float(n)
-        dependence_status = "independent_single_observation"
     probability = None
     if ess is not None and ess >= config.min_history_samples:
         prevalence = positive / n
@@ -456,13 +446,14 @@ def _transition_pairs(
             if key not in deduped or row.fetched_at > deduped[key].fetched_at:
                 deduped[key] = row
         ordered = sorted(deduped.values(), key=lambda row: row.fetched_at)
+        timestamps = [row.fetched_at.timestamp() for row in ordered]
         for current_index, current in enumerate(ordered):
-            for target in ordered[current_index + 1 :]:
-                delta = (target.fetched_at - current.fetched_at).total_seconds()
-                if delta > seconds + tolerance:
-                    break
-                if abs(delta - seconds) <= tolerance:
-                    yield current, target
+            lower = timestamps[current_index] + seconds - tolerance
+            upper = timestamps[current_index] + seconds + tolerance
+            start_index = bisect_left(timestamps, lower, lo=current_index + 1)
+            end_index = bisect_right(timestamps, upper, lo=start_index)
+            for target in ordered[start_index:end_index]:
+                yield current, target
 
 
 def estimate_transition(
@@ -682,7 +673,7 @@ def predict_v1(
     evidence_volume = historical.sample_count + (transition.sample_count if transition else 0)
     reliability = (
         "research evidence available"
-        if historical.probability is not None
+        if probability is not None
         else "insufficient evidence; abstained"
     )
     context = context or {}

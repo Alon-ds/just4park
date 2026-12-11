@@ -557,12 +557,12 @@ _PARAPHRASE_EQUIVALENTS = {
     "לא נתן": {"לא", "אפשר", "הציג", "להציג", "דבריי", "עמדתי"},
 }
 BEDROCK_DRAFT_TIMEOUT_SECONDS = 40
-LEGAL_PROMPT_VERSION = "israeli-parking-legal-agent-v0.1-adapted-1"
+LEGAL_PROMPT_VERSION = "israeli-parking-legal-agent-v1.0-rc1"
 _RUNTIME_PROMPT_PATH = (
     Path(__file__).resolve().parents[1]
     / "legal_agent"
     / "runtime"
-    / "legal-drafting-v0.1.md"
+    / "legal-drafting-v1.0.md"
 )
 LEGAL_SYSTEM_PROMPT = _RUNTIME_PROMPT_PATH.read_text(encoding="utf-8").strip()
 

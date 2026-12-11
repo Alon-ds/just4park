@@ -12,3 +12,10 @@
 - Replaced the project skill with V1.0 RC scope, source lifecycle, factual separation, argument, drafting, privacy, validation, maintenance and use rules.
 - Added lead handover, acceptance report, counsel checklist, known limitations, Hebrew executive summary and integrity manifest.
 - No application runtime, frontend, database, AWS, branch, deployment or external-submission changes.
+
+## V1.0 RC final closure (2026-12-12)
+
+- Added `FINAL-HANDOVER-HE.md` with the final Hebrew management and engineering transfer.
+- Added `GIT-STAGING-PROPOSAL.md`; no staging, commit, push or merge was performed.
+- Re-ran the offline validator and `git diff --check`; 24 release artifact hashes now verify.
+- Formally transferred runtime integration and live acceptance to Agent 2, legal approval to qualified Israeli counsel, and release ownership to Shpitzer.

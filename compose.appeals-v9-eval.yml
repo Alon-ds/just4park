@@ -1,0 +1,17 @@
+# Prepared only. Append after compose.appeals-v9-safe.yml solely after explicit
+# paid-inference approval; never leave this in the default COMPOSE_FILE.
+services:
+  appeals-service:
+    environment:
+      APPEALS_EXTRACTION_PROVIDER: disabled
+      APPEALS_DRAFTING_PROVIDER: bedrock
+      APPEALS_BEDROCK_DRAFTING_ENABLED: "true"
+      APPEALS_DRAFTING_MODEL: us.anthropic.claude-sonnet-5
+      APPEALS_REVISION_MODEL: us.anthropic.claude-sonnet-5
+      APPEALS_BEDROCK_BUDGET_LEDGER_PATH: /var/lib/just4park/appeals-budget/eval-ledger.sqlite
+      APPEALS_BEDROCK_MAX_REQUESTS: "2"
+      APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: "5"
+      APPEALS_BEDROCK_MAX_INPUT_TOKENS: "20000"
+      APPEALS_BEDROCK_MAX_OUTPUT_TOKENS: "2500"
+      APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION: "2.2"
+      APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION: "11.0"

@@ -2,12 +2,12 @@
   "release_version": "10.0-rc1",
   "designation": "engineering_handover_candidate_not_production_ready",
   "snapshot_date": "2026-12-12",
-  "source_checkout_sha": "3ffb3040580fea8429719c690f22201b9958f818",
+  "source_checkout_sha": "3d9923d01e7aa46e598c26a7ef70b5871c8e7334",
   "branch": "devloper",
   "working_tree_status": {
     "state": "dirty",
     "captured_before_manifest_write": true,
-    "porcelain": "M docs/legal-intelligence/v10.0/ACCEPTANCE-REPORT.md\n D docs/legal-intelligence/v10.0/TEAM-LEAD-README.md.tmp\n M docs/legal-intelligence/v10.0/argument-library.json\n M docs/legal-intelligence/v10.0/case-library.json\n M docs/legal-intelligence/v10.0/consolidated-source-registry.json\n M frontend/src/components/RecommendedLotCard.test.tsx\n M frontend/src/components/RecommendedLotCard.tsx\n M frontend/src/i18n/he.ts\n M frontend/src/pages/SearchPage.test.tsx\n M frontend/src/pages/SearchPage.tsx\n M services/appeals_service/services/extraction.py\n M services/prediction_service/v1.py\n M services/public_lots_service/routes/lots.py\n M services/public_lots_service/services/ranking_v2.py\n M tests/appeals_service/test_extraction.py\n M tests/prediction_service/test_v1.py\n M tests/prediction_service/test_v1_1_reliability.py\n M tests/public_lots_service/test_ranking_v2.py\n?? docs/legal-intelligence/v10.0/RELEASE-MANIFEST.json\n?? docs/legal-intelligence/v10.0/USAGE-GUIDE.md\n?? docs/legal-intelligence/v10.0/schemas/contract-examples.json\n?? docs/legal-intelligence/v10.0/scripts/validate_package.py\n?? reports/appeals-v9/v9.2-screenshots/01-ticket-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/02-circumstances-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/03-draft-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/04-submission-mocked.png",
+    "porcelain": "M docs/legal-intelligence/v10.0/ACCEPTANCE-REPORT.md\n M docs/legal-intelligence/v10.0/CHANGELOG.md\n M docs/legal-intelligence/v10.0/RELEASE-MANIFEST.json\n M scripts/build_v1_1_research_outputs.py\n M services/prediction_service/v1.py\n?? docs/legal-intelligence/v10.0/FINAL-HANDOVER-HE.md\n?? docs/legal-intelligence/v10.0/GIT-STAGING-PROPOSAL.md",
     "note": "Shared checkout contains in-progress application/test/screenshot changes and prior V9.2 work. This task did not modify application files. Manifest itself is excluded from this captured porcelain snapshot and artifact checksum list."
   },
   "skill_version": "Israeli Parking Legal Agent V1.0 RC",
@@ -34,18 +34,28 @@
   "artifact_checksums_excludes_this_manifest": [
     {
       "path": "docs/legal-intelligence/v10.0/ACCEPTANCE-REPORT.md",
-      "byte_length": 4561,
-      "sha256": "7e5d91c24031114f33b5d4b61504e74d16026c69cff59b8892d9064654a1c073"
+      "byte_length": 4640,
+      "sha256": "a8445646bb02732b3e6550f2740e398a45963acad357e7247d66f6c3eb2e40d5"
     },
     {
       "path": "docs/legal-intelligence/v10.0/CHANGELOG.md",
-      "byte_length": 1306,
-      "sha256": "5783db64a3b2391de2161121973ace5bd5489ebe097d6904a16f232f272adc11"
+      "byte_length": 1769,
+      "sha256": "42463f8480b63b071ee8b02afacf21d8088965256b43b347fed19c5426a86065"
     },
     {
       "path": "docs/legal-intelligence/v10.0/EXECUTIVE-SUMMARY-HE.md",
       "byte_length": 3301,
       "sha256": "5f404762b1f724dc8472cd6d40b4c8e3a381bdac0891466814cadf4973e0dd38"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/FINAL-HANDOVER-HE.md",
+      "byte_length": 8186,
+      "sha256": "1e29b70c5f5786749c16d6d7e7545a57f02b3fe2fbddcfb8b3dfc792be53ce5c"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/GIT-STAGING-PROPOSAL.md",
+      "byte_length": 2136,
+      "sha256": "30073ceec7eceeaeb4fb0630cfc66e027b63a8031aacba5f0ef3ebf371ceff00"
     },
     {
       "path": "docs/legal-intelligence/v10.0/INTEGRATION-CONTRACT.md",

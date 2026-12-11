@@ -23,7 +23,7 @@ def test_disabled_mode_returns_no_probability(monkeypatch) -> None:
     assert result.model_version is None
 
 
-def test_experimental_v1_preview_is_local_only_and_never_validated(monkeypatch) -> None:
+def test_experimental_v1_preview_abstains_when_temporal_dependence_is_unidentified(monkeypatch) -> None:
     from services.prediction_service.v1 import HistoricalParkingModel, Observation
 
     monkeypatch.setattr(settings, "ENV", "dev")
@@ -51,10 +51,11 @@ def test_experimental_v1_preview_is_local_only_and_never_validated(monkeypatch) 
         current_fetched_at=issue - timedelta(minutes=2),
     )
     result = predict_availability_batch([request], experimental_v1_model=model)["lot"]
-    assert result.status == "experimental_v1"
+    assert result.status == "experimental_unavailable"
     assert result.model_horizon_minutes == 30
     assert result.target_arrival_time == issue + timedelta(minutes=27)
-    assert result.probability_available is not None
+    assert result.probability_available is None
+    assert "dependence" in (result.unavailable_reason or "")
     assert result.validated_for_production is False
 
 
@@ -241,7 +242,7 @@ def test_shadow_mode_never_returns_user_facing_probability(monkeypatch) -> None:
     assert result.probability_available is None
 
 
-def test_shadow_persistence_uses_real_occupancy_but_not_synthetic(monkeypatch) -> None:
+def test_shadow_persistence_baseline_does_not_emit_future_probability(monkeypatch) -> None:
     monkeypatch.setattr(settings, "PREDICTION_MODE", "shadow")
     issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
     real = PredictionRequest(
@@ -264,11 +265,12 @@ def test_shadow_persistence_uses_real_occupancy_but_not_synthetic(monkeypatch) -
 
     results = predict_availability_batch([real, sample])
 
-    assert results["real-lot"].probability_available == 1.0
+    assert results["real-lot"].probability_available is None
+    assert results["real-lot"].status == "shadow_unavailable"
     assert results["real-lot"].model_version == "persistence-baseline-v1"
-    assert results["real-lot"].source == "real_occupancy_persistence"
+    assert results["real-lot"].source == "shadow"
     assert results["sample-lot"].probability_available is None
-    assert results["sample-lot"].model_version is None
+    assert results["sample-lot"].model_version == "persistence-baseline-v1"
 
 
 def test_readiness_diagnostics_are_sanitized_and_fail_closed() -> None:

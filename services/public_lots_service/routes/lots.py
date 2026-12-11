@@ -763,7 +763,7 @@ async def _search_v2_execute(
             if prediction and prediction.status.startswith("shadow")
             else "experimental"
             if prediction
-            and prediction.status == "experimental_v1"
+            and prediction.status in {"experimental_v1", "experimental_unavailable"}
             and settings.ENV == "dev"
             and settings.PREDICTION_V1_PREVIEW_ENABLED
             else "unavailable"

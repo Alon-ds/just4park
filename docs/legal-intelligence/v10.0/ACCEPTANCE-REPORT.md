@@ -17,7 +17,7 @@ Date: 2026-12-12. Scope: offline artifacts, research inventory and proposed engi
 | Reference drafts | 20 unique IDs; authored examples marked synthetic and not model output; legal review not approved. |
 | Prompt contract | Proposed prompt and output field names checked against current `StructuredDraftOutput`; valid/invalid contract examples structurally checked by the standalone script. Semantic legal entailment is not tested. Full JSON Schema library validation was unavailable (`jsonschema` is not installed); the package script performs explicit structural checks. |
 | Source references | 22 unique consolidated source IDs; case/argument source references resolve; relative Markdown links resolve. |
-| Release manifest | Artifact checksums verified by the standalone script; manifest self-hash excluded by design. |
+| Release manifest | 23 artifact checksums verified by the standalone script; manifest self-hash excluded by design. |
 | Privacy scan | No obvious real identity number, email, phone or credential patterns found in authored V10 JSON/JSONL/text. Public originals retained as legal-source materials. |
 | Validator syntax | Python `compile()` of the standalone validator passed. |
 | Diff whitespace | `git diff --check` passed for task files at final check. |
@@ -50,4 +50,4 @@ Weights retained from the project rubric: factual accuracy 25, legal accuracy 25
 
 ## Standalone checks
 
-Run `python3 docs/legal-intelligence/v10.0/scripts/validate_package.py`. The script is the reproducible record for JSON/JSONL parsing, split/source reference checks, output-shape examples, artifact/source hashes, approval gates and privacy patterns. A separate `py_compile` check of the validator passed. It does not establish legal correctness, runtime behavior or data access control.
+Run `python3 docs/legal-intelligence/v10.0/scripts/validate_package.py`. The script is the reproducible record for JSON/JSONL parsing, split/source reference checks, output-shape examples, artifact/source hashes, approval gates and privacy patterns. It verified 23 release artifacts after the final Hebrew handover was added. A separate `py_compile` check of the validator passed. It does not establish legal correctness, runtime behavior or data access control.

@@ -369,6 +369,19 @@ describe("SearchPage redesigned form", () => {
     expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot unknown");
   });
 
+  it("does not treat stale or over-age occupancy as fresh availability for sorting", async () => {
+    const stale = makeRecommendedLot("stale", { availability: { tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 2, confidence: 1 } });
+    const fresh = makeRecommendedLot("fresh", { availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 } });
+    searchV2Spy.mockResolvedValue(makeV2Response([stale, fresh]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "availability");
+    expect(within(screen.getAllByTestId("recommended-lot-card")[0]).getByRole("heading")).toHaveTextContent("Lot fresh");
+  });
+
   it("resets result presentation when a new search starts", async () => {
     searchV2Spy.mockResolvedValue(makeV2Response([
       makeRecommendedLot("first"),

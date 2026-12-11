@@ -181,7 +181,9 @@ async def test_local_v1_preview_uses_candidate_eta_without_opening_production_ga
 
     assert datetime.fromisoformat(found["parking_arrival_at"]) == issue + timedelta(minutes=27)
     assert found["arrival_prediction"]["model_horizon_minutes"] == 30
-    assert found["arrival_prediction"]["availability_probability"] is not None
+    assert found["arrival_prediction"]["availability_probability"] is None
+    assert found["arrival_prediction"]["validated_for_production"] is False
+    assert found["arrival_prediction"]["unavailable_reason"] is not None
     assert found["arrival_prediction"]["serving_mode"] == "experimental"
     assert found["arrival_prediction"]["validated_for_production"] is False
 

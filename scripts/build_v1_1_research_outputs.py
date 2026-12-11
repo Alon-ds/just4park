@@ -12,6 +12,7 @@ import io
 import json
 import subprocess
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from services.prediction_service.v1 import (
     HistoricalParkingModel,
@@ -44,6 +45,17 @@ def s3_read(key: str) -> bytes:
 
 
 def s3_write(key: str, body: bytes, content_type: str) -> None:
+    head = subprocess.run(
+        ["aws", "s3api", "head-object", "--bucket", BUCKET, "--key", key],
+        capture_output=True,
+    )
+    if head.returncode == 0:
+        existing = s3_read(key)
+        if hashlib.sha256(existing).digest() != hashlib.sha256(body).digest():
+            raise ValueError(f"content-addressed S3 object collision at {key}")
+        return
+    if b"Not Found" not in head.stderr and b"404" not in head.stderr:
+        raise RuntimeError("cannot verify content-addressed S3 key before write")
     subprocess.run(
         [
             "aws", "s3", "cp", "-", f"s3://{BUCKET}/{key}", "--no-progress",
@@ -80,12 +92,15 @@ def main() -> None:
         raise ValueError("approved source did not produce the expected 54-lot model universe")
 
     artifact = HistoricalParkingModel.create_artifact(observations, source_sha)
+    implementation_path = Path(__file__).resolve().parents[1] / "services/prediction_service/v1.py"
+    implementation_sha = hashlib.sha256(implementation_path.read_bytes()).hexdigest()
     artifact["research_metadata"] = {
         "source_manifest_s3_uri": f"s3://{BUCKET}/{MANIFEST_KEY}",
         "source_manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
         "source_dataset_s3_uri": f"s3://{BUCKET}/{DATA_KEY}",
         "source_dataset_version": manifest.get("dataset_version"),
         "source_revision": manifest.get("source_revision"),
+        "inference_implementation_sha256": implementation_sha,
         "eligible_rows_before_v1_1_deduplication": eligible_rows,
         "eligible_observations_after_v1_1_deduplication": len(artifact["observations"]),
         "temporal_dependence_method": "weekday/ten-minute-cell lag-1 AR(1) design effect; constant and sparse series abstain",

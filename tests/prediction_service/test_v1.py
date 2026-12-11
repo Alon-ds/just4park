@@ -108,10 +108,12 @@ def test_history_uses_smoothed_lot_weekday_and_comparable_bucket():
         issue,
         config=V1Config(min_history_samples=4, min_history_days=3),
     )
-    assert result.probability == pytest.approx(4 / 6)
+    assert result.probability is None
     assert result.sample_count == 4
     assert result.distinct_observation_days == 4
     assert result.fallback_level == 1
+    assert result.effective_sample_size is None
+    assert result.dependence_status == "unidentified_sparse_series"
 
 
 def test_history_excludes_future_and_unverified_labels():
