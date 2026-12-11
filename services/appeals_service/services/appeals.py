@@ -80,6 +80,21 @@ async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDr
     return rows.scalar_one_or_none()
 
 
+def draft_matches_facts(appeal: Appeal, draft: AppealDraft | None) -> bool:
+    """A stored draft is usable only for the current confirmed drafting input."""
+    if draft is None or not appeal.ground or not appeal.user_facts:
+        return False
+    metadata = draft.generation_metadata or {}
+    recorded_hash = metadata.get("input_hash")
+    if not isinstance(recorded_hash, str) or not recorded_hash:
+        return False
+    current_input = drafting.build_drafting_input(
+        appeal.fields or {}, appeal.ground, appeal.user_facts,
+        appeal.answers or {}, clock.utcnow().date(),
+    )
+    return recorded_hash == drafting.drafting_input_hash(current_input)
+
+
 def _require_editable(appeal: Appeal) -> None:
     if appeal.status not in _EDITABLE:
         raise AppError(INVALID_STATE, f"Appeal is {appeal.status.value}", 409)
@@ -422,6 +437,9 @@ async def generate_draft(
     if previous and (previous.generation_metadata or {}).get("input_hash") == input_hash and (
         previous.generation_metadata or {}
     ).get("requested_provider") == provider:
+        if appeal.status == AppealStatus.CONFIRMED:
+            appeal.status = AppealStatus.DRAFTED
+            await session.commit()
         return previous
     metadata: dict[str, Any] = {
         "requested_provider": provider,
@@ -515,6 +533,8 @@ async def edit_draft(session: AsyncSession, appeal: Appeal, body: str) -> Appeal
     prev = await current_draft(session, appeal.id)
     if prev is None:
         raise AppError(INVALID_STATE, "No draft to edit", 409)
+    if appeal.status == AppealStatus.CONFIRMED or not draft_matches_facts(appeal, prev):
+        raise AppError(DRAFT_CHANGED, "Regenerate the draft after changing the facts", 409)
     draft = AppealDraft(
         appeal_id=appeal.id,
         version=prev.version + 1,
@@ -537,6 +557,8 @@ async def approve(
     draft = await current_draft(session, appeal.id)
     if draft is None or draft.id != draft_id or draft.text_hash != text_hash:
         raise AppError(DRAFT_CHANGED, "The draft changed; review the latest version", 409)
+    if not draft_matches_facts(appeal, draft):
+        raise AppError(DRAFT_CHANGED, "Regenerate the draft after changing the facts", 409)
     missing = drafting.unfilled_placeholders(draft.body)
     if missing:
         raise AppError(PLACEHOLDERS_REMAIN, "Fill in the placeholders", 422, {"missing": missing})
@@ -580,6 +602,8 @@ async def prepare_autofill(
     draft = await current_draft(session, appeal.id)
     if draft is None or draft.approved_at is None or draft.text_hash != text_hash:
         raise AppError(DRAFT_CHANGED, "The approved text does not match", 409)
+    if not draft_matches_facts(appeal, draft):
+        raise AppError(DRAFT_CHANGED, "Regenerate the draft after changing the facts", 409)
     if target == autofill.AUTHORITY and (appeal.authority or "") not in autofill.PROFILES:
         raise AppError(
             NO_SITE_PROFILE, "No site profile for this authority; use the demo form", 422

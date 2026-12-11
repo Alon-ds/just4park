@@ -22,6 +22,7 @@ from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, AppError
 from services.shared.models import Appeal, User
+from services.shared.models.appeal import AppealStatus
 from services.shared.schemas.appeal import (
     AnswersUpdate,
     AppealOut,
@@ -121,6 +122,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
     if location_conflict and "authority_location_conflict" not in warnings:
         warnings.append("authority_location_conflict")
     draft = await svc.current_draft(session, appeal.id)
+    if appeal.status == AppealStatus.CONFIRMED or not svc.draft_matches_facts(appeal, draft):
+        draft = None
     doc = await svc.get_document(session, appeal.id)
     evidence_documents = await evidence_svc.list_for_appeal(session, appeal.id)
     return AppealOut(

@@ -364,6 +364,8 @@ def review(
         questionnaire_for(ground, responses, selected_grounds)
         if classification.kind not in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL} else []
     )
+    if (user_facts or "").strip():
+        questionnaire = [item for item in questionnaire if item.key != "other_ground"]
     for item in questionnaire:
         if item.required and not item.value.strip():
             questions.append(Question(f"questionnaire:{item.key}", item.label, True))

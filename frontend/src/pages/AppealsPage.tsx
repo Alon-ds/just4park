@@ -39,6 +39,34 @@ function relevantGroundKeys(keys: string[], isParking: boolean): string[] {
   return keys.filter((key) => NON_PARKING_GROUNDS.has(key));
 }
 
+const GROUND_CUES: [string, RegExp][] = [
+  ["paid", /שילמתי|תשלום חניה|חניה בתשלום|paid parking/i],
+  ["permit", /תו חניה|תו אזורי|permit/i],
+  ["signage_unclear", /תמרור|שילוט|שלט חניה|signage/i],
+  ["markings_conflict", /סימון|סומנה|שביל אופניים|מעבר הולכי רגל|marking/i],
+  ["details_error", /פרטי הדוח|מספר רכב שגוי|תאריך שגוי|wrong plate/i],
+  ["breakdown", /תקלה ברכב|הרכב התקלקל|גרר|breakdown/i],
+  ["app_failure", /תקלה באפליקציה|האפליקציה לא עבדה|app failure/i],
+  ["replacement_vehicle", /רכב חלופי|רכב שכור|rental car/i],
+  ["officer_instruction", /הנחיית פקח|הורה לי|נאמר לי על ידי פקח/i],
+  ["inspector_conduct", /התנהלות הפקח|הפקח התנהג|inspector conduct/i],
+  ["media_evidence", /צילום|סרטון|תיעוד חזותי|video evidence/i],
+  ["emergency", /מקרה חירום|חירום רפואי|emergency/i],
+  ["exceptional", /נסיבות חריגות|מצב אישי חריג|exceptional circumstances/i],
+];
+
+function suggestedGroundKeys(appeal: Appeal, facts: string, isParking: boolean): string[] {
+  const context = [appeal.fields.violation_reason?.value, appeal.fields.violation_code?.value].filter(Boolean).join(" ");
+  const allowed = (key: string) => isParking || NON_PARKING_GROUNDS.has(key);
+  const ranked = GROUND_CUES.flatMap(([key, pattern]) => {
+    if (!allowed(key)) return [];
+    const score = (pattern.test(facts) ? 2 : 0) + (pattern.test(context) ? 1 : 0);
+    return score ? [{ key, score }] : [];
+  }).sort((a, b) => b.score - a.score).map(({ key }) => key);
+  const fallback = isParking ? ["signage_unclear", "details_error", "other"] : ["not_committed", "markings_conflict", "other"];
+  return [...new Set([...ranked, ...fallback])].slice(0, 3);
+}
+
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
@@ -324,7 +352,7 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
             </section>
           ))}
           {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} />}
-          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} onProgress={onProgress} />}
+          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} onProgress={onProgress} onGoToStep4={() => setStage(4)} />}
           {stage === 4 && appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
         </main>
         <aside className="appeals-sidebar" aria-label="סיכום הדוח" hidden={stage === 1}>
@@ -611,11 +639,12 @@ function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, 
     setResponses(isParking ? appeal.responses ?? {} : {});
   }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses, isParking]);
   const rv = appeal.review;
-  const suggestedKeys = isParking
-    ? ["signage_unclear", "details_error", "other"]
-    : ["not_committed", "markings_conflict", "other"];
+  const suggestedKeys = suggestedGroundKeys(appeal, facts, isParking);
   const relevantGrounds = isParking ? meta.grounds : meta.grounds.filter((ground) => NON_PARKING_GROUNDS.has(ground.key));
-  const suggestedGrounds = relevantGrounds.filter((ground) => suggestedKeys.includes(ground.key));
+  const suggestedGrounds = suggestedKeys.flatMap((key) => {
+    const ground = relevantGrounds.find((candidate) => candidate.key === key);
+    return ground ? [ground] : [];
+  });
   const additionalGrounds = relevantGrounds.filter((ground) => !suggestedKeys.includes(ground.key));
   const questionnaire = rv.questionnaire ?? [];
   const requiredQuestions = questionnaire.filter((item) =>
@@ -748,7 +777,7 @@ function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, 
   );
 }
 
-function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" | "meta">) {
+function DraftStep({ appeal, busy, run, onProgress, onGoToStep4 }: Omit<FlowProps, "onClose" | "meta"> & { onGoToStep4: () => void }) {
   const draft = appeal.draft!;
   const generationProvider = draft.generation_metadata?.provider;
   const generationStatus = draft.edited_by_user || draft.generation_metadata?.edited_by_user
@@ -758,10 +787,10 @@ function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" 
       : generationProvider === "deterministic_fallback"
         ? t.draftFallback
         : t.draftDeterministic;
-  const storageKey = `appeal-draft-${appeal.id}`;
+  const storageKey = `appeal-draft-${appeal.id}-${draft.id}`;
   const [body, setBody] = useState(() => {
     try {
-      const saved = localStorage.getItem(storageKey);
+      const saved = sessionStorage.getItem(storageKey);
       if (saved && saved !== draft.body) return saved;
     } catch { /* private mode */ }
     return draft.body;
@@ -772,23 +801,24 @@ function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" 
   const displayedDraftId = useRef(draft.id);
   useEffect(() => {
     if (displayedDraftId.current !== draft.id) {
+      try { sessionStorage.removeItem(`appeal-draft-${appeal.id}-${displayedDraftId.current}`); } catch { /* private mode */ }
       displayedDraftId.current = draft.id;
       setBody(draft.body);
     }
-  }, [draft.id, draft.body]);
+  }, [appeal.id, draft.id, draft.body]);
   const dirty = body !== draft.body;
 
   useEffect(() => {
     if (!dirty) return;
     const timer = setTimeout(() => {
-      try { localStorage.setItem(storageKey, body); setAutoSaved(true); } catch { /* ignore */ }
+      try { sessionStorage.setItem(storageKey, body); setAutoSaved(true); } catch { /* ignore */ }
     }, 1000);
     return () => clearTimeout(timer);
   }, [body, dirty, storageKey]);
 
   useEffect(() => {
     if (!dirty) {
-      try { localStorage.removeItem(storageKey); } catch { /* ignore */ }
+      try { sessionStorage.removeItem(storageKey); } catch { /* ignore */ }
       setAutoSaved(false);
     }
   }, [dirty, storageKey]);
@@ -813,7 +843,7 @@ function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" 
       {[...(draft.generation_metadata?.conflicts ?? []), ...(draft.generation_metadata?.missing_information ?? []), ...(draft.generation_metadata?.warnings ?? [])].map((warning, index) => (
         <p className="warning" key={`${index}-${warning}`} role="status">{warning}</p>
       ))}
-      <p className="muted small">{t.draftHint}{autoSaved && <> · {t.autoSaved}</>}</p>
+      <p className="muted small">{t.draftHint}{dirty && <> · {autoSaved ? "שינויים לא שמורים בשרת; נשמרו זמנית בלשונית זו" : "שינויים לא שמורים בשרת"}</>}</p>
       {draftError && <p className="error" role="alert">{draftError}</p>}
       <textarea
         aria-label={t.stepDraft}
@@ -842,8 +872,8 @@ function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" 
         </button>
         <button
           type="button"
-          disabled={busy || (!dirty && draft.approved) || (!dirty && (draft.unfilled_placeholders ?? []).length > 0)}
-          onClick={() => void run(async () => {
+          disabled={busy || (!dirty && !draft.approved && (draft.unfilled_placeholders ?? []).length > 0)}
+          onClick={() => { if (!dirty && draft.approved) { onGoToStep4(); return; } void run(async () => {
             setDraftError(null);
             let latest: Appeal = appeal;
             try {
@@ -857,7 +887,7 @@ function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" 
               setDraftError("לא ניתן לאשר את הנוסח. השינויים שנשמרו נשארו בטיוטה; בדוק את הגרסה האחרונה ונסה שוב.");
               return latest;
             }
-          })}
+          }); }}
         >
           {t.approve}
         </button>

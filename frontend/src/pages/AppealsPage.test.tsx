@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
@@ -144,16 +144,18 @@ async function openWith(appeal: Appeal) {
     },
   ]);
   api.get.mockResolvedValue(appeal);
-  render(<AppealsPage />);
+  const view = render(<AppealsPage />);
   const row = await screen.findByTestId("appeal-row");
   await userEvent.click(within(row).getByRole("button", { name: t.open }));
   await screen.findByRole("navigation", { name: "שלבי הערעור" });
+  return view;
 }
 
 describe("AppealsPage", () => {
   beforeEach(() => {
     Object.values(api).forEach((f) => f.mockReset());
     vi.unstubAllGlobals();
+    sessionStorage.clear();
     api.meta.mockResolvedValue(meta);
     api.list.mockResolvedValue([]);
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -400,6 +402,20 @@ describe("AppealsPage", () => {
     expect(api.approve).toHaveBeenCalledWith("ap1", "d2", "b".repeat(64));
     expect(await screen.findByTestId("approved-draft")).toHaveTextContent(editedDraft.body);
     expect(screen.getByRole("link", { name: /טופס ביטול דוח חניה/ })).toBeInTheDocument();
+  });
+
+  it("restores unsaved text only within the same tab and draft version", async () => {
+    const view = await openWith(drafted);
+    const changed = "נוסח זמני סינתטי שנערך וטרם נשמר בשרת.";
+    const box = screen.getByRole("textbox", { name: t.stepDraft });
+    await userEvent.clear(box);
+    await userEvent.type(box, changed);
+    await waitFor(() => expect(sessionStorage.getItem("appeal-draft-ap1-d1")).toBe(changed));
+    expect(localStorage.getItem("appeal-draft-ap1-d1")).toBeNull();
+    view.unmount();
+    await openWith(drafted);
+    expect(screen.getByRole("textbox", { name: t.stepDraft })).toHaveValue(changed);
+    expect(screen.getByText(/שינויים לא שמורים בשרת/)).toBeInTheDocument();
   });
 
   it("routes an approved scooter appeal to municipal enforcement without live autofill", async () => {

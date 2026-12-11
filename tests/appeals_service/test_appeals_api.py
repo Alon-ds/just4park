@@ -521,6 +521,21 @@ async def test_draft_requires_confirmed_fields_and_answers(
     assert resp.json()["error"]["details"]["questions"][0]["key"] == "ground"
 
 
+async def test_parking_facts_only_does_not_require_duplicate_other_answer(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    aid = (await upload(client)).json()["id"]
+    assert (await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)).status_code == 200
+    saved = await client.put(
+        f"/v1/appeals/{aid}/answers",
+        json={"grounds": [], "facts": "התמרור במקום לא היה ברור לי.", "responses": {}, "evidence": ""},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["review"]["can_draft"] is True
+    assert "other_ground" not in {item["key"] for item in saved.json()["review"]["questionnaire"]}
+    assert (await client.post(f"/v1/appeals/{aid}/drafts")).status_code == 201
+
+
 async def test_unknown_ground_rejected(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
@@ -831,7 +846,7 @@ async def test_changing_fields_after_approval_requires_new_draft(
         },
     )
     assert resp.json()["status"] == "confirmed"
-    assert resp.json()["draft"]["approved"] is False
+    assert resp.json()["draft"] is None
     resp = await client.post(
         f"/v1/appeals/{aid}/autofill",
         json={"text_hash": approved["draft"]["text_hash"], "target": "demo", "confirm": True},
@@ -859,7 +874,33 @@ async def test_changing_answers_invalidates_approval(
     )
     assert response.status_code == 200
     assert response.json()["status"] == "confirmed"
-    assert response.json()["draft"]["approved"] is False
+    assert response.json()["draft"] is None
+
+
+async def test_outdated_draft_is_hidden_and_cannot_be_approved_or_edited(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    approved = await to_approved(client)
+    aid = approved["id"]
+    old = approved["draft"]
+    changed = await client.put(
+        f"/v1/appeals/{aid}/answers",
+        json={**ANSWERS_BODY, "facts": "תיאור חדש ושונה של נסיבות החניה."},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["status"] == "confirmed"
+    assert changed.json()["draft"] is None
+    assert (await client.post(
+        f"/v1/appeals/{aid}/approve",
+        json={"draft_id": old["id"], "text_hash": old["text_hash"]},
+    )).status_code == 409
+    assert (await client.put(
+        f"/v1/appeals/{aid}/drafts/current", json={"body": old["body"] + " תיקון."},
+    )).status_code == 409
+    renewed = await client.post(f"/v1/appeals/{aid}/drafts")
+    assert renewed.status_code == 201
+    assert renewed.json()["draft"]["version"] == old["version"] + 1
+    assert renewed.json()["draft"]["approved"] is False
 
 
 async def test_duplicate_file_upload_refused(
