@@ -18,6 +18,14 @@ class BedrockBudgetExceeded(RuntimeError):
     pass
 
 
+# USD per million tokens, US geographic inference, standard tier.
+# Keep the model and price coupled so an unreviewed alternative fails closed.
+VERIFIED_GEO_PRICES = {
+    "us.anthropic.claude-sonnet-5-5": (2.2, 11.0),
+    "us.anthropic.claude-sonnet-5": (2.2, 11.0),
+}
+
+
 @dataclass(frozen=True)
 class Reservation:
     id: str
@@ -61,13 +69,11 @@ class BedrockBudget:
             raise BedrockBudgetExceeded("request_budget_disabled")
         if settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD <= 0:
             raise BedrockBudgetExceeded("cost_budget_disabled")
-        if (
-            (model_id or settings.BEDROCK_MODEL) not in {
-                "us.anthropic.claude-sonnet-5-5", "us.anthropic.claude-sonnet-5"
-            }
-            or settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION != 2.2
-            or settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION != 11.0
-        ):
+        expected = VERIFIED_GEO_PRICES.get(model_id or settings.BEDROCK_MODEL)
+        if expected is None or (
+            settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION,
+            settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION,
+        ) != expected:
             raise BedrockBudgetExceeded("unverified_model_or_pricing")
 
     def snapshot_for(self, settings: Any) -> tuple[int, float]:

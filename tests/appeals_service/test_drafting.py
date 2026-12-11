@@ -843,11 +843,11 @@ def test_mantle_token_count_fails_closed_on_missing_sonnet_model(monkeypatch) ->
 def test_sonnet_5_model_selection_and_budget_are_explicit(monkeypatch, tmp_path) -> None:
     from types import SimpleNamespace
 
-    from services.appeals_service.services import bedrock_token_count
-    from services.appeals_service.services.bedrock_budget import BedrockBudget
-
     import boto3
     from botocore.credentials import Credentials
+
+    from services.appeals_service.services import bedrock_token_count
+    from services.appeals_service.services.bedrock_budget import BedrockBudget
 
     class FakeSession:
         def get_credentials(self):

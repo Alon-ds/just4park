@@ -1,0 +1,16 @@
+# Add this file last in the active COMPOSE_FILE list for an owner-approved cutover.
+# The named volume must be retained across future image replacements.
+services:
+  appeals-service:
+    environment:
+      APPEALS_EXTRACTION_PROVIDER: disabled
+      APPEALS_DRAFTING_PROVIDER: deterministic
+      APPEALS_BEDROCK_DRAFTING_ENABLED: "false"
+      APPEALS_BEDROCK_MAX_REQUESTS: "0"
+      APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: "0"
+      APPEALS_BEDROCK_BUDGET_LEDGER_PATH: /var/lib/just4park/appeals-budget/ledger.sqlite
+    volumes:
+      - appeals_budget:/var/lib/just4park/appeals-budget
+
+volumes:
+  appeals_budget:
