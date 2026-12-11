@@ -19,6 +19,13 @@
 - Ruling: if newer independently verified real parking observations are absent, V1.1 must state that it uses no newer verified training data and must not inflate evidence from the 4-day corpus; holdout comparisons remain exploratory.
 - Ruling: no production release gate, model registry artifact, or experimental ranking flag is changed. V1.1 is research-only and stored under a new content-addressed S3 key.
 
+### Execution ledger
+
+- Preflight: branch `devloper`, HEAD `d03d2193e4c60982f39b3a3e51d7e1da8c5b7944`. Working tree already contains Appeals/config changes and deletions; leave them untouched.
+- Runtime: root Compose project `just4park`; active web port 5199 is correct. Frontend image label revision `ed403fe-dirty` differs from checkout; backend source label is `unknown`. No runtime restarts planned. Isolated test DB config exists (`just4park_test`, `j4p_test_runner`, localhost:5433); password redacted.
+- Confirmed causes from 12B tests and code: `predict_v1` rounded all sub-five-minute values into the zero/current branch; freshness omitted `observed_at` and future check; history counted duplicate identities and set ESS=n; `PredictionRequest.current_is_stale` was not forwarded into V1; transitions accepted malformed observation pairs; `ranking_v2.rank` sorted only composite score while route shortlisting selected by distance before ranking.
+- `docs/audits/prediction-v1-checkpoint-12b-defect-tests.py` is the reproducible RED source for six defects. Do not edit user-owned existing source/tests outside the scoped paths above.
+
 ## Files and responsibilities
 
 - `services/prediction_service/v1.py`: input validity, deterministic deduplication, dependence/ESS representation, future-horizon estimate/abstention semantics, and transition evidence gating.
