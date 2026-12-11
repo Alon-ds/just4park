@@ -13,6 +13,8 @@ from datetime import date
 from typing import Any, Protocol
 
 from services.appeals_service.services import clock
+from services.appeals_service.services.bedrock_budget import Reservation, bedrock_budget
+from services.appeals_service.services.bedrock_token_count import count_mantle_multimodal_tokens
 from services.appeals_service.services.rules import (
     location_identifies_tel_aviv,
     normalize_authority,
@@ -267,7 +269,7 @@ Rules:
         def call_bedrock() -> dict[str, Any]:
             client = self._client
             try:
-                return self._invoke(media_block, prompt, client)
+                return self._guarded_invoke(media_block, prompt, content_type, data, client)
             except ClientError as exc:
                 aws_code = exc.response.get("Error", {}).get("Code", "")
                 if aws_code in self._EXPIRED_CODES:
@@ -278,13 +280,33 @@ Rules:
                             self._session = self._boto3.Session()
                             self._client = self._make_client()
                         refreshed_client = self._client
-                    return self._invoke(media_block, prompt, refreshed_client)
+                    return self._guarded_invoke(
+                        media_block, prompt, content_type, data, refreshed_client
+                    )
                 raise
 
         return await asyncio.to_thread(call_bedrock)
 
+    def _guarded_invoke(
+        self, media_block: dict[str, Any], prompt: str, content_type: str,
+        data: bytes, client: Any,
+    ) -> dict[str, Any]:
+        bedrock_budget.assert_enabled(settings=settings, model_id=self._model)
+        counted = count_mantle_multimodal_tokens(
+            region=settings.AWS_REGION, model_id=self._model,
+            content_type=content_type, data=data, prompt=prompt,
+        )
+        reservation = bedrock_budget.reserve(
+            input_tokens=counted + max(64, counted // 10),
+            settings=settings,
+            max_output_tokens=min(3000, settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS),
+            model_id=self._model,
+        )
+        return self._invoke(media_block, prompt, client, reservation)
+
     def _invoke(
-        self, media_block: dict[str, Any], prompt: str, client: Any | None = None
+        self, media_block: dict[str, Any], prompt: str, client: Any | None = None,
+        reservation: Reservation | None = None,
     ) -> dict[str, Any]:
         import json
 
@@ -296,8 +318,14 @@ Rules:
                     "content": [media_block, {"text": prompt}],
                 }
             ],
-            inferenceConfig={"maxTokens": 3000},
+            inferenceConfig={"maxTokens": min(3000, settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS)},
         )
+        if reservation is not None:
+            usage = response.get("usage") or {}
+            bedrock_budget.reconcile(
+                reservation, settings=settings,
+                input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+            )
 
         content = response.get("output", {}).get("message", {}).get("content", [])
         block_types = [next(iter(item), "unknown") for item in content if isinstance(item, dict)]
@@ -354,12 +382,10 @@ def get_extractor() -> Extractor | None:
         if provider in {"", "disabled"}:
             return None
         if provider == "anthropic":
-            if not settings.ANTHROPIC_API_KEY:
-                raise RuntimeError(
-                    "APPEALS_EXTRACTION_PROVIDER=anthropic but ANTHROPIC_API_KEY is empty"
-                )
-            _extractor = AnthropicExtractor()
-            logger.info("Extraction provider: anthropic (model=%s)", settings.ANTHROPIC_MODEL)
+            # The legacy direct API path has no durable reservation or verified
+            # model-specific multimodal counter. Preserve the adapter for tests
+            # and migration, but do not expose an unbudgeted paid runtime path.
+            raise RuntimeError("unbudgeted_anthropic_extraction_disabled")
         elif provider == "bedrock":
             _extractor = BedrockExtractor()
             logger.info("Extraction provider: bedrock (model=%s)", settings.BEDROCK_MODEL)

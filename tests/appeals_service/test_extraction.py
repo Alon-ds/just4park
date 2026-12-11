@@ -216,7 +216,8 @@ def test_explicit_anthropic_provider(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "APPEALS_EXTRACTION_PROVIDER", "anthropic")
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "sk-test-key")
     try:
-        assert isinstance(extraction.get_extractor(), extraction.AnthropicExtractor)
+        with pytest.raises(RuntimeError, match="unbudgeted_anthropic_extraction_disabled"):
+            extraction.get_extractor()
     finally:
         extraction.set_extractor(None)
 
@@ -275,7 +276,7 @@ def test_anthropic_provider_without_key_raises(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(settings, "APPEALS_EXTRACTION_PROVIDER", "anthropic")
     monkeypatch.setattr(settings, "ANTHROPIC_API_KEY", "")
     try:
-        with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY is empty"):
+        with pytest.raises(RuntimeError, match="unbudgeted_anthropic_extraction_disabled"):
             extraction.get_extractor()
     finally:
         extraction.set_extractor(None)
@@ -467,7 +468,9 @@ def test_non_finite_confidence_is_uncertain() -> None:
     assert fields["ticket_number"]["uncertain"] is True
 
 
-async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> None:
+async def test_provider_prompts_treat_uploaded_document_as_untrusted_data(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     from unittest.mock import Mock
 
     ex = object.__new__(extraction.BedrockExtractor)
@@ -476,6 +479,7 @@ async def test_provider_prompts_treat_uploaded_document_as_untrusted_data() -> N
         converse=Mock(return_value={"output": {"message": {"content": [{"text": "{}"}]}}})
     )
     ex._client = client
+    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
     await ex.extract("image/png", PNG)
     prompt = client.converse.call_args.kwargs["messages"][0]["content"][1]["text"].lower()
     assert "untrusted data" in prompt
@@ -511,6 +515,7 @@ async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     refreshed_session = SimpleNamespace(client=Mock(return_value=second))
     ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed_session))
     ex._session = SimpleNamespace(client=Mock(return_value=first))
+    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
     from services.shared.config import settings
 
     monkeypatch.setattr(settings, "AWS_REGION", "us-east-1")
@@ -577,6 +582,7 @@ async def test_concurrent_expired_bedrock_requests_share_one_refresh(
     ex._session = SimpleNamespace(client=Mock(return_value=old))
     ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed))
     ex._refresh_lock = threading.Lock()
+    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
     monkeypatch.setattr("services.shared.config.settings.AWS_REGION", "us-east-1")
 
     results = await asyncio.gather(
@@ -677,6 +683,80 @@ async def test_bedrock_client_errors_fall_back_without_exposing_details(
     assert not ok
     assert all(field["problem"] == problem for field in fields.values())
     assert "sensitive provider detail" not in caplog.text
+
+
+def test_multimodal_count_includes_original_document_bytes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import boto3
+    from botocore.credentials import Credentials
+
+    from services.appeals_service.services import bedrock_token_count
+
+    class FakeSession:
+        def get_credentials(self):
+            return Credentials("synthetic-access-key", "synthetic-secret-key")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b'{"input_tokens":1591}'
+
+    def fake_urlopen(request, timeout):
+        import base64
+        import json
+
+        assert timeout == 10
+        payload = json.loads(request.data)
+        block = payload["messages"][0]["content"][0]
+        assert payload["model"] == "anthropic.claude-sonnet-5"
+        assert block["type"] == "document"
+        assert block["source"]["media_type"] == "application/pdf"
+        assert base64.b64decode(block["source"]["data"]) == b"%PDF-synthetic"
+        return FakeResponse()
+
+    monkeypatch.setattr(boto3, "Session", FakeSession)
+    monkeypatch.setattr(bedrock_token_count, "urlopen", fake_urlopen)
+    assert bedrock_token_count.count_mantle_multimodal_tokens(
+        region="us-east-1", model_id="us.anthropic.claude-sonnet-5",
+        content_type="application/pdf", data=b"%PDF-synthetic", prompt="synthetic prompt",
+    ) == 1591
+
+
+def test_extraction_reserves_before_converse_and_retains_uncertain_charge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path,
+) -> None:
+    from unittest.mock import Mock
+
+    from services.appeals_service.services.bedrock_budget import (
+        BedrockBudget,
+        BedrockBudgetExceeded,
+    )
+    from services.shared.config import settings
+
+    budget = BedrockBudget(tmp_path / "shared-budget.sqlite")
+    monkeypatch.setattr(extraction, "bedrock_budget", budget)
+    monkeypatch.setattr(extraction, "count_mantle_multimodal_tokens", lambda **_: 100)
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_REQUESTS", 1)
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD", 1.0)
+    ex = object.__new__(extraction.BedrockExtractor)
+    ex._model = "us.anthropic.claude-sonnet-5"
+
+    def provider(**_kwargs):
+        assert budget.snapshot_for(settings)[0] == 1
+        return {"output": {"message": {"content": []}}}  # usage absent
+
+    client = SimpleNamespace(converse=Mock(side_effect=provider))
+    with pytest.raises(BedrockBudgetExceeded, match="actual_usage_unavailable"):
+        ex._guarded_invoke({"image": {}}, "synthetic", "image/png", PNG, client)
+    assert client.converse.call_count == 1
+    assert budget.snapshot_for(settings)[0] == 1
+    with pytest.raises(BedrockBudgetExceeded, match="request_limit_reached"):
+        ex._guarded_invoke({"image": {}}, "synthetic", "image/png", PNG, client)
+    assert client.converse.call_count == 1
 
 
 def test_optional_applicant_identity_preserves_zeroes_and_flags_invalid() -> None:

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://just4park.example/schemas/appeals-output-v10-rc1.json",
+  "title": "Current Appeals StructuredDraftOutput compatibility schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["body", "claims", "supporting_fact_ids", "legal_source_ids", "missing_information", "conflicts", "warnings", "requires_user_confirmation"],
+  "properties": {
+    "body": {"type":"string","minLength":20,"maxLength":8000},
+    "claims": {"type":"array","minItems":1,"maxItems":30,"items":{"type":"object","additionalProperties":false,"required":["text","kind","supporting_fact_ids","supporting_source_ids","source_quotes"],"properties":{"text":{"type":"string","minLength":3,"maxLength":2000},"kind":{"enum":["fact","argument","legal","request"]},"supporting_fact_ids":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":100}},"supporting_source_ids":{"type":"array","maxItems":10,"items":{"type":"string","maxLength":100}},"source_quotes":{"type":"array","maxItems":20,"items":{"type":"object","additionalProperties":false,"required":["quote"],"properties":{"fact_id":{"type":["string","null"],"maxLength":100},"source_id":{"type":["string","null"],"maxLength":100},"quote":{"type":"string","minLength":1,"maxLength":500}},"oneOf":[{"required":["fact_id"],"properties":{"fact_id":{"type":"string"},"source_id":{"type":"null"}}},{"required":["source_id"],"properties":{"source_id":{"type":"string"},"fact_id":{"type":"null"}}}]}}}}},
+    "supporting_fact_ids":{"type":"array","maxItems":100,"items":{"type":"string"}},
+    "legal_source_ids":{"type":"array","maxItems":30,"items":{"type":"string"}},
+    "missing_information":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":300}},
+    "conflicts":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":300}},
+    "warnings":{"type":"array","maxItems":20,"items":{"type":"string","minLength":1,"maxLength":300}},
+    "requires_user_confirmation":{"type":"boolean"}
+  }
+}

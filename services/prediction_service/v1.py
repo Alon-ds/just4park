@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 JERUSALEM = ZoneInfo("Asia/Jerusalem")
 MODEL_ID = "parking-availability-v1"
-MODEL_VERSION = "1.0.0"
+MODEL_VERSION = "1.1.0"
 FEATURE_SCHEMA_VERSION = "parking-v1-history-transition-1"
 CURRENT_OCCUPANCY_WEIGHT_ANCHORS: tuple[tuple[int, float], ...] = (
     (10, 0.45),
@@ -68,6 +68,9 @@ class HistoryEstimate:
     latest_evidence_at: datetime | None
     limitations: tuple[str, ...] = ()
     unavailable_reason: str | None = None
+    dependence_status: str = "unidentified"
+    dependence_method: str = "not_estimated"
+    correction_rows_collapsed: int = 0
 
 
 @dataclass(frozen=True)
@@ -79,6 +82,8 @@ class TransitionEstimate:
     source_state: str
     horizon_minutes: int
     limitations: tuple[str, ...] = ()
+    effective_sample_size: float | None = None
+    dependence_status: str = "unidentified"
 
 
 @dataclass(frozen=True)
@@ -193,7 +198,7 @@ def load_training_observations(path: str | Path) -> tuple[list[Observation], str
 
 def _valid_rows(rows: Iterable[Observation], lot_id: str, issued_at: datetime) -> list[Observation]:
     issue = issued_at.astimezone(UTC)
-    return [
+    valid = [
         row
         for row in rows
         if row.lot_id == lot_id
@@ -204,6 +209,37 @@ def _valid_rows(rows: Iterable[Observation], lot_id: str, issued_at: datetime) -
         and row.fetched_at.tzinfo is not None
         and row.observed_at <= row.fetched_at <= issue
     ]
+    # Exact duplicate exports and later corrections are one logical observation.
+    # Keep the latest causal fetched version for each provider observation time.
+    latest: dict[tuple[str, datetime], Observation] = {}
+    for row in valid:
+        key = (row.lot_id, row.observed_at.astimezone(UTC))
+        old = latest.get(key)
+        if old is None or row.fetched_at > old.fetched_at:
+            latest[key] = row
+    return list(latest.values())
+
+
+def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, str]:
+    """Estimate an AR(1) design effect within uninterrupted ten-minute sessions."""
+    ordered = sorted(records, key=lambda row: row.fetched_at)
+    if len({row.available for row in ordered}) < 2:
+        return None, "unidentified_constant_series"
+    pairs: list[tuple[float, float]] = []
+    for left, right in zip(ordered, ordered[1:]):
+        gap = (right.fetched_at - left.fetched_at).total_seconds()
+        if 0 < gap <= 15 * 60:
+            pairs.append((float(left.available), float(right.available)))
+    if len(pairs) < 20:
+        return None, "unidentified_sparse_series"
+    mean = sum(float(row.available) for row in ordered) / len(ordered)
+    variance = sum((float(row.available) - mean) ** 2 for row in ordered)
+    if variance <= 0:
+        return None, "unidentified_constant_series"
+    rho = sum((x - mean) * (y - mean) for x, y in pairs) / variance
+    rho = min(max(rho, 0.0), 0.95)
+    ess = len(ordered) * (1.0 - rho) / (1.0 + rho)
+    return min(float(len(ordered)), max(1.0, ess)), "estimated_ar1"
 
 
 def _day_type(day: date) -> str:
@@ -260,7 +296,14 @@ def estimate_history(
     """Estimate historical availability from causal, eligible observations only."""
     if arrival_at.tzinfo is None or issued_at.tzinfo is None:
         raise ValueError("issue and arrival timestamps must be timezone-aware")
-    records = _valid_rows(rows, lot_id, issued_at)
+    raw_records = _valid_rows(rows, lot_id, issued_at)
+    # Count corrections in the lot's causal data so the audit can report them.
+    raw_count = sum(
+        1 for row in rows
+        if row.lot_id == lot_id and row.training_eligible and row.observed_at.tzinfo is not None
+        and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+    )
+    records = raw_records
     arrival_local = arrival_at.astimezone(JERUSALEM)
     weekday = arrival_local.weekday()
     day_type = _day_type(arrival_local.date())
@@ -299,11 +342,22 @@ def estimate_history(
             reason,
         )
     level, cohort = candidates[0]
+    raw_count = sum(
+        1 for row in rows
+        if row.lot_id == lot_id and row.training_eligible and row.available is not None
+        and row.status in ELIGIBLE_STATUSES and row.observed_at.tzinfo is not None
+        and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+        and _eligible_cohort([row], arrival_local, weekday, day_type, level, config.history_time_window_minutes)
+    )
     positive = sum(row.available is True for row in cohort)
     n = len(cohort)
-    probability = (positive + config.beta_prior_alpha) / (
-        n + config.beta_prior_alpha + config.beta_prior_beta
-    )
+    ess, dependence_status = _dependence_adjusted_ess(records)
+    probability = None
+    if ess is not None and ess >= config.min_history_samples:
+        prevalence = positive / n
+        probability = (prevalence * ess + config.beta_prior_alpha) / (
+            ess + config.beta_prior_alpha + config.beta_prior_beta
+        )
     evidence_days = {row.observed_at.astimezone(JERUSALEM).date() for row in cohort}
     all_lot_days = {row.observed_at.astimezone(JERUSALEM).date() for row in records}
     latest = max(row.fetched_at for row in cohort)
@@ -312,16 +366,21 @@ def estimate_history(
         probability=probability,
         sample_count=n,
         distinct_observation_days=len(evidence_days),
-        effective_sample_size=float(n),
+        effective_sample_size=ess,
         historical_coverage=coverage,
         fallback_level=level,
         provenance_class="manifest_declared_real_gis_training_candidates",
         latest_evidence_at=latest,
         limitations=(
-            "research-only historical frequency with Beta(1,1) smoothing",
+            "research-only historical frequency with dependence-adjusted Beta(1,1) smoothing",
             "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+            *(("temporal dependence is unidentified; probability withheld",) if probability is None else ()),
             *(("broader day/time fallback; not a precise weekday estimate",) if level > 1 else ()),
         ),
+        unavailable_reason=("historical temporal dependence is unidentified or effective sample size is below threshold" if probability is None else None),
+        dependence_status=dependence_status,
+        dependence_method="lag-1 AR(1) design effect within <=15-minute observation sessions",
+        correction_rows_collapsed=max(0, raw_count - len(cohort)),
     )
 
 
@@ -334,13 +393,22 @@ def _transition_pairs(
             row.training_eligible
             and row.available is not None
             and row.status in ELIGIBLE_STATUSES
+            and row.observed_at.tzinfo is not None
             and row.fetched_at.tzinfo is not None
+            and row.observed_at <= row.fetched_at
+            and row.observed_at <= issued_at.astimezone(UTC)
             and row.fetched_at <= issued_at.astimezone(UTC)
         ):
             per_lot.setdefault(row.lot_id, []).append(row)
     seconds = horizon * 60
     for ordered in per_lot.values():
-        ordered.sort(key=lambda row: row.fetched_at)
+        # Resolve duplicate/corrected exports before forming transitions.
+        deduped: dict[datetime, Observation] = {}
+        for row in ordered:
+            key = row.observed_at.astimezone(UTC)
+            if key not in deduped or row.fetched_at > deduped[key].fetched_at:
+                deduped[key] = row
+        ordered = sorted(deduped.values(), key=lambda row: row.fetched_at)
         for current_index, current in enumerate(ordered):
             for target in ordered[current_index + 1 :]:
                 delta = (target.fetched_at - current.fetched_at).total_seconds()
@@ -404,11 +472,22 @@ def estimate_transition(
             )
         level = 2
         limitations = ("broader empirical transition for same current status; research-only",)
+    target_rows = [target for _, target in pairs]
+    ess, dependence_status = _dependence_adjusted_ess(target_rows)
+    if ess is None or ess < config.min_transition_samples:
+        return TransitionEstimate(
+            None, len(pairs), len({c.fetched_at.astimezone(JERUSALEM).date() for c, _ in pairs}),
+            level, status, horizon_minutes,
+            ("transition temporal dependence is unidentified or effective sample size is below threshold",),
+            effective_sample_size=ess,
+            dependence_status=dependence_status,
+        )
     positive = sum(target.available is True for _, target in pairs)
     alpha = config.beta_prior_alpha
     beta = config.beta_prior_beta
+    prevalence = positive / len(pairs)
     return TransitionEstimate(
-        probability=(positive + alpha) / (len(pairs) + alpha + beta),
+        probability=(prevalence * ess + alpha) / (ess + alpha + beta),
         sample_count=len(pairs),
         distinct_observation_days=len(
             {current.fetched_at.astimezone(JERUSALEM).date() for current, _ in pairs}
@@ -417,6 +496,8 @@ def estimate_transition(
         source_state=status,
         horizon_minutes=horizon_minutes,
         limitations=limitations,
+        effective_sample_size=ess,
+        dependence_status=dependence_status,
     )
 
 
@@ -430,6 +511,7 @@ def predict_v1(
     current_source: str | None,
     current_observed_at: datetime | None,
     current_fetched_at: datetime | None,
+    current_is_stale: bool = False,
     config: V1Config = DEFAULT_CONFIG,
     lot_id: str = "",
     context: dict[str, object] | None = None,
@@ -452,8 +534,17 @@ def predict_v1(
         if current_fetched_at is not None and current_fetched_at.tzinfo is not None
         else None
     )
+    timestamps_valid = (
+        current_observed_at is not None
+        and current_fetched_at is not None
+        and current_observed_at.tzinfo is not None
+        and current_fetched_at.tzinfo is not None
+        and current_observed_at.astimezone(UTC) <= current_fetched_at.astimezone(UTC) <= issue
+    )
     fresh_current = (
         current_source in {"live", "cv"}
+        and not current_is_stale
+        and timestamps_valid
         and fetched_age is not None
         and 0 <= fetched_age <= config.current_max_age_seconds
     )
@@ -463,23 +554,30 @@ def predict_v1(
     probability: float | None = None
     reason = historical.unavailable_reason
 
-    if rounded == 0:
-        if fresh_current and current_status in {"AVAILABLE", "LIMITED"}:
-            current_probability = 1.0
-        elif fresh_current and current_status == "FULL":
-            current_probability = 0.0
-        else:
-            reason = "fresh supported current occupancy is unavailable for immediate arrival"
-        probability = current_probability
-        current_weight = 1.0 if probability is not None else None
-        history_weight = 0.0 if probability is not None else None
-        limitations.append(
-            "immediate-arrival current-status path; not a future transition forecast"
-        )
+    if exact <= 0:
+        reason = "current occupancy is a present-state observation, not a validated prediction"
+        limitations.append("zero-horizon result reports current state only; probability withheld")
+    elif exact < 10:
+        reason = "below supported ten-minute observation resolution"
+        limitations.append("positive sub-ten-minute horizon abstained; no sub-10-minute precision claimed")
     else:
         configured_current_weight = 1.0 - historical_weight(rounded)
         history_weight = 1.0 - configured_current_weight
-        if fresh_current and configured_current_weight > 0 and transition is not None:
+        transition_valid = (
+            fresh_current
+            and transition is not None
+            and transition.source_state == (current_status or "").upper()
+            and transition.horizon_minutes == rounded
+            and transition.probability is not None
+            and math.isfinite(transition.probability)
+            and 0 <= transition.probability <= 1
+            and transition.effective_sample_size is not None
+            and transition.effective_sample_size >= config.min_transition_samples
+            and transition.sample_count >= config.min_transition_samples
+            and transition.distinct_observation_days >= config.min_transition_days
+            and transition.dependence_status == "estimated_ar1"
+        )
+        if transition_valid and configured_current_weight > 0:
             current_probability = transition.probability
         if current_probability is None:
             current_weight = 0.0
@@ -498,9 +596,6 @@ def predict_v1(
                     history_weight * historical.probability + current_weight * current_probability
                 )
             reason = None
-        elif current_probability is not None and current_weight == 1.0:
-            probability = current_probability
-            reason = None
         else:
             probability = None
             reason = reason or "eligible historical availability estimate is unavailable"
@@ -508,7 +603,7 @@ def predict_v1(
     if probability is not None and (not math.isfinite(probability) or not 0 <= probability <= 1):
         probability = None
         reason = "model produced an invalid probability"
-    if current_fetched_at is not None and not fresh_current:
+    if (current_fetched_at is not None or current_observed_at is not None) and not fresh_current:
         limitations.append("current occupancy missing, stale, future-dated, or non-live")
     evidence_volume = historical.sample_count + (transition.sample_count if transition else 0)
     reliability = (
@@ -669,7 +764,7 @@ class HistoricalParkingModel:
     def from_artifact(cls, artifact: dict[str, object]) -> HistoricalParkingModel:
         if artifact.get("format") != "just4park-json-model-v1":
             raise ValueError("unsupported model artifact format")
-        if artifact.get("model_id") != MODEL_ID or artifact.get("model_version") != MODEL_VERSION:
+        if artifact.get("model_id") != MODEL_ID or artifact.get("model_version") not in {"1.0.0", MODEL_VERSION}:
             raise ValueError("unsupported model version")
         if artifact.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
             raise ValueError("incompatible feature schema")
@@ -760,6 +855,7 @@ class HistoricalParkingModel:
         current_source: str | None,
         current_observed_at: datetime | None,
         current_fetched_at: datetime | None,
+        current_is_stale: bool = False,
         context: dict[str, object] | None = None,
     ) -> V1Prediction:
         history = estimate_history(
@@ -787,6 +883,7 @@ class HistoricalParkingModel:
             current_source=current_source,
             current_observed_at=current_observed_at,
             current_fetched_at=current_fetched_at,
+            current_is_stale=current_is_stale,
             config=self.config,
             lot_id=lot_id,
             context=context,

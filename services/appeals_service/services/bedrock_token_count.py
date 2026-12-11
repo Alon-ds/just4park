@@ -6,6 +6,7 @@ must prevent the subsequent paid Converse request.
 
 from __future__ import annotations
 
+import base64
 import json
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -18,10 +19,7 @@ from botocore.awsrequest import AWSRequest
 from services.appeals_service.services.bedrock_budget import BedrockBudgetExceeded
 
 
-def count_mantle_tokens(
-    *, region: str, model_id: str, system: list[dict[str, str]],
-    messages: list[dict[str, Any]], tool_config: dict[str, Any],
-) -> int:
+def _count_payload(*, region: str, model_id: str, payload: dict[str, Any]) -> int:
     mantle_models = {
         "us.anthropic.claude-sonnet-5-5": "anthropic.claude-sonnet-5-5",
         "us.anthropic.claude-sonnet-5": "anthropic.claude-sonnet-5",
@@ -31,21 +29,7 @@ def count_mantle_tokens(
     credentials = boto3.Session().get_credentials()
     if credentials is None:
         raise BedrockBudgetExceeded("token_count_credentials_unavailable")
-    tool = tool_config["tools"][0]["toolSpec"]
-    payload = {
-        "model": mantle_models[model_id],
-        "system": "\n".join(block["text"] for block in system),
-        "messages": [
-            {"role": item["role"], "content": [block["text"] for block in item["content"]]}
-            for item in messages
-        ],
-        "tools": [{
-            "name": tool["name"],
-            "description": tool["description"],
-            "input_schema": tool["inputSchema"]["json"],
-        }],
-        "tool_choice": {"type": "tool", "name": tool["name"]},
-    }
+    payload = {"model": mantle_models[model_id], **payload}
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     url = f"https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages/count_tokens"
     signed = AWSRequest(
@@ -67,3 +51,43 @@ def count_mantle_tokens(
     if not isinstance(count, int) or count < 1:
         raise BedrockBudgetExceeded("token_count_unavailable")
     return count
+
+
+def count_mantle_tokens(
+    *, region: str, model_id: str, system: list[dict[str, str]],
+    messages: list[dict[str, Any]], tool_config: dict[str, Any],
+) -> int:
+    tool = tool_config["tools"][0]["toolSpec"]
+    payload = {
+        "system": "\n".join(block["text"] for block in system),
+        "messages": [
+            {"role": item["role"], "content": [block["text"] for block in item["content"]]}
+            for item in messages
+        ],
+        "tools": [{
+            "name": tool["name"],
+            "description": tool["description"],
+            "input_schema": tool["inputSchema"]["json"],
+        }],
+        "tool_choice": {"type": "tool", "name": tool["name"]},
+    }
+    return _count_payload(region=region, model_id=model_id, payload=payload)
+
+
+def count_mantle_multimodal_tokens(
+    *, region: str, model_id: str, content_type: str, data: bytes, prompt: str,
+) -> int:
+    if content_type not in {"image/jpeg", "image/png", "image/webp", "application/pdf"}:
+        raise BedrockBudgetExceeded("unsupported_multimodal_count_type")
+    media_type = content_type
+    block_type = "document" if content_type == "application/pdf" else "image"
+    payload = {
+        "messages": [{"role": "user", "content": [
+            {"type": block_type, "source": {
+                "type": "base64", "media_type": media_type,
+                "data": base64.b64encode(data).decode("ascii"),
+            }},
+            {"type": "text", "text": prompt},
+        ]}],
+    }
+    return _count_payload(region=region, model_id=model_id, payload=payload)

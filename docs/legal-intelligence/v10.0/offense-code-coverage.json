@@ -1,0 +1,41 @@
+{
+  "schema_version": "v10.0-offense-code-coverage-1",
+  "jurisdiction": "Tel Aviv-Yafo",
+  "ticket_scope": "ordinary municipal passenger-vehicle parking notices",
+  "mapping_status": "unsupported_fail_closed",
+  "verified_mapping_count": 0,
+  "evaluation_fixture_numeric_ticket_codes": 0,
+  "mapping_fields_required": [
+    "municipal_notice_code",
+    "official_notice_description",
+    "official_fine_order_entry",
+    "statutory_provision",
+    "tel_aviv_bylaw_provision",
+    "fine_amount_and_currency",
+    "effective_from",
+    "effective_to",
+    "offense_elements",
+    "exceptions",
+    "source_ids",
+    "verification_status",
+    "counsel_review_status"
+  ],
+  "national_symbol_dataset": {
+    "source_id": "IL-MOT-OFFENSE-SYMBOLS-2026-09-01",
+    "rows": 1608,
+    "last_modified": "2026-09-01",
+    "retrieval_scope": "All 1608 records retrieved through official data.gov.il CKAN datastore API; keyword-filtered for parking/stopping/sign/sidewalk terms.",
+    "mapping_use": "Research lead only. National traffic offense symbols have not been shown to be the municipality's internal ticket codes; the table does not provide Tel Aviv-local fine orders, fine amounts, or event-date applicability. Do not use a similar description to infer a mapping."
+  },
+  "municipal_schedule_research": {
+    "status": "not_resolved",
+    "detail": "A Ministry of Justice/Interior guide explains that local municipal fine orders are organized by municipality, bylaw, section and fine grade, while some parking/vehicle-standing bylaw offenses are covered by item 3 of the national Traffic (Fine Offenses) Order. The operative schedules and historical versions necessary for a specific Tel Aviv notice were not acquired and reconciled."
+  },
+  "agent_behavior": {
+    "unknown_code": "Do not infer a legal provision, offense element, exception, fine amount, or deadline. Return mapping_status=unsupported and ask for the full readable notice and official schedule source.",
+    "known_notice_code_without_approved_mapping": "Preserve the code as notice text only; do not equate it to a national offense symbol.",
+    "legal_source_activation": "No code mapping may be active without exact primary sources, event-date applicability, and qualified Israeli counsel approval."
+  },
+  "legal_review_status": "not_reviewed",
+  "approval_status": "not_approved"
+}

@@ -193,36 +193,15 @@ def predict_availability_batch(
                 ),
             )
         elif mode == "shadow":
-            shadow_usable = (
-                model_horizon is not None
-                and request.current_source == "live"
-                and not request.current_is_stale
-                and request.current_status in {"AVAILABLE", "FULL"}
-                and request.current_observed_at is not None
-            )
             results[request.lot_id] = PredictionResult(
                 **common,
                 model_horizon_minutes=model_horizon,
-                probability_available=(1.0 if request.current_status == "AVAILABLE" else 0.0)
-                if shadow_usable
-                else None,
-                status="shadow" if shadow_usable else "shadow_unavailable",
-                model_version="persistence-baseline-v1" if shadow_usable else None,
-                source="real_occupancy_persistence" if shadow_usable else "shadow",
-                limitations=(
-                    ("shadow persistence baseline; uncalibrated; never user-facing",)
-                    if shadow_usable
-                    else ("requires fresh real AVAILABLE or FULL occupancy evidence",)
-                ),
-                unavailable_reason=(
-                    None
-                    if shadow_usable
-                    else (
-                        "unsupported model horizon"
-                        if model_horizon is None
-                        else "fresh real occupancy evidence is unavailable"
-                    )
-                ),
+                probability_available=None,
+                status="shadow_unavailable",
+                model_version="persistence-baseline-v1",
+                source="shadow",
+                limitations=("persistence is a comparison baseline only; future probability withheld",),
+                unavailable_reason=("unsupported model horizon" if model_horizon is None else "persistence baseline does not validate a future state"),
             )
         elif (
             mode == "experimental_preview"
@@ -252,6 +231,7 @@ def predict_availability_batch(
                     current_source=request.current_source,
                     current_observed_at=request.current_observed_at,
                     current_fetched_at=request.current_fetched_at,
+                    current_is_stale=request.current_is_stale,
                     context=request.research_context,
                 )
             except (ValueError, OSError):

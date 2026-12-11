@@ -1,0 +1,135 @@
+{
+  "schema_version": "v10.0-case-library-rc1",
+  "status": "research_only",
+  "full_decision_texts": 2,
+  "incomplete_transcripts": 2,
+  "ombudsman_records": 2,
+  "judicial_decision_target_50": "not_met",
+  "records": [
+    {
+      "case_id": "IL-PARKING-JUDGMENT-HERZELIA-52855-01-23",
+      "record_type": "full_verified_judgment",
+      "court": "Herzelia Magistrates Court",
+      "case_number": "52855-01-23 et al.",
+      "decision_date": "2023-12-31",
+      "source_url": "https://www.gov.il/BlobFolder/dynamiccollectorresultitem/decision52855-01-23/he/52855-01-23.pdf",
+      "source_sha256": "9515439616bc042d9a1c6043f9912979e79196846f35494affb42549d52bf7ff",
+      "procedural_posture": "Seven joined prosecutions concerning municipal parking; full text reviewed.",
+      "facts": "Sidewalk parking evidence; registered owner disputed responsibility and another person’s possession/use was supported by evidence.",
+      "reasoning": "Court rejected blanket argument that sidewalk parking required a sign; ownership/actual possession evidence mattered to the owner-responsibility issue.",
+      "outcome": "Acquittal on owner responsibility; sidewalk violation was not found lawful.",
+      "authority_level": "lower court, nonbinding outside Tel Aviv; fact-specific",
+      "limitations": [
+        "Later treatment not checked",
+        "Counsel review pending",
+        "Do not generalize sidewalk signage proposition"
+      ],
+      "source_status": "research_verified_pending_legal_review",
+      "legal_review_status": "not_approved"
+    },
+    {
+      "case_id": "IL-PARKING-DECISION-SAFER-PLACE-12825-12-24",
+      "record_type": "full_text_secondary_host_copy",
+      "court": "Tel Aviv District Court, administrative matter",
+      "case_number": "12825-12-24",
+      "decision_date": "2025-12-09",
+      "source_url": "https://www.law.co.il/media/computer-law/safer_place.pdf",
+      "source_sha256": "4ef65914d43c7e76857b0fc69a55d98b00b6a4d4843c03306d81fd4228e73047",
+      "procedural_posture": "Procurement challenge; municipality cancelled procurement after recommendation; court addressed broad implications, no merits ruling on procurement.",
+      "facts": "LPR procurement implicated regulated and prohibited parking uses.",
+      "reasoning": "Paras. 5–6 discuss State/claimant position against LPR without express authority; para. 7 expressly reserves whether authority exists for prohibited-parking offenses, while indicating inclination toward State view.",
+      "outcome": "Procurement cancelled; no costs; no merits decision on procurement.",
+      "authority_level": "administrative court reasoning; lower than Supreme Court; posture limited",
+      "limitations": [
+        "Copy hosted by secondary legal publisher",
+        "Primary docket and later treatment outstanding",
+        "Do not say all camera parking notices are void",
+        "Counsel review pending"
+      ],
+      "source_status": "retrieved_full_copy_pending_primary_confirmation",
+      "legal_review_status": "not_approved"
+    },
+    {
+      "case_id": "CRIMA-TLV-80022-08",
+      "record_type": "incomplete_judgment_transcript",
+      "court": "Tel Aviv District Court (as publisher page identifies)",
+      "case_number": "80022-08",
+      "decision_date": "2008-02-26",
+      "source_url": "https://www.psakdin.co.il/Court/%D7%A4%D7%A1%D7%A7-%D7%93%D7%99%D7%9F-%D7%91%D7%AA%D7%99%D7%A7-%D7%A2%D7%A4%D7%90-80022-08?IsMobile=true",
+      "source_sha256": null,
+      "procedural_posture": "Appeal; transcript truncated after para. 4.",
+      "facts": "Blue-white/payment-hours issue per available lead.",
+      "reasoning": "Incomplete; not verified.",
+      "outcome": "Not fully verified.",
+      "authority_level": "unassessed due incomplete text",
+      "limitations": [
+        "Exclude from generation and full decision count",
+        "Obtain authorized full primary text"
+      ],
+      "source_status": "research_lead_incomplete",
+      "legal_review_status": "not_approved"
+    },
+    {
+      "case_id": "CRIMA-TLV-40434-07-12",
+      "record_type": "incomplete_judgment_transcript",
+      "court": "Tel Aviv District Court (as publisher page identifies)",
+      "case_number": "40434-07-12",
+      "decision_date": "2012-10-30",
+      "source_url": "https://www.psakdin.co.il/Court/%D7%A4%D7%A1%D7%A7-%D7%93%D7%99%D7%9F-%D7%91%D7%AA%D7%99%D7%A7-%D7%A2%D7%A4%22%D7%90-40434-07-12?IsMobile=true",
+      "source_sha256": null,
+      "procedural_posture": "Appeal; publisher transcript truncated before complete reasoning.",
+      "facts": "Sign/zone permit and payment via EasyPark issue per available lead.",
+      "reasoning": "Incomplete; not verified.",
+      "outcome": "Available transcript reports appeal dismissed; full reasoning unavailable.",
+      "authority_level": "unassessed due incomplete text",
+      "limitations": [
+        "Exclude from generation and full decision count",
+        "Obtain authorized full primary text"
+      ],
+      "source_status": "research_lead_incomplete",
+      "legal_review_status": "not_approved"
+    },
+    {
+      "case_id": "OMBUDSMAN-256-24-EILAT",
+      "record_type": "ombudsman_finding_not_judgment",
+      "court": null,
+      "case_number": "256/24",
+      "decision_date": null,
+      "source_url": "https://www.gov.il/BlobFolder/reports/annual_report_2014/he/report-2024.pdf",
+      "source_sha256": "00831fa1937bf76184d2f169658864a21133ce687c6b095436a20739e76d5895",
+      "procedural_posture": "Official Public Complaints Commission report summary.",
+      "facts": "Pango history indicated same place/date/time but payment on a different vehicle in the same account; City gave delayed generic rejection.",
+      "reasoning": "Ombudsman found complaint justified and emphasized the specific submitted screenshot/response.",
+      "outcome": "Municipality changed fine to warning.",
+      "authority_level": "administrative complaint finding; not precedent",
+      "limitations": [
+        "Eilat, not Tel Aviv",
+        "Underlying file not obtained",
+        "No entitlement or success rate"
+      ],
+      "source_status": "official_report_summary_researched",
+      "legal_review_status": "not_approved"
+    },
+    {
+      "case_id": "OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50",
+      "record_type": "ombudsman_finding_not_judgment",
+      "court": null,
+      "case_number": "Annual Report 50, pages 196–197",
+      "decision_date": null,
+      "source_url": "https://www.mevaker.gov.il/sites/DigitalLibrary/Documents/2024/2024-NTZ-50.pdf",
+      "source_sha256": "082283f3af376fcf1525e2bd9a1cbfa41037916d22b1a419dd0776047ae45048",
+      "procedural_posture": "Official Public Complaints Commission report summary.",
+      "facts": "Breakdown while visiting Tiberias; tow receipt for ₪1,700; initial denial.",
+      "reasoning": "Report invokes AG Guideline 4.3040 breakdown criterion and towing evidence.",
+      "outcome": "City withdrew fine and lien and refunded seized funds after Ombudsman intervention.",
+      "authority_level": "administrative complaint finding; not precedent",
+      "limitations": [
+        "Different municipality",
+        "Underlying file not acquired",
+        "Guideline currentness needs counsel review"
+      ],
+      "source_status": "official_report_summary_researched",
+      "legal_review_status": "not_approved"
+    }
+  ]
+}
