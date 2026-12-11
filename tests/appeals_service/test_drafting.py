@@ -671,7 +671,7 @@ async def test_bedrock_provider_failure_is_safe(monkeypatch) -> None:
     assert "private provider details" not in str(error.value)
 
 
-def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypatch) -> None:
+def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypatch, tmp_path) -> None:
     import boto3
 
     from services.appeals_service.services.bedrock_budget import BedrockBudget
@@ -680,16 +680,18 @@ def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypa
     captured = {}
     monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_REQUESTS", 1)
     monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD", 5.0)
-    monkeypatch.setattr(drafting, "bedrock_budget", BedrockBudget())
+    monkeypatch.setattr(drafting, "bedrock_budget", BedrockBudget(tmp_path / "budget.sqlite"))
+
+    def fake_count(**kwargs):
+        captured["count_input"] = kwargs
+        return 1200
+
+    monkeypatch.setattr(drafting, "count_mantle_tokens", fake_count)
 
     class FakeClient:
-        def count_tokens(self, **kwargs):
-            captured["count_input"] = kwargs
-            return {"inputTokens": 1200}
-
         def converse(self, **kwargs):
             captured.update(kwargs)
-            return {"output": {"message": {"content": []}}}
+            return {"output": {"message": {"content": []}}, "usage": {"inputTokens": 1200, "outputTokens": 100}}
 
     class FakeSession:
         def client(self, *_args, **_kwargs):
@@ -701,13 +703,13 @@ def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypa
     assert captured["messages"][0]["content"][0]["text"] == injection
     assert "untrusted data" in captured["system"][0]["text"]
     assert captured["inferenceConfig"]["maxTokens"] == 2500
-    assert captured["count_input"]["input"]["converse"]["toolConfig"] == captured["toolConfig"]
+    assert captured["count_input"]["tool_config"] == captured["toolConfig"]
     assert captured["toolConfig"]["toolChoice"]["tool"]["name"] == (
         "submit_grounded_appeal_draft"
     )
 
 
-def test_bedrock_budget_fails_closed_and_reserves_worst_case() -> None:
+def test_bedrock_budget_fails_closed_and_reserves_worst_case(tmp_path) -> None:
     from types import SimpleNamespace
 
     from services.appeals_service.services.bedrock_budget import (
@@ -715,8 +717,10 @@ def test_bedrock_budget_fails_closed_and_reserves_worst_case() -> None:
         BedrockBudgetExceeded,
     )
 
-    budget = BedrockBudget()
+    ledger = tmp_path / "budget.sqlite"
+    budget = BedrockBudget(ledger)
     limits = SimpleNamespace(
+        BEDROCK_MODEL="us.anthropic.claude-sonnet-5-5",
         APPEALS_BEDROCK_MAX_REQUESTS=0,
         APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD=5.0,
         APPEALS_BEDROCK_MAX_INPUT_TOKENS=20000,
@@ -729,10 +733,166 @@ def test_bedrock_budget_fails_closed_and_reserves_worst_case() -> None:
 
     limits.APPEALS_BEDROCK_MAX_REQUESTS = 1
     reserved = budget.reserve(input_tokens=20000, settings=limits, max_output_tokens=2500)
-    assert reserved == pytest.approx(0.0715)
-    assert budget.snapshot == (1, pytest.approx(0.0715))
+    assert reserved.cost_usd == pytest.approx(0.0715)
+    assert BedrockBudget(ledger).snapshot_for(limits) == (1, pytest.approx(0.0715))
+    budget.reconcile(reserved, settings=limits, input_tokens=1000, output_tokens=100)
     with pytest.raises(BedrockBudgetExceeded, match="request_limit_reached"):
         budget.reserve(input_tokens=1, settings=limits, max_output_tokens=2500)
+
+
+def test_bedrock_budget_requires_durable_path_and_counts_failed_retries(tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from services.appeals_service.services.bedrock_budget import (
+        BedrockBudget,
+        BedrockBudgetExceeded,
+    )
+
+    limits = SimpleNamespace(
+        BEDROCK_MODEL="us.anthropic.claude-sonnet-5-5",
+        APPEALS_BEDROCK_MAX_REQUESTS=2,
+        APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD=0.05,
+        APPEALS_BEDROCK_MAX_INPUT_TOKENS=20000,
+        APPEALS_BEDROCK_MAX_OUTPUT_TOKENS=2500,
+        APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION=2.2,
+        APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION=11.0,
+        APPEALS_BEDROCK_BUDGET_LEDGER_PATH="",
+    )
+    with pytest.raises(BedrockBudgetExceeded, match="durable_budget_ledger_required"):
+        BedrockBudget().reserve(input_tokens=1, settings=limits, max_output_tokens=2500)
+    from pathlib import Path
+
+    repo_ledger = Path(__file__).resolve().parents[2] / "forbidden-budget.sqlite"
+    with pytest.raises(BedrockBudgetExceeded, match="budget_ledger_must_be_outside_repository"):
+        BedrockBudget(repo_ledger).reserve(input_tokens=1, settings=limits, max_output_tokens=2500)
+    first = BedrockBudget(tmp_path / "budget.sqlite")
+    first.reserve(input_tokens=1000, settings=limits, max_output_tokens=2500)
+    assert BedrockBudget(tmp_path / "budget.sqlite").snapshot_for(limits)[0] == 1
+    with pytest.raises(BedrockBudgetExceeded, match="estimated_cost_limit_reached"):
+        BedrockBudget(tmp_path / "budget.sqlite").reserve(input_tokens=1000, settings=limits, max_output_tokens=2500)
+
+
+def test_bedrock_budget_serializes_concurrent_reservations(tmp_path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from services.appeals_service.services.bedrock_budget import (
+        BedrockBudget,
+        BedrockBudgetExceeded,
+    )
+
+    limits = SimpleNamespace(
+        BEDROCK_MODEL="us.anthropic.claude-sonnet-5-5",
+        APPEALS_BEDROCK_MAX_REQUESTS=3,
+        APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD=5.0,
+        APPEALS_BEDROCK_MAX_INPUT_TOKENS=20000,
+        APPEALS_BEDROCK_MAX_OUTPUT_TOKENS=2500,
+        APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION=2.2,
+        APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION=11.0,
+    )
+    ledger = tmp_path / "concurrent.sqlite"
+
+    def reserve_one(_index: int) -> bool:
+        try:
+            BedrockBudget(ledger).reserve(input_tokens=100, settings=limits, max_output_tokens=2500)
+            return True
+        except BedrockBudgetExceeded as exc:
+            assert str(exc) == "request_limit_reached"
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        results = list(executor.map(reserve_one, range(12)))
+    assert sum(results) == 3
+    assert BedrockBudget(ledger).snapshot_for(limits)[0] == 3
+
+
+def test_mantle_token_count_fails_closed_on_missing_sonnet_model(monkeypatch) -> None:
+    from urllib.error import HTTPError
+
+    import boto3
+    from botocore.credentials import Credentials
+
+    from services.appeals_service.services import bedrock_token_count
+    from services.appeals_service.services.bedrock_budget import BedrockBudgetExceeded
+
+    class FakeSession:
+        def get_credentials(self):
+            return Credentials("synthetic-access-key", "synthetic-secret-key")
+
+    def fake_urlopen(request, timeout):
+        assert timeout == 10
+        payload = json.loads(request.data)
+        assert payload["model"] == "anthropic.claude-sonnet-5-5"
+        assert payload["tools"][0]["name"] == "submit_grounded_appeal_draft"
+        raise HTTPError(request.full_url, 404, "missing model", {}, None)
+
+    monkeypatch.setattr(boto3, "Session", FakeSession)
+    monkeypatch.setattr(bedrock_token_count, "urlopen", fake_urlopen)
+    with pytest.raises(BedrockBudgetExceeded, match="token_count_model_unavailable"):
+        bedrock_token_count.count_mantle_tokens(
+            region="us-east-1", model_id="us.anthropic.claude-sonnet-5-5",
+            system=[{"text": "test system"}],
+            messages=[{"role": "user", "content": [{"text": "synthetic case"}]}],
+            tool_config={"tools": [{"toolSpec": {
+                "name": "submit_grounded_appeal_draft", "description": "test",
+                "inputSchema": {"json": {"type": "object"}},
+            }}]},
+        )
+
+
+def test_sonnet_5_model_selection_and_budget_are_explicit(monkeypatch, tmp_path) -> None:
+    from types import SimpleNamespace
+
+    from services.appeals_service.services import bedrock_token_count
+    from services.appeals_service.services.bedrock_budget import BedrockBudget
+
+    import boto3
+    from botocore.credentials import Credentials
+
+    class FakeSession:
+        def get_credentials(self):
+            return Credentials("synthetic-access-key", "synthetic-secret-key")
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self):
+            return b'{"input_tokens": 15}'
+
+    def fake_urlopen(request, timeout):
+        assert timeout == 10
+        assert json.loads(request.data)["model"] == "anthropic.claude-sonnet-5"
+        return FakeResponse()
+
+    monkeypatch.setattr(boto3, "Session", FakeSession)
+    monkeypatch.setattr(bedrock_token_count, "urlopen", fake_urlopen)
+    counted = bedrock_token_count.count_mantle_tokens(
+        region="us-east-1", model_id="us.anthropic.claude-sonnet-5",
+        system=[{"text": "system"}],
+        messages=[{"role": "user", "content": [{"text": "synthetic case"}]}],
+        tool_config={"tools": [{"toolSpec": {
+            "name": "submit_grounded_appeal_draft", "description": "test",
+            "inputSchema": {"json": {"type": "object"}},
+        }}]},
+    )
+    assert counted == 15
+    limits = SimpleNamespace(
+        BEDROCK_MODEL="us.anthropic.claude-sonnet-5-5",
+        APPEALS_BEDROCK_MAX_REQUESTS=1,
+        APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD=1.0,
+        APPEALS_BEDROCK_MAX_INPUT_TOKENS=20000,
+        APPEALS_BEDROCK_MAX_OUTPUT_TOKENS=2500,
+        APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION=2.2,
+        APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION=11.0,
+    )
+    budget = BedrockBudget(tmp_path / "sonnet5.sqlite")
+    budget.reserve(input_tokens=counted, settings=limits, max_output_tokens=2500,
+                   model_id="us.anthropic.claude-sonnet-5")
+    assert budget.snapshot_for(limits)[0] == 1
 
 
 def test_inspector_conduct_is_separate_from_cancellation_ground() -> None:

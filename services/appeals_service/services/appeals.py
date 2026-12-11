@@ -472,6 +472,7 @@ async def generate_draft(
                 {
                     "provider": "bedrock",
                     "generation_provider": "bedrock",
+                    "model_id": ai_result.model_id,
                     "validation_status": "validated",
                     "selected_arguments": [claim["text"] for claim in ai_result.claims if claim["kind"] == "argument"],
                     "claims": ai_result.claims,
@@ -610,6 +611,7 @@ async def revise_draft(
             **(previous.generation_metadata or {}),
             "provider": "bedrock",
             "generation_provider": "bedrock",
+            "model_id": result.model_id,
             "requested_provider": "bedrock",
             "prompt_version": drafting.LEGAL_PROMPT_VERSION,
             "validation_status": "validated",

@@ -5,6 +5,8 @@ the authenticated Appeals API, and never accepts a URL, command, or package from
 It does not submit municipal forms.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -12,6 +14,7 @@ import secrets
 import threading
 import time
 import uuid
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -25,7 +28,18 @@ PORT = 8765
 NONCE_LIFETIME = 30
 _nonces: dict[str, float] = {}
 _active: set[str] = set()
+@dataclass
+class ProgressState:
+    token_digest: str
+    expires_at: float
+    status: str
+    filled_keys: list[str]
+    unverified_keys: list[str]
+
+
+_progress: dict[str, ProgressState] = {}
 _lock = threading.Lock()
+PROGRESS_LIFETIME = 900
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -48,7 +62,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("Origin") == ORIGIN and self.client_address[0] == HOST
 
     def do_OPTIONS(self) -> None:  # noqa: N802
-        if not self._trusted() or self.path not in {"/challenge", "/launch"}:
+        if not self._trusted() or self.path not in {"/challenge", "/launch", "/status"}:
             self.send_error(403)
             return
         self.send_response(204)
@@ -68,9 +82,42 @@ class Handler(BaseHTTPRequestHandler):
                 for key, expiry in list(_nonces.items()):
                     if expiry <= now:
                         del _nonces[key]
+                for key, entry in list(_progress.items()):
+                    if entry.expires_at <= now:
+                        del _progress[key]
                 nonce = secrets.token_urlsafe(32)
                 _nonces[nonce] = now + NONCE_LIFETIME
             self._reply(200, {"nonce": nonce, "expires_in": NONCE_LIFETIME})
+            return
+        if self.path == "/status":
+            length = self.headers.get("Content-Length", "")
+            if not length.isdecimal() or not 0 < int(length) <= 512:
+                self._reply(400, {"error": "invalid_request"})
+                return
+            try:
+                body = json.loads(self.rfile.read(int(length)))
+                appeal_id = str(uuid.UUID(body["appeal_id"]))
+                bearer = self.headers.get("Authorization", "")
+                if not bearer.startswith("Bearer ") or len(bearer) > 4096:
+                    raise ValueError
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+                self._reply(400, {"error": "invalid_request"})
+                return
+            digest = hashlib.sha256(bearer.encode()).hexdigest()
+            with _lock:
+                state = _progress.get(appeal_id)
+                if state and state.expires_at <= time.monotonic():
+                    del _progress[appeal_id]
+                    state = None
+                if state is None or not hmac.compare_digest(state.token_digest, digest):
+                    self._reply(404, {"error": "not_found"})
+                    return
+                visible: dict[str, object] = {
+                    "status": state.status,
+                    "filled_keys": state.filled_keys,
+                    "unverified_keys": state.unverified_keys,
+                }
+            self._reply(200, visible)
             return
         if self.path != "/launch":
             self._reply(404, {"error": "not_found"})
@@ -122,10 +169,38 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(502, {"error": "approved_package_unavailable"})
             return
 
+        with _lock:
+            _progress[appeal_id] = ProgressState(
+                token_digest=hashlib.sha256(bearer.encode()).hexdigest(),
+                expires_at=time.monotonic() + PROGRESS_LIFETIME,
+                status="browser_opening",
+                filled_keys=[],
+                unverified_keys=[field["key"] for field in package.get("fields", [])],
+            )
+
+        def update(status: str, filled_keys: list[str] | None = None) -> None:
+            with _lock:
+                state = _progress.get(appeal_id)
+                if state is not None:
+                    state.status = status
+                    if filled_keys is not None:
+                        state.filled_keys = sorted(set(filled_keys))
+                        state.unverified_keys = [
+                            field["key"] for field in package.get("fields", [])
+                            if field["key"] not in state.filled_keys
+                        ]
+                    state.expires_at = time.monotonic() + PROGRESS_LIFETIME
+
         def launch() -> None:
             try:
-                appeal_autofill.run(package, headless=False)
+                appeal_autofill.run(package, headless=False, progress=update)
+            except Exception:  # noqa: BLE001 - never log personal package data
+                update("failed")
             finally:
+                with _lock:
+                    state = _progress.get(appeal_id)
+                    if state is not None and state.status != "failed":
+                        state.status = "browser_closed"
                 with _lock:
                     _active.discard(appeal_id)
 

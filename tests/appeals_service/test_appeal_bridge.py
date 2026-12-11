@@ -10,11 +10,11 @@ import uuid
 from scripts import appeal_bridge
 
 
-def _post(port: int, path: str, body: dict, *, origin: str = appeal_bridge.ORIGIN):
+def _post(port: int, path: str, body: dict, *, origin: str = appeal_bridge.ORIGIN, bearer: str = "test-jwt"):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
     connection.request(
         "POST", path, body=json.dumps(body),
-        headers={"Origin": origin, "Content-Type": "application/json", "Authorization": "Bearer test-jwt"},
+        headers={"Origin": origin, "Content-Type": "application/json", "Authorization": f"Bearer {bearer}"},
     )
     response = connection.getresponse()
     result = response.status, json.loads(response.read())
@@ -48,6 +48,11 @@ def test_bridge_rejects_wrong_origin_and_replay(monkeypatch):
         assert result["filled_keys"] == []
         assert result["unverified_keys"] == []
         assert opened.wait(2)
+        status, state = _post(port, "/status", {"appeal_id": payload["appeal_id"]})
+        assert status == 200
+        assert state["status"] in {"browser_opening", "browser_closed"}
+        status, state = _post(port, "/status", {"appeal_id": payload["appeal_id"]}, bearer="wrong-jwt")
+        assert status == 404 and state["error"] == "not_found"
         status, _ = _post(port, "/launch", payload)
         assert status == 409
     finally:

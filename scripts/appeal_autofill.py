@@ -20,6 +20,7 @@ enter the confirmation number the site showed you.
 import argparse
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -146,7 +147,10 @@ def fill_page(page: Any, fields: list[dict[str, Any]], *, demo: bool = True) -> 
     return filled
 
 
-def run(pkg: dict[str, Any], headless: bool = False) -> None:
+def run(
+    pkg: dict[str, Any], headless: bool = False,
+    progress: Callable[[str, list[str] | None], None] | None = None,
+) -> None:
     from playwright.sync_api import sync_playwright
 
     demo = pkg.get("is_demo") is True
@@ -155,12 +159,24 @@ def run(pkg: dict[str, Any], headless: bool = False) -> None:
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=headless)
+        if progress:
+            progress("browser_opened", None)
         context = browser.new_context(locale="he-IL")
 
         def on_load(page: Any) -> None:
             if not allowed_url(page.url, demo=demo):
                 return
-            done = fill_page(page, pkg["fields"], demo=demo) if demo or pkg.get("verified_fields") else []
+            if demo or pkg.get("verified_fields"):
+                if progress:
+                    progress("fields_discovered", None)
+                    progress("filling_in_progress", None)
+                done = fill_page(page, pkg["fields"], demo=demo)
+                if progress:
+                    progress("ready_for_user_review", done)
+            else:
+                done = []
+                if progress:
+                    progress("authentication_required", done)
             page.evaluate(
                 """(pkg) => {
                     if (["www.tel-aviv.gov.il", "parking.tel-aviv.gov.il"].includes(location.hostname) ||

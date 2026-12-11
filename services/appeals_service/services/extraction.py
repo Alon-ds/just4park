@@ -172,7 +172,7 @@ class BedrockExtractor:
         self._session = boto3.Session()
         self._refresh_lock = threading.Lock()
         self._client = self._make_client()
-        self._model = model or settings.BEDROCK_MODEL
+        self._model = model or settings.APPEALS_EXTRACTION_MODEL or settings.BEDROCK_MODEL
 
     def _make_client(self) -> Any:
         from botocore.config import Config

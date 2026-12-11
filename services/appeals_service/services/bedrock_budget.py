@@ -1,57 +1,156 @@
-"""Fail-closed, per-process Bedrock budget for controlled synthetic evaluations."""
+"""Restart-safe budget reservations for controlled Bedrock evaluations.
+
+The SQLite ledger must live outside Git on storage shared by every evaluator.
+Reservations remain charged after provider errors because an ambiguous retry may be billed.
+"""
 
 from __future__ import annotations
 
-from threading import Lock
+import math
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 
 class BedrockBudgetExceeded(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class Reservation:
+    id: str
+    cost_usd: float
+
+
 class BedrockBudget:
-    """Reserve worst-case request cost before inference; reset is process lifetime only."""
+    def __init__(self, path: str | Path | None = None) -> None:
+        self._path = Path(path) if path else None
 
-    def __init__(self) -> None:
-        self._lock = Lock()
-        self._requests = 0
-        self._reserved_cost_usd = 0.0
+    def _connect(self, settings: Any) -> sqlite3.Connection:
+        configured = self._path or Path(getattr(settings, "APPEALS_BEDROCK_BUDGET_LEDGER_PATH", ""))
+        if str(configured) == "." or not configured.is_absolute():
+            raise BedrockBudgetExceeded("durable_budget_ledger_required")
+        if configured.resolve().is_relative_to(Path(__file__).resolve().parents[3]):
+            raise BedrockBudgetExceeded("budget_ledger_must_be_outside_repository")
+        if not configured.parent.is_dir():
+            raise BedrockBudgetExceeded("budget_ledger_parent_missing")
+        try:
+            connection = sqlite3.connect(str(configured), timeout=10, isolation_level=None)
+            connection.execute("PRAGMA busy_timeout = 10000")
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS reservations (
+                    id TEXT PRIMARY KEY,
+                    reserved_microusd INTEGER NOT NULL,
+                    input_tokens INTEGER NOT NULL,
+                    max_output_tokens INTEGER NOT NULL,
+                    actual_input_tokens INTEGER,
+                    actual_output_tokens INTEGER,
+                    actual_microusd INTEGER,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"""
+            )
+            return connection
+        except sqlite3.Error as exc:
+            raise BedrockBudgetExceeded("budget_ledger_unavailable") from exc
 
-    @property
-    def snapshot(self) -> tuple[int, float]:
-        with self._lock:
-            return self._requests, self._reserved_cost_usd
-
-    def assert_enabled(self, *, settings) -> None:
-        with self._lock:
-            if settings.APPEALS_BEDROCK_MAX_REQUESTS <= 0:
-                raise BedrockBudgetExceeded("request_budget_disabled")
-            if self._requests >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
-                raise BedrockBudgetExceeded("request_limit_reached")
-
-    def reserve(self, *, input_tokens: int, settings, max_output_tokens: int) -> float:
+    @staticmethod
+    def _limits(settings: Any, model_id: str | None = None) -> None:
         if settings.APPEALS_BEDROCK_MAX_REQUESTS <= 0:
             raise BedrockBudgetExceeded("request_budget_disabled")
-        if input_tokens > settings.APPEALS_BEDROCK_MAX_INPUT_TOKENS:
-            raise BedrockBudgetExceeded("input_token_limit_exceeded")
-        if max_output_tokens > settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS:
-            raise BedrockBudgetExceeded("output_token_limit_exceeded")
+        if settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD <= 0:
+            raise BedrockBudgetExceeded("cost_budget_disabled")
+        if (
+            (model_id or settings.BEDROCK_MODEL) not in {
+                "us.anthropic.claude-sonnet-5-5", "us.anthropic.claude-sonnet-5"
+            }
+            or settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION != 2.2
+            or settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION != 11.0
+        ):
+            raise BedrockBudgetExceeded("unverified_model_or_pricing")
 
-        worst_case = (
+    def snapshot_for(self, settings: Any) -> tuple[int, float]:
+        connection = self._connect(settings)
+        try:
+            count, micro = connection.execute(
+                "SELECT COUNT(*), COALESCE(SUM(reserved_microusd), 0) FROM reservations"
+            ).fetchone()
+            return int(count), int(micro) / 1_000_000
+        finally:
+            connection.close()
+
+    def assert_enabled(self, *, settings: Any, model_id: str | None = None) -> None:
+        self._limits(settings, model_id)
+        requests, _ = self.snapshot_for(settings)
+        if requests >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
+            raise BedrockBudgetExceeded("request_limit_reached")
+
+    def reserve(self, *, input_tokens: int, settings: Any, max_output_tokens: int, model_id: str | None = None) -> Reservation:
+        self._limits(settings, model_id)
+        if not isinstance(input_tokens, int) or input_tokens < 1 or input_tokens > settings.APPEALS_BEDROCK_MAX_INPUT_TOKENS:
+            raise BedrockBudgetExceeded("input_token_limit_exceeded")
+        if max_output_tokens < 1 or max_output_tokens > settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS:
+            raise BedrockBudgetExceeded("output_token_limit_exceeded")
+        micro = math.ceil(
             input_tokens * settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION
             + max_output_tokens * settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION
-        ) / 1_000_000
-        with self._lock:
-            if self._requests >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
+        )
+        identifier = uuid.uuid4().hex
+        connection = self._connect(settings)
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            count, reserved = connection.execute(
+                "SELECT COUNT(*), COALESCE(SUM(reserved_microusd), 0) FROM reservations"
+            ).fetchone()
+            if count >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
                 raise BedrockBudgetExceeded("request_limit_reached")
-            if (
-                self._reserved_cost_usd + worst_case
-                > settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD
-            ):
+            if reserved + micro > math.floor(settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD * 1_000_000):
                 raise BedrockBudgetExceeded("estimated_cost_limit_reached")
-            self._requests += 1
-            self._reserved_cost_usd += worst_case
-        return worst_case
+            connection.execute(
+                "INSERT INTO reservations (id, reserved_microusd, input_tokens, max_output_tokens) VALUES (?, ?, ?, ?)",
+                (identifier, micro, input_tokens, max_output_tokens),
+            )
+            connection.commit()
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise BedrockBudgetExceeded("budget_ledger_unavailable") from exc
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+        return Reservation(identifier, micro / 1_000_000)
+
+    def reconcile(self, reservation: Reservation, *, settings: Any, input_tokens: object, output_tokens: object) -> None:
+        if not isinstance(input_tokens, int) or not isinstance(output_tokens, int) or input_tokens < 0 or output_tokens < 0:
+            raise BedrockBudgetExceeded("actual_usage_unavailable")
+        actual_micro = math.ceil(
+            input_tokens * settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION
+            + output_tokens * settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION
+        )
+        connection = self._connect(settings)
+        try:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT reserved_microusd, actual_microusd FROM reservations WHERE id = ?",
+                (reservation.id,),
+            ).fetchone()
+            if row is None or row[1] is not None or actual_micro > row[0]:
+                raise BedrockBudgetExceeded("actual_usage_exceeds_reservation")
+            connection.execute(
+                "UPDATE reservations SET actual_input_tokens = ?, actual_output_tokens = ?, actual_microusd = ? WHERE id = ?",
+                (input_tokens, output_tokens, actual_micro, reservation.id),
+            )
+            connection.commit()
+        except sqlite3.Error as exc:
+            connection.rollback()
+            raise BedrockBudgetExceeded("budget_ledger_unavailable") from exc
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
 
 
 bedrock_budget = BedrockBudget()

@@ -16,6 +16,7 @@ from services.appeals_service.services.bedrock_budget import (
     BedrockBudgetExceeded,
     bedrock_budget,
 )
+from services.appeals_service.services.bedrock_token_count import count_mantle_tokens
 from services.appeals_service.services.legal_registry import active_records
 from services.appeals_service.services.rules import (
     AUTHORITIES,
@@ -514,6 +515,7 @@ class ValidatedAIDraft:
     output_tokens: int | None = None
     estimated_cost_usd: float | None = None
     latency_ms: int | None = None
+    model_id: str | None = None
 
 
 class DraftingFailure(RuntimeError):
@@ -827,7 +829,7 @@ def validate_structured_draft(
     )
 
 
-def _invoke_bedrock(prompt: str) -> dict[str, Any]:
+def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
     import boto3
     from botocore.config import Config
 
@@ -850,26 +852,34 @@ def _invoke_bedrock(prompt: str) -> dict[str, Any]:
             }}],
             "toolChoice": {"tool": {"name": "submit_grounded_appeal_draft"}},
         }
-    bedrock_budget.assert_enabled(settings=settings)
-    count = client.count_tokens(
-        modelId=settings.BEDROCK_MODEL,
-        input={"converse": {"system": system, "messages": messages, "toolConfig": tool_config}},
+    model_id = model_id or settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
+    bedrock_budget.assert_enabled(settings=settings, model_id=model_id)
+    input_tokens = count_mantle_tokens(
+        region=settings.AWS_REGION,
+        model_id=model_id,
+        system=system,
+        messages=messages,
+        tool_config=tool_config,
     )
-    input_tokens = count.get("inputTokens")
-    if not isinstance(input_tokens, int) or input_tokens < 1:
-        raise BedrockBudgetExceeded("token_count_unavailable")
-    bedrock_budget.reserve(
-        input_tokens=input_tokens,
+    reservation = bedrock_budget.reserve(
+        input_tokens=input_tokens + max(64, input_tokens // 10),
         settings=settings,
         max_output_tokens=settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS,
+        model_id=model_id,
     )
-    return client.converse(
-        modelId=settings.BEDROCK_MODEL,
+    response = client.converse(
+        modelId=model_id,
         system=system,
         messages=messages,
         inferenceConfig={"maxTokens": settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS, "temperature": 0.1},
         toolConfig=tool_config,
     )
+    usage = response.get("usage") or {}
+    bedrock_budget.reconcile(
+        reservation, settings=settings,
+        input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+    )
+    return response
 
 
 async def build_ai_draft(
@@ -916,9 +926,18 @@ async def build_ai_draft(
         ensure_ascii=False,
     )
     call_started = time.perf_counter()
+    selected_model = (
+        settings.APPEALS_REVISION_MODEL or settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
+        if revision_action else settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
+    )
     try:
+        invocation = (
+            asyncio.to_thread(_invoke_bedrock, prompt, selected_model)
+            if revision_action and settings.APPEALS_REVISION_MODEL
+            else asyncio.to_thread(_invoke_bedrock, prompt)
+        )
         response = await asyncio.wait_for(
-            asyncio.to_thread(_invoke_bedrock, prompt), timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
+            invocation, timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
         raise DraftingFailure("provider_timeout") from exc
@@ -948,6 +967,7 @@ async def build_ai_draft(
             "output_tokens": output_tokens if isinstance(output_tokens, int) else None,
             "estimated_cost_usd": estimated_cost,
             "latency_ms": latency_ms,
+            "model_id": selected_model,
         }
     )
 

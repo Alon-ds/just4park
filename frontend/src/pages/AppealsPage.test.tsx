@@ -562,7 +562,8 @@ describe("AppealsPage", () => {
     vi.stubGlobal("localStorage", { getItem: () => "test-token" });
     const bridgeFetch = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "one-time-test-nonce" }) })
-      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening", filled_keys: [], unverified_keys: ["ticket_number"] }) });
+      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening", filled_keys: [], unverified_keys: ["ticket_number"] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: "authentication_required", filled_keys: [], unverified_keys: ["ticket_number"] }) });
     vi.stubGlobal("fetch", bridgeFetch);
     api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "authority" });
     await userEvent.click(prepare);
@@ -571,7 +572,7 @@ describe("AppealsPage", () => {
       body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH }),
     }));
     expect(api.autofill).not.toHaveBeenCalled();
-    expect(await screen.findByText(/שדות שמולאו עד כה: 0; שדות שטרם אומתו: 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/נדרשת הזדהות באתר העירייה. שדות שמולאו: 0; שדות להשלמה או לאימות: 1/)).toBeInTheDocument();
 
     const report = await screen.findByRole("button", { name: t.report });
     expect(report).toBeDisabled();

@@ -924,12 +924,49 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const [reportConsent, setReportConsent] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
+  const [bridgePolling, setBridgePolling] = useState(false);
   const [key] = useState(newKey);
   const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
   const isMunicipal = ["scooter_ticket", "electric_bicycle_ticket", "municipal_enforcement_ticket"].includes(appeal.classification?.kind ?? "");
   const routeUrl = isParking
     ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
+
+  useEffect(() => {
+    if (!bridgePolling) return;
+    let active = true;
+    const labels: Record<string, string> = {
+      browser_opening: "הדפדפן נפתח כעת",
+      browser_opened: "הדפדפן נפתח",
+      authentication_required: "נדרשת הזדהות באתר העירייה",
+      fields_discovered: "שדות הטופס זוהו",
+      filling_in_progress: "השדות המאומתים מתמלאים",
+      ready_for_user_review: "הטופס מוכן לבדיקה שלך",
+      failed: "פתיחת הדפדפן או המילוי נכשלו",
+      browser_closed: "חלון העירייה נסגר",
+    };
+    const poll = async () => {
+      const token = getToken();
+      if (!token) { setBridgePolling(false); return; }
+      try {
+        const response = await fetch("http://127.0.0.1:8765/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ appeal_id: appeal.id }),
+        });
+        if (!response.ok) throw new Error("status_unavailable");
+        const state = await response.json() as { status: string; filled_keys: string[]; unverified_keys: string[] };
+        if (!active) return;
+        setLaunchStatus(`${labels[state.status] ?? "בודק התקדמות"}. שדות שמולאו: ${state.filled_keys.length}; שדות להשלמה או לאימות: ${state.unverified_keys.length}.`);
+        if (state.status === "failed" || state.status === "browser_closed") setBridgePolling(false);
+      } catch {
+        if (active) { setLaunchStatus("לא ניתן לקבל עדכון מהדפדפן המקומי. בדוק את החלון והשלם את הטופס בעצמך."); setBridgePolling(false); }
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [appeal.id, bridgePolling]);
 
   async function copyDraft() {
     try {
@@ -997,6 +1034,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             const outcome = await launch.json() as { status?: string; filled_keys?: string[]; unverified_keys?: string[] };
             if (launch.status !== 202 || outcome.status !== "browser_opening") throw new Error("launch_failed");
             setLaunchStatus(`בקשת פתיחת הדפדפן התקבלה. שדות שמולאו עד כה: ${outcome.filled_keys?.length ?? 0}; שדות שטרם אומתו: ${outcome.unverified_keys?.length ?? 0}. השלם את ההזדהות ובדוק את הטופס בעצמך. אפשר לנסות לפתוח שוב אם החלון נסגר.`);
+            setBridgePolling(true);
             setPrepared(true);
             return appealsApi.get(appeal.id);
           } catch (error) {

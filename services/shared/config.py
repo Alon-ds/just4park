@@ -69,11 +69,15 @@ class Settings(BaseSettings):
     SEARCH_V2_ROUTE_CALLS_PER_USER_PER_MINUTE: int = Field(default=100, ge=1)
     SEARCH_V2_ROUTE_CALLS_PER_DAY: int = Field(default=2000, ge=0)
     BEDROCK_MODEL: str = "us.anthropic.claude-sonnet-5-5"
+    APPEALS_EXTRACTION_MODEL: str = ""
+    APPEALS_DRAFTING_MODEL: str = ""
+    APPEALS_REVISION_MODEL: str = ""
     APPEALS_EXTRACTION_PROVIDER: str = "disabled"
     # Drafting has an independent explicit opt-in. Extraction provider settings do not enable it.
     APPEALS_DRAFTING_PROVIDER: str = "deterministic"
     APPEALS_BEDROCK_DRAFTING_ENABLED: bool = False
-    # Hard per-process controls for approved, bounded evaluation runs. Keep disabled by default.
+    # Disabled by default. The absolute ledger path must be on persistent shared storage.
+    APPEALS_BEDROCK_BUDGET_LEDGER_PATH: str = ""
     APPEALS_BEDROCK_MAX_REQUESTS: int = Field(default=0, ge=0, le=1000)
     APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: float = Field(default=0.0, ge=0.0, le=100.0)
     APPEALS_BEDROCK_MAX_INPUT_TOKENS: int = Field(default=20000, ge=1, le=100000)
