@@ -190,7 +190,7 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         ],
         extraction_ok=appeal.extraction_ok,
         autofill_target=appeal.autofill_target,
-        autofill_sites=["demo"] + (["authority"] if appeal.authority in PROFILES else []),
+        autofill_sites=["demo"] + (["authority"] if appeal.authority in PROFILES and svc.authority_route_supported(appeal) else []),
         submission_reference=appeal.submission_reference,
         submitted_at=appeal.submitted_at,
         created_at=appeal.created_at,

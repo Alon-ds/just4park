@@ -49,6 +49,52 @@ def test_missing_hourly_tariff_is_unavailable_not_free() -> None:
     assert quote.total_agorot is None
 
 
+def test_hourly_estimate_grid_quotes_exactly_one_hour_at_local_arrival_hour() -> None:
+    tariff = Tariff(
+        hourly_agorot=None,
+        source="https://example.org/source",
+        currency="ILS",
+        estimate_only=True,
+        hourly_estimates_by_hour=tuple([0] + [1200] * 23),
+        estimate_limitations=("Estimated one-hour comparison only.",),
+    )
+
+    free_hour = calculate_price(
+        duration_minutes=60,
+        tariff=tariff,
+        arrival_at=datetime(2026, 12, 9, 0, tzinfo=TEL_AVIV),
+    )
+    paid_hour = calculate_price(
+        duration_minutes=60,
+        tariff=tariff,
+        arrival_at=datetime(2026, 12, 9, 1, tzinfo=TEL_AVIV),
+    )
+
+    assert (free_hour.status, free_hour.total_agorot) == ("estimated", 0)
+    assert (paid_hour.status, paid_hour.total_agorot) == ("estimated", 1200)
+    assert paid_hour.limitations == ("Estimated one-hour comparison only.",)
+
+
+@pytest.mark.parametrize("duration_minutes", [15, 30, 59, 61, 120, 1440])
+def test_hourly_estimate_grid_never_extrapolates_to_other_durations(duration_minutes: int) -> None:
+    tariff = Tariff(
+        hourly_agorot=None,
+        source="https://example.org/source",
+        currency="ILS",
+        estimate_only=True,
+        hourly_estimates_by_hour=(1200,) * 24,
+    )
+
+    quote = calculate_price(
+        duration_minutes=duration_minutes,
+        tariff=tariff,
+        arrival_at=datetime(2026, 12, 9, 10, tzinfo=TEL_AVIV),
+    )
+
+    assert quote.status == "unavailable"
+    assert quote.total_agorot is None
+
+
 def test_missing_hourly_tariff_with_provenance_is_unavailable() -> None:
     # Even with full provenance, a None hourly rate is explicitly unavailable.
     quote = calculate_price(

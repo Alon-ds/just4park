@@ -297,6 +297,8 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
 async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpdate) -> Appeal:
     _require_editable(appeal)
     selected = list(dict.fromkeys(body.grounds or ([body.ground] if body.ground else [])))
+    if not selected and body.facts.strip():
+        selected = ["other"]
     if not selected or set(selected) - set(GROUNDS):
         raise AppError(VALIDATION, "Unknown ground", 422, {"allowed": sorted(GROUNDS)})
     allowed = {item.key: item for group in drafting.QUESTIONNAIRES.values() for item in group}

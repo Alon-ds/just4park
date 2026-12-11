@@ -87,6 +87,35 @@ def test_gis_record_alone_cannot_be_used_as_operator_published_estimate() -> Non
     assert estimate is None
 
 
+def test_hourly_estimate_grid_is_a_labeled_one_hour_fallback() -> None:
+    profile = make_record(
+        source_name="Manual hourly estimate grid",
+        source_url="https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970",
+        operator_id=None,
+        rules=[{
+            "type": "hourly_estimate_grid",
+            "currency": "ILS",
+            "timezone": "Asia/Jerusalem",
+            "duration_minutes": 60,
+            "amounts_agorot_by_local_hour": [0] + [1800] * 23,
+            "status": "estimated",
+            "limitations": ["One-hour estimate only; do not extrapolate."],
+        }],
+    )
+    profile.raw_source_text = "derived estimate profile; original evidence retained"
+
+    selected, estimate = _select_published_estimate([profile], "tlv_12")
+
+    assert selected is profile and estimate is not None
+    assert estimate.estimate_only and not estimate.verified
+    free_hour = calculate_price(
+        duration_minutes=60,
+        tariff=estimate,
+        arrival_at=datetime.fromisoformat("2026-12-09T00:00:00+02:00"),
+    )
+    assert (free_hour.status, free_hour.total_agorot) == ("estimated", 0)
+
+
 def test_published_free_tariff_is_an_estimated_zero_with_signage_disclosure() -> None:
     gis = make_record(
         source_name="Tel Aviv GIS layer 970",

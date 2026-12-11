@@ -55,11 +55,23 @@ const appeal = (status: string, extractionOk: boolean) => ({
   disclaimer: meta.disclaimer,
 });
 
-async function installApiMock(page: Page, options: { failExtraction?: boolean; legacyResponse?: boolean; approvedResponse?: boolean } = {}) {
+async function installApiMock(page: Page, options: { failExtraction?: boolean; legacyResponse?: boolean; approvedResponse?: boolean; scooterResponse?: boolean } = {}) {
   const draftRequests: string[] = [];
   let current = options.legacyResponse
     ? appeal("confirmed", true)
     : options.approvedResponse ? appeal("approved", true) : options.failExtraction ? appeal("uploaded", false) : appeal("extracted", true);
+  if (options.scooterResponse) {
+    current = appeal("approved", true);
+    current.fields.violation_reason.value = "רכיבה על קורקינט במדרכה";
+    current.fields.vehicle_plate.value = null;
+    current.classification = {
+      status: "classified", kind: "scooter_ticket", candidates: ["scooter_ticket"],
+      normalized_authority: "tel_aviv", conflicts: [], evidence: [],
+      provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null,
+    };
+    current.ground = "other";
+    current.facts = "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.";
+  }
   if (options.legacyResponse) {
     delete current.responses;
     delete current.case_summary;
@@ -196,6 +208,19 @@ test("Appeals shows the approved submission step and launches only through the l
   await page.getByLabel(appeals.consent).check();
   await page.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" }).click();
   await expect.poll(() => launches).toBe(1);
+});
+
+test("Scooter appeal shows municipal route and keeps autofill disabled", async ({ page }) => {
+  await installApiMock(page, { scooterResponse: true });
+  await page.goto("/appeals");
+  await page.getByRole("button", { name: appeals.open }).click();
+  await expect(page.getByRole("link", { name: /טופס פניות בנושא דוחות עירוניים/ })).toHaveAttribute(
+    "href", "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx",
+  );
+  await screenshot(page, "06-scooter-route-1440.png");
+  await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /נסיבות המקרה/ }).click();
+  await expect(page.getByText("תקלה בתשלום באפליקציה")).toHaveCount(0);
+  await screenshot(page, "07-scooter-circumstances-1440.png");
 });
 
 test("Appeals displays failed extraction and still supports manual entry", async ({ page }) => {

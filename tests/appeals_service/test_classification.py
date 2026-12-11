@@ -65,6 +65,23 @@ def test_tel_aviv_municipal_parking_is_the_only_supported_workflow() -> None:
     assert result.provenance == "deterministic_rules"
 
 
+@pytest.mark.parametrize(
+    ("reason", "kind"),
+    [
+        ("רכיבה על קורקינט חשמלי במדרכה", TicketKind.SCOOTER),
+        ("רכיבה על קורקינטים חשמליים בשביל הולכי רגל", TicketKind.SCOOTER),
+        ("רכיבה על קורקינט בשביל אופניים או בשביל הולכי רגל", TicketKind.SCOOTER),
+        ("רכיבה על אופניים במדרכה", TicketKind.E_BIKE),
+        ("דוח חניה", TicketKind.PARKING),
+    ],
+)
+def test_tel_aviv_ticket_families_support_factual_drafts(reason, kind) -> None:
+    result = classify_ticket(violation_reason=reason, authority="tel_aviv")
+    assert result.kind is kind
+    assert result.supported is True
+    assert result.legal_procedure is None
+
+
 def test_police_ticket_is_recognized_but_not_supported() -> None:
     result = classify_ticket(document_text="police-issued ticket", authority="משטרת ישראל")
     assert result.kind is TicketKind.POLICE

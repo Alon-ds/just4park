@@ -59,6 +59,9 @@ class Tariff:
     published_free: bool = False
     pricing_windows: tuple[PricingWindow, ...] = ()
     estimate_limitations: tuple[str, ...] = ()
+    # An explicitly estimated one-hour quote by local entry hour. It never
+    # implies billing behavior for any duration other than 60 minutes.
+    hourly_estimates_by_hour: tuple[int | None, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +177,41 @@ def _calculate_published_estimate(
         or tariff.free_stay_minutes < 0
     ):
         return PriceCalculation("unavailable", None, 0, False, "published tariff evidence is incomplete")
+
+    if tariff.hourly_estimates_by_hour is not None:
+        amounts = tariff.hourly_estimates_by_hour
+        if (
+            len(amounts) != 24
+            or any(
+                amount is not None
+                and (not isinstance(amount, int) or isinstance(amount, bool) or amount < 0)
+                for amount in amounts
+            )
+        ):
+            return PriceCalculation("unavailable", None, 0, False, "hourly estimate grid is invalid")
+        if duration_minutes != 60:
+            return PriceCalculation(
+                "unavailable", None, 0, False,
+                "hourly estimate grid supports one-hour stays only",
+                limitations=tariff.estimate_limitations,
+            )
+        if arrival_at is None:
+            return PriceCalculation("unavailable", None, 0, False, "arrival time is required")
+        amount = amounts[arrival_at.astimezone(LOCAL_TZ).hour]
+        if amount is None:
+            return PriceCalculation(
+                "unavailable", None, 0, False,
+                "hourly estimate is missing for the arrival hour",
+                limitations=tariff.estimate_limitations,
+            )
+        return PriceCalculation(
+            "estimated", amount, 1, False,
+            rule_summary=(
+                f"Estimated one-hour entry price at local hour "
+                f"{arrival_at.astimezone(LOCAL_TZ).hour:02d}:00: {amount} agorot."
+            ),
+            limitations=tariff.estimate_limitations,
+        )
 
     if tariff.published_free:
         if tariff.hourly_agorot is not None or tariff.entry_fee_agorot is not None or tariff.pricing_windows:

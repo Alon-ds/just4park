@@ -330,6 +330,49 @@ describe("AppealsPage", () => {
     expect(api.deleteEvidence).not.toHaveBeenCalled();
   });
 
+  it("lets a scooter appeal draft from facts without parking questions or a plate", async () => {
+    const scooter: Appeal = {
+      ...extracted,
+      status: "confirmed",
+      fields: {
+        ...extracted.fields,
+        violation_reason: field("רכיבה על קורקינט במדרכה"),
+        vehicle_plate: field(null),
+      },
+      classification: {
+        status: "classified", kind: "scooter_ticket", candidates: ["scooter_ticket"],
+        normalized_authority: "tel_aviv", conflicts: [], evidence: [],
+        provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null,
+      },
+      review: { ...extracted.review, can_draft: false, questionnaire: [] },
+    };
+    await openWith(scooter);
+    expect(screen.queryByText("האם שולמה חניה?")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("תקלה בתשלום באפליקציה")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("מה קרה בפועל?"), "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.");
+    api.updateAnswers.mockResolvedValue({ ...scooter, review: { ...scooter.review, can_draft: true } });
+    api.createDraft.mockResolvedValue({ ...scooter, status: "drafted", draft: drafted.draft });
+    await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
+    expect(api.updateAnswers).toHaveBeenCalledWith("ap1", expect.objectContaining({ grounds: [], evidence: "" }));
+    expect(api.createDraft).toHaveBeenCalledOnce();
+  });
+
+  it("routes an approved scooter appeal to municipal enforcement without live autofill", async () => {
+    await openWith({
+      ...approved,
+      classification: {
+        status: "classified", kind: "scooter_ticket", candidates: ["scooter_ticket"],
+        normalized_authority: "tel_aviv", conflicts: [], evidence: [],
+        provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null,
+      },
+    });
+    expect(screen.getByRole("link", { name: /טופס פניות בנושא דוחות עירוניים/ })).toHaveAttribute(
+      "href", "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx",
+    );
+    await userEvent.click(screen.getByLabelText(t.consent));
+    expect(screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" })).toBeDisabled();
+  });
+
   it("opens a historical confirmed appeal without newer optional response fields", async () => {
     const historical = {
       ...extracted,

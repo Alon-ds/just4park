@@ -617,6 +617,8 @@ def _select_published_estimate(
         return record, estimate
 
     if requested_record is not None:
+        if requested_record.source_name == "Manual hourly estimate grid":
+            return requested_record, _hourly_estimate_grid_tariff(requested_record)
         return None, None
 
     # Legacy official operator-published estimates remain a fallback only when
@@ -715,7 +717,80 @@ def _select_published_estimate(
             pricing_windows=windows,
             estimate_limitations=tuple(limitations),
         )
+
+    grid_candidates = [
+        item for item in records
+        if item.lot_id == lot_id
+        and item.verification_status == "unverified"
+        and item.source_name == "Manual hourly estimate grid"
+        and item.raw_source_text.strip()
+    ]
+    if grid_candidates:
+        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        for item in grid_candidates:
+            key = (item.source_name, item.source_url)
+            previous = latest_by_source.get(key)
+            if previous is None or (item.collected_at, item.version) > (
+                previous.collected_at, previous.version
+            ):
+                latest_by_source[key] = item
+        signatures = {
+            json.dumps((item.rules, item.discount_conditions), sort_keys=True)
+            for item in latest_by_source.values()
+        }
+        if len(signatures) != 1:
+            return None, None
+        record = max(latest_by_source.values(), key=lambda item: (item.collected_at, item.version))
+        estimate = _hourly_estimate_grid_tariff(record)
+        if estimate is not None:
+            return record, estimate
     return None, None
+
+
+def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
+    """Read a derived estimate grid without treating it as a tariff rule."""
+    if record.source_name != "Manual hourly estimate grid" or len(record.rules) != 1:
+        return None
+    rule = record.rules[0]
+    required = {
+        "type", "currency", "timezone", "duration_minutes",
+        "amounts_agorot_by_local_hour", "status", "limitations",
+    }
+    optional = {"batch_id", "source_sha256", "estimate_method"}
+    if not isinstance(rule, dict) or required - set(rule) or set(rule) - required - optional:
+        return None
+    amounts = rule.get("amounts_agorot_by_local_hour")
+    limitations = rule.get("limitations")
+    if (
+        rule.get("type") != "hourly_estimate_grid"
+        or rule.get("currency") != "ILS"
+        or rule.get("timezone") != "Asia/Jerusalem"
+        or rule.get("duration_minutes") != 60
+        or rule.get("status") != "estimated"
+        or not isinstance(amounts, list)
+        or len(amounts) != 24
+        or any(
+            amount is not None
+            and (not isinstance(amount, int) or isinstance(amount, bool) or amount < 0)
+            for amount in amounts
+        )
+        or not isinstance(limitations, list)
+        or not limitations
+        or any(not isinstance(item, str) or not item.strip() for item in limitations)
+        or ("batch_id" in rule and (not isinstance(rule["batch_id"], str) or not rule["batch_id"]))
+        or ("source_sha256" in rule and (not isinstance(rule["source_sha256"], str) or len(rule["source_sha256"]) != 64))
+        or ("estimate_method" in rule and (not isinstance(rule["estimate_method"], str) or not rule["estimate_method"]))
+    ):
+        return None
+    return Tariff(
+        hourly_agorot=None,
+        verified=False,
+        source=record.source_url,
+        currency="ILS",
+        estimate_only=True,
+        hourly_estimates_by_hour=tuple(amounts),
+        estimate_limitations=tuple(limitations),
+    )
 
 
 def _gis_estimate_supported(record: ParkingTariff) -> bool:

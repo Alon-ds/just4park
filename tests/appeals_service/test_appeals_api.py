@@ -631,6 +631,31 @@ async def test_authority_target_uses_real_site_profile(
     assert pkg["verified_fields"] is False
 
 
+async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor
+) -> None:
+    aid = (await upload(client)).json()["id"]
+    fields = {**FIELDS_BODY, "violation_reason": "רכיבה על קורקינט בשביל אופניים או במעבר הולכי רגל", "vehicle_plate": None}
+    updated = await client.put(f"/v1/appeals/{aid}/fields", json=fields)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["classification"]["kind"] == "scooter_ticket"
+    assert updated.json()["review"]["route"] is None
+    assert updated.json()["autofill_sites"] == ["demo"]
+    answers = await client.put(
+        f"/v1/appeals/{aid}/answers",
+        json={"facts": "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.", "grounds": [], "evidence": "", "responses": {}},
+    )
+    assert answers.status_code == 200, answers.text
+    assert answers.json()["review"]["can_draft"] is True
+    assert answers.json()["review"]["questionnaire"] == []
+    drafted = await client.post(f"/v1/appeals/{aid}/drafts")
+    assert drafted.status_code == 201, drafted.text
+    body = drafted.json()["draft"]["body"]
+    assert "שביל האופניים למעבר הולכי הרגל" in body
+    assert "דוח חניה" not in body
+    assert drafted.json()["draft"]["generation_metadata"]["provider"] == "deterministic"
+
+
 async def test_unsupported_authority_cannot_start_unverified_draft(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:

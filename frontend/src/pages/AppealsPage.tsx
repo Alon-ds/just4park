@@ -30,6 +30,11 @@ const APPLICANT_FIELDS = [
   ["vehicle_owner_name", "שם בעל הרכב כפי שמופיע בדוח"],
 ] as const;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const NON_PARKING_GROUNDS = new Set(["not_committed", "markings_conflict", "details_error", "officer_instruction", "inspector_conduct", "media_evidence", "exceptional", "other"]);
+
+function relevantGroundKeys(keys: string[], isParking: boolean): string[] {
+  return isParking ? keys : keys.filter((key) => NON_PARKING_GROUNDS.has(key));
+}
 
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -40,6 +45,22 @@ function newKey(): string {
 function formatDate(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
+}
+
+function municipalProcedureHint(appeal: Appeal): string {
+  const date = appeal.fields.violation_date?.value;
+  const amount = Number((appeal.fields.amount?.value ?? "").replace(/[^\d.]/g, ""));
+  const code = appeal.fields.violation_code?.value ?? "";
+  if (!date || !Number.isFinite(amount) || amount <= 0) {
+    return "יש לבדוק את סוג ההודעה, תאריך הדוח וסכום הקנס לפני בחירת ההליך בטופס העירוני.";
+  }
+  const statutoryException = /(?:2\s*\(?א\)?|124)/.test(code);
+  const decisionRange = (date >= "2026-02-08" && amount <= 500)
+    || (date >= "2026-08-09" && amount >= 750);
+  if (decisionRange && !statutoryException) {
+    return "לפי תאריך הדוח וסכום הקנס, ייתכן שמדובר בהשגה על החלטה להטיל קנס. יש לאמת את סוג ההודעה והסעיף המודפסים בדוח; המועד נספר מקבלת ההודעה.";
+  }
+  return "לפי הפרטים הזמינים, ייתכן שמדובר בבקשה לביטול הודעת תשלום קנס. יש לאמת את סוג ההודעה והסעיף המודפסים בדוח; המועד נספר מקבלת הדוח.";
 }
 
 function appealError(error: unknown): { code?: string; details?: unknown; message?: string } | null {
@@ -570,17 +591,24 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
 }
 
 function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
-  const [grounds, setGrounds] = useState<string[]>(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []));
+  const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
+  const [grounds, setGrounds] = useState<string[]>(relevantGroundKeys(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []), isParking));
   const [facts, setFacts] = useState(appeal.facts ?? "");
   const [evidence, setEvidence] = useState(appeal.evidence ?? "");
   const [responses, setResponses] = useState<Record<string, string>>(appeal.responses ?? {});
   useEffect(() => {
-    setGrounds(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []));
+    setGrounds(relevantGroundKeys(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []), isParking));
     setFacts(appeal.facts ?? "");
     setEvidence(appeal.evidence ?? "");
     setResponses(appeal.responses ?? {});
-  }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses]);
+  }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses, isParking]);
   const rv = appeal.review;
+  const suggestedKeys = isParking
+    ? ["signage_unclear", "details_error", "other"]
+    : ["not_committed", "markings_conflict", "other"];
+  const relevantGrounds = isParking ? meta.grounds : meta.grounds.filter((ground) => NON_PARKING_GROUNDS.has(ground.key));
+  const suggestedGrounds = relevantGrounds.filter((ground) => suggestedKeys.includes(ground.key));
+  const additionalGrounds = relevantGrounds.filter((ground) => !suggestedKeys.includes(ground.key));
   const questionnaire = rv.questionnaire ?? [];
   const requiredQuestions = questionnaire.filter((item) =>
     rv.questions.some((question) => question.blocking && question.key === `questionnaire:${item.key}`),
@@ -606,11 +634,11 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           {w}
         </p>
       ))}
-      {rv.questions.length > 0 && (
+      {rv.questions.some((question) => question.blocking && question.key !== "ground") && (
         <div>
           <p className="label">{t.questions}</p>
           <ul data-testid="questions">
-            {rv.questions.map((q) => (
+            {rv.questions.filter((question) => question.blocking && question.key !== "ground").map((q) => (
               <li key={q.key}>{q.text}</li>
             ))}
           </ul>
@@ -629,7 +657,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
       >
         <fieldset>
           <legend className="label">נימוקים עובדתיים לבקשת הביטול</legend>
-          {meta.grounds.filter((g) => g.key !== "inspector_conduct").map((g) => (
+          {suggestedGrounds.map((g) => (
             <label key={g.key} className="inline">
               <input
                 type="checkbox"
@@ -641,10 +669,10 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
             </label>
           ))}
         </fieldset>
-        {meta.grounds.some((g) => g.key === "inspector_conduct") && (
+        <details>
+          <summary>נימוקים נוספים (רשות)</summary>
           <fieldset>
-            <legend className="label">פנייה נפרדת לבדיקת התנהלות הפקח</legend>
-            {meta.grounds.filter((g) => g.key === "inspector_conduct").map((g) => (
+            {additionalGrounds.map((g) => (
               <label key={g.key} className="inline">
                 <input
                   type="checkbox"
@@ -655,9 +683,8 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
                 {g.label}
               </label>
             ))}
-            <p className="muted small">פנייה זו אינה כשלעצמה נימוק לביטול הדוח.</p>
           </fieldset>
-        )}
+        </details>
         <label>
           <span className="label">מה קרה בפועל?</span>
           <textarea className="letter" rows={3} value={facts} onChange={(e) => setFacts(e.target.value)} />
@@ -695,7 +722,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           </div>
         )}
         <div className="booking-actions">
-          <button type="submit" disabled={busy || grounds.length === 0}>
+          <button type="submit" disabled={busy || (!facts.trim() && grounds.length === 0)}>
             {busy ? t.draftingProgress : t.makeDraft}
           </button>
         </div>
@@ -810,6 +837,11 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const [reportConsent, setReportConsent] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [key] = useState(newKey);
+  const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
+  const isMunicipal = ["scooter_ticket", "electric_bicycle_ticket", "municipal_enforcement_ticket"].includes(appeal.classification?.kind ?? "");
+  const routeUrl = isParking
+    ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
+    : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
 
   async function copyDraft() {
     try {
@@ -835,13 +867,15 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   return (
     <div className="card stack">
       <h2>{t.stepSend}</h2>
-      <p className="note">{t.sendIntro}</p>
+      <p className="note">{isParking ? t.sendIntro : "נוסח הערעור מוכן לבדיקה. פתח את טופס הדוחות העירוניים, בחר את סוג הפנייה המתאים לדוח ושלח בעצמך."}</p>
       <p className="label">עיריית תל אביב-יפו</p>
-      <a href="https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel" target="_blank" rel="noreferrer">
-        פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו
-      </a>
+      {(isParking || isMunicipal) && <a href={routeUrl} target="_blank" rel="noreferrer">
+        {isParking ? "פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו" : "פתיחת טופס פניות בנושא דוחות עירוניים בעיריית תל אביב-יפו"}
+      </a>}
+      {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} לפי העירייה, בקשה לביטול או השגה מוגשת בתוך 30 ימים מקבלת הדוח או ההודעה המתאימה. תאריך הקבלה אינו ידוע למערכת, ולכן לא חושב מועד אישי. מילוי אוטומטי אינו זמין לדוח זה.</p>}
+      {!isParking && !isMunicipal && <p className="warning">לא אומת מסלול הגשה לסוג הדוח הזה. יש לבדוק את פרטי הדוח מול הרשות.</p>}
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
-      <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>
+      {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>}
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}
       </button>
@@ -851,7 +885,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       </label>
       <button
         type="button"
-        disabled={busy || !consent || prepared}
+        disabled={busy || !consent || prepared || !isParking}
         onClick={() => void run(async () => {
           setLaunchError(null);
           try {

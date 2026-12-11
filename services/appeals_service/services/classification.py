@@ -44,8 +44,8 @@ class Classification:
 
 
 _PATTERNS: tuple[tuple[TicketKind, re.Pattern[str]], ...] = (
-    (TicketKind.SCOOTER, re.compile(r"\b(?:scooter|קורקינט)\b", re.I)),
-    (TicketKind.E_BIKE, re.compile(r"\b(?:electric\s*bike|e-bike|אופניים\s*חשמליים)\b", re.I)),
+    (TicketKind.SCOOTER, re.compile(r"\b(?:scooter|קורקינט(?:ים)?(?:\s+חשמלי(?:ים)?)?)\b", re.I)),
+    (TicketKind.E_BIKE, re.compile(r"\b(?:electric\s*bike|e-bike|אופניים\s+חשמליים|רכיבה\s+(?:על\s+)?אופניים)\b", re.I)),
     (
         TicketKind.BUS_LANE,
         re.compile(r"\b(?:bus\s*lane|נת\u05d9\u05d1\s*תחבורה\s*ציבורית|נת\u05e6)\b", re.I),
@@ -145,7 +145,9 @@ def classify_ticket(
             evidence_items,
             uncertain=True,
         )
-    supported = candidates[0] is TicketKind.PARKING and normalized == "tel_aviv"
+    supported = candidates[0] in {
+        TicketKind.PARKING, TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL
+    } and normalized == "tel_aviv"
     return Classification(
         ClassificationStatus.CLASSIFIED,
         candidates[0],

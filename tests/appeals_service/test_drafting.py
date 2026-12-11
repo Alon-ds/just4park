@@ -29,6 +29,27 @@ def confirmed(**overrides: str) -> dict[str, dict[str, object]]:
 FACTS = "\u05d4\u05ea\u05de\u05e8\u05d5\u05e8 \u05d4\u05d9\u05d4 \u05de\u05d5\u05e1\u05ea\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05e2\u05e0\u05e4\u05d9 \u05e2\u05e5."
 
 
+def test_scooter_factual_draft_without_plate_or_parking_questions() -> None:
+    fields = confirmed(violation_reason="רכיבה על קורקינט במדרכה")
+    fields["vehicle_plate"]["value"] = None
+    facts = "לפי הבנתי שביל האופניים והמעבר להולכי רגל לא הובחנו בבירור במקום."
+    reviewed = drafting.review(fields, None, facts, {}, TODAY)
+    assert reviewed.can_draft
+    assert reviewed.questionnaire == []
+    body, _ = drafting.build_draft(fields, "other", facts, {"grounds": ["other"]}, TODAY)
+    assert "דוח חניה" not in body
+    assert "לרכבי" not in body
+    assert facts in body
+
+
+def test_scooter_rejects_stale_parking_ground_without_losing_facts() -> None:
+    fields = confirmed(violation_reason="רכיבה על קורקינט במדרכה")
+    reviewed = drafting.review(fields, "paid", "הסימון בין השבילים לא היה ברור לי.", {}, TODAY)
+    assert not reviewed.can_draft
+    assert "ground:parking_only" in {question.key for question in reviewed.questions}
+    assert reviewed.questionnaire == []
+
+
 def test_applicant_details_do_not_enter_drafting_input() -> None:
     fields = confirmed(
         applicant_full_name="ישראל ישראלי",
@@ -499,6 +520,47 @@ async def test_bedrock_draft_returns_structured_result_and_usage(monkeypatch) ->
     payload = json.loads(prompts[0])
     assert payload["original_user_narrative"] == injected_narrative
     assert "id_number" not in str(payload)
+
+
+@pytest.mark.asyncio
+async def test_mocked_scooter_ai_draft_uses_only_user_narrative(monkeypatch) -> None:
+    from services.shared.config import settings
+
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
+    monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
+    narrative = "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי."
+    captured: list[dict] = []
+
+    def fake_invoke(prompt: str) -> dict:
+        captured.append(json.loads(prompt))
+        body = "אבקש לבחון את נסיבות הדוח. " + narrative
+        return {
+            "output": {"message": {"content": [{"toolUse": {"input": {
+                "body": body,
+                "claims": [{
+                    "text": body,
+                    "kind": "fact",
+                    "supporting_fact_ids": ["user.narrative"],
+                    "supporting_source_ids": [],
+                    "source_quotes": [{"fact_id": "user.narrative", "quote": narrative}],
+                }],
+                "supporting_fact_ids": ["user.narrative"],
+                "legal_source_ids": [],
+                "missing_information": [],
+                "conflicts": [],
+                "warnings": [],
+                "requires_user_confirmation": False,
+            }}}]}},
+            "usage": {"inputTokens": 100, "outputTokens": 40},
+        }
+
+    monkeypatch.setattr(drafting, "_invoke_bedrock", fake_invoke)
+    fields = confirmed(violation_reason="רכיבה על קורקינט במדרכה")
+    fields["vehicle_plate"]["value"] = None
+    result = await drafting.build_ai_draft(fields, "other", narrative, {}, TODAY)
+    assert narrative in result.body
+    assert result.legal_source_ids == []
+    assert captured[0]["approved_legal_sources"] == {}
 
 
 @pytest.mark.asyncio
