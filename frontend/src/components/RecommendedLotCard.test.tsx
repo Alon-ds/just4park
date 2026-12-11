@@ -219,7 +219,8 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByText(he.lot.syntheticPrediction)).not.toBeInTheDocument();
     expect(screen.queryByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).not.toBeInTheDocument();
     expect(screen.queryByText(/35%/)).not.toBeInTheDocument();
-    expect(screen.getByText("synthetic fixture only")).toBeInTheDocument();
+    expect(screen.getByText(he.lot.researchDiagnostics).closest("details")).toBeInTheDocument();
+    expect(screen.queryByText("synthetic fixture only")).not.toBeVisible();
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.availableNow);
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
   });
@@ -266,7 +267,19 @@ describe("RecommendedLotCard", () => {
 
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
     expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.predictionReason}: no validated model`)).toBeInTheDocument();
+    const diagnostics = screen.getByText(he.lot.researchDiagnostics);
+    expect(diagnostics).toBeInTheDocument();
+    expect(screen.queryByText(`${he.lot.predictionReason}: no validated model`)).not.toBeVisible();
+    expect(diagnostics.closest("details")).toBeInTheDocument();
+  });
+
+  it("shows the research-only warning when an experimental preview abstains", () => {
+    render(<RecommendedLotCard lot={makeLot({ arrival_prediction: {
+      ...makePrediction(null), serving_mode: "experimental", validated_for_production: false,
+      unavailable_reason: "insufficient evidence",
+    } })} />);
+    expect(screen.getByText(he.lot.experimentalPreview)).toBeInTheDocument();
+    expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
   });
 
   it("renders ranking reasons and limitations", () => {

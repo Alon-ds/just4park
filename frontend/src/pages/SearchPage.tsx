@@ -109,12 +109,22 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   const sorted = lots.map((lot, index) => ({ lot, index }));
   sorted.sort(({ lot: a, index: ai }, { lot: b, index: bi }) => {
     if (key === "availability") {
-      const ap = a.arrival_prediction?.validated_for_production
-        ? a.arrival_prediction.availability_probability ?? -1
-        : -1;
-      const bp = b.arrival_prediction?.validated_for_production
-        ? b.arrival_prediction.availability_probability ?? -1
-        : -1;
+      const tier = (lot: RecommendedLot): number => {
+        const p = lot.arrival_prediction?.validated_for_production
+          ? lot.arrival_prediction.availability_probability : null;
+        if (p !== null && p !== undefined && Number.isFinite(p)) return p > 0.5 ? 0 : p < 0.5 ? 5 : 3;
+        const current = lot.current_occupancy ?? lot.availability;
+        const freshLive = current.source === "live" && !current.is_stale;
+        if (freshLive && current.tier === "AVAILABLE") return 1;
+        if (freshLive && current.tier === "LIMITED") return 2;
+        if (freshLive && current.tier === "FULL") return 6;
+        if (current.tier === "CLOSED") return 7;
+        return 4;
+      };
+      const tierDifference = tier(a) - tier(b);
+      if (tierDifference !== 0) return tierDifference;
+      const ap = a.arrival_prediction?.validated_for_production ? a.arrival_prediction.availability_probability ?? -1 : -1;
+      const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
       return bp - ap;
     }
     if (key === "price") {

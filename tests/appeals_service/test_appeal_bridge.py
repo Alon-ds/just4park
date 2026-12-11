@@ -22,6 +22,24 @@ def _post(port: int, path: str, body: dict, *, origin: str = appeal_bridge.ORIGI
     return result
 
 
+def test_bridge_health_has_no_appeal_data(monkeypatch):
+    monkeypatch.delenv("APPEALS_BRIDGE_LIVE_ENABLED", raising=False)
+    server = appeal_bridge.ThreadingHTTPServer(("127.0.0.1", 0), appeal_bridge.Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        connection = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=3)
+        connection.request("GET", "/health")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert json.loads(response.read()) == {"status": "ok", "live_transfer_enabled": False}
+        connection.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
 def test_bridge_rejects_wrong_origin_and_replay(monkeypatch):
     monkeypatch.setenv("APPEALS_BRIDGE_LIVE_ENABLED", "true")
     package = {

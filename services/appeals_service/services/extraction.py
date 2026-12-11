@@ -185,7 +185,9 @@ class BedrockExtractor:
             config=Config(
                 connect_timeout=5,
                 read_timeout=60,
-                retries={"total_max_attempts": 3, "mode": "adaptive"},
+                # Each Converse attempt needs its own reservation. Only the
+                # explicit expired-credential retry below may issue another.
+                retries={"total_max_attempts": 1, "mode": "standard"},
             ),
         )
 
@@ -388,7 +390,7 @@ def get_extractor() -> Extractor | None:
             raise RuntimeError("unbudgeted_anthropic_extraction_disabled")
         elif provider == "bedrock":
             _extractor = BedrockExtractor()
-            logger.info("Extraction provider: bedrock (model=%s)", settings.BEDROCK_MODEL)
+            logger.info("Extraction provider: bedrock (model=%s)", _extractor._model)
         else:
             raise RuntimeError(
                 "Unknown APPEALS_EXTRACTION_PROVIDER; use disabled, anthropic, or bedrock"

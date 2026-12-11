@@ -64,7 +64,7 @@
         "AG 4.3040 §3(c)(3) only if counsel confirms current applicability"
       ],
       "judgments": [
-        "IL-OMBUDSMAN-256-24"
+        "V92-OMBUDSMAN-ANNUAL-REPORT-2024"
       ],
       "counterarguments": [
         "no event/time linkage",
@@ -82,7 +82,7 @@
       "factual_fallback": "להציג את הרשומה ולבקש עיון מחדש בלי לטעון שהדבר מחייב ביטול.",
       "issue_type": "potential_case_issue_not_validated_ground",
       "source_ids": [
-        "IL-OMBUDSMAN-256-24"
+        "V92-OMBUDSMAN-ANNUAL-REPORT-2024"
       ],
       "research_status": "research_catalogued_pending_primary_source_and_applicability_review",
       "legal_approval_status": "not_approved",
@@ -657,7 +657,7 @@
         "Bylaw §7; AG Guideline 4.3040 §3(c)(2), pending currentness review"
       ],
       "judgments": [
-        "IL-OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50"
+        "V92-OMBUDSMAN-ANNUAL-REPORT-2024-NTZ50"
       ],
       "counterarguments": [
         "vehicle not removed promptly",
@@ -676,7 +676,7 @@
       "factual_fallback": "request factual reconsideration, marking legal source pending counsel",
       "issue_type": "potential_case_issue_not_validated_ground",
       "source_ids": [
-        "IL-OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50"
+        "V92-OMBUDSMAN-ANNUAL-REPORT-2024-NTZ50"
       ],
       "research_status": "research_catalogued_pending_primary_source_and_applicability_review",
       "legal_approval_status": "not_approved",
@@ -1042,7 +1042,10 @@
       "safe_example": "אבקש לברר מהו אמצעי הצילום ששימש לתיעוד הדוח ולבקש את התיעוד המלא והפרטים הרלוונטיים להפעלתו.",
       "factual_fallback": "request identification of capture method; no legal conclusion absent verified facts",
       "issue_type": "potential_case_issue_not_validated_ground",
-      "source_ids": [],
+      "source_ids": [
+        "V92-SAFER-PLACE-12825-12-24-FULL-TEXT-COPY",
+        "IL-PRIVACY-AUTHORITY-LPR-2026-04-26"
+      ],
       "research_status": "research_catalogued_pending_primary_source_and_applicability_review",
       "legal_approval_status": "not_approved",
       "drafting_rule": "Use only when case facts support the listed conditions and an approved applicable source is supplied. With no approved legal source, use factual wording only or ask for information."

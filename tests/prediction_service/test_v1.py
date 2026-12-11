@@ -150,7 +150,8 @@ def test_transition_uses_fetch_timestamps_and_separates_current_states():
         start + timedelta(days=5),
         config=V1Config(min_transition_samples=3, min_transition_days=2),
     )
-    assert result.probability == pytest.approx(5 / 6)
+    assert result.probability is None
+    assert result.dependence_status == "unidentified_constant_series"
     assert result.sample_count == 4
     assert result.fallback_level == 1
 
@@ -179,7 +180,8 @@ def test_transition_targets_the_requested_horizon_across_intermediate_samples():
         start + timedelta(days=5),
         config=V1Config(min_transition_samples=3, min_transition_days=2),
     )
-    assert estimate.probability == pytest.approx(5 / 6)
+    assert estimate.probability is None
+    assert estimate.dependence_status == "unidentified_constant_series"
     assert estimate.sample_count == 4
 
 
@@ -189,7 +191,7 @@ def test_v1_formula_keeps_missing_separate_from_zero_and_records_contributions()
     history = HistoryEstimate(
         0.8, 12, 4, 12, 1.0, 1, "manifest_declared_real_gis_training_candidates", issue
     )
-    transition = TransitionEstimate(0.2514, 20, 4, 1, "FULL", 30)
+    transition = TransitionEstimate(0.2514, 20, 4, 1, "FULL", 30, effective_sample_size=10, dependence_status="estimated_ar1")
     result = predict_v1(
         historical=history,
         transition=transition,

@@ -25,7 +25,8 @@
         "Do not generalize sidewalk signage proposition"
       ],
       "source_status": "research_verified_pending_legal_review",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "IL-PARKING-JUDGMENT-HERZELIA-52855-01-23"
     },
     {
       "case_id": "IL-PARKING-DECISION-SAFER-PLACE-12825-12-24",
@@ -47,7 +48,8 @@
         "Counsel review pending"
       ],
       "source_status": "retrieved_full_copy_pending_primary_confirmation",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "V92-SAFER-PLACE-12825-12-24-FULL-TEXT-COPY"
     },
     {
       "case_id": "CRIMA-TLV-80022-08",
@@ -67,7 +69,8 @@
         "Obtain authorized full primary text"
       ],
       "source_status": "research_lead_incomplete",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "CRIMA-TLV-80022-08-TRANSCRIPT-LEAD"
     },
     {
       "case_id": "CRIMA-TLV-40434-07-12",
@@ -87,7 +90,8 @@
         "Obtain authorized full primary text"
       ],
       "source_status": "research_lead_incomplete",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "CRIMA-TLV-40434-07-12-TRANSCRIPT-LEAD"
     },
     {
       "case_id": "OMBUDSMAN-256-24-EILAT",
@@ -108,7 +112,8 @@
         "No entitlement or success rate"
       ],
       "source_status": "official_report_summary_researched",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "V92-OMBUDSMAN-ANNUAL-REPORT-2024"
     },
     {
       "case_id": "OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50",
@@ -129,7 +134,8 @@
         "Guideline currentness needs counsel review"
       ],
       "source_status": "official_report_summary_researched",
-      "legal_review_status": "not_approved"
+      "legal_review_status": "not_approved",
+      "source_id": "V92-OMBUDSMAN-ANNUAL-REPORT-2024-NTZ50"
     }
   ]
 }

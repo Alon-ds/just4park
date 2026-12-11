@@ -1,0 +1,174 @@
+{
+  "release_version": "10.0-rc1",
+  "designation": "engineering_handover_candidate_not_production_ready",
+  "snapshot_date": "2026-12-12",
+  "source_checkout_sha": "3ffb3040580fea8429719c690f22201b9958f818",
+  "branch": "devloper",
+  "working_tree_status": {
+    "state": "dirty",
+    "captured_before_manifest_write": true,
+    "porcelain": "M docs/legal-intelligence/v10.0/ACCEPTANCE-REPORT.md\n D docs/legal-intelligence/v10.0/TEAM-LEAD-README.md.tmp\n M docs/legal-intelligence/v10.0/argument-library.json\n M docs/legal-intelligence/v10.0/case-library.json\n M docs/legal-intelligence/v10.0/consolidated-source-registry.json\n M frontend/src/components/RecommendedLotCard.test.tsx\n M frontend/src/components/RecommendedLotCard.tsx\n M frontend/src/i18n/he.ts\n M frontend/src/pages/SearchPage.test.tsx\n M frontend/src/pages/SearchPage.tsx\n M services/appeals_service/services/extraction.py\n M services/prediction_service/v1.py\n M services/public_lots_service/routes/lots.py\n M services/public_lots_service/services/ranking_v2.py\n M tests/appeals_service/test_extraction.py\n M tests/prediction_service/test_v1.py\n M tests/prediction_service/test_v1_1_reliability.py\n M tests/public_lots_service/test_ranking_v2.py\n?? docs/legal-intelligence/v10.0/RELEASE-MANIFEST.json\n?? docs/legal-intelligence/v10.0/USAGE-GUIDE.md\n?? docs/legal-intelligence/v10.0/schemas/contract-examples.json\n?? docs/legal-intelligence/v10.0/scripts/validate_package.py\n?? reports/appeals-v9/v9.2-screenshots/01-ticket-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/02-circumstances-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/03-draft-mocked.png\n?? reports/appeals-v9/v9.2-screenshots/04-submission-mocked.png",
+    "note": "Shared checkout contains in-progress application/test/screenshot changes and prior V9.2 work. This task did not modify application files. Manifest itself is excluded from this captured porcelain snapshot and artifact checksum list."
+  },
+  "skill_version": "Israeli Parking Legal Agent V1.0 RC",
+  "proposed_prompt_version": "legal-drafting-v1.0-proposed-rc1_not_activated",
+  "legal_source_manifest_version": "v10.0-rc1-source-registry-1",
+  "argument_library_version": "v10.0-argument-catalog-rc1",
+  "case_library_version": "v10.0-case-library-rc1",
+  "evaluation_dataset_version": "V9 synthetic-evaluation preserved; V10 packaging split 80 dev / 20 heldout; no new cases",
+  "counts": {
+    "legal_source_records": 22,
+    "counsel_approved_sources": 0,
+    "active_sources": 0,
+    "tel_aviv_offense_code_mappings": 0,
+    "argument_issue_spots": 42,
+    "full_decision_texts": 2,
+    "incomplete_transcripts": 2,
+    "ombudsman_records": 2,
+    "authored_reference_drafts": 20,
+    "evaluation_cases": 100,
+    "evaluation_dev": 80,
+    "evaluation_heldout": 20,
+    "live_model_evaluations": 0
+  },
+  "artifact_checksums_excludes_this_manifest": [
+    {
+      "path": "docs/legal-intelligence/v10.0/ACCEPTANCE-REPORT.md",
+      "byte_length": 4561,
+      "sha256": "7e5d91c24031114f33b5d4b61504e74d16026c69cff59b8892d9064654a1c073"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/CHANGELOG.md",
+      "byte_length": 1306,
+      "sha256": "5783db64a3b2391de2161121973ace5bd5489ebe097d6904a16f232f272adc11"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/EXECUTIVE-SUMMARY-HE.md",
+      "byte_length": 3301,
+      "sha256": "5f404762b1f724dc8472cd6d40b4c8e3a381bdac0891466814cadf4973e0dd38"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/INTEGRATION-CONTRACT.md",
+      "byte_length": 6910,
+      "sha256": "fb3dd830165328e729f70b18390b05daa4905cc4219efe86de751a997dadb03f"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/KNOWN-LIMITATIONS.md",
+      "byte_length": 2751,
+      "sha256": "d76c9634dffbf144def688e9d11c426d750061078ea14af95e570218b8ab256f"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/LEGAL-COVERAGE-AND-GAPS.md",
+      "byte_length": 5024,
+      "sha256": "ae0ab1dd59ef0658fb4d8a8f98bfb42d37b7a06e042111a1dbfbf968187dfd9f"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/LEGAL-REVIEW-REQUIRED.md",
+      "byte_length": 4516,
+      "sha256": "336af0a34204b5f6e0790c613f77351cb58aa63740c89e2ebf5e4551bc708378"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/TEAM-LEAD-README.md",
+      "byte_length": 4310,
+      "sha256": "dcc39a31a52ad537deea9aa51600e201c964c126cb6e89478a56bb8379d56065"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/USAGE-GUIDE.md",
+      "byte_length": 1505,
+      "sha256": "502b810e47df9a25d205da2ce2c2c80cb26ae9ad612278b8f47548225ed9d75e"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/argument-library.json",
+      "byte_length": 70055,
+      "sha256": "446b30567598015626c8df5ebba2d23d9c0418f66a81c30acd936e2fb6fa71d0"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/case-library.json",
+      "byte_length": 7710,
+      "sha256": "bb8a98387a4f08c46075a4c8019ff0a1278ba16909904fe17a1a95f141a47a3a"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/consolidated-source-registry.json",
+      "byte_length": 30891,
+      "sha256": "df55d999770d44e529ac8156c03b785a6aa87228788fdc8f4fea37210512b939"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/evaluation/README.md",
+      "byte_length": 841,
+      "sha256": "46fe142304b80a23cbb50449224df5e94576f4b6a80b8937e310bf0a71211cd5"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/evaluation/development.jsonl",
+      "byte_length": 26731,
+      "sha256": "cc6d624af456600e53521a894b80d6eaffa4d302b1b4d7943e06c8513dd2a961"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/evaluation/heldout/heldout.jsonl",
+      "byte_length": 7638,
+      "sha256": "cd38984f255d2bf654b3143a23d0f981fc74ca13d35b62ddafe23d2071b50b0e"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/legal-drafting-v1.0.md",
+      "byte_length": 6001,
+      "sha256": "b974cc8ce2d7fa18e72efc27fffff84172bfff372e9dff65b39cd7ea3eea5cbe"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/offense-code-coverage.json",
+      "byte_length": 2353,
+      "sha256": "af1f279df6d16d62e5a2be29881c49195b3bb4f311d79973bd6444328e24cb4a"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/reference-drafts.jsonl",
+      "byte_length": 23876,
+      "sha256": "883dc03cdac27fb400e5931fd3b3288b2e7a5fdbbc4c131a1846d769bac08a6b"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/schemas/appeals-output.schema.json",
+      "byte_length": 2070,
+      "sha256": "0aaa2a814243b0ca417e0f937f440666239b20c71b00b3f074168a325b72023d"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/schemas/contract-examples.json",
+      "byte_length": 2760,
+      "sha256": "6523dcefa2e21a03ad9623270eb08a1ab470a287bfe1ea89866b3a120eb97933"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/scripts/validate_package.py",
+      "byte_length": 12067,
+      "sha256": "17705e8d820f016b7a773dd6a8f54f092ed70679a328fa9460f9934aeb7fe8b4"
+    },
+    {
+      "path": "docs/legal-intelligence/v10.0/source-inventory.md",
+      "byte_length": 5213,
+      "sha256": "1a9ef3f50833c60f242f4ff6b3c94153ea494a0eeef99af86d9a3bdc8e36504d"
+    }
+  ],
+  "supported_scope": [
+    "research and proposed user-reviewed Hebrew drafting for ordinary Tel Aviv-Yafo municipal passenger-car parking notices; no legal-facing activation until qualified counsel approval"
+  ],
+  "unsupported_scope": [
+    "unknown Tel Aviv notice codes and fine mappings",
+    "unverified route/deadline",
+    "other municipalities",
+    "two-wheel/scooter/bicycle",
+    "bus lanes",
+    "litigation, collections and towing advice",
+    "automatic submission",
+    "any unapproved legal conclusion"
+  ],
+  "remaining_blockers": [
+    "current consolidated primary statutes/regulations and complete Gazette history",
+    "operative local/national fine schedules with historical amounts",
+    "exact Tel Aviv city-code crosswalk (0 verified mappings)",
+    "qualified Israeli counsel approval",
+    "Agent 2 integration and event/receipt-date/source-version metadata review",
+    "independent live model quality evaluation"
+  ],
+  "required_approvals": [
+    "Team lead Shpitzer engineering handover review",
+    "Agent 2 API/prompt integration review",
+    "qualified Israeli counsel exact-source/proposition approvals",
+    "independent live-model evaluation after prompt freeze",
+    "owner approval for any runtime activation/release"
+  ]
+}

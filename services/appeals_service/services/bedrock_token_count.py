@@ -61,7 +61,9 @@ def count_mantle_tokens(
     payload = {
         "system": "\n".join(block["text"] for block in system),
         "messages": [
-            {"role": item["role"], "content": [block["text"] for block in item["content"]]}
+            {"role": item["role"], "content": [
+                {"type": "text", "text": block["text"]} for block in item["content"]
+            ]}
             for item in messages
         ],
         "tools": [{

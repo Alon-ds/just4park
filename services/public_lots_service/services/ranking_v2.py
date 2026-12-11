@@ -172,6 +172,31 @@ def _availability_score(c: CandidateV2) -> float:
     return base * conf
 
 
+def availability_tier(c: CandidateV2) -> int:
+    """Evidence-first ordering; composite weights apply only inside each tier."""
+    fresh_live = (
+        c.source == "live" and not c.is_stale and c.confidence > 0
+        and c.freshness_minutes is not None and math.isfinite(c.freshness_minutes)
+        and 0 <= c.freshness_minutes <= 10
+    )
+    if c.availability_probability is not None and math.isfinite(c.availability_probability):
+        probability = min(1.0, max(0.0, c.availability_probability))
+        if probability > 0.5:
+            return 0
+        if probability < 0.5:
+            return 5
+        return 3
+    if c.status == LotStatus.CLOSED:
+        return 7
+    if fresh_live and c.status == LotStatus.AVAILABLE:
+        return 1
+    if fresh_live and c.status == LotStatus.LIMITED:
+        return 2
+    if fresh_live and c.status == LotStatus.FULL:
+        return 6
+    return 4
+
+
 def _price_score(c: CandidateV2) -> tuple[float, str | None]:
     """High score = cheap or unknown (safe neutral). Returns (score, missing_note)."""
     if c.total_cost_agorot is None or c.cost_status != "exact":
@@ -254,7 +279,7 @@ def rank(candidates: list[CandidateV2], radius_m: float = 1000.0) -> list[Scored
     return sorted(
         scored,
         key=lambda s: (
-            s.candidate.status == LotStatus.CLOSED,
+            availability_tier(s.candidate),
             -s.score,
             s.candidate.freshness_minutes or 1e9,
             s.candidate.distance_m,

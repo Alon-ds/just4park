@@ -354,6 +354,21 @@ describe("SearchPage redesigned form", () => {
     expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot expensive");
   });
 
+  it("sorts availability evidence before unknown status", async () => {
+    const available = makeRecommendedLot("available", { availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 } });
+    const unknown = makeRecommendedLot("unknown", { availability: { tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0 } });
+    searchV2Spy.mockResolvedValue(makeV2Response([unknown, available]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "availability");
+    const cards = screen.getAllByTestId("recommended-lot-card");
+    expect(within(cards[0]).getByRole("heading")).toHaveTextContent("Lot available");
+    expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot unknown");
+  });
+
   it("resets result presentation when a new search starts", async () => {
     searchV2Spy.mockResolvedValue(makeV2Response([
       makeRecommendedLot("first"),

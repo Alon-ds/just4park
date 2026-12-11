@@ -38,10 +38,13 @@
       "byte_length": null,
       "verification_status": "verified_content_pending_legal_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Convenience consolidation; completeness, exact consolidation date and gazette amendment lineage unresolved. Gazette controls. Not runtime approved.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "TA-BYLAWS-INDEX",
@@ -61,10 +64,13 @@
       "byte_length": null,
       "verification_status": "verified_content_pending_legal_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Dynamic index; states official gazette prevails in discrepancy; not a complete amendment table.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "TA-PARKING-PROCEDURE-LIVE",
@@ -84,10 +90,13 @@
       "byte_length": null,
       "verification_status": "verified_live_page_pending_legal_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Live operational instructions, not legislation; recheck and preserve a dated snapshot before use. Category-specific routes must be confirmed from the actual notice.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-CRIMINAL-PROCEDURE-LAW-1982-ORIGINAL",
@@ -110,10 +119,13 @@
       "byte_length": null,
       "verification_status": "retrieved_historical_pending_current_text_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "retrieved",
       "limitations": "Original publication only; amendment 98 and later changes unresolved. Not a current consolidated text and not runtime approved.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-ADMIN-TRAFFIC-VIOLATIONS-LAW-2024",
@@ -132,10 +144,13 @@
       "byte_length": null,
       "verification_status": "metadata_verified_text_and_commencement_pending",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Knesset seed PDF in prior registry resolves to unrelated Penal Code amendment. Retrieve the correct enacted publication, schedules, postponements and commencement instruments before applying.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-TRAFFIC-ORDINANCE",
@@ -154,10 +169,13 @@
       "byte_length": null,
       "verification_status": "metadata_verified_current_text_pending",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Dynamic record reports multiple recent amendments; current consolidated provisions and historical versions unresolved.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-TRAFFIC-REGULATIONS-1961",
@@ -176,10 +194,13 @@
       "byte_length": null,
       "verification_status": "discovered_text_pending",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_lead",
       "limitations": "Readable current consolidated provisions were not obtained. Do not use as text evidence for a regulation number.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-DISABLED-PARKING-ACT-1993-ORIGINAL",
@@ -198,10 +219,13 @@
       "byte_length": null,
       "verification_status": "original_verified_current_text_pending",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Current consolidation and application with local bylaw must be reviewed. A badge is not blanket authorization.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-AG-GUIDELINE-4-3040",
@@ -220,10 +244,13 @@
       "byte_length": null,
       "verification_status": "retrieved_metadata_pending_currentness_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "retrieved",
       "limitations": "Document history indicates 2011 update; post-reform applicability and any superseding guidance require counsel review.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-PARKING-JUDGMENT-HERZELIA-52855-01-23",
@@ -247,10 +274,13 @@
       "byte_length": null,
       "verification_status": "full_text_reviewed_pending_legal_review",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "One fact-specific lower-court case outside Tel Aviv; mixed result; not binding. Full history/later treatment not checked. See case-law-research-notes.md.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-MUNICIPAL-ORDINANCE-250-251",
@@ -272,10 +302,13 @@
       "byte_length": null,
       "verification_status": "secondary_reference_pending_primary_text",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_or_research_verified_pending_legal_review",
+      "lifecycle": "retrieved",
       "limitations": "The bylaw preamble cites these provisions; current consolidated ordinance and required publication/approval chain were not verified.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-STATE-ATTORNEY-CANCEL-FINE-OFFICIALS",
@@ -295,59 +328,75 @@
       "byte_length": 520487,
       "verification_status": "5 pages retained; narrow scope concerning municipal-prosecutor cancellation requests involving elected/municipal officials",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "retrieved",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-DISABLED-PARKING-LAW-ORIGINAL",
-      "title": "disabled-parking-law-original.pdf",
+      "title": "Disabled Parking Law, 1993 — original Gazette publication",
       "authority": "Knesset official gazette original, 1993",
       "url": "https://fs.knesset.gov.il/13/law/13_lsr_210969.PDF",
       "jurisdiction": [
         "Israel"
       ],
-      "publication_date": null,
+      "publication_date": "1993",
       "effective_from": null,
       "effective_to": null,
-      "relevant_sections": [],
+      "relevant_sections": [
+        "2",
+        "3"
+      ],
       "exact_supporting_text": "See source-specific V9.2 case/source notes; no normalized quotation stored in manifest.",
       "sha256": "45f3a19ab33c1cef968cce1aff456a4a53796d1164cee5bfb8bc495621e6d055",
       "byte_length": 87883,
       "verification_status": "2-page original publication extracted; later amendments/current consolidated text unresolved",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "title_he": "חוק חניה לנכים, התשנ\"ד–1993 (פרסום מקורי)",
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-SAFER-PLACE-12825-12-24-FULL-TEXT-COPY",
-      "title": "safer-place-12825-12-24-full-text-copy.pdf",
+      "title": "Safer Place Ltd. v. Ramat Gan Municipality et al., Administrative Petition 12825-12-24, 2025-12-09 (court-document copy)",
       "authority": "Court-document copy hosted by law.co.il, not first-party court host",
       "url": "https://www.law.co.il/media/computer-law/safer_place.pdf",
       "jurisdiction": [
         "Israel",
         "Tel Aviv-Yafo"
       ],
-      "publication_date": null,
+      "publication_date": "2025-12-09",
       "effective_from": null,
       "effective_to": null,
-      "relevant_sections": [],
+      "relevant_sections": [
+        "paras. 5–7"
+      ],
       "exact_supporting_text": "See source-specific V9.2 case/source notes; no normalized quotation stored in manifest.",
       "sha256": "4ef65914d43c7e76857b0fc69a55d98b00b6a4d4843c03306d81fd4228e73047",
       "byte_length": 598607,
       "verification_status": "4-page full court-document copy extracted and reviewed; obtain primary docket copy and later treatment",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "title_he": "סייפר פלייס בע\"מ נ׳ עיריית רמת גן ואח׳, עת״מ 12825-12-24 (העתק החלטה)",
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-OMBUDSMAN-ANNUAL-REPORT-2024",
-      "title": "ombudsman-annual-report-2024.pdf",
+      "title": "Public Complaints Commission Annual Report 2024 (official PDF report-2024.pdf)",
       "authority": "State Comptroller / Public Complaints Commission official report",
       "url": "https://www.gov.il/BlobFolder/reports/annual_report_2014/he/report-2024.pdf",
       "jurisdiction": [
@@ -363,56 +412,72 @@
       "byte_length": 1615369,
       "verification_status": "162 pages; complaint 256/24 about app payment to another vehicle, cancellation to warning reviewed",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "title_he": "דוח נציב תלונות הציבור לשנת 2024 (שם הקובץ הרשמי: report-2024.pdf)",
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-TEL-AVIV-PARKING-CANCELLATIONS-AUDIT-2016",
-      "title": "tel-aviv-parking-cancellations-audit-2016.pdf",
+      "title": "Tel Aviv-Yafo City Auditor, 2016 audit of parking fine cancellations",
       "authority": "Tel Aviv-Yafo City Auditor",
       "url": "https://www.tel-aviv.gov.il/mevaker/DocLib14/2016/%D7%91%D7%99%D7%98%D7%95%D7%9C%20%D7%93%D7%95%D7%97%D7%95%D7%AA%20%D7%97%D7%A0%D7%99%D7%99%D7%94%20%D7%91%D7%90%D7%92%D7%A3%20%D7%94%D7%97%D7%A0%D7%99%D7%99%D7%94.pdf",
       "jurisdiction": [
         "Israel",
         "Tel Aviv-Yafo"
       ],
-      "publication_date": null,
+      "publication_date": "2016",
       "effective_from": null,
       "effective_to": null,
-      "relevant_sections": [],
+      "relevant_sections": [
+        "parking fine cancellation audit, selected pages"
+      ],
       "exact_supporting_text": "See source-specific V9.2 case/source notes; no normalized quotation stored in manifest.",
       "sha256": "7182e71c16c3e88d2abaec3ddee8b3dc70a660f21817bbbbdc9f64244bcc7359",
       "byte_length": 778925,
       "verification_status": "Selected complete chapter/pages reviewed; administrative audit, not law",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "title_he": "מבקרת עיריית תל אביב-יפו, ביקורת ביטול דוחות חניה (2016)",
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "V92-OMBUDSMAN-ANNUAL-REPORT-2024-NTZ50",
-      "title": "ombudsman-annual-report-2024-NTZ50.pdf",
+      "title": "Public Complaints Commission, Annual Report 50 (2024), pp. 196–197 reviewed",
       "authority": "State Comptroller / Public Complaints Commission, Annual Report 50",
       "url": "https://www.mevaker.gov.il/sites/DigitalLibrary/Documents/2024/2024-NTZ-50.pdf",
       "jurisdiction": [
         "Israel",
         "Tel Aviv-Yafo"
       ],
-      "publication_date": null,
+      "publication_date": "2024",
       "effective_from": null,
       "effective_to": null,
-      "relevant_sections": [],
+      "relevant_sections": [
+        "pp. 196–197"
+      ],
       "exact_supporting_text": "See source-specific V9.2 case/source notes; no normalized quotation stored in manifest.",
       "sha256": "082283f3af376fcf1525e2bd9a1cbfa41037916d22b1a419dd0776047ae45048",
       "byte_length": 4350882,
       "verification_status": "pp.196–197 of PDF reviewed for Tiberias breakdown and tow receipt; complaint decision, not judicial precedent",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Research copy; applicability, temporal version, and exact proposition must be reviewed before use.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "title_he": "נציב תלונות הציבור, דוח שנתי 50 (2024), עמ׳ 196–197",
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-MOJ-MOI-GUIDE-MUNICIPAL-FINE-ORDERS",
@@ -434,10 +499,13 @@
       "byte_length": null,
       "verification_status": "official_pdf_read_search_extract",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_research_reference_pending_legal_review",
+      "lifecycle": "research_verified_pending_legal_review",
       "limitations": "Historical/dynamic legal context; must locate the operative Gazette schedule and event-date amount. Does not map any individual Tel Aviv notice code.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     },
     {
       "source_id": "IL-MOT-OFFENSE-SYMBOLS-2026-09-01",
@@ -458,14 +526,94 @@
       "byte_length": null,
       "verification_status": "official_dataset_API_metadata_and_all_1608_rows_retrieved_for_keyword_search",
       "counsel_review_status": "not_approved",
-      "lifecycle": "retrieved_research_lead",
+      "lifecycle": "retrieved",
       "limitations": "No local notice code, Tel Aviv bylaw provision, fine amount, or historical applicability mapping verified. No row is approved for drafting.",
       "supersedes": [],
-      "superseded_by": []
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
+    },
+    {
+      "source_id": "IL-PRIVACY-AUTHORITY-LPR-2026-04-26",
+      "title": "Privacy Protection Authority clarification on municipal LPR parking enforcement",
+      "authority": "Israeli Privacy Protection Authority, official clarification",
+      "url": "https://www.gov.il/he/pages/license_plate_cctv",
+      "jurisdiction": [
+        "Israel"
+      ],
+      "publication_date": "2026-04-26",
+      "effective_from": null,
+      "effective_to": null,
+      "relevant_sections": [],
+      "exact_supporting_text": "Official agency position described in V9.2 case notes; exact text not embedded in this manifest.",
+      "sha256": null,
+      "byte_length": null,
+      "verification_status": "official_page_researched_pending_legal_review",
+      "counsel_review_status": "not_approved",
+      "lifecycle": "retrieved",
+      "limitations": "Regulator position, not a judgment; reconcile with legislation, source date, and Safer Place procedural posture. Live page has no retained snapshot hash.",
+      "supersedes": [],
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
+    },
+    {
+      "source_id": "CRIMA-TLV-80022-08-TRANSCRIPT-LEAD",
+      "title": "Gavish v. Tel Aviv Municipality, CrimA 80022-08, incomplete transcript",
+      "authority": "Psakdin secondary transcript",
+      "url": "https://www.psakdin.co.il/Court/%D7%A4%D7%A1%D7%A7-%D7%93%D7%99%D7%9F-%D7%91%D7%AA%D7%99%D7%A7-%D7%A2%D7%A4%D7%90-80022-08?IsMobile=true",
+      "jurisdiction": [
+        "Israel",
+        "Tel Aviv-Yafo"
+      ],
+      "publication_date": "2009-03-31",
+      "effective_from": null,
+      "effective_to": null,
+      "relevant_sections": [],
+      "exact_supporting_text": "Incomplete publisher transcript; not relied on.",
+      "sha256": null,
+      "byte_length": null,
+      "verification_status": "incomplete_secondary_transcript_research_lead",
+      "counsel_review_status": "not_approved",
+      "lifecycle": "research_lead",
+      "limitations": "Paywall/truncated after paragraph 4; exclude from generation and verified full-text counts.",
+      "supersedes": [],
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
+    },
+    {
+      "source_id": "CRIMA-TLV-40434-07-12-TRANSCRIPT-LEAD",
+      "title": "CrimA 40434-07-12, incomplete transcript",
+      "authority": "Psakdin secondary transcript",
+      "url": "https://www.psakdin.co.il/Court/%D7%A4%D7%A1%D7%A7-%D7%93%D7%99%D7%9F-%D7%91%D7%AA%D7%99%D7%A7-%D7%A2%D7%A4%22%D7%90-40434-07-12?IsMobile=true",
+      "jurisdiction": [
+        "Israel",
+        "Tel Aviv-Yafo"
+      ],
+      "publication_date": "2012-12-23",
+      "effective_from": null,
+      "effective_to": null,
+      "relevant_sections": [],
+      "exact_supporting_text": "Incomplete publisher transcript; not relied on.",
+      "sha256": null,
+      "byte_length": null,
+      "verification_status": "incomplete_secondary_transcript_research_lead",
+      "counsel_review_status": "not_approved",
+      "lifecycle": "research_lead",
+      "limitations": "Paywall/truncated before complete reasoning; exclude from generation and verified full-text counts.",
+      "supersedes": [],
+      "superseded_by": [],
+      "exact_supporting_text_status": "not_transcribed_in_consolidated_registry; source-specific research summary only; retrieve the cited page/paragraph before legal citation",
+      "approved_by": null,
+      "approval_date": null
     }
   ],
   "counts": {
-    "records": 19,
+    "records": 22,
     "approved": 0,
     "active": 0,
     "tel_aviv_exact_offense_mappings": 0

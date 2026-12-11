@@ -59,6 +59,23 @@ def test_zero_is_current_only_and_positive_sub_ten_minute_horizons_abstain(minut
         assert result.unavailable_reason == "below supported ten-minute observation resolution"
 
 
+@pytest.mark.parametrize("minutes", range(16))
+def test_every_minute_from_zero_through_fifteen_never_converts_current_to_future(minutes: int) -> None:
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    result = _current_prediction(
+        minutes=minutes,
+        observed_at=issue - timedelta(minutes=2),
+        fetched_at=issue - timedelta(minutes=1),
+    )
+    assert result.base_probability is None
+    if minutes == 0:
+        assert "current occupancy" in (result.unavailable_reason or "")
+    elif minutes < 10:
+        assert result.unavailable_reason == "below supported ten-minute observation resolution"
+    else:
+        assert result.unavailable_reason == "eligible historical availability estimate is unavailable"
+
+
 @pytest.mark.parametrize(
     ("observed_at", "fetched_at"),
     [
@@ -101,7 +118,7 @@ def test_exact_duplicate_observation_does_not_change_count_or_probability() -> N
 
 
 def test_later_fetch_correction_wins_without_counting_two_observations() -> None:
-    observed = datetime(2026, 11, 4, 8, 10, tzinfo=UTC)
+    observed = datetime(2026, 11, 4, 16, 10, tzinfo=UTC)
     first = Observation("lot", observed, observed, "FULL", False)
     corrected = Observation(
         "lot", observed, observed + timedelta(minutes=1), "AVAILABLE", True
@@ -112,11 +129,23 @@ def test_later_fetch_correction_wins_without_counting_two_observations() -> None
         "lot",
         issue + timedelta(minutes=10),
         issue,
-        config=V1Config(min_history_samples=1, min_history_days=1),
+        config=V1Config(min_history_samples=1, min_history_days=1, history_time_window_minutes=120),
     )
     assert result.sample_count == 1
     assert result.probability == pytest.approx(2 / 3)
     assert result.correction_rows_collapsed == 1
+
+
+def test_same_timestamp_same_fetch_conflicting_rows_are_excluded():
+    observed = datetime(2026, 11, 4, 16, 10, tzinfo=UTC)
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    rows = [
+        Observation("lot", observed, observed, "FULL", False),
+        Observation("lot", observed, observed, "AVAILABLE", True),
+    ]
+    result = estimate_history(rows, "lot", issue + timedelta(minutes=10), issue)
+    assert result.probability is None
+    assert result.sample_count == 0
 
 
 @pytest.mark.parametrize("status,available", [("AVAILABLE", True), ("FULL", False)])
@@ -125,7 +154,7 @@ def test_constant_series_marks_dependence_unidentified_and_abstains(
 ) -> None:
     rows = []
     for week in range(4):
-        start = datetime(2026, 11, 11, 8, tzinfo=UTC) + timedelta(weeks=week)
+        start = datetime(2026, 11, 11, 16, tzinfo=UTC) + timedelta(weeks=week)
         rows.extend(
             Observation(
                 "lot",
@@ -147,7 +176,7 @@ def test_constant_series_marks_dependence_unidentified_and_abstains(
 def test_positive_temporal_dependence_reduces_effective_sample_size() -> None:
     rows = []
     for week in range(4):
-        start = datetime(2026, 11, 11, 8, tzinfo=UTC) + timedelta(weeks=week)
+        start = datetime(2026, 11, 11, 16, tzinfo=UTC) + timedelta(weeks=week)
         for i in range(36):
             available = i % 12 < 8
             rows.append(

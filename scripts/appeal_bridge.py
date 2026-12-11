@@ -61,6 +61,15 @@ class Handler(BaseHTTPRequestHandler):
     def _trusted(self) -> bool:
         return self.headers.get("Origin") == ORIGIN and self.client_address[0] == HOST
 
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path != "/health" or self.client_address[0] != HOST:
+            self._reply(404, {"error": "not_found"})
+            return
+        self._reply(200, {
+            "status": "ok",
+            "live_transfer_enabled": os.environ.get("APPEALS_BRIDGE_LIVE_ENABLED") == "true",
+        })
+
     def do_OPTIONS(self) -> None:  # noqa: N802
         if not self._trusted() or self.path not in {"/challenge", "/launch", "/status"}:
             self.send_error(403)

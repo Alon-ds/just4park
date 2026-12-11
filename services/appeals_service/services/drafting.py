@@ -620,7 +620,11 @@ def build_drafting_input(
         violation_reason=fact_values.get("ticket.violation_reason"),
     ).kind
     category = "municipal_parking_ticket" if kind is TicketKind.PARKING else "municipal_scooter_ticket"
-    approved = active_records(category=category, on_date=today)
+    try:
+        offense_date = date.fromisoformat(fact_values["ticket.violation_date"])
+    except (KeyError, ValueError):
+        offense_date = None
+    approved = active_records(category=category, on_date=offense_date) if offense_date else []
     legal_sources = {
         record.source_id: {
             "url": record.official_url,

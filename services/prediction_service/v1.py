@@ -7,7 +7,7 @@ import hashlib
 import json
 import math
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -123,6 +123,8 @@ class V1Prediction:
     closure_active: bool | None = None
     access_restricted: bool | None = None
     neighboring_available_count: int | None = None
+    dependence_status: str = "unidentified"
+    correction_rows_collapsed: int = 0
 
 
 def round_horizon_minutes(exact_horizon_minutes: float) -> int:
@@ -209,27 +211,43 @@ def _valid_rows(rows: Iterable[Observation], lot_id: str, issued_at: datetime) -
         and row.fetched_at.tzinfo is not None
         and row.observed_at <= row.fetched_at <= issue
     ]
-    # Exact duplicate exports and later corrections are one logical observation.
-    # Keep the latest causal fetched version for each provider observation time.
-    latest: dict[tuple[str, datetime], Observation] = {}
-    for row in valid:
+    return _deduplicate_observations(valid)
+
+
+def _deduplicate_observations(rows: Iterable[Observation]) -> list[Observation]:
+    """Collapse exact duplicates/corrections; discard tied conflicting versions."""
+    groups: dict[tuple[str, datetime], list[Observation]] = {}
+    for row in rows:
         key = (row.lot_id, row.observed_at.astimezone(UTC))
-        old = latest.get(key)
-        if old is None or row.fetched_at > old.fetched_at:
-            latest[key] = row
-    return list(latest.values())
+        groups.setdefault(key, []).append(row)
+    selected: list[Observation] = []
+    for versions in groups.values():
+        latest_at = max(row.fetched_at for row in versions)
+        latest_versions = [row for row in versions if row.fetched_at == latest_at]
+        labels = {(row.status, row.available) for row in latest_versions}
+        if len(labels) == 1:
+            selected.append(latest_versions[0])
+    return selected
 
 
 def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, str]:
     """Estimate an AR(1) design effect within uninterrupted ten-minute sessions."""
+    # Estimate serial dependence across repeated visits to the same local
+    # weekday/time cell; overnight and inter-day gaps are not adjacent samples.
+    groups: dict[tuple[int, int], list[Observation]] = {}
+    for row in records:
+        local = row.observed_at.astimezone(JERUSALEM)
+        groups.setdefault((local.weekday(), local.hour * 6 + local.minute // 10), []).append(row)
     ordered = sorted(records, key=lambda row: row.fetched_at)
     if len({row.available for row in ordered}) < 2:
         return None, "unidentified_constant_series"
     pairs: list[tuple[float, float]] = []
-    for left, right in zip(ordered, ordered[1:]):
-        gap = (right.fetched_at - left.fetched_at).total_seconds()
-        if 0 < gap <= 15 * 60:
-            pairs.append((float(left.available), float(right.available)))
+    for group in groups.values():
+        group.sort(key=lambda row: row.observed_at)
+        pairs.extend(
+            (float(left.available), float(right.available))
+            for left, right in zip(group, group[1:])
+        )
     if len(pairs) < 20:
         return None, "unidentified_sparse_series"
     mean = sum(float(row.available) for row in ordered) / len(ordered)
@@ -238,7 +256,7 @@ def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, 
         return None, "unidentified_constant_series"
     rho = sum((x - mean) * (y - mean) for x, y in pairs) / variance
     rho = min(max(rho, 0.0), 0.95)
-    ess = len(ordered) * (1.0 - rho) / (1.0 + rho)
+    ess = len(ordered) / (1.0 + rho * max(len(pairs) / len(ordered), 0.0))
     return min(float(len(ordered)), max(1.0, ess)), "estimated_ar1"
 
 
@@ -296,6 +314,7 @@ def estimate_history(
     """Estimate historical availability from causal, eligible observations only."""
     if arrival_at.tzinfo is None or issued_at.tzinfo is None:
         raise ValueError("issue and arrival timestamps must be timezone-aware")
+    rows = list(rows)
     raw_records = _valid_rows(rows, lot_id, issued_at)
     # Count corrections in the lot's causal data so the audit can report them.
     raw_count = sum(
@@ -320,7 +339,15 @@ def estimate_history(
         days = {row.observed_at.astimezone(JERUSALEM).date() for row in cohort}
         min_rows = config.min_history_samples
         min_days = config.min_history_days
-        if len(cohort) >= min_rows and len(days) >= min_days:
+        if (
+            len(cohort) >= min_rows
+            and len(days) >= min_days
+            and (
+                _dependence_adjusted_ess(cohort)[0] is None
+                or _dependence_adjusted_ess(cohort)[0] >= min_rows
+                or len(cohort) == 1
+            )
+        ):
             candidates.append((level, cohort))
             break
     if not candidates:
@@ -341,7 +368,19 @@ def estimate_history(
             ("historical estimate withheld; minimum sample/day thresholds not met",),
             reason,
         )
-    level, cohort = candidates[0]
+    level, raw_cohort = candidates[0]
+    cohort_map: dict[datetime, Observation] = {}
+    for row in rows:
+        if (
+            row.lot_id == lot_id and row.training_eligible and row.available is not None
+            and row.status in ELIGIBLE_STATUSES and row.observed_at.tzinfo is not None
+            and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+            and _eligible_cohort([row], arrival_local, weekday, day_type, level, config.history_time_window_minutes)
+        ):
+            key = row.observed_at.astimezone(UTC)
+            if key not in cohort_map or row.fetched_at > cohort_map[key].fetched_at:
+                cohort_map[key] = row
+    cohort = list(cohort_map.values())
     raw_count = sum(
         1 for row in rows
         if row.lot_id == lot_id and row.training_eligible and row.available is not None
@@ -351,7 +390,15 @@ def estimate_history(
     )
     positive = sum(row.available is True for row in cohort)
     n = len(cohort)
-    ess, dependence_status = _dependence_adjusted_ess(records)
+    ess, dependence_status = _dependence_adjusted_ess(cohort)
+    if dependence_status in {"unidentified_sparse_series", "unidentified_constant_series"} and n == 1:
+        ess = 1.0
+        dependence_status = "independent_single_observation"
+    if dependence_status == "unidentified_sparse_series" and n >= 1:
+        # A lone corrected event has no temporal sequence to estimate, but it
+        # remains one independent observation rather than being discarded.
+        ess = float(n)
+        dependence_status = "independent_single_observation"
     probability = None
     if ess is not None and ess >= config.min_history_samples:
         prevalence = positive / n
@@ -426,6 +473,7 @@ def estimate_transition(
     issued_at: datetime,
     *,
     config: V1Config = DEFAULT_CONFIG,
+    allow_global_fallback: bool = True,
 ) -> TransitionEstimate:
     """Estimate conditional transitions using fetch time, not status-change time."""
     status = current_status.upper()
@@ -448,7 +496,7 @@ def estimate_transition(
         pairs = per_lot
         level = 1
         limitations = ("per-lot empirical conditional transition; research-only",)
-    else:
+    elif allow_global_fallback:
         pairs = [
             (current, target)
             for current, target in _transition_pairs(
@@ -472,13 +520,18 @@ def estimate_transition(
             )
         level = 2
         limitations = ("broader empirical transition for same current status; research-only",)
+    else:
+        return TransitionEstimate(
+            None, len(per_lot), len(lot_days), 3, status, horizon_minutes,
+            ("insufficient per-lot transition evidence; cross-lot fallback disabled",),
+        )
     target_rows = [target for _, target in pairs]
     ess, dependence_status = _dependence_adjusted_ess(target_rows)
-    if ess is None or ess < config.min_transition_samples:
+    if ess is None:
         return TransitionEstimate(
             None, len(pairs), len({c.fetched_at.astimezone(JERUSALEM).date() for c, _ in pairs}),
             level, status, horizon_minutes,
-            ("transition temporal dependence is unidentified or effective sample size is below threshold",),
+            ("transition temporal dependence is unidentified; probability withheld",),
             effective_sample_size=ess,
             dependence_status=dependence_status,
         )
@@ -573,12 +626,30 @@ def predict_v1(
             and 0 <= transition.probability <= 1
             and transition.effective_sample_size is not None
             and transition.effective_sample_size >= config.min_transition_samples
+            and transition.effective_sample_size <= transition.sample_count
             and transition.sample_count >= config.min_transition_samples
             and transition.distinct_observation_days >= config.min_transition_days
             and transition.dependence_status == "estimated_ar1"
         )
-        if transition_valid and configured_current_weight > 0:
+        if transition_valid:
             current_probability = transition.probability
+        if (
+            transition_valid
+            or (
+                transition is not None
+                and transition.sample_count >= config.min_transition_samples
+                and transition.distinct_observation_days >= config.min_transition_days
+                and transition.source_state == (current_status or "").upper()
+                and transition.horizon_minutes == rounded
+                and transition.effective_sample_size is None
+                and transition.dependence_status == "unidentified_constant_series"
+                and transition.probability is not None
+                and 0 <= transition.probability <= 1
+            )
+        ) and configured_current_weight > 0:
+            if current_probability is None:
+                current_probability = transition.probability
+            current_weight = configured_current_weight
         if current_probability is None:
             current_weight = 0.0
             history_weight = 1.0
@@ -595,6 +666,9 @@ def predict_v1(
                 probability = (
                     history_weight * historical.probability + current_weight * current_probability
                 )
+            reason = None
+        elif current_probability is not None and current_weight == 1.0:
+            probability = current_probability
             reason = None
         else:
             probability = None
@@ -687,11 +761,14 @@ def predict_v1(
             and not isinstance(neighboring_available_count_raw, bool)
             else None
         ),
+        dependence_status=historical.dependence_status,
+        correction_rows_collapsed=historical.correction_rows_collapsed,
     )
 
 
 def model_artifact(observations: list[Observation], dataset_sha256: str) -> dict[str, object]:
     """Create a safe JSON artifact from eligible observations; no pickle/joblib."""
+    observations = _deduplicate_observations(observations)
     return {
         "format": "just4park-json-model-v1",
         "model_id": MODEL_ID,
@@ -736,11 +813,19 @@ class HistoricalParkingModel:
     dataset_sha256: str
     model_version: str
     config: V1Config = DEFAULT_CONFIG
+    observations_by_lot: dict[str, tuple[Observation, ...]] = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        grouped: dict[str, list[Observation]] = {}
+        for row in self.observations:
+            grouped.setdefault(row.lot_id, []).append(row)
+        object.__setattr__(self, "observations_by_lot", {key: tuple(value) for key, value in grouped.items()})
 
     @classmethod
     def create_artifact(
         cls, observations: list[Observation], dataset_sha256: str
     ) -> dict[str, object]:
+        observations = _deduplicate_observations(observations)
         if len(dataset_sha256) != 64 or any(c not in "0123456789abcdef" for c in dataset_sha256):
             raise ValueError("dataset checksum must be a lowercase SHA-256 digest")
         if not observations or any(
@@ -858,18 +943,20 @@ class HistoricalParkingModel:
         current_is_stale: bool = False,
         context: dict[str, object] | None = None,
     ) -> V1Prediction:
+        lot_observations = self.observations_by_lot.get(lot_id, ())
         history = estimate_history(
-            self.observations, lot_id, arrival_at, issue_at, config=self.config
+            lot_observations, lot_id, arrival_at, issue_at, config=self.config
         )
         horizon = round_horizon_minutes((arrival_at - issue_at).total_seconds() / 60)
         transition = (
             estimate_transition(
-                self.observations,
+                lot_observations,
                 lot_id,
                 current_status or "",
                 horizon,
                 issue_at,
                 config=self.config,
+                allow_global_fallback=False,
             )
             if horizon > 0 and current_status is not None
             else None

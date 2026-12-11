@@ -39,6 +39,7 @@ def active_records(*, category: str, on_date: date) -> list[LegalRecord]:
         item for item in LEGAL_REGISTRY
         if item.review_status == "approved"
         and item.supported_ticket_category == category
-        and (item.effective_from is None or item.effective_from <= on_date)
-        and (item.effective_to is None or on_date <= item.effective_to)
+        and item.effective_from is not None
+        and item.effective_to is not None
+        and item.effective_from <= on_date <= item.effective_to
     ]

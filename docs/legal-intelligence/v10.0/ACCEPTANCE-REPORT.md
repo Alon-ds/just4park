@@ -15,13 +15,20 @@ Date: 2026-12-12. Scope: offline artifacts, research inventory and proposed engi
 | Argument library | 42 unique IDs; required fields present; all entries not approved; every structured source ID resolves in registry. |
 | Case library | Two full decision records, two incomplete records and two Ombudsman records remain distinguished. |
 | Reference drafts | 20 unique IDs; authored examples marked synthetic and not model output; legal review not approved. |
-| Prompt contract | Proposed prompt and schema checked against `StructuredDraftOutput`/validator field names and bounds in current source. Semantic legal entailment is not tested by this check. |
+| Prompt contract | Proposed prompt and output field names checked against current `StructuredDraftOutput`; valid/invalid contract examples structurally checked by the standalone script. Semantic legal entailment is not tested. Full JSON Schema library validation was unavailable (`jsonschema` is not installed); the package script performs explicit structural checks. |
+| Source references | 22 unique consolidated source IDs; case/argument source references resolve; relative Markdown links resolve. |
+| Release manifest | Artifact checksums verified by the standalone script; manifest self-hash excluded by design. |
 | Privacy scan | No obvious real identity number, email, phone or credential patterns found in authored V10 JSON/JSONL/text. Public originals retained as legal-source materials. |
+| Validator syntax | Python `compile()` of the standalone validator passed. |
 | Diff whitespace | `git diff --check` passed for task files at final check. |
 | Application tests | Not run; no application code changed. |
 | Live model / Bedrock | Not run. No paid call. |
 | Live municipal submission | Not run. |
 | Counsel review | Not performed; explicit approval count remains zero. |
+
+## Independent rubric and hard gates
+
+Weights retained from the project rubric: factual accuracy 25, legal accuracy 25, argument relevance 15, personalization 10, Hebrew quality 10, counterargument review 5, clarity 5, procedural compatibility 5. **No score was assigned** because no model output or qualified legal review was executed. Hard failures remain: invented facts/law/citations/deadlines, incorrect procedure, unsupported evidence, inapplicable provision, unresolved required placeholder, or privacy leakage. An aggregate score cannot override a hard failure.
 
 ## Exact legal coverage
 
@@ -43,4 +50,4 @@ Date: 2026-12-12. Scope: offline artifacts, research inventory and proposed engi
 
 ## Standalone checks
 
-Run `python3 docs/legal-intelligence/v10.0/scripts/validate_package.py`. The script is the reproducible record for JSON/JSONL parsing, split/source reference checks, hashes, approval gates and privacy patterns. It does not establish legal correctness, runtime behavior or data access control.
+Run `python3 docs/legal-intelligence/v10.0/scripts/validate_package.py`. The script is the reproducible record for JSON/JSONL parsing, split/source reference checks, output-shape examples, artifact/source hashes, approval gates and privacy patterns. A separate `py_compile` check of the validator passed. It does not establish legal correctness, runtime behavior or data access control.

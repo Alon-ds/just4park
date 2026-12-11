@@ -423,7 +423,10 @@ async def _search_v2_execute(
         constraint_messages.append(reason)
 
     # 5. Shortlist by straight-line distance before AWS routing.
-    shortlist = sorted(constrained.passed, key=lambda c: c.distance_m)[:SHORTLIST_CAP]
+    shortlist = sorted(
+        constrained.passed,
+        key=lambda c: (ranking_v2.availability_tier(c), c.distance_m, c.lot_id),
+    )[:SHORTLIST_CAP]
     lot_lookup: dict[str, PublicLot] = {canonical_id: lot for canonical_id, lot, _ in db_candidates}
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.

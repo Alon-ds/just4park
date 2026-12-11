@@ -527,7 +527,7 @@ async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     second.converse.assert_called_once()
 
 
-def test_bedrock_client_uses_bounded_timeout_and_adaptive_retry() -> None:
+def test_bedrock_client_uses_bounded_timeout_without_implicit_paid_retry() -> None:
     from unittest.mock import Mock
 
     from botocore.config import Config
@@ -547,7 +547,7 @@ def test_bedrock_client_uses_bounded_timeout_and_adaptive_retry() -> None:
     assert isinstance(config, Config)
     assert config.connect_timeout == 5
     assert config.read_timeout == 60
-    assert config.retries == {"total_max_attempts": 3, "mode": "adaptive"}
+    assert config.retries == {"total_max_attempts": 1, "mode": "standard"}
 
 
 async def test_concurrent_expired_bedrock_requests_share_one_refresh(

@@ -472,7 +472,7 @@ def test_drafting_input_only_contains_approved_applicable_sources(monkeypatch) -
             [
                 legal_registry.LegalRecord(
                     "approved-tlv", "https://city.example/law", "Tel Aviv-Yafo",
-                    "municipal_parking_ticket", None, None, "", TODAY, "approved",
+                    "municipal_parking_ticket", date(2026, 1, 1), date(2026, 12, 31), "", TODAY, "approved",
                     verified_text="סעיף 12 מסדיר את הנושא.",
                 ),
                 legal_registry.LegalRecord(
@@ -481,13 +481,40 @@ def test_drafting_input_only_contains_approved_applicable_sources(monkeypatch) -
                 ),
                 legal_registry.LegalRecord(
                     "approved-other", "https://elsewhere.example/law", "Jerusalem",
-                    "municipal_parking_ticket", None, None, None, TODAY, "approved",
+                    "municipal_parking_ticket", date(2026, 1, 1), date(2026, 12, 31), None, TODAY, "approved",
                 ),
             ]
         ),
     )
     payload = drafting.build_drafting_input(confirmed(), "paid", FACTS, {}, TODAY)
     assert set(payload.legal_sources) == {"approved-tlv"}
+
+
+def test_legal_sources_use_ticket_date_not_generation_date(monkeypatch) -> None:
+    from services.appeals_service.services import legal_registry
+
+    monkeypatch.setattr(legal_registry, "LEGAL_REGISTRY", (
+        legal_registry.LegalRecord(
+            "later-law", "https://city.example/later", "Tel Aviv-Yafo",
+            "municipal_parking_ticket", date(2026, 11, 25), date(2026, 12, 31),
+            "12", TODAY, "approved", verified_text="מאוחר למועד האירוע.",
+        ),
+        legal_registry.LegalRecord(
+            "event-law", "https://city.example/event", "Tel Aviv-Yafo",
+            "municipal_parking_ticket", date(2026, 11, 1), date(2026, 11, 21),
+            "11", TODAY, "approved", verified_text="בתוקף במועד האירוע.",
+        ),
+        legal_registry.LegalRecord(
+            "undated-law", "https://city.example/undated", "Tel Aviv-Yafo",
+            "municipal_parking_ticket", None, None,
+            "10", TODAY, "approved", verified_text="טווח תחולה לא אומת.",
+        ),
+    ))
+    payload = drafting.build_drafting_input(confirmed(), "paid", FACTS, {}, TODAY)
+    assert set(payload.legal_sources) == {"event-law"}
+    missing_date = confirmed()
+    missing_date["violation_date"]["value"] = None
+    assert drafting.build_drafting_input(missing_date, "paid", FACTS, {}, TODAY).legal_sources == {}
 
 
 def test_approved_statutory_citation_must_match_registry_section(monkeypatch) -> None:
@@ -499,7 +526,7 @@ def test_approved_statutory_citation_must_match_registry_section(monkeypatch) ->
         (
             legal_registry.LegalRecord(
                 "approved-tlv", "https://city.example/law", "Tel Aviv-Yafo",
-                "municipal_parking_ticket", None, None, "12", TODAY, "approved",
+                "municipal_parking_ticket", date(2026, 1, 1), date(2026, 12, 31), "12", TODAY, "approved",
                 verified_text="סעיף 12 מסדיר את הנושא.",
             ),
         ),
@@ -865,7 +892,11 @@ def test_sonnet_5_model_selection_and_budget_are_explicit(monkeypatch, tmp_path)
 
     def fake_urlopen(request, timeout):
         assert timeout == 10
-        assert json.loads(request.data)["model"] == "anthropic.claude-sonnet-5"
+        payload = json.loads(request.data)
+        assert payload["model"] == "anthropic.claude-sonnet-5"
+        assert payload["messages"][0]["content"] == [
+            {"type": "text", "text": "synthetic case"}
+        ]
         return FakeResponse()
 
     monkeypatch.setattr(boto3, "Session", FakeSession)

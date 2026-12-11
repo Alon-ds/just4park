@@ -133,7 +133,7 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
-        {isExperimentalPreview && showProbability && (
+        {isExperimentalPreview && (
           <p className="warning-text small">{he.lot.experimentalPreview}</p>
         )}
         {prediction?.validated_for_production && prediction.predicted_status !== "UNKNOWN" && (
@@ -142,21 +142,15 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           </p>
         )}
         {prediction && (
-          <p className="muted small">
-            {he.lot.forecastReliability}: {he.lot.reliability[prediction.reliability]}
-          </p>
-        )}
-        {prediction?.model_version && (
-          <p className="muted small">{he.lot.modelVersion}: {prediction.model_version}</p>
-        )}
-        {prediction?.unavailable_reason && (
-          <p className="muted small">{he.lot.predictionReason}: {prediction.unavailable_reason}</p>
-        )}
-        {prediction && prediction.limitations.length > 0 && (
-          <div className="warning-text small">
-            <strong>{he.lot.predictionLimitations}</strong>
-            <ul>{prediction.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
-          </div>
+          <details className="prediction-diagnostics">
+            <summary>{he.lot.researchDiagnostics}</summary>
+            <div className="muted small">
+              <p>{he.lot.forecastReliability}: {he.lot.reliability[prediction.reliability]}</p>
+              {prediction.model_version && <p>{he.lot.modelVersion}: {prediction.model_version}</p>}
+              {prediction.unavailable_reason && <p>{he.lot.predictionReason}: {prediction.unavailable_reason}</p>}
+              {prediction.limitations.length > 0 && <><strong>{he.lot.predictionLimitations}</strong><ul>{prediction.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul></>}
+            </div>
+          </details>
         )}
         {hasVerifiedForecastFactors && (
           <>
