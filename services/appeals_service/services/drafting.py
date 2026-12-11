@@ -55,6 +55,10 @@ class QuestionnaireField:
 
 
 _YES_NO = ("yes", "no")
+PARKING_ONLY_GROUNDS = frozenset({
+    "paid", "permit", "breakdown", "app_failure", "replacement_vehicle",
+    "special_entitlement", "signage_unclear", "emergency",
+})
 QUESTIONNAIRES: dict[str, tuple[QuestionnaireField, ...]] = {
     "paid": (
         QuestionnaireField("paid", "האם שולמה חניה?", "choice", _YES_NO),
@@ -316,8 +320,7 @@ def review(
     selected_grounds = grounds or ([ground] if ground else [])
     if not selected_grounds and (user_facts or "").strip():
         selected_grounds = ["other"]
-    parking_only = {"paid", "permit", "breakdown", "app_failure", "replacement_vehicle", "special_entitlement", "signage_unclear", "emergency"}
-    if classification.kind in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL} and set(selected_grounds) & parking_only:
+    if classification.kind in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL} and set(selected_grounds) & PARKING_ONLY_GROUNDS:
         questions.append(Question("ground:parking_only", "נבחר נימוק שמתייחס לחניה. יש לבחור נימוק מתאים לדוח העירוני או לתאר את המקרה במילים שלך.", True))
     if not selected_grounds or any(key not in GROUNDS for key in selected_grounds):
         questions.append(

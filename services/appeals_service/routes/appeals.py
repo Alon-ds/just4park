@@ -138,7 +138,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         responses=(appeal.answers or {}).get("responses", {}),
         case_summary=drafting.case_summary(
             appeal.user_facts,
-            (appeal.answers or {}).get("responses", {}),
+            (appeal.answers or {}).get("responses", {})
+            if classification.kind.value == "regular_parking_ticket" else {},
         ),
         review=ReviewOut(
             deadline=DeadlineOut(

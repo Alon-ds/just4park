@@ -12,6 +12,7 @@ import asyncio
 import hashlib
 import json
 import os
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,10 +20,9 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from sqlalchemy import select, update
-from sqlalchemy.engine import make_url
+from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from scripts.database_target_guard import LOCAL_HOSTS
 from services.public_lots_service.services.tariff_repository import _fingerprint, upsert_tariff
 from services.shared.config import settings
 from services.shared.models import ParkingTariff, PublicLot
@@ -190,7 +190,13 @@ def prepare_estimate_batch(
         raise ValueError("hourly estimate dataset currency must be ILS")
     if payload.get("timezone", SOURCE_TIMEZONE) != SOURCE_TIMEZONE:
         raise ValueError("hourly estimate dataset timezone must be Asia/Jerusalem")
-    rows = payload.get("records", payload.get("lots"))
+    rows = payload.get("records")
+    if not isinstance(rows, list) or (rows and not any(
+        isinstance(item, dict)
+        and ("hourly_prices" in item or "hourly_estimates_1h_entry" in item)
+        for item in rows
+    )):
+        rows = payload.get("lots")
     if not isinstance(rows, list) or not rows:
         raise ValueError("hourly estimate dataset has no records")
     if expected_count is not None and len(rows) != expected_count:
@@ -234,7 +240,7 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
     """Fail closed unless the DB matches the explicitly selected target."""
     from sqlalchemy import text
 
-    url = make_url(settings.DATABASE_URL)
+    url = _target_database_url(target)
     row = connection.execute(
         text(
             """SELECT current_database(), current_user, inet_server_addr()::text,
@@ -323,6 +329,35 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
     }
 
 
+def _target_database_url(target: str) -> URL:
+    if target == "test":
+        database_url = os.environ.get("TEST_DATABASE_URL", "")
+        if not database_url:
+            raise RuntimeError("TEST_DATABASE_URL is not configured")
+        return make_url(database_url)
+    if target == "rds":
+        username, password = os.environ.get("PGUSER"), os.environ.get("PGPASSWORD")
+        if not username or not password:
+            raise RuntimeError("RDS dry-run requires PGUSER and PGPASSWORD via asm-exec")
+        return URL.create(
+            "postgresql+asyncpg",
+            username=username,
+            password=password,
+            host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
+            port=5432,
+            database="just4park",
+            query={"ssl": "require"},
+        )
+    raise ValueError("target must be 'test' or 'rds'")
+
+
+def _target_engine(target: str):
+    return create_async_engine(
+        _target_database_url(target),
+        pool_pre_ping=True,
+    )
+
+
 async def preview_batch(
     batch: EstimateBatch,
     *,
@@ -331,6 +366,9 @@ async def preview_batch(
 ) -> dict[str, Any]:
     async with session_factory() as session:
         async with session.begin():
+            from sqlalchemy import text
+
+            await session.execute(text("SET TRANSACTION READ ONLY"))
             identity = await session.run_sync(_validate_database_connection, target=target)
             ids = [record.lot_id for record in batch.records]
             lot_ids = set((await session.scalars(select(PublicLot.id).where(PublicLot.id.in_(ids)))).all())
@@ -347,6 +385,7 @@ async def preview_batch(
                 record.lot_id for record in records if record.verification_status == "unverified"
             }
             current_version_conflicts = sorted(set(ids) & unverified_lots)
+            existing_by_status = Counter(record.verification_status for record in records)
             report = {
                 "batch_id": batch.batch_id,
                 "source_sha256": batch.source_sha256,
@@ -359,6 +398,7 @@ async def preview_batch(
                 "records_to_skip_existing_fingerprint": len(batch.records) - len(inserted),
                 "records_with_missing_lot_id": unmatched,
                 "existing_verified_records_preserved": len(verified_lots),
+                "existing_tariff_records_by_status": dict(sorted(existing_by_status.items())),
                 "lots_with_other_unverified_evidence": current_version_conflicts,
                 "conflicts": [
                     {
@@ -384,7 +424,7 @@ async def apply_batch(
     if session_factory is None:
         if target == "rds":
             raise RuntimeError("live RDS writes must be run by the database owner after plan approval")
-        engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        engine = _target_engine(target)
         session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     else:
         engine = None
@@ -437,7 +477,7 @@ async def _change_batch_status(
     if session_factory is None:
         if target == "rds":
             raise RuntimeError("live RDS writes must be run by the database owner after plan approval")
-        engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+        engine = _target_engine(target)
         session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     else:
         engine = None
@@ -482,7 +522,7 @@ async def _run(args: argparse.Namespace) -> None:
         print(json.dumps({"restored": await restore_batch(args.batch_id, target=args.target)}))
         return
 
-    engine = create_async_engine(settings.DATABASE_URL, pool_pre_ping=True)
+    engine = _target_engine(args.target)
     factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     try:
         if args.apply:
@@ -490,6 +530,12 @@ async def _run(args: argparse.Namespace) -> None:
             print(json.dumps({"batch_id": result.batch_id, "inserted": result.inserted, "skipped_existing": result.skipped_existing, "mode": "apply"}, ensure_ascii=False))
         else:
             report = await preview_batch(batch, session_factory=factory, target=args.target)
+            if args.report_json:
+                args.report_json.parent.mkdir(parents=True, exist_ok=True)
+                args.report_json.write_text(
+                    json.dumps(report, ensure_ascii=False, indent=2) + "\n",
+                    encoding="utf-8",
+                )
             print(json.dumps(report, ensure_ascii=False, indent=2))
     finally:
         await engine.dispose()
@@ -502,6 +548,7 @@ def main() -> None:
     parser.add_argument("--apply", action="store_true", help="write only when input explicitly has apply_allowed=true")
     parser.add_argument("--action", choices=("preview", "retire", "restore"), default="preview")
     parser.add_argument("--batch-id", help="deterministic batch ID for retire/restore")
+    parser.add_argument("--report-json", type=Path, help="write the read-only dry-run report")
     args = parser.parse_args()
     if args.action in {"retire", "restore"} and not args.batch_id:
         parser.error("--batch-id is required for retire/restore")

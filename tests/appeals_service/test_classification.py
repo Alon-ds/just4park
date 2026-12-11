@@ -99,6 +99,11 @@ def test_authority_route_guard_accepts_only_tel_aviv_parking() -> None:
         authority="tel_aviv",
         fields={"violation_reason": {"value": "דוח משטרה"}},
     )
+    tel_aviv_scooter_ticket = SimpleNamespace(
+        authority="tel_aviv",
+        fields={"violation_reason": {"value": "רכיבה על קורקינט במדרכה"}},
+    )
 
     assert authority_route_supported(municipal_parking) is True
     assert authority_route_supported(tel_aviv_police_ticket) is False
+    assert authority_route_supported(tel_aviv_scooter_ticket) is False

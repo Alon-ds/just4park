@@ -1,7 +1,7 @@
 from datetime import UTC, date, datetime
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from scripts.import_tariff_hourly_estimates import (
     EstimateBatch,
@@ -11,6 +11,7 @@ from scripts.import_tariff_hourly_estimates import (
     retire_batch,
     restore_batch,
 )
+from scripts import import_tariff_hourly_estimates as importer
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
 
@@ -132,3 +133,38 @@ async def test_retire_and_restore_only_affect_the_import_batch(db_session) -> No
     async with session_factory() as check:
         statuses = list((await check.scalars(select(ParkingTariff.verification_status))).all())
     assert statuses == ["unverified"]
+
+
+@pytest.mark.asyncio
+async def test_failed_batch_rolls_back_every_estimate(db_session, monkeypatch) -> None:
+    lot_ids = ("tlv_12", "tlv_13")
+    for lot_id in lot_ids:
+        db_session.add(PublicLot(id=lot_id, source_id=lot_id.removeprefix("tlv_"), name=lot_id, lat=32.0, lon=34.0))
+    await db_session.commit()
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    session_factory = async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False)
+    payload = _payload()
+    payload["records"].append({**payload["records"][0], "lot_id": "tlv_13"})
+    batch = prepare_estimate_batch(payload, source_bytes=b"rollback source", expected_count=2)
+    approved_for_test = EstimateBatch(
+        batch_id=batch.batch_id, source_sha256=batch.source_sha256,
+        input_path=batch.input_path, apply_allowed=True, records=batch.records,
+    )
+    real_upsert = importer.upsert_tariff
+    calls = 0
+
+    async def fail_second(session, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("injected second-record failure")
+        return await real_upsert(session, **kwargs)
+
+    monkeypatch.setattr(importer, "upsert_tariff", fail_second)
+    with pytest.raises(RuntimeError, match="injected second-record failure"):
+        await apply_batch(approved_for_test, session_factory=session_factory)
+
+    async with session_factory() as check:
+        count = await check.scalar(select(func.count()).select_from(ParkingTariff))
+    assert count == 0

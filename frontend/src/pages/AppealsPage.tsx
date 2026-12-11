@@ -31,9 +31,12 @@ const APPLICANT_FIELDS = [
 ] as const;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const NON_PARKING_GROUNDS = new Set(["not_committed", "markings_conflict", "details_error", "officer_instruction", "inspector_conduct", "media_evidence", "exceptional", "other"]);
+const PARKING_ONLY_GROUNDS = new Set(["paid", "permit", "breakdown", "app_failure", "replacement_vehicle", "special_entitlement", "signage_unclear", "emergency"]);
 
 function relevantGroundKeys(keys: string[], isParking: boolean): string[] {
-  return isParking ? keys : keys.filter((key) => NON_PARKING_GROUNDS.has(key));
+  if (isParking) return keys;
+  if (keys.some((key) => PARKING_ONLY_GROUNDS.has(key))) return [];
+  return keys.filter((key) => NON_PARKING_GROUNDS.has(key));
 }
 
 function newKey(): string {
@@ -247,6 +250,7 @@ export function AppealsPage() {
           meta={meta}
           busy={busy}
           run={run}
+          onProgress={setAppeal}
           onClose={() => {
             setAppeal(null);
             void loadList();
@@ -262,10 +266,11 @@ interface FlowProps {
   meta: AppealsMeta;
   busy: boolean;
   run: (fn: () => Promise<Appeal | void>) => Promise<void>;
+  onProgress?: (appeal: Appeal) => void;
   onClose: () => void;
 }
 
-function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
+function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps) {
   const locked = appeal.status === "submitted_by_user" || appeal.status === "cancelled";
   const fieldsConfirmed = !["uploaded", "extracted"].includes(appeal.status);
   const completedStage = appeal.draft?.approved ? 4 : appeal.draft ? 3 : fieldsConfirmed ? 2 : 1;
@@ -318,8 +323,8 @@ function AppealFlow({ appeal, meta, busy, run, onClose }: FlowProps) {
               <button type="button" disabled={locked} onClick={() => setStage(2)}>אישור הפרטים והמשך</button>
             </section>
           ))}
-          {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} />}
-          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} />}
+          {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} />}
+          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} onProgress={onProgress} />}
           {stage === 4 && appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
         </main>
         <aside className="appeals-sidebar" aria-label="סיכום הדוח" hidden={stage === 1}>
@@ -590,17 +595,20 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   );
 }
 
-function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
+function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, "onClose">) {
   const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
+  const oldGrounds = appeal.grounds ?? (appeal.ground ? [appeal.ground] : []);
+  const hasLegacyGrounds = !isParking && oldGrounds.some((key) => PARKING_ONLY_GROUNDS.has(key));
   const [grounds, setGrounds] = useState<string[]>(relevantGroundKeys(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []), isParking));
   const [facts, setFacts] = useState(appeal.facts ?? "");
-  const [evidence, setEvidence] = useState(appeal.evidence ?? "");
-  const [responses, setResponses] = useState<Record<string, string>>(appeal.responses ?? {});
+  const [evidence, setEvidence] = useState(isParking ? appeal.evidence ?? "" : "");
+  const [responses, setResponses] = useState<Record<string, string>>(isParking ? appeal.responses ?? {} : {});
+  const [draftError, setDraftError] = useState<string | null>(null);
   useEffect(() => {
     setGrounds(relevantGroundKeys(appeal.grounds ?? (appeal.ground ? [appeal.ground] : []), isParking));
     setFacts(appeal.facts ?? "");
-    setEvidence(appeal.evidence ?? "");
-    setResponses(appeal.responses ?? {});
+    setEvidence(isParking ? appeal.evidence ?? "" : "");
+    setResponses(isParking ? appeal.responses ?? {} : {});
   }, [appeal.id, appeal.ground, appeal.grounds, appeal.facts, appeal.evidence, appeal.responses, isParking]);
   const rv = appeal.review;
   const suggestedKeys = isParking
@@ -644,14 +652,23 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
           </ul>
         </div>
       )}
+      {hasLegacyGrounds && <p className="note" role="status">נימוקים ותשובות ישנים אינם מתאימים לדוח הזה. לחיצה על ״שמור וצור נוסח ערעור״ תשמור אותם בהיסטוריה ותיצור נוסח מההסבר שלך בלבד. אם ברצונך להוסיף טענה על התנהלות הפקח, בחר אותה מחדש.</p>}
+      {draftError && <p className="error" role="alert">{draftError}</p>}
       <form
         className="stack"
         onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
+            setDraftError(null);
             const updated = await appealsApi.updateAnswers(appeal.id, answersPayload());
+            onProgress?.(updated);
             if (!updated.review.can_draft) return updated;
-            return appealsApi.createDraft(appeal.id, meta.drafting_provider ?? "deterministic");
+            try {
+              return await appealsApi.createDraft(appeal.id, meta.drafting_provider ?? "deterministic");
+            } catch {
+              setDraftError("התשובות נשמרו, אך יצירת הנוסח נכשלה. בדוק את הפרטים ונסה שוב.");
+              return updated;
+            }
           });
         }}
       >
@@ -731,7 +748,7 @@ function QuestionsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) 
   );
 }
 
-function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
+function DraftStep({ appeal, busy, run, onProgress }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
   const generationProvider = draft.generation_metadata?.provider;
   const generationStatus = draft.edited_by_user || draft.generation_metadata?.edited_by_user
@@ -751,7 +768,14 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   });
   const [copyMsg, setCopyMsg] = useState<string | null>(null);
   const [autoSaved, setAutoSaved] = useState(false);
-  useEffect(() => setBody(draft.body), [draft.id, draft.body]);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const displayedDraftId = useRef(draft.id);
+  useEffect(() => {
+    if (displayedDraftId.current !== draft.id) {
+      displayedDraftId.current = draft.id;
+      setBody(draft.body);
+    }
+  }, [draft.id, draft.body]);
   const dirty = body !== draft.body;
 
   useEffect(() => {
@@ -790,6 +814,7 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         <p className="warning" key={`${index}-${warning}`} role="status">{warning}</p>
       ))}
       <p className="muted small">{t.draftHint}{autoSaved && <> · {t.autoSaved}</>}</p>
+      {draftError && <p className="error" role="alert">{draftError}</p>}
       <textarea
         aria-label={t.stepDraft}
         className="letter"
@@ -804,7 +829,7 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         </p>
       )}
       <div className="booking-actions">
-        <button type="button" disabled={busy || !dirty} onClick={() => run(() => appealsApi.editDraft(appeal.id, body))}>
+        <button type="button" className="secondary" disabled={busy || !dirty} onClick={() => void run(() => appealsApi.editDraft(appeal.id, body))}>
           {t.saveDraft}
         </button>
         <button
@@ -817,8 +842,22 @@ function DraftStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         </button>
         <button
           type="button"
-          disabled={busy || dirty || draft.approved || (draft.unfilled_placeholders ?? []).length > 0}
-          onClick={() => run(() => appealsApi.approve(appeal.id, draft.id, draft.text_hash))}
+          disabled={busy || (!dirty && draft.approved) || (!dirty && (draft.unfilled_placeholders ?? []).length > 0)}
+          onClick={() => void run(async () => {
+            setDraftError(null);
+            let latest: Appeal = appeal;
+            try {
+              if (dirty) {
+                latest = await appealsApi.editDraft(appeal.id, body);
+                onProgress?.(latest);
+              }
+              if (!latest.draft) throw new Error("draft_missing");
+              return await appealsApi.approve(appeal.id, latest.draft.id, latest.draft.text_hash);
+            } catch {
+              setDraftError("לא ניתן לאשר את הנוסח. השינויים שנשמרו נשארו בטיוטה; בדוק את הגרסה האחרונה ונסה שוב.");
+              return latest;
+            }
+          })}
         >
           {t.approve}
         </button>
@@ -867,6 +906,8 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   return (
     <div className="card stack">
       <h2>{t.stepSend}</h2>
+      <p className="success" role="status">נוסח הערעור אושר ונשמר.</p>
+      <pre className="letter" data-testid="approved-draft">{draft.body}</pre>
       <p className="note">{isParking ? t.sendIntro : "נוסח הערעור מוכן לבדיקה. פתח את טופס הדוחות העירוניים, בחר את סוג הפנייה המתאים לדוח ושלח בעצמך."}</p>
       <p className="label">עיריית תל אביב-יפו</p>
       {(isParking || isMunicipal) && <a href={routeUrl} target="_blank" rel="noreferrer">

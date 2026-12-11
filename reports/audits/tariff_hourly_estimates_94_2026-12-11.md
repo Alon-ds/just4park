@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-The supplied review JSON contains 94 lot records but no hourly rate grid. A separate copy now includes 24 estimated prices per lot for a one-hour stay beginning in each Asia/Jerusalem clock hour. Explicit numeric rates and source summaries are expanded into hourly estimates. For the two records without numeric rates, the amount is interpolated from the nearest numerically ordered lot records, as authorized by the owner.
+The supplied review JSON contains 94 lot records but no hourly rate grid. A separate copy now includes 24 estimated prices per lot for a one-hour stay beginning in each Asia/Jerusalem clock hour. Explicit numeric rates and source summaries are expanded into hourly estimates. For records without numeric rates, the amount is estimated from nearby numeric lot IDs. The explicit-free candidates are excluded when interpolating the signage-only `tlv_2037` record, so a missing price is not converted to an apparent free rate.
 
 These values are estimates only. They do not establish actual operator prices, operating hours, weekend/holiday applicability, eligibility, or entry/exit billing behavior. They are not importable tariff rules. The source JSON remains unchanged and `apply_allowed` remains false.
 

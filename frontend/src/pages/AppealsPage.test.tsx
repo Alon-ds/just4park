@@ -357,6 +357,51 @@ describe("AppealsPage", () => {
     expect(api.createDraft).toHaveBeenCalledOnce();
   });
 
+  it("resolves legacy parking and inspector answers before scooter drafting and retries a failed draft", async () => {
+    const legacy: Appeal = {
+      ...extracted,
+      status: "confirmed",
+      fields: { ...extracted.fields, violation_reason: field("רכיבה על קורקינט במדרכה") },
+      classification: {
+        status: "classified", kind: "scooter_ticket", candidates: ["scooter_ticket"],
+        normalized_authority: "tel_aviv", conflicts: [], evidence: [],
+        provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null,
+      },
+      ground: "signage_unclear",
+      grounds: ["signage_unclear", "inspector_conduct"],
+      facts: "ההבחנה בין השבילים לא הייתה ברורה לי.",
+      responses: { sign_visible: "yes", conduct_observed: "לא ראיתי" },
+      review: { ...extracted.review, questions: [{ key: "ground:parking_only", text: "נימוק חניה ישן", blocking: true }] },
+    };
+    await openWith(legacy);
+    expect(screen.getByText(/נימוקים ותשובות ישנים אינם מתאימים/)).toBeInTheDocument();
+    const updated = { ...legacy, ground: "other", grounds: ["other"], responses: {}, review: { ...legacy.review, questions: [], can_draft: true } };
+    api.updateAnswers.mockResolvedValue(updated);
+    api.createDraft.mockRejectedValueOnce(new Error("synthetic failure")).mockResolvedValueOnce({ ...updated, status: "drafted", draft: drafted.draft });
+    await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
+    expect(api.updateAnswers).toHaveBeenCalledWith("ap1", expect.objectContaining({ grounds: [], responses: {}, evidence: "" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("התשובות נשמרו");
+    expect(screen.getByDisplayValue("ההבחנה בין השבילים לא הייתה ברורה לי.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: t.makeDraft }));
+    expect(api.createDraft).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("textbox", { name: t.stepDraft })).toBeInTheDocument();
+  });
+
+  it("saves the edited draft then approves its latest hash and opens step four", async () => {
+    await openWith(drafted);
+    const editedDraft = { ...drafted.draft!, id: "d2", version: 2, body: "נוסח מתוקן סינתטי לבדיקה בלבד.", text_hash: "b".repeat(64), edited_by_user: true };
+    api.editDraft.mockResolvedValue({ ...drafted, draft: editedDraft });
+    api.approve.mockResolvedValue({ ...drafted, status: "approved", draft: { ...editedDraft, approved: true } });
+    const box = screen.getByRole("textbox", { name: t.stepDraft });
+    await userEvent.clear(box);
+    await userEvent.type(box, editedDraft.body);
+    await userEvent.click(screen.getByRole("button", { name: t.approve }));
+    expect(api.editDraft).toHaveBeenCalledWith("ap1", editedDraft.body);
+    expect(api.approve).toHaveBeenCalledWith("ap1", "d2", "b".repeat(64));
+    expect(await screen.findByTestId("approved-draft")).toHaveTextContent(editedDraft.body);
+    expect(screen.getByRole("link", { name: /טופס ביטול דוח חניה/ })).toBeInTheDocument();
+  });
+
   it("routes an approved scooter appeal to municipal enforcement without live autofill", async () => {
     await openWith({
       ...approved,

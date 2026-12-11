@@ -2,7 +2,7 @@
   "source_file": "/Users/alon/Downloads/just4park_tariff_review_94(2).json",
   "source_sha256": "d896e997bb78d903bb95becf7c23b0323832d8c1c0967ef8fff70037b6931958",
   "generated_file": "/Users/alon/Downloads/just4park_tariff_review_94(2)_completed_estimates.json",
-  "generated_sha256": "26e4c9ad41c62783137cb65beeddc44cdb15146c7c651fb5200f5cee30bf0c37",
+  "generated_sha256": "358e1340ff102ab62c6027b328e9a8aad45f2c54990fc02d9c8df28fdc1b32a0",
   "records": 94,
   "hours_per_record": 24,
   "total_hour_slots": 2256,
@@ -7016,7 +7016,7 @@
       "previous_status": "UNKNOWN",
       "proposed_status": "estimated_hourly_profile",
       "verification_status": "unverified",
-      "rate_basis": "linear_neighbor_interpolation",
+      "rate_basis": "linear_interpolation_excluding_explicit_free_candidates",
       "hours_covered": 24,
       "missing_hour_slots": 0,
       "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=133",
@@ -7025,171 +7025,171 @@
       "hourly_prices": [
         {
           "hour": 0,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 1,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 2,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 3,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 4,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 5,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 6,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 7,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 8,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 9,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 10,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 11,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 12,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 13,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 14,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 15,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 16,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 17,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 18,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 19,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 20,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 21,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 22,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         },
         {
           "hour": 23,
-          "amount_agorot": 0,
+          "amount_agorot": 4400,
           "currency": "ILS",
           "status": "estimated",
-          "basis": "single published rate or conservative one-hour-entry proxy"
+          "basis": "interpolated from nearest non-free pricing candidate; lot source has no numeric price"
         }
       ]
     },

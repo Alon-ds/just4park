@@ -114,7 +114,7 @@ def apply_location_authority_rule(appeal: Appeal) -> bool:
 
 def authority_route_supported(appeal: Appeal) -> bool:
     """Only a positively classified Tel Aviv municipal parking ticket may use the portal route."""
-    from services.appeals_service.services.classification import classify_ticket
+    from services.appeals_service.services.classification import TicketKind, classify_ticket
 
     fields = appeal.fields or {}
 
@@ -122,13 +122,14 @@ def authority_route_supported(appeal: Appeal) -> bool:
         value = (fields.get(name) or {}).get("value")
         return value if isinstance(value, str) else None
 
-    return classify_ticket(
+    classification = classify_ticket(
         authority=appeal.authority,
         violation_reason=field_value("violation_reason"),
         offense_code=field_value("violation_code"),
         inspector_note=field_value("inspector_note"),
         location=field_value("location"),
-    ).supported
+    )
+    return classification.supported and classification.kind == TicketKind.PARKING
 
 
 async def create_from_upload(
@@ -296,11 +297,28 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
 
 async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpdate) -> Appeal:
     _require_editable(appeal)
+    from services.appeals_service.services.classification import TicketKind, classify_ticket
+
+    fields = appeal.fields or {}
+    classification = classify_ticket(
+        authority=appeal.authority,
+        violation_reason=(fields.get("violation_reason") or {}).get("value"),
+        offense_code=(fields.get("violation_code") or {}).get("value"),
+        inspector_note=(fields.get("inspector_note") or {}).get("value"),
+    )
+    is_municipal_riding = classification.kind in {
+        TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL,
+    }
     selected = list(dict.fromkeys(body.grounds or ([body.ground] if body.ground else [])))
     if not selected and body.facts.strip():
         selected = ["other"]
     if not selected or set(selected) - set(GROUNDS):
         raise AppError(VALIDATION, "Unknown ground", 422, {"allowed": sorted(GROUNDS)})
+    if is_municipal_riding and set(selected) & drafting.PARKING_ONLY_GROUNDS:
+        raise AppError(
+            VALIDATION, "Parking ground is not applicable to this ticket", 422,
+            {"field": "grounds"},
+        )
     allowed = {item.key: item for group in drafting.QUESTIONNAIRES.values() for item in group}
     if set(body.responses) - set(allowed):
         raise AppError(VALIDATION, "Unknown questionnaire field", 422)
@@ -311,21 +329,38 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
         ):
             raise AppError(VALIDATION, "Invalid questionnaire answer", 422, {"field": key})
     previous_answers = appeal.answers or {}
+    active_responses = {} if is_municipal_riding else {
+        key: value for key, value in body.responses.items()
+        if key in {item.key for ground in selected for item in drafting.QUESTIONNAIRES.get(ground, ())}
+    }
+    active_evidence = "" if is_municipal_riding else body.evidence.strip()
+    legacy_answers = previous_answers.get("legacy_answers")
+    if is_municipal_riding and legacy_answers is None and (
+        previous_answers.get("responses") or previous_answers.get("grounds")
+    ):
+        legacy_answers = {
+            "ground": appeal.ground,
+            "grounds": previous_answers.get("grounds"),
+            "responses": previous_answers.get("responses"),
+            "evidence": previous_answers.get("evidence"),
+        }
     changed_facts = (
         appeal.ground != selected[0]
         or previous_answers.get("grounds", [appeal.ground] if appeal.ground else []) != selected
         or (appeal.user_facts or "") != body.facts
-        or str(previous_answers.get("evidence") or "") != body.evidence.strip()
-        or (previous_answers.get("responses") or {}) != body.responses
+        or str(previous_answers.get("evidence") or "") != active_evidence
+        or (previous_answers.get("responses") or {}) != active_responses
     )
     appeal.ground = selected[0]
     appeal.user_facts = body.facts or None
     appeal.answers = {
         **(appeal.answers or {}),
         "grounds": selected,
-        "evidence": body.evidence.strip(),
-        "responses": body.responses,
+        "evidence": active_evidence,
+        "responses": active_responses,
     }
+    if legacy_answers is not None:
+        appeal.answers["legacy_answers"] = legacy_answers
     if changed_facts and appeal.status in (
         AppealStatus.DRAFTED, AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT,
     ):

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import html
+import uuid
 from datetime import timedelta
 
 import httpx
@@ -654,6 +655,64 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
     assert "שביל האופניים למעבר הולכי הרגל" in body
     assert "דוח חניה" not in body
     assert drafted.json()["draft"]["generation_metadata"]["provider"] == "deterministic"
+    first = drafted.json()["draft"]
+    edited = await client.put(
+        f"/v1/appeals/{aid}/drafts/current",
+        json={"body": body + "\nאבקש לבחון את התיאור שמסרתי."},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["draft"]["version"] == first["version"] + 1
+    assert edited.json()["draft"]["approved"] is False
+    stale = await client.post(
+        f"/v1/appeals/{aid}/approve",
+        json={"draft_id": first["id"], "text_hash": first["text_hash"]},
+    )
+    assert stale.status_code == 409
+    latest = edited.json()["draft"]
+    approved = await client.post(
+        f"/v1/appeals/{aid}/approve",
+        json={"draft_id": latest["id"], "text_hash": latest["text_hash"]},
+    )
+    assert approved.status_code == 200
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["draft"]["approved"] is True
+    refreshed = await client.get(f"/v1/appeals/{aid}")
+    assert refreshed.json()["draft"]["text_hash"] == latest["text_hash"]
+    assert refreshed.json()["status"] == "approved"
+    authority_autofill = await client.post(
+        f"/v1/appeals/{aid}/autofill",
+        json={"text_hash": latest["text_hash"], "target": "authority", "confirm": True},
+    )
+    assert authority_autofill.status_code == 409
+
+
+async def test_legacy_parking_answers_are_archived_not_drafted_for_scooter(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor, db_session: AsyncSession
+) -> None:
+    aid = (await upload(client)).json()["id"]
+    assert (await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)).status_code == 200
+    assert (await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)).status_code == 200
+    scooter_fields = {**FIELDS_BODY, "violation_reason": "רכיבה על קורקינט במדרכה", "vehicle_plate": None}
+    before = await client.put(f"/v1/appeals/{aid}/fields", json=scooter_fields)
+    assert "ground:parking_only" in {q["key"] for q in before.json()["review"]["questions"]}
+    facts = "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי."
+    saved = await client.put(
+        f"/v1/appeals/{aid}/answers",
+        json={"grounds": [], "facts": facts, "evidence": "", "responses": {}},
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["review"]["can_draft"] is True
+    assert saved.json()["grounds"] == ["other"]
+    assert saved.json()["responses"] == {}
+    assert "חניה" not in saved.json()["case_summary"]
+    record = await db_session.get(Appeal, uuid.UUID(aid))
+    assert record is not None
+    assert record.answers["legacy_answers"]["grounds"] == ["signage_unclear"]
+    assert "sign_visible" in record.answers["legacy_answers"]["responses"]
+    drafted = await client.post(f"/v1/appeals/{aid}/drafts")
+    assert drafted.status_code == 201, drafted.text
+    assert facts in drafted.json()["draft"]["body"]
+    assert "התמרור היה מוסתר" not in drafted.json()["draft"]["body"]
 
 
 async def test_unsupported_authority_cannot_start_unverified_draft(

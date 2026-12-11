@@ -897,6 +897,54 @@ async def test_haarad_published_estimate_matches_quote_and_search_v2(
     assert recommendation["price"]["tariff_confidence"] == quote_body["tariff_confidence"]
 
 
+async def test_hourly_estimate_grid_is_labeled_in_quote_and_search_v2(
+    search: Search, db_session: AsyncSession, authed_client: httpx.AsyncClient
+) -> None:
+    await lot(db_session, None)
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Manual hourly estimate grid",
+        source_url="https://example.org/hourly-estimate",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 11, 12, tzinfo=UTC),
+        raw_source_text="Derived one-hour estimates; not a verified tariff.",
+        rules=[{
+            "type": "hourly_estimate_grid",
+            "currency": "ILS",
+            "timezone": "Asia/Jerusalem",
+            "duration_minutes": 60,
+            "amounts_agorot_by_local_hour": [0] + [1500] * 23,
+            "status": "estimated",
+            "limitations": ["One-hour estimate only; longer stays are unavailable."],
+        }],
+    )
+    await db_session.commit()
+    arrival = datetime(2030, 1, 2, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+    quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={
+            "lot_or_listing_id": "a",
+            "arrival_at": arrival.isoformat(),
+            "exit_at": (arrival + timedelta(hours=1)).isoformat(),
+        },
+    )
+    search_result = await search(arrival_at=arrival.isoformat(), duration_minutes=60)
+
+    assert quote.status_code == search_result.status_code == 200
+    quote_body = quote.json()
+    assert quote_body["calculation_status"] == "estimated"
+    assert quote_body["tariff_confidence"] == "published_estimate"
+    assert quote_body["total_agorot"] == 1500
+    (recommendation,) = search_result.json()["recommendations"]
+    assert recommendation["price"]["status"] == "estimated"
+    assert recommendation["price"]["tariff_confidence"] == "published_estimate"
+    assert recommendation["price"]["total_agorot"] == 1500
+
+
 async def test_unknown_price_alternatives_require_opt_in_and_do_not_include_over_budget(
     search: Search,
     db_session: AsyncSession,
