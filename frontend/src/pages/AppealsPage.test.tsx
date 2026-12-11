@@ -418,6 +418,13 @@ describe("AppealsPage", () => {
     expect(screen.getByText(/שינויים לא שמורים בשרת/)).toBeInTheDocument();
   });
 
+  it("ranks a relevant parking ground without selecting it for the user", async () => {
+    await openWith({ ...extracted, status: "confirmed", facts: "האפליקציה לא עבדה כאשר ניסיתי לשלם", ground: null, grounds: [] });
+    const suggestion = screen.getByRole("checkbox", { name: "תקלה בתשלום באפליקציה" });
+    expect(suggestion).toBeVisible();
+    expect(suggestion).not.toBeChecked();
+  });
+
   it("routes an approved scooter appeal to municipal enforcement without live autofill", async () => {
     await openWith({
       ...approved,
@@ -543,7 +550,7 @@ describe("AppealsPage", () => {
     vi.stubGlobal("localStorage", { getItem: () => "test-token" });
     const bridgeFetch = vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "one-time-test-nonce" }) })
-      .mockResolvedValueOnce({ ok: true });
+      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening", filled_keys: [], unverified_keys: ["ticket_number"] }) });
     vi.stubGlobal("fetch", bridgeFetch);
     api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "authority" });
     await userEvent.click(prepare);
@@ -552,6 +559,7 @@ describe("AppealsPage", () => {
       body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH }),
     }));
     expect(api.autofill).not.toHaveBeenCalled();
+    expect(await screen.findByText(/שדות שמולאו עד כה: 0; שדות שטרם אומתו: 1/)).toBeInTheDocument();
 
     const report = await screen.findByRole("button", { name: t.report });
     expect(report).toBeDisabled();

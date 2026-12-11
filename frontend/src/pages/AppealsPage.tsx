@@ -905,6 +905,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const [ref, setRef] = useState("");
   const [reportConsent, setReportConsent] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
+  const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [key] = useState(newKey);
   const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
   const isMunicipal = ["scooter_ticket", "electric_bicycle_ticket", "municipal_enforcement_ticket"].includes(appeal.classification?.kind ?? "");
@@ -956,9 +957,10 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       </label>
       <button
         type="button"
-        disabled={busy || !consent || prepared || !isParking}
+        disabled={busy || !consent || !isParking}
         onClick={() => void run(async () => {
           setLaunchError(null);
+          setLaunchStatus(null);
           try {
             const token = getToken();
             if (!token) throw new Error("missing_token");
@@ -972,13 +974,18 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             });
             if (!launch.ok) {
               const reason = await launch.json().catch(() => ({})) as { error?: string };
-              throw new Error(reason.error === "live_transfer_disabled" ? "live_transfer_disabled" : "launch_failed");
+              throw new Error(reason.error === "live_transfer_disabled" ? "live_transfer_disabled" : reason.error === "already_open" ? "already_open" : "launch_failed");
             }
+            const outcome = await launch.json() as { status?: string; filled_keys?: string[]; unverified_keys?: string[] };
+            if (launch.status !== 202 || outcome.status !== "browser_opening") throw new Error("launch_failed");
+            setLaunchStatus(`בקשת פתיחת הדפדפן התקבלה. שדות שמולאו עד כה: ${outcome.filled_keys?.length ?? 0}; שדות שטרם אומתו: ${outcome.unverified_keys?.length ?? 0}. השלם את ההזדהות ובדוק את הטופס בעצמך. אפשר לנסות לפתוח שוב אם החלון נסגר.`);
             setPrepared(true);
             return appealsApi.get(appeal.id);
           } catch (error) {
             setLaunchError(error instanceof Error && error.message === "live_transfer_disabled"
               ? "המילוי באתר העירייה עדיין לא הופעל. נדרש אישור להעברת פרטים אישיים לאתר העירייה."
+              : error instanceof Error && error.message === "already_open"
+                ? "חלון העירייה כבר פתוח. סגור אותו לפני ניסיון חוזר."
               : "לא ניתן לפתוח את הדפדפן המקומי. הפעל את גשר Appeals במחשב ונסה שוב.");
           }
         })}
@@ -986,6 +993,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         פתח את אתר העירייה ומלא את הערעור
       </button>
       {launchError && <p className="error" role="alert">{launchError}</p>}
+      {launchStatus && <p className="note" role="status">{launchStatus}</p>}
       {prepared && (
         <div className="stack">
           <form

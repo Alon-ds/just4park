@@ -42,8 +42,11 @@ def test_bridge_rejects_wrong_origin_and_replay(monkeypatch):
         status, issued = _post(port, "/challenge", {})
         assert status == 200
         payload = {"nonce": issued["nonce"], "appeal_id": str(uuid.uuid4()), "text_hash": "a" * 64}
-        status, _ = _post(port, "/launch", payload)
+        status, result = _post(port, "/launch", payload)
         assert status == 202
+        assert result["status"] == "browser_opening"
+        assert result["filled_keys"] == []
+        assert result["unverified_keys"] == []
         assert opened.wait(2)
         status, _ = _post(port, "/launch", payload)
         assert status == 409

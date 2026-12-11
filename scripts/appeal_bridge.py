@@ -130,7 +130,14 @@ class Handler(BaseHTTPRequestHandler):
                     _active.discard(appeal_id)
 
         threading.Thread(target=launch, name="appeal-visible-browser", daemon=True).start()
-        self._reply(202, {"status": "browser_opening"})
+        # 202 confirms only that a launch was queued. The municipal form is still
+        # behind identification, so no field may be reported as filled here.
+        self._reply(202, {
+            "status": "browser_opening",
+            "filled_keys": [],
+            "unverified_keys": [field["key"] for field in package.get("fields", [])],
+            "verified_fields": bool(package.get("verified_fields")),
+        })
 
 
 def main() -> None:

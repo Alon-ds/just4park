@@ -1,0 +1,310 @@
+{
+  "search_url": "http://127.0.0.1:5199/api/lots/v1/lots/search/v2",
+  "http_status": 200,
+  "request": {
+    "destination": {
+      "lat": 32.0777,
+      "lon": 34.7745
+    },
+    "arrival_at": "2026-12-11T13:59:00.000Z",
+    "duration_minutes": 120,
+    "radius_m": 800,
+    "max_walking_distance_m": null,
+    "max_total_agorot": null,
+    "include_unknown_price_alternatives": false,
+    "parking_kind": "public",
+    "routing_enabled": false
+  },
+  "generated_at": "2026-12-11T13:51:34.318418Z",
+  "total_candidates": 4,
+  "shortlisted": 4,
+  "selected_lots": [
+    {
+      "lot_id": "tlv_11",
+      "name": "תל - נורדאו",
+      "lat": 32.07969940831529,
+      "lon": 34.77179998548165,
+      "address": "פרישמן 28 תל-אביב יפו",
+      "parking_arrival_at": "2026-12-11T13:59:00Z",
+      "destination_arrival_at": null,
+      "driving": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "walking": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "price": {
+        "total_agorot": null,
+        "status": "unavailable",
+        "tariff_confidence": "partial",
+        "billed_hours": null,
+        "capped_by_daily_maximum": false,
+        "unavailable_reason": "published hourly window ends before exit",
+        "tariff_source": "Tel Aviv GIS layer 970",
+        "tariff_source_url": "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
+        "tariff_verified_at": null,
+        "tariff_observed_at": "2026-12-09T14:13:28.546474Z",
+        "applied_tariff_rules": [],
+        "limitations": [
+          "published hourly window ends before exit"
+        ]
+      },
+      "availability": {
+        "tier": "AVAILABLE",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.343000Z",
+        "is_stale": false,
+        "freshness_minutes": 8.716256966666666,
+        "confidence": 1
+      },
+      "current_occupancy": {
+        "status": "AVAILABLE",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.343000Z",
+        "freshness_minutes": 8.716256966666666,
+        "is_stale": false,
+        "confidence": 1
+      },
+      "arrival_prediction": {
+        "predicted_status": "UNKNOWN",
+        "target_arrival_at": "2026-12-11T13:59:00Z",
+        "issued_at": "2026-12-11T13:51:34.318418Z",
+        "horizon_minutes": 7,
+        "model_horizon_minutes": 10,
+        "availability_probability": null,
+        "confidence": null,
+        "reliability": "insufficient_data",
+        "serving_mode": "unavailable",
+        "evidence_volume": 134,
+        "effective_sample_size": null,
+        "contributing_factors": [],
+        "model_version": "1.0.0",
+        "source": "experimental_v1",
+        "limitations": [
+          "historical estimate withheld; minimum sample/day thresholds not met"
+        ],
+        "unavailable_reason": "insufficient weekend history; Friday/Saturday is not inferred from workdays",
+        "validated_for_production": false
+      },
+      "distance_m": 337.84866759194887,
+      "ranking": {
+        "score": 0.6278,
+        "availability_score": 0.9,
+        "price_score": 0.5,
+        "drive_score": 0.5,
+        "walk_score": 0.5,
+        "distance_score": 0.5777,
+        "reasons": [
+          "currently available"
+        ],
+        "missing": [
+          "verified price unavailable",
+          "driving duration unavailable",
+          "walking duration unavailable"
+        ],
+        "limitations": []
+      }
+    },
+    {
+      "lot_id": "tlv_17",
+      "name": "בוגרשוב",
+      "lat": 32.07739891882682,
+      "lon": 34.76900006772498,
+      "address": "בוגרשוב 14 תל-אביב יפו",
+      "parking_arrival_at": "2026-12-11T13:59:00Z",
+      "destination_arrival_at": null,
+      "driving": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "walking": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "price": {
+        "total_agorot": null,
+        "status": "unavailable",
+        "tariff_confidence": "unknown",
+        "billed_hours": null,
+        "capped_by_daily_maximum": false,
+        "unavailable_reason": "tariff provenance is not verified",
+        "tariff_source": null,
+        "tariff_source_url": null,
+        "tariff_verified_at": null,
+        "tariff_observed_at": null,
+        "applied_tariff_rules": [],
+        "limitations": [
+          "tariff provenance is not verified"
+        ]
+      },
+      "availability": {
+        "tier": "AVAILABLE",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.390000Z",
+        "is_stale": false,
+        "freshness_minutes": 8.715473633333334,
+        "confidence": 1
+      },
+      "current_occupancy": {
+        "status": "AVAILABLE",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.390000Z",
+        "freshness_minutes": 8.715473633333334,
+        "is_stale": false,
+        "confidence": 1
+      },
+      "arrival_prediction": {
+        "predicted_status": "UNKNOWN",
+        "target_arrival_at": "2026-12-11T13:59:00Z",
+        "issued_at": "2026-12-11T13:51:34.318418Z",
+        "horizon_minutes": 7,
+        "model_horizon_minutes": 10,
+        "availability_probability": null,
+        "confidence": null,
+        "reliability": "insufficient_data",
+        "serving_mode": "unavailable",
+        "evidence_volume": 174,
+        "effective_sample_size": null,
+        "contributing_factors": [],
+        "model_version": "1.0.0",
+        "source": "experimental_v1",
+        "limitations": [
+          "historical estimate withheld; minimum sample/day thresholds not met"
+        ],
+        "unavailable_reason": "insufficient weekend history; Friday/Saturday is not inferred from workdays",
+        "validated_for_production": false
+      },
+      "distance_m": 519.2773890679546,
+      "ranking": {
+        "score": 0.6051,
+        "availability_score": 0.9,
+        "price_score": 0.5,
+        "drive_score": 0.5,
+        "walk_score": 0.5,
+        "distance_score": 0.3509,
+        "reasons": [
+          "currently available"
+        ],
+        "missing": [
+          "verified price unavailable",
+          "driving duration unavailable",
+          "walking duration unavailable"
+        ],
+        "limitations": []
+      }
+    },
+    {
+      "lot_id": "tlv_2007",
+      "name": "ספיר",
+      "lat": 32.0755004301087,
+      "lon": 34.77719998652498,
+      "address": "אליהו ספיר תל-אביב יפו",
+      "parking_arrival_at": "2026-12-11T13:59:00Z",
+      "destination_arrival_at": null,
+      "driving": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "walking": {
+        "duration_seconds": null,
+        "status": "unavailable",
+        "provider": null,
+        "distance_meters": null,
+        "calculated_at": null,
+        "geometry": null
+      },
+      "price": {
+        "total_agorot": null,
+        "status": "unavailable",
+        "tariff_confidence": "unknown",
+        "billed_hours": null,
+        "capped_by_daily_maximum": false,
+        "unavailable_reason": "tariff provenance is not verified",
+        "tariff_source": null,
+        "tariff_source_url": null,
+        "tariff_verified_at": null,
+        "tariff_observed_at": null,
+        "applied_tariff_rules": [],
+        "limitations": [
+          "tariff provenance is not verified"
+        ]
+      },
+      "availability": {
+        "tier": "UNKNOWN",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.577000Z",
+        "is_stale": false,
+        "freshness_minutes": 8.712356966666666,
+        "confidence": 0
+      },
+      "current_occupancy": {
+        "status": "UNKNOWN",
+        "source": "live",
+        "observed_at": "2026-12-11T13:42:51.577000Z",
+        "freshness_minutes": 8.712356966666666,
+        "is_stale": false,
+        "confidence": 0
+      },
+      "arrival_prediction": {
+        "predicted_status": "UNKNOWN",
+        "target_arrival_at": "2026-12-11T13:59:00Z",
+        "issued_at": "2026-12-11T13:51:34.318418Z",
+        "horizon_minutes": 7,
+        "model_horizon_minutes": 10,
+        "availability_probability": null,
+        "confidence": null,
+        "reliability": "insufficient_data",
+        "serving_mode": "unavailable",
+        "evidence_volume": 0,
+        "effective_sample_size": null,
+        "contributing_factors": [],
+        "model_version": "1.0.0",
+        "source": "experimental_v1",
+        "limitations": [
+          "historical estimate withheld; minimum sample/day thresholds not met",
+          "current occupancy contribution withheld; history weight renormalized"
+        ],
+        "unavailable_reason": "insufficient weekend history; Friday/Saturday is not inferred from workdays",
+        "validated_for_production": false
+      },
+      "distance_m": 352.89550362156655,
+      "ranking": {
+        "score": 0.3559,
+        "availability_score": 0,
+        "price_score": 0.5,
+        "drive_score": 0.5,
+        "walk_score": 0.5,
+        "distance_score": 0.5589,
+        "reasons": [],
+        "missing": [
+          "verified price unavailable",
+          "driving duration unavailable",
+          "walking duration unavailable"
+        ],
+        "limitations": []
+      }
+    }
+  ]
+}
