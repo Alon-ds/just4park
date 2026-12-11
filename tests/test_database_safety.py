@@ -39,12 +39,20 @@ def test_b14_rehearsal_test_url_requires_its_exact_isolated_profile() -> None:
         raise AssertionError("the B14 destructive test target must remain an exact loopback profile")
 
 
-def test_ci_test_url_uses_ci_database_and_dedicated_ci_role() -> None:
+def test_ci_test_url_uses_ci_database_and_dedicated_ci_role(monkeypatch) -> None:
     url = make_url(
         "postgresql+asyncpg://just4park_test_runner:secret@localhost:5432/just4park_test"
     )
 
     validate_test_database_url(url, environment="ci", approved_database="just4park_test", ci=True)
+
+    monkeypatch.setenv("JUST4PARK_CI_TEST_DATABASE_PORT", "55477")
+    isolated_url = make_url(
+        "postgresql+asyncpg://just4park_test_runner:secret@127.0.0.1:55477/just4park_test"
+    )
+    validate_test_database_url(
+        isolated_url, environment="ci", approved_database="just4park_test", ci=True
+    )
 
 
 def test_test_url_rejects_development_database() -> None:

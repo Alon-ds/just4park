@@ -1,3 +1,5 @@
+import os
+
 from sqlalchemy.engine import URL
 
 _PROTECTED_DATABASE_NAMES = {"just4park", "just4park_history", "test_db"}
@@ -48,8 +50,12 @@ def validate_test_database_url(
             raise ValueError("local test database URL must use the dedicated j4p_test_runner role")
         return
     if environment == "ci" and ci:
-        if url.port != 5432:
-            raise ValueError("CI test database port must be 5432")
+        try:
+            ci_port = int(os.environ.get("JUST4PARK_CI_TEST_DATABASE_PORT", "5432"))
+        except ValueError as exc:
+            raise ValueError("CI test database port must be a valid TCP port") from exc
+        if not 1024 <= ci_port <= 65535 or url.port != ci_port:
+            raise ValueError(f"CI test database port must be {ci_port}")
         if url.username != _CI_ROLE:
             raise ValueError("CI test database URL must use the dedicated test runner role")
         return

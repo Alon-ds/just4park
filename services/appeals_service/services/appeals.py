@@ -487,6 +487,8 @@ async def generate_draft(
                         "input_tokens": ai_result.input_tokens,
                         "output_tokens": ai_result.output_tokens,
                     },
+                    "estimated_cost_usd": ai_result.estimated_cost_usd,
+                    "latency_ms": ai_result.latency_ms,
                 }
             )
         except Exception as exc:
@@ -624,6 +626,8 @@ async def revise_draft(
             "warnings": result.warnings,
             "requires_user_confirmation": True,
             "token_usage": {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens},
+            "estimated_cost_usd": result.estimated_cost_usd,
+            "latency_ms": result.latency_ms,
         },
     )
     session.add(revision)

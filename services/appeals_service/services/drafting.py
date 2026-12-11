@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -11,6 +12,10 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from services.appeals_service.services.bedrock_budget import (
+    BedrockBudgetExceeded,
+    bedrock_budget,
+)
 from services.appeals_service.services.legal_registry import active_records
 from services.appeals_service.services.rules import (
     AUTHORITIES,
@@ -507,6 +512,8 @@ class ValidatedAIDraft:
     citations: list[dict[str, str]]
     input_tokens: int | None = None
     output_tokens: int | None = None
+    estimated_cost_usd: float | None = None
+    latency_ms: int | None = None
 
 
 class DraftingFailure(RuntimeError):
@@ -833,19 +840,35 @@ def _invoke_bedrock(prompt: str) -> dict[str, Any]:
             retries={"total_max_attempts": 1, "mode": "standard"},
         ),
     )
-    return client.converse(
-        modelId=settings.BEDROCK_MODEL,
-        system=[{"text": LEGAL_SYSTEM_PROMPT}],
-        messages=[{"role": "user", "content": [{"text": prompt}]}],
-        inferenceConfig={"maxTokens": 2500, "temperature": 0.1},
-        toolConfig={
+    system = [{"text": LEGAL_SYSTEM_PROMPT}]
+    messages = [{"role": "user", "content": [{"text": prompt}]}]
+    tool_config = {
             "tools": [{"toolSpec": {
                 "name": "submit_grounded_appeal_draft",
                 "description": "Return the structured Hebrew appeal and grounding metadata.",
                 "inputSchema": {"json": StructuredDraftOutput.model_json_schema()},
             }}],
             "toolChoice": {"tool": {"name": "submit_grounded_appeal_draft"}},
-        },
+        }
+    bedrock_budget.assert_enabled(settings=settings)
+    count = client.count_tokens(
+        modelId=settings.BEDROCK_MODEL,
+        input={"converse": {"system": system, "messages": messages, "toolConfig": tool_config}},
+    )
+    input_tokens = count.get("inputTokens")
+    if not isinstance(input_tokens, int) or input_tokens < 1:
+        raise BedrockBudgetExceeded("token_count_unavailable")
+    bedrock_budget.reserve(
+        input_tokens=input_tokens,
+        settings=settings,
+        max_output_tokens=settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS,
+    )
+    return client.converse(
+        modelId=settings.BEDROCK_MODEL,
+        system=system,
+        messages=messages,
+        inferenceConfig={"maxTokens": settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS, "temperature": 0.1},
+        toolConfig=tool_config,
     )
 
 
@@ -892,12 +915,15 @@ async def build_ai_draft(
         },
         ensure_ascii=False,
     )
+    call_started = time.perf_counter()
     try:
         response = await asyncio.wait_for(
             asyncio.to_thread(_invoke_bedrock, prompt), timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
         raise DraftingFailure("provider_timeout") from exc
+    except BedrockBudgetExceeded as exc:
+        raise DraftingFailure(str(exc)) from exc
     except Exception as exc:
         raise DraftingFailure("provider_failure") from exc
     content = response.get("output", {}).get("message", {}).get("content", [])
@@ -908,11 +934,20 @@ async def build_ai_draft(
     usage = response.get("usage") or {}
     input_tokens = usage.get("inputTokens")
     output_tokens = usage.get("outputTokens")
+    estimated_cost = None
+    if isinstance(input_tokens, int) and isinstance(output_tokens, int):
+        estimated_cost = (
+            input_tokens * settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION
+            + output_tokens * settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION
+        ) / 1_000_000
+    latency_ms = round((time.perf_counter() - call_started) * 1000)
     return ValidatedAIDraft(
         **{
             **validated.__dict__,
             "input_tokens": input_tokens if isinstance(input_tokens, int) else None,
             "output_tokens": output_tokens if isinstance(output_tokens, int) else None,
+            "estimated_cost_usd": estimated_cost,
+            "latency_ms": latency_ms,
         }
     )
 

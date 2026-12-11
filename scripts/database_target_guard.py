@@ -315,9 +315,14 @@ def validate_migration_target(
         return
 
     if target.environment == "ci" and ci:
+        try:
+            ci_test_port = int(os.environ.get("JUST4PARK_CI_TEST_DATABASE_PORT", "5432"))
+        except ValueError as exc:
+            raise ValueError("CI test database port must be a valid TCP port") from exc
         if (
             target.url_host.lower() not in LOCAL_HOSTS
-            or target.url_port != 5432
+            or not 1024 <= ci_test_port <= 65535
+            or target.url_port != ci_test_port
             or target.url_database != TEST_DATABASE
             or target.url_username != CI_TEST_USER
             or target.database_name != TEST_DATABASE
@@ -533,9 +538,14 @@ def validate_test_target(
     if approved_database != TEST_DATABASE:
         raise ValueError("destructive tests require explicit approval for just4park_test")
     if target.environment == "ci" and ci:
+        try:
+            ci_test_port = int(os.environ.get("JUST4PARK_CI_TEST_DATABASE_PORT", "5432"))
+        except ValueError as exc:
+            raise ValueError("CI test database port must be a valid TCP port") from exc
         if (
             target.url_host.lower() not in LOCAL_HOSTS
-            or target.url_port != 5432
+            or not 1024 <= ci_test_port <= 65535
+            or target.url_port != ci_test_port
             or target.url_database != TEST_DATABASE
             or target.url_username != CI_TEST_USER
             or target.database_name != TEST_DATABASE

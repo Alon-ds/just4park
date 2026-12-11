@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     # Drafting has an independent explicit opt-in. Extraction provider settings do not enable it.
     APPEALS_DRAFTING_PROVIDER: str = "deterministic"
     APPEALS_BEDROCK_DRAFTING_ENABLED: bool = False
+    # Hard per-process controls for approved, bounded evaluation runs. Keep disabled by default.
+    APPEALS_BEDROCK_MAX_REQUESTS: int = Field(default=0, ge=0, le=1000)
+    APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: float = Field(default=0.0, ge=0.0, le=100.0)
+    APPEALS_BEDROCK_MAX_INPUT_TOKENS: int = Field(default=20000, ge=1, le=100000)
+    APPEALS_BEDROCK_MAX_OUTPUT_TOKENS: int = Field(default=2500, ge=1, le=10000)
+    APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION: float = Field(default=2.2, ge=0.0, le=1000.0)
+    APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION: float = Field(default=11.0, ge=0.0, le=1000.0)
     # Fernet key (urlsafe base64, 32 bytes) for ticket files at rest. Required when ENV != 'dev'.
     # Generate with:
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

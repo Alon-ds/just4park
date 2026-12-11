@@ -4,12 +4,22 @@ import { defineConfig } from "vitest/config";
 // Each public prefix is proxied to its backend service with the prefix stripped,
 // e.g. /api/lots/v1/lots/search -> http://127.0.0.1:8002/v1/lots/search.
 // The production nginx uses the same prefixes.
+const servicePort = (envName: string, fallback: number) => {
+  const configured = process.env[envName];
+  if (configured === undefined || configured === "") return fallback;
+  const value = Number(configured);
+  if (!Number.isInteger(value) || value < 1 || value > 65_535) {
+    throw new Error(`${envName} must be a TCP port between 1 and 65535`);
+  }
+  return value;
+};
+
 const services: Record<string, { name: string; port: number }> = {
-  "/api/users": { name: "user-service", port: 8001 },
+  "/api/users": { name: "user-service", port: servicePort("J4P_USERS_BACKEND_PORT", 8001) },
   "/api/lots": { name: "public-lots-service", port: 8002 },
   "/api/marketplace": { name: "marketplace-service", port: 8003 },
   "/api/assistant": { name: "ai-service", port: 8004 },
-  "/api/appeals": { name: "appeals-service", port: 8005 },
+  "/api/appeals": { name: "appeals-service", port: servicePort("J4P_APPEALS_BACKEND_PORT", 8005) },
   "/api/cv": { name: "cv-edge-service", port: 8006 },
 };
 

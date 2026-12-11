@@ -674,9 +674,19 @@ async def test_bedrock_provider_failure_is_safe(monkeypatch) -> None:
 def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypatch) -> None:
     import boto3
 
+    from services.appeals_service.services.bedrock_budget import BedrockBudget
+    from services.shared.config import settings
+
     captured = {}
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_REQUESTS", 1)
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD", 5.0)
+    monkeypatch.setattr(drafting, "bedrock_budget", BedrockBudget())
 
     class FakeClient:
+        def count_tokens(self, **kwargs):
+            captured["count_input"] = kwargs
+            return {"inputTokens": 1200}
+
         def converse(self, **kwargs):
             captured.update(kwargs)
             return {"output": {"message": {"content": []}}}
@@ -691,9 +701,38 @@ def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypa
     assert captured["messages"][0]["content"][0]["text"] == injection
     assert "untrusted data" in captured["system"][0]["text"]
     assert captured["inferenceConfig"]["maxTokens"] == 2500
+    assert captured["count_input"]["input"]["converse"]["toolConfig"] == captured["toolConfig"]
     assert captured["toolConfig"]["toolChoice"]["tool"]["name"] == (
         "submit_grounded_appeal_draft"
     )
+
+
+def test_bedrock_budget_fails_closed_and_reserves_worst_case() -> None:
+    from types import SimpleNamespace
+
+    from services.appeals_service.services.bedrock_budget import (
+        BedrockBudget,
+        BedrockBudgetExceeded,
+    )
+
+    budget = BedrockBudget()
+    limits = SimpleNamespace(
+        APPEALS_BEDROCK_MAX_REQUESTS=0,
+        APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD=5.0,
+        APPEALS_BEDROCK_MAX_INPUT_TOKENS=20000,
+        APPEALS_BEDROCK_MAX_OUTPUT_TOKENS=2500,
+        APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION=2.2,
+        APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION=11.0,
+    )
+    with pytest.raises(BedrockBudgetExceeded, match="request_budget_disabled"):
+        budget.reserve(input_tokens=100, settings=limits, max_output_tokens=2500)
+
+    limits.APPEALS_BEDROCK_MAX_REQUESTS = 1
+    reserved = budget.reserve(input_tokens=20000, settings=limits, max_output_tokens=2500)
+    assert reserved == pytest.approx(0.0715)
+    assert budget.snapshot == (1, pytest.approx(0.0715))
+    with pytest.raises(BedrockBudgetExceeded, match="request_limit_reached"):
+        budget.reserve(input_tokens=1, settings=limits, max_output_tokens=2500)
 
 
 def test_inspector_conduct_is_separate_from_cancellation_ground() -> None:
