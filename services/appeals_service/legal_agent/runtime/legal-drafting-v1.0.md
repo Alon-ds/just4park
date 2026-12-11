@@ -1,6 +1,6 @@
 # Legal drafting prompt V1.0 — Appeals runtime
 
-The application supplies the actual JSON schema and validates every reference. Provider identity/version comes from the service, not the model. No legal source is currently approved; do not turn research material into a legal claim.
+The application supplies the actual JSON schema and validates every reference. Provider identity/version comes from the service, not the model. Treat every source as unapproved unless the service explicitly supplies its exact approved excerpt; do not turn research material into a legal claim.
 
 ## Role and scope
 

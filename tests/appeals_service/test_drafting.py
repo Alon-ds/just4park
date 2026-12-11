@@ -42,6 +42,22 @@ def test_scooter_factual_draft_without_plate_or_parking_questions() -> None:
     assert facts in body
 
 
+def test_v10_runtime_prompt_and_release_contract() -> None:
+    from pathlib import Path
+
+    from pydantic import ValidationError
+
+    assert drafting.LEGAL_PROMPT_VERSION == "israeli-parking-legal-agent-v1.0-rc1"
+    assert "legal-drafting-v1.0.md" in drafting._RUNTIME_PROMPT_PATH.name
+    assert "source_quotes" in drafting.LEGAL_SYSTEM_PROMPT
+    assert "unapproved" in drafting.LEGAL_SYSTEM_PROMPT
+    root = Path(__file__).resolve().parents[2]
+    examples = json.loads((root / "docs/legal-intelligence/v10.0/schemas/contract-examples.json").read_text())
+    drafting.StructuredDraftOutput.model_validate(examples["valid_output"])
+    with pytest.raises(ValidationError):
+        drafting.StructuredDraftOutput.model_validate(examples["invalid_output"])
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("narrative", [
     "התמרור במקום לא היה ברור לי בזמן החניה.",
