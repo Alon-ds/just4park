@@ -79,6 +79,12 @@ class DraftEdit(BaseModel):
     body: str = Field(min_length=20, max_length=10000)
 
 
+class DraftRevision(BaseModel):
+    action: Literal["improve", "formal", "strengthen", "shorten"]
+    draft_id: uuid.UUID
+    text_hash: str = Field(min_length=64, max_length=64)
+
+
 class DraftCreate(BaseModel):
     provider: Literal["deterministic", "bedrock"] = "deterministic"
 

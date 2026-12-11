@@ -798,6 +798,45 @@ async def test_duplicate_draft_generation_returns_same_version(
     assert retry["version"] == original["draft"]["version"]
 
 
+async def test_mocked_ai_revision_versions_draft_and_invalidates_approval(
+    client: httpx.AsyncClient, fake_extractor: FakeExtractor, monkeypatch
+) -> None:
+    from services.appeals_service.services import drafting
+    from services.shared.config import settings
+
+    approved = await to_approved(client)
+    previous = approved["draft"]
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
+    monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
+    observed: dict = {}
+
+    async def mock_revision(*_args, **kwargs):
+        observed.update(kwargs)
+        return drafting.ValidatedAIDraft(
+            body="אבקש לבחון מחדש את נסיבות הדוח כפי שתיארתי בפנייתי.",
+            claims=[], supporting_fact_ids=[], legal_source_ids=[],
+            missing_information=[], conflicts=[], warnings=[],
+            requires_user_confirmation=True, citations=[], input_tokens=100, output_tokens=40,
+        )
+
+    monkeypatch.setattr(drafting, "build_ai_draft", mock_revision)
+    url = f"/v1/appeals/{approved['id']}/drafts/revise"
+    response = await client.post(url, json={
+        "action": "shorten", "draft_id": previous["id"], "text_hash": previous["text_hash"],
+    })
+    assert response.status_code == 201, response.text
+    revised = response.json()["draft"]
+    assert observed["revision_action"] == "shorten"
+    assert observed["current_body"] == previous["body"]
+    assert revised["version"] == previous["version"] + 1
+    assert not revised["approved"]
+    assert revised["generation_metadata"]["provider"] == "bedrock"
+    assert revised["generation_metadata"]["prompt_version"] == drafting.LEGAL_PROMPT_VERSION
+    assert (await client.post(url, json={
+        "action": "shorten", "draft_id": previous["id"], "text_hash": previous["text_hash"],
+    })).status_code == 409
+
+
 async def test_bedrock_failure_uses_accurately_labelled_fallback_once(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor, monkeypatch
 ) -> None:

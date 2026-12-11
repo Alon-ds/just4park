@@ -858,6 +858,24 @@ function DraftStep({ appeal, busy, run, onProgress, onGoToStep4 }: Omit<FlowProp
           {t.placeholders} {(draft.unfilled_placeholders ?? []).join(", ")}
         </p>
       )}
+      {generationProvider === "bedrock" && (
+        <div className="booking-actions" aria-label="שיפור נוסח בעזרת AI">
+          {([
+            ["improve", "שפר ניסוח"],
+            ["formal", "סגנון משפטי רשמי"],
+            ["strengthen", "חזק טענות מבוססות"],
+            ["shorten", "קצר את המכתב"],
+          ] as const).map(([action, label]) => (
+            <button key={action} type="button" className="secondary" disabled={busy || dirty} onClick={() => {
+              setDraftError(null);
+              void run(async () => {
+                try { return await appealsApi.reviseDraft(appeal.id, action, draft.id, draft.text_hash); }
+                catch { setDraftError("שיפור הנוסח נכשל. הטיוטה הקיימת נשמרה ללא שינוי."); return appeal; }
+              });
+            }}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="booking-actions">
         <button type="button" className="secondary" disabled={busy || !dirty} onClick={() => void run(() => appealsApi.editDraft(appeal.id, body))}>
           {t.saveDraft}

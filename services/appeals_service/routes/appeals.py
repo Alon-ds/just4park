@@ -35,6 +35,7 @@ from services.shared.schemas.appeal import (
     DraftCreate,
     DraftEdit,
     DraftOut,
+    DraftRevision,
     EvidenceDocumentOut,
     FieldOut,
     FieldsUpdate,
@@ -395,6 +396,18 @@ async def edit_draft(
 ) -> AppealOut:
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.edit_draft(session, appeal, body.body)
+    return await _out(session, appeal)
+
+
+@router.post("/{appeal_id}/drafts/revise", response_model=AppealOut, status_code=201)
+async def revise_draft(
+    appeal_id: uuid.UUID,
+    body: DraftRevision,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> AppealOut:
+    appeal = await svc.get_owned(session, user.id, appeal_id)
+    await svc.revise_draft(session, appeal, body.action, body.draft_id, body.text_hash)
     return await _out(session, appeal)
 
 

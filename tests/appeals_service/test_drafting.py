@@ -42,6 +42,46 @@ def test_scooter_factual_draft_without_plate_or_parking_questions() -> None:
     assert facts in body
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("narrative", [
+    "התמרור במקום לא היה ברור לי בזמן החניה.",
+    "שילמתי על החניה באפליקציה בזמן האירוע.",
+    "אפליקציית התשלום לא פעלה כשניסיתי לשלם.",
+    "ברשותי תו חניה שהיה תקף בזמן הדוח.",
+    "מיקום העבירה הרשום בדוח שונה מהמקום שבו חניתי.",
+    "הרכב לא היה בחזקתי במועד הרשום בדוח.",
+    "הרכב התקלקל ונאלצתי לעצור במקום לזמן קצר.",
+    "עצרתי בעקבות מצב חירום משפחתי וביקשתי סיוע.",
+    "סימון המדרכה והסימון על הכביש נראו לי סותרים.",
+    "אני מבקש לשקול מחדש את הדוח בהתאם לנסיבות שתיארתי.",
+])
+async def test_ten_synthetic_parking_scenarios_mocked_ai_vs_deterministic(monkeypatch, narrative: str) -> None:
+    from services.shared.config import settings
+
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
+    monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
+    body = "אבקש לבחון את נסיבות הדוח. " + narrative
+
+    def fake_invoke(_prompt: str) -> dict:
+        return {"output": {"message": {"content": [{"toolUse": {"input": {
+            "body": body,
+            "claims": [{"text": body, "kind": "fact", "supporting_fact_ids": ["user.narrative"],
+                        "supporting_source_ids": [], "source_quotes": [{"fact_id": "user.narrative", "quote": narrative}]}],
+            "supporting_fact_ids": ["user.narrative"], "legal_source_ids": [],
+            "missing_information": [], "conflicts": [], "warnings": [],
+            "requires_user_confirmation": False,
+        }}}]}}}
+
+    monkeypatch.setattr(drafting, "_invoke_bedrock", fake_invoke)
+    fields = confirmed()
+    baseline, _ = drafting.build_draft(fields, "other", narrative, {"grounds": ["other"]}, TODAY)
+    result = await drafting.build_ai_draft(fields, "other", narrative, {"grounds": ["other"]}, TODAY)
+    assert narrative in baseline and narrative in result.body
+    assert result.supporting_fact_ids == ["user.narrative"]
+    assert result.legal_source_ids == []
+    assert result.claims[0]["source_quotes"][0]["quote"] == narrative
+
+
 def test_scooter_rejects_stale_parking_ground_without_losing_facts() -> None:
     fields = confirmed(violation_reason="רכיבה על קורקינט במדרכה")
     reviewed = drafting.review(fields, "paid", "הסימון בין השבילים לא היה ברור לי.", {}, TODAY)
@@ -520,6 +560,40 @@ async def test_bedrock_draft_returns_structured_result_and_usage(monkeypatch) ->
     payload = json.loads(prompts[0])
     assert payload["original_user_narrative"] == injected_narrative
     assert "id_number" not in str(payload)
+
+
+@pytest.mark.asyncio
+async def test_mocked_revision_uses_versioned_prompt_and_confirmed_facts(monkeypatch) -> None:
+    from services.shared.config import settings
+
+    monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
+    monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
+    captured: list[dict] = []
+
+    def fake_invoke(prompt: str) -> dict:
+        captured.append(json.loads(prompt))
+        return {
+            "output": {"message": {"content": [{"toolUse": {"input": structured_output()}}]}},
+            "usage": {"inputTokens": 20, "outputTokens": 10},
+        }
+
+    monkeypatch.setattr(drafting, "_invoke_bedrock", fake_invoke)
+    await drafting.build_ai_draft(
+        confirmed(), "inspector_conduct", "הפקח היה אגרסיבי ולא נתן לי להסביר מה קרה", {}, TODAY,
+        revision_action="shorten", current_body="טיוטה קודמת לבדיקה בלבד. תעודת זהות 000000018",
+    )
+    assert captured[0]["prompt_version"] == drafting.LEGAL_PROMPT_VERSION
+    assert captured[0]["notice_classification"] == "regular_parking_ticket"
+    assert captured[0]["procedure_status"] == "unverified"
+    assert captured[0]["revision_instruction"] == drafting.REVISION_INSTRUCTIONS["shorten"]
+    assert "000000018" not in captured[0]["current_draft_for_style_only"]
+    assert "טיוטה קודמת לבדיקה בלבד" in captured[0]["current_draft_for_style_only"]
+    assert captured[0]["confirmed_ticket_facts"]["user.narrative"] == "הפקח היה אגרסיבי ולא נתן לי להסביר מה קרה"
+    with pytest.raises(drafting.DraftingFailure, match="invalid_revision_action"):
+        await drafting.build_ai_draft(
+            confirmed(), "other", FACTS, {}, TODAY,
+            revision_action="invent", current_body="טיוטה",
+        )
 
 
 @pytest.mark.asyncio

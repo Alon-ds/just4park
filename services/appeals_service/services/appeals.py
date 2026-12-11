@@ -436,7 +436,10 @@ async def generate_draft(
     previous = await current_draft(session, appeal.id)
     if previous and (previous.generation_metadata or {}).get("input_hash") == input_hash and (
         previous.generation_metadata or {}
-    ).get("requested_provider") == provider:
+    ).get("requested_provider") == provider and (
+        provider != "bedrock"
+        or (previous.generation_metadata or {}).get("prompt_version") == drafting.LEGAL_PROMPT_VERSION
+    ):
         if appeal.status == AppealStatus.CONFIRMED:
             appeal.status = AppealStatus.DRAFTED
             await session.commit()
@@ -444,6 +447,7 @@ async def generate_draft(
     metadata: dict[str, Any] = {
         "requested_provider": provider,
         "input_hash": input_hash,
+        "prompt_version": drafting.LEGAL_PROMPT_VERSION if provider == "bedrock" else None,
         "source": "confirmed_user_facts",
         "legal_sources": "approved_only",
         "requires_user_confirmation": False,
@@ -467,11 +471,16 @@ async def generate_draft(
             metadata.update(
                 {
                     "provider": "bedrock",
+                    "generation_provider": "bedrock",
+                    "validation_status": "validated",
+                    "selected_arguments": [claim["text"] for claim in ai_result.claims if claim["kind"] == "argument"],
                     "claims": ai_result.claims,
                     "supporting_fact_ids": ai_result.supporting_fact_ids,
                     "legal_source_ids": ai_result.legal_source_ids,
+                    "verified_legal_sources": ai_result.citations,
                     "missing_information": ai_result.missing_information,
                     "conflicts": ai_result.conflicts,
+                    "contradictions": ai_result.conflicts,
                     "warnings": ai_result.warnings,
                     "requires_user_confirmation": ai_result.requires_user_confirmation,
                     "token_usage": {
@@ -498,6 +507,8 @@ async def generate_draft(
             metadata.update(
                 {
                     "provider": "deterministic_fallback",
+                    "generation_provider": "deterministic_fallback",
+                    "validation_status": "fallback",
                     "fallback_reason": (
                         exc.code if isinstance(exc, drafting.DraftingFailure) else "provider_failure"
                     ),
@@ -513,6 +524,8 @@ async def generate_draft(
             clock.utcnow().date(),
         )
         metadata["provider"] = "deterministic"
+        metadata["generation_provider"] = "deterministic"
+        metadata["validation_status"] = "deterministic"
     draft = AppealDraft(
         appeal_id=appeal.id,
         version=await _next_version(session, appeal.id),
@@ -548,6 +561,75 @@ async def edit_draft(session: AsyncSession, appeal: Appeal, body: str) -> Appeal
     appeal.status = AppealStatus.DRAFTED  # an edit always needs a fresh approval
     await session.commit()
     return draft
+
+
+async def revise_draft(
+    session: AsyncSession,
+    appeal: Appeal,
+    action: str,
+    draft_id: uuid.UUID,
+    text_hash: str,
+) -> AppealDraft:
+    """Create a reviewed AI revision from the confirmed case, never from stale text alone."""
+    from services.shared.config import settings
+
+    if not settings.APPEALS_BEDROCK_DRAFTING_ENABLED or settings.APPEALS_DRAFTING_PROVIDER != "bedrock":
+        raise AppError(VALIDATION, "AI drafting is not enabled", 409)
+    if action not in drafting.REVISION_INSTRUCTIONS:
+        raise AppError(VALIDATION, "Unknown revision action", 422)
+    locked = await session.execute(
+        select(Appeal).where(Appeal.id == appeal.id).with_for_update().execution_options(populate_existing=True)
+    )
+    appeal = locked.scalar_one()
+    _require_editable(appeal)
+    previous = await current_draft(session, appeal.id)
+    if previous is None or previous.id != draft_id or previous.text_hash != text_hash:
+        raise AppError(DRAFT_CHANGED, "The draft changed; review the latest version", 409)
+    if appeal.status == AppealStatus.CONFIRMED or not draft_matches_facts(appeal, previous):
+        raise AppError(DRAFT_CHANGED, "Regenerate the draft after changing the facts", 409)
+    assert appeal.ground is not None and appeal.user_facts is not None
+    try:
+        result = await drafting.build_ai_draft(
+            appeal.fields, appeal.ground, appeal.user_facts, appeal.answers or {},
+            clock.utcnow().date(), revision_action=action, current_body=previous.body,
+        )
+    except drafting.DraftingFailure as exc:
+        raise AppError(VALIDATION, "AI revision failed validation", 502, {"reason": exc.code}) from exc
+    except Exception as exc:
+        raise AppError(VALIDATION, "AI revision is unavailable", 502) from exc
+    revision = AppealDraft(
+        appeal_id=appeal.id,
+        version=previous.version + 1,
+        body=result.body,
+        text_hash=drafting.text_hash(result.body),
+        citations=result.citations,
+        edited_by_user=False,
+        generation_metadata={
+            **(previous.generation_metadata or {}),
+            "provider": "bedrock",
+            "generation_provider": "bedrock",
+            "requested_provider": "bedrock",
+            "prompt_version": drafting.LEGAL_PROMPT_VERSION,
+            "validation_status": "validated",
+            "revision_action": action,
+            "revision_of": str(previous.id),
+            "claims": result.claims,
+            "selected_arguments": [claim["text"] for claim in result.claims if claim["kind"] == "argument"],
+            "supporting_fact_ids": result.supporting_fact_ids,
+            "legal_source_ids": result.legal_source_ids,
+            "verified_legal_sources": result.citations,
+            "missing_information": result.missing_information,
+            "conflicts": result.conflicts,
+            "contradictions": result.conflicts,
+            "warnings": result.warnings,
+            "requires_user_confirmation": True,
+            "token_usage": {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens},
+        },
+    )
+    session.add(revision)
+    appeal.status = AppealStatus.DRAFTED
+    await session.commit()
+    return revision
 
 
 async def approve(

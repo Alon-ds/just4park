@@ -19,6 +19,7 @@ const api = vi.hoisted(() => ({
   deleteEvidence: vi.fn(),
   createDraft: vi.fn(),
   editDraft: vi.fn(),
+  reviseDraft: vi.fn(),
   approve: vi.fn(),
   autofill: vi.fn(),
   markSubmitted: vi.fn(),
@@ -402,6 +403,17 @@ describe("AppealsPage", () => {
     expect(api.approve).toHaveBeenCalledWith("ap1", "d2", "b".repeat(64));
     expect(await screen.findByTestId("approved-draft")).toHaveTextContent(editedDraft.body);
     expect(screen.getByRole("link", { name: /טופס ביטול דוח חניה/ })).toBeInTheDocument();
+  });
+
+  it("revises a grounded AI draft into a new unapproved version", async () => {
+    const aiDraft = { ...drafted.draft!, generation_metadata: { provider: "bedrock" } };
+    await openWith({ ...drafted, draft: aiDraft });
+    const revision = { ...aiDraft, id: "d2", version: 2, body: "נוסח סינתטי משופר שנבדק מול העובדות המאושרות.", text_hash: "b".repeat(64), approved: false };
+    api.reviseDraft.mockResolvedValue({ ...drafted, draft: revision });
+    await userEvent.click(screen.getByRole("button", { name: "שפר ניסוח" }));
+    expect(api.reviseDraft).toHaveBeenCalledWith("ap1", "improve", "d1", HASH);
+    expect(await screen.findByRole("textbox", { name: t.stepDraft })).toHaveValue(revision.body);
+    expect(screen.getByRole("button", { name: "סגנון משפטי רשמי" })).toBeInTheDocument();
   });
 
   it("restores unsaved text only within the same tab and draft version", async () => {

@@ -251,6 +251,8 @@ export const appealsApi = {
   createDraft: (id: string, provider: "deterministic" | "bedrock" = "deterministic") => http.post<Appeal>(`${appealsBase}/${id}/drafts`, { provider }).then((r) => r.data),
   editDraft: (id: string, body: string) =>
     http.put<Appeal>(`${appealsBase}/${id}/drafts/current`, { body }).then((r) => r.data),
+  reviseDraft: (id: string, action: "improve" | "formal" | "strengthen" | "shorten", draft_id: string, text_hash: string) =>
+    http.post<Appeal>(`${appealsBase}/${id}/drafts/revise`, { action, draft_id, text_hash }).then((r) => r.data),
   approve: (id: string, draft_id: string, text_hash: string) =>
     http.post<Appeal>(`${appealsBase}/${id}/approve`, { draft_id, text_hash }).then((r) => r.data),
   autofill: (
