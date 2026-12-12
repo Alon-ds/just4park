@@ -124,14 +124,13 @@ describe("RecommendedLotCard", () => {
     expect(dds.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("keeps stale occupancy warnings and observation time inside the current section", () => {
+  it("keeps stale occupancy warnings in the current section without technical timestamps", () => {
     render(<RecommendedLotCard lot={makeLot({
       availability: { tier: "AVAILABLE", source: "live", observed_at: "2026-12-08T08:30:00Z", is_stale: true, freshness_minutes: 15, confidence: 0.5 },
       current_occupancy: { tier: "AVAILABLE", source: "live", observed_at: "2026-12-08T08:30:00Z", is_stale: true, freshness_minutes: 15, confidence: 0.5 },
     })} rank={1} />);
     const current = screen.getByTestId("current-occupancy");
     expect(current).toContainElement(screen.getByRole("alert"));
-    expect(current).toContainElement(screen.getByText(/10:30/));
     expect(current).toHaveTextContent(he.lot.currentStatusUnknown);
     expect(current).not.toHaveTextContent(he.lot.availableNow);
   });
@@ -147,7 +146,6 @@ describe("RecommendedLotCard", () => {
       current_occupancy: { tier, source: "live", observed_at: null, is_stale: false, freshness_minutes: null, confidence: 1 },
     })} />);
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(label);
-    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.observationUnavailable);
   });
 
   it("does not present fallback forecast occupancy as a live current observation", () => {
@@ -157,7 +155,6 @@ describe("RecommendedLotCard", () => {
     })} />);
     const current = screen.getByTestId("current-occupancy");
     expect(current).toHaveTextContent(he.lot.currentStatusUnknown);
-    expect(current).toHaveTextContent(he.lot.observationUnavailable);
     expect(screen.getByText(he.lot.highAvailability)).toBeInTheDocument();
     expect(current).not.toHaveTextContent(he.lot.fullNow);
   });

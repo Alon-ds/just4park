@@ -3,7 +3,7 @@ import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
 import type { RecommendedLot } from "../api/services";
 import { forecastLabel as availabilityLabel } from "../lib/forecastLabel";
-import { currentOccupancyLabel, formatObservationTime } from "../lib/currentOccupancy";
+import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { compactMinutes, formatParkingPrice } from "../lib/parkingPresentation";
 
 function formatTime(iso: string | null): string {
@@ -57,23 +57,16 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
   const [showTariffs, setShowTariffs] = useState(false);
   const prediction = lot.arrival_prediction;
   const probability = prediction?.availability_probability;
-  const isExperimentalPreview = prediction?.serving_mode === "experimental"
-    && prediction.validated_for_production !== true;
   const showProbability = prediction?.validated_for_production === true && probability !== null && probability !== undefined;
   const fallbackLabels: Record<string, string> = { AVAILABLE: "פנוי", LIMITED: "פנוי מעט", FULL: "מלא", CLOSED: "סגור", UNKNOWN: he.lot.predictionUnavailable };
   const forecastStatus = showProbability ? availabilityLabel(probability)
     : prediction?.estimate_source && prediction.estimate_source !== "no_evidence" ? fallbackLabels[prediction.predicted_status] : he.lot.predictionUnavailable;
-  const fallbackNote = prediction?.estimate_source === "current_persistence" ? "הערכה לפי מצב נוכחי"
-    : prediction?.estimate_source && prediction.estimate_source !== "no_evidence" && prediction.estimate_source !== "model" ? "הערכה לפי נתוני עבר" : null;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(
     currentOccupancy.tier,
     currentOccupancy.source,
     currentOccupancy.is_stale,
   );
-  const observedAt = currentOccupancy.source === "live"
-    ? formatObservationTime(currentOccupancy.observed_at)
-    : null;
   const arrivalMs = lot.parking_arrival_at ? Date.parse(lot.parking_arrival_at) : NaN;
   const requestedExitMs = fixedExitAt ? Date.parse(fixedExitAt) : NaN;
   const candidateExitAt = fixedExitAt && Number.isFinite(requestedExitMs)
@@ -105,8 +98,6 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
-        {fallbackNote && <p className="muted small">{fallbackNote}</p>}
-        {isExperimentalPreview && <p className="muted small">אין תחזית מאומתת לשעה זו</p>}
       </section>
 
       <dl className="facts">
@@ -126,15 +117,12 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span>{he.lot.parkingArrival}</span><strong dir="ltr">{formatTime(lot.parking_arrival_at)}</strong>
           {formatDuration(actualDurationMinutes) && <><span>{he.lot.parkingDuration}</span><strong>{formatDuration(actualDurationMinutes)}</strong></>}
           {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
-          <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source ?? he.lot.noTariff}</strong>
+          <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
         </div>
       </details>
 
       <section className="current-occupancy" data-testid="current-occupancy" aria-label={he.lot.currentOccupancy}>
         <strong>{he.lot.currentOccupancy}: {currentStatus}</strong>
-        <p className="muted small">
-          {he.lot.lastObservedAt}: {observedAt ?? he.lot.observationUnavailable}
-        </p>
         {currentOccupancy.source === "live" && currentOccupancy.is_stale && (
           <p className="warning" role="alert">
             <strong>&#x26A0; {he.lot.stale}</strong>{" "}
