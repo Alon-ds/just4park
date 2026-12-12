@@ -965,6 +965,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       fields_discovered: "שדות הטופס זוהו",
       filling_in_progress: "השדות המאומתים מתמלאים",
       ready_for_user_review: "הטופס מוכן לבדיקה שלך",
+      manual_completion_required: "לא מולאו שדות אוטומטית; יש להשלים את הטופס ידנית",
       failed: "פתיחת הדפדפן או המילוי נכשלו",
       browser_closed: "חלון העירייה נסגר",
     };

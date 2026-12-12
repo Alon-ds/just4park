@@ -96,7 +96,7 @@ class ApproveRequest(BaseModel):
 
 class AutofillRequest(BaseModel):
     text_hash: str = Field(min_length=64, max_length=64)
-    target: Literal["demo", "authority"] = "demo"
+    target: Literal["demo", "authority", "municipal"] = "demo"
     # "I approve opening the authority's form filled with this text; I will press send myself."
     confirm: bool
     # Used only to fill the form; never stored.

@@ -680,6 +680,19 @@ async def prepare_autofill(
         raise AppError(CONFIRMATION_REQUIRED, "Explicit confirmation is required", 422)
     if appeal.status not in (AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT):
         raise AppError(INVALID_STATE, "Approve the draft first", 409)
+    if target == autofill.MUNICIPAL:
+        from services.appeals_service.services.classification import TicketKind, classify_ticket
+
+        fields = appeal.fields or {}
+        classification = classify_ticket(
+            authority=appeal.authority,
+            violation_reason=(fields.get("violation_reason") or {}).get("value"),
+            offense_code=(fields.get("violation_code") or {}).get("value"),
+            inspector_note=(fields.get("inspector_note") or {}).get("value"),
+            location=(fields.get("location") or {}).get("value"),
+        )
+        if appeal.authority != "tel_aviv" or classification.kind != TicketKind.SCOOTER:
+            raise AppError(INVALID_STATE, "Only a Tel Aviv scooter notice can use this municipal adapter", 409)
     if target == autofill.AUTHORITY:
         if not authority_route_supported(appeal):
             raise AppError(

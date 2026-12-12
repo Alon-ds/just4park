@@ -172,7 +172,7 @@ def run(
                     progress("filling_in_progress", None)
                 done = fill_page(page, pkg["fields"], demo=demo)
                 if progress:
-                    progress("ready_for_user_review", done)
+                    progress("ready_for_user_review" if done else "manual_completion_required", done)
             else:
                 done = []
                 if progress:

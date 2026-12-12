@@ -12,6 +12,7 @@ from services.shared.config import settings
 
 DEMO = "demo"
 AUTHORITY = "authority"
+MUNICIPAL = "municipal"
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,12 @@ PROFILES: dict[str, SiteProfile] = {
         ),
     ),
 }
+MUNICIPAL_PROFILE = SiteProfile(
+    authority="tel_aviv",
+    start_url="https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx",
+    verified_fields=False,
+    note="דוח עירוני: מספר הדוח בלבד אומת למילוי בשלב הראשון. בחר בעצמך את סוג הפנייה, השלם CAPTCHA והזדהות, ובדוק את יתר השדות לפני שליחה.",
+)
 
 # Label text the script looks for, per value. First match wins.
 LABELS: dict[str, list[str]] = {
@@ -107,7 +114,7 @@ def build_package(
     full_name: str | None,
     id_number: str | None,
 ) -> dict[str, Any]:
-    profile = PROFILES.get(authority or "") if target == AUTHORITY else None
+    profile = (MUNICIPAL_PROFILE if authority == "tel_aviv" else None) if target == MUNICIPAL else PROFILES.get(authority or "") if target == AUTHORITY else None
     if target == AUTHORITY and profile is None:
         raise ValueError("no site profile for this authority")
     start_url = profile.start_url if profile else demo_form_url()
@@ -134,6 +141,7 @@ def build_package(
         "is_demo": profile is None,
         "start_url": start_url,
         "verified_fields": bool(profile and profile.verified_fields),
+        "adapter": "municipal_scooter" if target == MUNICIPAL else "parking" if target == AUTHORITY else "demo",
         "note": profile.note
         if profile
         else "\u05d8\u05d5\u05e4\u05e1 \u05d4\u05d3\u05d2\u05de\u05d4 \u05e9\u05dc Just4Park. \u05e9\u05d5\u05dd \u05d3\u05d1\u05e8 \u05dc\u05d0 \u05e0\u05e9\u05dc\u05d7 \u05dc\u05e8\u05e9\u05d5\u05ea. \u05d1\u05e1\u05d5\u05e3 \u05d9\u05d5\u05e6\u05d2 \u05de\u05e1\u05e4\u05e8 \u05d0\u05e1\u05de\u05db\u05ea\u05d0 \u05dc\u05d3\u05d5\u05d2\u05de\u05d4.",

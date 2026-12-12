@@ -547,6 +547,12 @@ describe("AppealsPage", () => {
   });
 
   it("offers the Tel Aviv form and keeps manual confirmation behind explicit consent", async () => {
+    const bridgeFetch = vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ live_transfer_enabled: true }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "one-time-test-nonce" }) })
+      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening", filled_keys: [], unverified_keys: ["ticket_number"] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: "authentication_required", filled_keys: [], unverified_keys: ["ticket_number"] }) });
+    vi.stubGlobal("fetch", bridgeFetch);
     await openWith(approved);
     const prepare = screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" });
     expect(prepare).toBeDisabled();
@@ -559,11 +565,7 @@ describe("AppealsPage", () => {
     expect(screen.queryByRole("button", { name: t.download })).not.toBeInTheDocument();
     await userEvent.click(screen.getByLabelText(t.consent));
     vi.stubGlobal("localStorage", { getItem: () => "test-token" });
-    const bridgeFetch = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "one-time-test-nonce" }) })
-      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening", filled_keys: [], unverified_keys: ["ticket_number"] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: "authentication_required", filled_keys: [], unverified_keys: ["ticket_number"] }) });
-    vi.stubGlobal("fetch", bridgeFetch);
+    await waitFor(() => expect(prepare).toBeEnabled());
     api.get.mockResolvedValue({ ...approved, status: "pending_user_submit", autofill_target: "authority" });
     await userEvent.click(prepare);
     expect(bridgeFetch).toHaveBeenCalledWith("http://127.0.0.1:8765/launch", expect.objectContaining({
@@ -590,14 +592,17 @@ describe("AppealsPage", () => {
   });
 
   it("explains when live municipal data transfer is disabled", async () => {
-    await openWith(approved);
-    vi.stubGlobal("localStorage", { getItem: () => "test-token" });
     vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ live_transfer_enabled: true }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "test-nonce" }) })
       .mockResolvedValueOnce({ ok: false, json: async () => ({ error: "live_transfer_disabled" }) }));
+    await openWith(approved);
+    vi.stubGlobal("localStorage", { getItem: () => "test-token" });
     await userEvent.click(screen.getByLabelText(t.consent));
-    await userEvent.click(screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("נדרש אישור להעברת פרטים אישיים");
+    const prepare = screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" });
+    await waitFor(() => expect(prepare).toBeEnabled());
+    await userEvent.click(prepare);
+    expect(await screen.findByRole("alert")).toHaveTextContent("המילוי האוטומטי אינו פעיל כרגע");
     expect(api.get).toHaveBeenCalledOnce();
   });
 });
