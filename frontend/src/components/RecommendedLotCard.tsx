@@ -53,7 +53,8 @@ function formatPrice(lot: RecommendedLot): string {
     const approximate = total_agorot === 0
       ? `כ־0 ${he.common.shekel}`
       : `כ־${(total_agorot / 100).toFixed(2)} ${he.common.shekel}`;
-    return `${he.lot.estimatedCost}: ${approximate}`;
+    const label = lot.price.tariff_source?.includes("פנגו") ? "פנגו · " : "";
+    return `${label}${he.lot.estimatedCost}: ${approximate}`;
   }
   return amount;
 }

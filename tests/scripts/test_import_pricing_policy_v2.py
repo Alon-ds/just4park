@@ -32,6 +32,7 @@ def test_policy_batch_rejects_duplicate_lot() -> None:
 @pytest.mark.asyncio
 async def test_policy_import_is_idempotent_in_isolated_database(db_session) -> None:
     await add_lot(db_session, "tlv_11", 32.08, 34.77)
+    await db_session.commit()
     batch = prepare_policy_batch(json.loads(POLICY.read_text()), source_bytes=POLICY.read_bytes())
     one = replace(batch, records=(next(r for r in batch.records if r.lot_id == "tlv_11"),), apply_allowed=True)
     test_engine = create_async_engine("postgresql+asyncpg://j4p_test_runner:z10keyyPYK20efXOpQu24V4dY3RZximeXAhVBxS5lqqa_Vg2@localhost:5433/just4park_test")
