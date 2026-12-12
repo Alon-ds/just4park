@@ -39,7 +39,14 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
 };
 
 const MAPLIBRE_STYLE_URL = import.meta.env.VITE_MAPLIBRE_STYLE_URL as string | undefined;
-const MAPLIBRE_STYLE = MAPLIBRE_STYLE_URL === "disabled" ? null : appleInspiredStyle;
+const MAP_STYLE_PREVIEWS: Record<string, string> = {
+  liberty: "https://tiles.openfreemap.org/styles/liberty",
+  bright: "https://tiles.openfreemap.org/styles/bright",
+};
+const previewStyleKey = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mapStyle") : null;
+const MAPLIBRE_STYLE = MAPLIBRE_STYLE_URL === "disabled"
+  ? null
+  : MAP_STYLE_PREVIEWS[previewStyleKey ?? ""] ?? appleInspiredStyle;
 
 interface Props {
   center?: [number, number];
@@ -152,7 +159,7 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
         if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dbeaf2");
         if (layer.type === "line" && /road|street|highway/.test(id)) map.setPaintProperty(layer.id, "line-color", "#ffffff");
       }
-      container.dataset.mapStyle = just4parkStyleContract.metadata.just4park.direction;
+      container.dataset.mapStyle = previewStyleKey ? `${previewStyleKey} preview` : just4parkStyleContract.metadata.just4park.direction;
       markReady();
     };
     map.once("load", applyJust4ParkStyle);
