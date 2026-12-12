@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
 import type { RecommendedLot } from "../api/services";
 import { LotComparePanel } from "./LotComparePanel";
-import { formatObservationTime } from "../lib/currentOccupancy";
 
 const baseLot: RecommendedLot = {
   lot_id: "lot1",
@@ -55,11 +54,9 @@ describe("LotComparePanel", () => {
     expect(screen.getByText("Lot B")).toBeInTheDocument();
     expect(screen.getByText(he.lot.drivingDuration)).toBeInTheDocument();
     expect(screen.getByText(he.lot.totalCost)).toBeInTheDocument();
-    expect(screen.getByText(he.lot.tariffSource)).toBeInTheDocument();
-    expect(screen.getByText(he.lot.tariffConfidenceLabel)).toBeInTheDocument();
-    expect(screen.getAllByText(he.lot.tariffConfidence.verified)).toHaveLength(2);
-    expect(screen.getAllByRole("cell").filter((cell) => cell.textContent?.startsWith("Operator sheet")))
-      .toHaveLength(2);
+    expect(screen.getAllByRole("row")).toHaveLength(6);
+    expect(screen.queryByText(he.lot.tariffSource)).not.toBeInTheDocument();
+    expect(screen.queryByText(he.lot.tariffConfidenceLabel)).not.toBeInTheDocument();
   });
 
   it("uses the same published estimate wording as the result card", () => {
@@ -73,7 +70,7 @@ describe("LotComparePanel", () => {
       },
     };
     render(<LotComparePanel lots={[estimated, lot2]} onClose={vi.fn()} />);
-    expect(screen.getByText(`${he.lot.estimatedCost}: כ־48.00 ${he.common.shekel}`)).toBeInTheDocument();
+    expect(screen.getByText(`מחיר משוער: כ־48.00 ${he.common.shekel}`)).toBeInTheDocument();
   });
 
   it("shows unavailable when prediction probability is missing", () => {
@@ -124,13 +121,9 @@ describe("LotComparePanel", () => {
     const currentRow = screen.getAllByRole("row").find((row) =>
       row.textContent?.includes(he.lot.currentOccupancy),
     );
-    const freshnessRow = screen.getAllByRole("row").find((row) =>
-      row.textContent?.includes(he.lot.currentOccupancyFreshness),
-    );
     expect(forecastRow?.textContent).toContain(he.lot.highAvailability);
-    expect(currentRow?.textContent).toContain(he.lot.fullNow);
-    expect(freshnessRow?.textContent).toContain(formatObservationTime(current.observed_at));
-    expect(freshnessRow?.textContent).toContain(he.lot.stale);
+    expect(currentRow?.textContent).toContain(he.lot.currentStatusUnknown);
+    expect(screen.queryByText(he.lot.currentOccupancyFreshness)).not.toBeInTheDocument();
     expect(forecastRow?.textContent).not.toMatch(/\d+%/);
   });
 
@@ -161,13 +154,10 @@ describe("LotComparePanel", () => {
     const forecastRow = screen.getAllByRole("row").find((row) =>
       row.textContent?.includes(he.lot.futureAvailability),
     );
-    const confidenceRow = screen.getAllByRole("row").find((row) =>
-      row.textContent?.includes(he.lot.forecastReliability),
-    );
     expect(forecastRow?.textContent).toContain(he.lot.predictedFull);
     expect(forecastRow?.textContent).not.toMatch(/\d+%/);
-    expect(confidenceRow?.textContent).toContain(he.lot.reliability.low);
-    expect(screen.getAllByText("fixture-v2")).toHaveLength(2);
+    expect(screen.queryByText(he.lot.forecastReliability)).not.toBeInTheDocument();
+    expect(screen.queryByText("fixture-v2")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -205,12 +195,9 @@ describe("LotComparePanel", () => {
     const forecastRow = screen.getAllByRole("row").find((row) =>
       row.textContent?.includes(he.lot.futureAvailability),
     );
-    const confidenceRow = screen.getAllByRole("row").find((row) =>
-      row.textContent?.includes(he.lot.forecastReliability),
-    );
     expect(forecastRow?.textContent).toContain(label);
     expect(forecastRow?.textContent).not.toMatch(/\d+%/);
-    expect(confidenceRow?.textContent).toContain(he.lot.reliability.medium);
+    expect(screen.queryByText(he.lot.forecastReliability)).not.toBeInTheDocument();
   });
 
   it("calls onClose when clear button is clicked", async () => {

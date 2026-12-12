@@ -298,6 +298,10 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(cards.nth(2)).toContainText(he.lot.unknownCost);
   await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-result-cards-current-occupancy.png"), fullPage: true });
   await page.screenshot({ path: testInfo.outputPath("sprint04-fixture-missing-forecast.png"), fullPage: true });
+  for (const width of [360, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: testInfo.outputPath(`v2.1-search-results-${width}.png`), fullPage: true });
+  }
   await expect(cards.first().getByRole("link", { name: he.lot.navigateLot })).toHaveAttribute(
     "href", /destination=32\.08,34\.79/,
   );
@@ -309,8 +313,8 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(comparison.locator("thead th")).toHaveCount(4);
   await expect(comparison).toContainText(he.lot.predictionUnavailable);
   await expect(comparison).not.toContainText(/\d+%/);
-  await expect(comparison).toContainText(he.status.AVAILABLE);
-  await expect(comparison).toContainText(he.status.FULL);
+  await expect(comparison).toContainText(he.lot.currentStatusUnknown);
+  await expect(comparison).toContainText("כמעט מלא");
   await expect(comparison).toContainText("20.00");
   await expect(comparison).toContainText("40.00");
   await expect(comparison).toContainText(he.lot.predictionUnavailable);

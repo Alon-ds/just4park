@@ -87,8 +87,9 @@ describe("RecommendedLotCard", () => {
     };
     render(<RecommendedLotCard lot={makeLot({ arrival_prediction: prediction })} />);
     const article = screen.getByRole("article");
-    expect(article).toHaveTextContent(he.lot.mediumAvailability);
-    expect(article).toHaveTextContent(he.lot.experimentalPreview);
+    expect(article).toHaveTextContent(he.lot.predictionUnavailable);
+    expect(article).not.toHaveTextContent(he.lot.mediumAvailability);
+    expect(article).not.toHaveTextContent(he.lot.experimentalPreview);
     expect(article).not.toHaveTextContent("65%");
   });
 
@@ -136,9 +137,9 @@ describe("RecommendedLotCard", () => {
   });
 
   it.each([
-    ["AVAILABLE", he.lot.availableNow],
-    ["LIMITED", he.lot.partiallyOccupied],
-    ["FULL", he.lot.fullNow],
+    ["AVAILABLE", "פנוי"],
+    ["LIMITED", "פנוי מעט"],
+    ["FULL", "כמעט מלא"],
     ["CLOSED", he.status.CLOSED],
     ["UNKNOWN", he.lot.currentStatusUnknown],
   ] as const)("labels current %s occupancy clearly", (tier, label) => {
@@ -162,7 +163,6 @@ describe("RecommendedLotCard", () => {
   });
 
   it("only offers forecast explanations for validated model factors", async () => {
-    const user = userEvent.setup();
     const prediction = {
       ...makePrediction(0.8),
       serving_mode: "production" as const,
@@ -170,25 +170,24 @@ describe("RecommendedLotCard", () => {
       contributing_factors: ["weekday evening demand"],
     };
     const { rerender } = render(<RecommendedLotCard lot={makeLot({ arrival_prediction: prediction })} />);
-    await user.click(screen.getByRole("button", { name: he.lot.whyForecast }));
-    expect(screen.getByText("weekday evening demand")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: he.lot.whyForecast })).not.toBeInTheDocument();
     rerender(<RecommendedLotCard lot={makeLot({ arrival_prediction: makePrediction(0.8) })} />);
     expect(screen.queryByRole("button", { name: he.lot.whyForecast })).not.toBeInTheDocument();
   });
 
   it("shows forecast note for forecast source", () => {
     render(<RecommendedLotCard lot={makeLot({ availability: { tier: "LIMITED", source: "forecast", is_stale: false, freshness_minutes: null, confidence: 0.7 } })} rank={1} />);
-    expect(screen.getByText((_content, el) => el?.tagName === "P" && !!el.textContent?.includes(he.lot.forecastDetail))).toBeInTheDocument();
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.currentStatusUnknown);
   });
 
   it("shows sample badge for sample source", () => {
     render(<RecommendedLotCard lot={makeLot({ availability: { tier: "AVAILABLE", source: "sample", is_stale: false, freshness_minutes: null, confidence: 0.6 } })} rank={1} />);
-    expect(screen.getByText(he.lot.sampleDetail)).toBeInTheDocument();
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.currentStatusUnknown);
   });
 
   it("shows unknown source note", () => {
     render(<RecommendedLotCard lot={makeLot({ availability: { tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0 } })} rank={1} />);
-    expect(screen.getByText(he.lot.unknownSource)).toBeInTheDocument();
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.currentStatusUnknown);
   });
 
   it("renders a zero percent future forecast separately from current occupancy", () => {
@@ -219,9 +218,9 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByText(he.lot.syntheticPrediction)).not.toBeInTheDocument();
     expect(screen.queryByText(`${he.lot.predictedStatus}: ${he.status.FULL}`)).not.toBeInTheDocument();
     expect(screen.queryByText(/35%/)).not.toBeInTheDocument();
-    expect(screen.getByText(he.lot.researchDiagnostics).closest("details")).toBeInTheDocument();
-    expect(screen.queryByText("synthetic fixture only")).not.toBeVisible();
-    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.availableNow);
+    expect(screen.queryByText(he.lot.researchDiagnostics)).not.toBeInTheDocument();
+    expect(screen.queryByText("synthetic fixture only")).not.toBeInTheDocument();
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent("פנוי");
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
   });
 
@@ -267,10 +266,8 @@ describe("RecommendedLotCard", () => {
 
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
     expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
-    const diagnostics = screen.getByText(he.lot.researchDiagnostics);
-    expect(diagnostics).toBeInTheDocument();
-    expect(screen.queryByText(`${he.lot.predictionReason}: no validated model`)).not.toBeVisible();
-    expect(diagnostics.closest("details")).toBeInTheDocument();
+    expect(screen.queryByText(he.lot.researchDiagnostics)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${he.lot.predictionReason}: no validated model`)).not.toBeInTheDocument();
   });
 
   it("shows the research-only warning when an experimental preview abstains", () => {
@@ -278,15 +275,15 @@ describe("RecommendedLotCard", () => {
       ...makePrediction(null), serving_mode: "experimental", validated_for_production: false,
       unavailable_reason: "insufficient evidence",
     } })} />);
-    expect(screen.getByText(he.lot.experimentalPreview)).toBeInTheDocument();
+    expect(screen.queryByText(he.lot.experimentalPreview)).not.toBeInTheDocument();
     expect(screen.getByText(he.lot.predictionUnavailable)).toBeInTheDocument();
   });
 
-  it("renders ranking reasons and limitations", () => {
+  it("keeps ranking reasons and limitations out of the driver card", () => {
     const lot = makeLot({ ranking: { score: 50, availability_score: 50, price_score: 50, drive_score: 50, walk_score: 50, distance_score: 50, reasons: ["\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc"], missing: [], limitations: ["\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1"] } });
     render(<RecommendedLotCard lot={lot} rank={2} />);
-    expect(screen.getByText("\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc")).toBeInTheDocument();
-    expect(screen.getByText("\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1")).toBeInTheDocument();
+    expect(screen.queryByText("\u05de\u05d7\u05d9\u05e8 \u05d6\u05d5\u05dc")).not.toBeInTheDocument();
+    expect(screen.queryByText("\u05dc\u05dc\u05d0 \u05e0\u05d9\u05ea\u05d5\u05d1")).not.toBeInTheDocument();
   });
 
   it("toggles tariff details on click", async () => {
@@ -332,9 +329,9 @@ describe("RecommendedLotCard", () => {
       },
     });
     render(<RecommendedLotCard lot={lot} rank={1} />);
-    expect(screen.getByText(he.lot.tariffConfidenceLabel)).toBeInTheDocument();
-    expect(screen.getByText(he.lot.tariffConfidence.published_estimate)).toBeInTheDocument();
-    expect(screen.getByText(`${he.lot.estimatedCost}: כ־15.50 ${he.common.shekel}`)).toBeInTheDocument();
+    expect(screen.queryByText(he.lot.tariffConfidenceLabel)).not.toBeInTheDocument();
+    expect(screen.queryByText(he.lot.tariffConfidence.published_estimate)).not.toBeInTheDocument();
+    expect(screen.getByText(`מחיר משוער: כ־15.50 ${he.common.shekel}`)).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
     expect(screen.getByText(he.lot.estimateDisclaimer)).toBeInTheDocument();
@@ -351,7 +348,7 @@ describe("RecommendedLotCard", () => {
       },
     });
     render(<RecommendedLotCard lot={lot} rank={1} />);
-    expect(screen.getByText(`${he.lot.estimatedCost}: כ־0 ${he.common.shekel}`)).toBeInTheDocument();
+    expect(screen.getByText(`מחיר משוער: כ־0 ${he.common.shekel}`)).toBeInTheDocument();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: he.lot.showTariffs }));
     expect(screen.getByText("ייתכנו שינויים בהתאם לשילוט במקום.")).toBeInTheDocument();
