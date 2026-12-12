@@ -570,7 +570,7 @@ describe("AppealsPage", () => {
     await userEvent.click(prepare);
     expect(bridgeFetch).toHaveBeenCalledWith("http://127.0.0.1:8765/launch", expect.objectContaining({
       method: "POST",
-      body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH }),
+      body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH, target: "authority" }),
     }));
     expect(api.autofill).not.toHaveBeenCalled();
     expect(await screen.findByText(/נדרשת הזדהות באתר העירייה. שדות שמולאו: 0; שדות להשלמה או לאימות: 1/)).toBeInTheDocument();

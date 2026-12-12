@@ -946,14 +946,14 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
 
   useEffect(() => {
-    if (!isParking) return;
+    if (!isParking && !isMunicipal) return;
     let active = true;
     fetch("http://127.0.0.1:8765/health")
       .then((response) => response.ok ? response.json() : Promise.reject())
       .then((state: { live_transfer_enabled?: boolean }) => { if (active) setBridgeReady(state.live_transfer_enabled === true); })
       .catch(() => { if (active) setBridgeReady(false); });
     return () => { active = false; };
-  }, [isParking]);
+  }, [isParking, isMunicipal]);
 
   useEffect(() => {
     if (!bridgePolling) return;
@@ -1023,11 +1023,11 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {(isParking || isMunicipal) && <a href={routeUrl} target="_blank" rel="noreferrer">
         {isParking ? "פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו" : "פתיחת טופס פניות בנושא דוחות עירוניים בעיריית תל אביב-יפו"}
       </a>}
-      {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} לפי העירייה, בקשה לביטול או השגה מוגשת בתוך 30 ימים מקבלת הדוח או ההודעה המתאימה. תאריך הקבלה אינו ידוע למערכת, ולכן לא חושב מועד אישי. מילוי אוטומטי אינו זמין לדוח זה.</p>}
+      {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} יש לבחור בעצמך את סוג הפנייה לפי ההודעה שבידך ולהשלים CAPTCHA. המתאם מאמת כרגע מילוי מספר דוח בשלב הראשון בלבד; יתר השדות דורשים בדיקה ידנית.</p>}
       {!isParking && !isMunicipal && <p className="warning">לא אומת מסלול הגשה לסוג הדוח הזה. יש לבדוק את פרטי הדוח מול הרשות.</p>}
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
       {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>}
-      {isParking && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : "המילוי האוטומטי אינו פעיל כרגע"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
+      {(isParking || isMunicipal) && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : "המילוי האוטומטי אינו פעיל כרגע"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}
       </button>
@@ -1035,13 +1035,10 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         {t.consent}
       </label>
-      {!isParking && <button type="button" className="primary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>
-        פתח את טופס העירייה
-      </button>}
-      {isParking && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
-      {isParking && <button
+      {(isParking || isMunicipal) && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
+      {(isParking || isMunicipal) && <button
         type="button"
-        disabled={busy || !consent || bridgeReady !== true}
+        disabled={busy || !consent || bridgeReady !== true || !appeal.autofill_sites.includes(isParking ? "authority" : "municipal")}
         onClick={() => void run(async () => {
           setLaunchError(null);
           setLaunchStatus(null);
@@ -1054,7 +1051,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             const launch = await fetch("http://127.0.0.1:8765/launch", {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ nonce, appeal_id: appeal.id, text_hash: draft.text_hash }),
+              body: JSON.stringify({ nonce, appeal_id: appeal.id, text_hash: draft.text_hash, target: isParking ? "authority" : "municipal" }),
             });
             if (!launch.ok) {
               const reason = await launch.json().catch(() => ({})) as { error?: string };

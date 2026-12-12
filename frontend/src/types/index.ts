@@ -476,7 +476,7 @@ export interface Appeal {
   }[];
   extraction_ok: boolean;
   autofill_target: string | null;
-  autofill_sites: ("demo" | "authority")[];
+  autofill_sites: ("demo" | "authority" | "municipal")[];
   submission_reference: string | null;
   submitted_at: string | null;
   created_at: string;

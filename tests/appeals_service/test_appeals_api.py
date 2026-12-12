@@ -656,7 +656,7 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
     assert updated.status_code == 200, updated.text
     assert updated.json()["classification"]["kind"] == "scooter_ticket"
     assert updated.json()["review"]["route"] is None
-    assert updated.json()["autofill_sites"] == ["demo"]
+    assert updated.json()["autofill_sites"] == ["demo", "municipal"]
     answers = await client.put(
         f"/v1/appeals/{aid}/answers",
         json={"facts": "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.", "grounds": [], "evidence": "", "responses": {}},
