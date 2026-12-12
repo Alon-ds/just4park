@@ -45,6 +45,8 @@ def test_scooter_factual_draft_without_plate_or_parking_questions() -> None:
 def test_v10_runtime_prompt_and_release_contract() -> None:
     from pathlib import Path
 
+    from jsonschema import Draft202012Validator
+    from jsonschema import ValidationError as JsonSchemaValidationError
     from pydantic import ValidationError
 
     assert drafting.LEGAL_PROMPT_VERSION == "israeli-parking-legal-agent-v1.0-rc1"
@@ -53,6 +55,12 @@ def test_v10_runtime_prompt_and_release_contract() -> None:
     assert "unapproved" in drafting.LEGAL_SYSTEM_PROMPT
     root = Path(__file__).resolve().parents[2]
     examples = json.loads((root / "docs/legal-intelligence/v10.0/schemas/contract-examples.json").read_text())
+    schema = json.loads((root / "docs/legal-intelligence/v10.0/schemas/appeals-output.schema.json").read_text())
+    Draft202012Validator.check_schema(schema)
+    validator = Draft202012Validator(schema)
+    validator.validate(examples["valid_output"])
+    with pytest.raises(JsonSchemaValidationError):
+        validator.validate(examples["invalid_output"])
     drafting.StructuredDraftOutput.model_validate(examples["valid_output"])
     with pytest.raises(ValidationError):
         drafting.StructuredDraftOutput.model_validate(examples["invalid_output"])

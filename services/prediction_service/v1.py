@@ -624,22 +624,7 @@ def predict_v1(
         )
         if transition_valid:
             current_probability = transition.probability
-        if (
-            transition_valid
-            or (
-                transition is not None
-                and transition.sample_count >= config.min_transition_samples
-                and transition.distinct_observation_days >= config.min_transition_days
-                and transition.source_state == (current_status or "").upper()
-                and transition.horizon_minutes == rounded
-                and transition.effective_sample_size is None
-                and transition.dependence_status == "unidentified_constant_series"
-                and transition.probability is not None
-                and 0 <= transition.probability <= 1
-            )
-        ) and configured_current_weight > 0:
-            if current_probability is None:
-                current_probability = transition.probability
+        if transition_valid and configured_current_weight > 0:
             current_weight = configured_current_weight
         if current_probability is None:
             current_weight = 0.0

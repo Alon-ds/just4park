@@ -83,5 +83,10 @@ python_version = "3.12"
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
 
+[dependency-groups]
+dev = [
+    "jsonschema>=4,<5",
+]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query", "fastapi.Security"]

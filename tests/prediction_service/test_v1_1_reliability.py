@@ -241,6 +241,7 @@ def test_stale_current_state_withholds_transition_probability() -> None:
         TransitionEstimate(0.8, 20, 4, 1, "AVAILABLE", 30, effective_sample_size=10.0, dependence_status="estimated_ar1"),
         TransitionEstimate(1.2, 20, 4, 1, "AVAILABLE", 10, effective_sample_size=10.0, dependence_status="estimated_ar1"),
         TransitionEstimate(0.8, 20, 4, 1, "AVAILABLE", 10),
+        TransitionEstimate(0.8, 20, 4, 1, "AVAILABLE", 10, dependence_status="unidentified_constant_series"),
     ],
 )
 def test_transition_with_mismatched_state_horizon_or_unidentified_ess_is_ignored(

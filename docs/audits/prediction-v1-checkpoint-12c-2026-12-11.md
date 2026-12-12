@@ -11,13 +11,13 @@ Implemented a conservative V1.1 inference path and availability-first ranking. T
 
 The model artifact under `models/parking-availability-v1/1.0.0/parking-v1.json` was read from S3 and its SHA-256 still equals `6888f6a838a6b64d52157f29c2d75c2b4c3149ebc6e6aca8b0cb2d4563874216`. V1.1 is stored separately under the existing S3 shadow prefix. The release gate, current registry entry, branch and deployed/local service configuration were not changed.
 
-The matched V1.1 grid has 3,000 supported future rows out of 15,498 (19.36%). The prior V1.0 grid had 5,832/15,498 (37.63%). Coverage fell because V1.1 abstains when temporal dependence cannot be identified; this is not evidence of better or worse accuracy. There are no post-issue outcomes, so proper scores and an accuracy claim are empty.
+The matched V1.1 grid has 2,535 supported future rows out of 15,498 (16.36%). The prior V1.0 grid had 5,832/15,498 (37.63%). Coverage fell because V1.1 abstains when temporal dependence cannot be identified; this is not evidence of better or worse accuracy. There are no post-issue outcomes, so proper scores and an accuracy claim are empty.
 
 ## Root causes and code locations
 
 1. `round_horizon_minutes` rounded 0–<5 minutes to 0, then `predict_v1` treated that rounded bucket as an immediate/current-state result. This made 4:59 and 5:00 semantically different despite both being arrival forecasts. V1.1 checks the exact horizon: zero is current-only; 0<h<10 abstains; ten-minute buckets are used only from 10 minutes onward. See [v1.py](../../services/prediction_service/v1.py#L138), [v1.py](../../services/prediction_service/v1.py#L546).
 2. Freshness previously required a recent `fetched_at` but did not require `observed_at`, causal order, or `current_is_stale`. `PredictionRequest` had the stale flag, but V1 inference did not receive it. V1.1 validates `observed_at <= fetched_at <= issue_at`, max fetch age, source and explicit stale flag before using current occupancy or transition data. See [v1.py](../../services/prediction_service/v1.py#L574), [serving.py](../../services/prediction_service/serving.py#L230).
-3. Historical `effective_sample_size` was set to raw `n`; duplicate rows and corrections could inflate the posterior. V1.1 collapses each lot/observation-time identity to its latest causal version and excludes tied conflicts. It estimates a lag-1 design effect within repeated local weekday/ten-minute cells; constant and sparse series report ESS as unidentified and withhold probability. Raw `sample_count` remains available as a descriptive count. See [v1.py](../../services/prediction_service/v1.py#L202), [v1.py](../../services/prediction_service/v1.py#L234), [v1.py](../../services/prediction_service/v1.py#L394).
+3. Historical `effective_sample_size` was set to raw `n`; duplicate rows and corrections could inflate the posterior. V1.1 collapses each lot/observation-time identity to its latest causal version and excludes tied conflicts. It estimates a lag-1 design effect from adjacent observations within 15-minute sessions; constant and sparse series report ESS as unidentified and withhold probability. Raw `sample_count` remains available as a descriptive count. See [v1.py](../../services/prediction_service/v1.py#L202), [v1.py](../../services/prediction_service/v1.py#L234), [v1.py](../../services/prediction_service/v1.py#L394).
 4. Transition estimates previously accepted malformed/future observation pairs, did not deduplicate before matching, and serving did not validate transition state, horizon, probability, ESS or stale current state. V1.1 enforces AS-OF timestamps, deduplication, exact source-state/horizon match and evidence bounds. The V1.1 model disables cross-lot transition fallback to avoid transferring occupancy dynamics across facilities. See [v1.py](../../services/prediction_service/v1.py#L435), [v1.py](../../services/prediction_service/v1.py#L470), [v1.py](../../services/prediction_service/v1.py#L594).
 5. Search V2 ranked only by a weighted composite score and shortlisted only by distance before ranking. A close unknown candidate could therefore outrank or exclude fresher availability evidence. Availability evidence tiers now precede the composite score; the distance shortlist uses the same current-evidence tiers before route/pricing. Existing budget, closure and walking constraints remain hard filters. Validated unfavorable arrival probability remains in its unfavorable tier and is not converted to AVAILABLE by current state. See [ranking_v2.py](../../services/public_lots_service/services/ranking_v2.py#L175), [ranking_v2.py](../../services/public_lots_service/services/ranking_v2.py#L278), [lots.py](../../services/public_lots_service/routes/lots.py#L425).
 6. The card previously exposed model reason/reliability/limitations inline and showed an experimental banner only when probability existed. It now separates future and current fields, labels missing forecast evidence in Hebrew, always warns on an experimental preview, and keeps model diagnostics in a disclosure. See [RecommendedLotCard.tsx](../../frontend/src/components/RecommendedLotCard.tsx#L130), [he.ts](../../frontend/src/i18n/he.ts#L123), [SearchPage.tsx](../../frontend/src/pages/SearchPage.tsx#L107).
@@ -101,28 +101,27 @@ The 12B historical-vs-persistence-vs-transition walk-forward comparison remains 
 
 Builder: [build_v1_1_research_outputs.py](../../scripts/build_v1_1_research_outputs.py). It downloads inputs through AWS CLI stdout, verifies manifest and content SHA in memory, emits the JSON artifact and 54×288 grid, and writes only new content-addressed objects under the existing shadow prefix. It does not write historical source data locally. V1.0's S3 key and checksum above were read back after the V1.1 write and remain unchanged.
 
-Initial generated outputs (before implementation digest was added to artifact metadata) were preserved in the versioned bucket. The final immutable build is recorded by the comparison manifest below; rebuild after the final metadata update is required to establish its final URI/checksum. The first interrupted build left only a complete content-addressed V1.1 model object; it was not used as the final artifact. No object was deleted.
+Intermediate artifacts/grids from earlier builder runs are preserved in the versioned bucket and are not the final comparison. The first interrupted build left a complete content-addressed research model object; it was not used as the final artifact. No object was deleted.
 
 Grid design: 54 lots × 288 targets = 15,552 rows including current-only zero-minute rows; 15,498 future rows are used for coverage. Issue timestamp and per-lot source current evidence are copied from the matching prior V1.0 grid. The same issue, cutoff, lot universe and exact target horizons are used. No probability at h=0 enters future coverage or scoring. There were zero matched held-out outcomes after issue time, so proper scores are null.
 
-Prior matched run (artifact metadata digest refresh pending):
+Final matched run (artifact and grid read back from S3; SHA equals the content-addressed key):
 
 - V1.0 future coverage: 5,832 / 15,498 = 37.6307%.
-- V1.1 future coverage: 3,000 / 15,498 = 19.3573%.
-- S3 artifact (content SHA): `eca777a79fb2e6728d2bbe17874215e26263a570471f1366025783b18b920d0d`.
-- S3 grid: `forecasts/shadow/sha256/a3b23e2b696e87b2adbcdf524ec68c8af2f1e7a07f4726548c4195621647b928/prediction-v1.0-vs-v1.1-48h-grid-2026-12-11.csv`; 15,552 rows, 5,115,315 bytes, SHA verified on readback.
-- S3 comparison manifest: `forecasts/shadow/sha256/d22c420c08217225cb904b1b7cd72553d381b33e6072bc8f5641a7f683ff9b7f/prediction-v1.1-comparison-manifest-2026-12-11.json`; readback SHA verified.
+- V1.1 future coverage: 2,535 / 15,498 = 16.3569%.
+- S3 artifact: `forecasts/shadow/sha256/c642891779e746decb7d85baf60e4fd4e9b1402624b03f8b5bb95051608134fe/prediction-v1.1-research-model.json`; 1,746,706 bytes; SHA verified on readback. Model version 1.1.0, 11,277 observations, 54 lots, code SHA recorded and verified.
+- S3 grid: `forecasts/shadow/sha256/ff0c5399f22de90256e28ce28488161ca0880f0522ba624d1ee19406cdeada21/prediction-v1.0-vs-v1.1-48h-grid-2026-12-11.csv`; 15,552 rows, 5,133,436 bytes, SHA verified on readback.
+- S3 comparison manifest: `forecasts/shadow/sha256/c3be9e00bc77305d5142502f9bab5053a5c0f9db803a22b6b6b98486323d049d/prediction-v1.1-comparison-manifest-2026-12-11.json`; 1,448 bytes; readback SHA verified.
 - `production_enabled=false`, `matched_heldout_outcomes=0`, `proper_scores=null`, `accuracy_claim=null`.
 
-The final builder now records `inference_implementation_sha256`; the artifact and comparison manifest must be rebuilt and their final hashes appended before treating these prior hashes as final.
+The final comparison manifest records `production_enabled=false`, zero matched held-out outcomes, and null proper scores/accuracy. The production gate remains closed.
 
 ## Test commands and actual results
 
-- `uv run pytest -q tests/prediction_service` — 248 passed before the final sparse-series regression was added; rerun required after that final test/code edit.
-- `JUST4PARK_DATABASE_CLASS=test JUST4PARK_ALLOW_DESTRUCTIVE_TESTS=just4park_test uv run pytest -q tests/public_lots_service/test_search_v2_endpoint.py tests/shared/test_search_v2_contract.py` — 54 passed, 1 failed before updating the preview assertion. The failure expected a non-null V1 preview from five constant observations; V1.1 correctly abstains. Rerun required after updating the assertion.
-- `uv run pytest -q tests/public_lots_service/test_ranking_v2.py tests/prediction_service/test_v1_1_reliability.py tests/prediction_service/test_v1.py` — 63 passed before final sparse-series regression; rerun required.
-- `npm test -- --run` — 40 files, 330 tests passed.
-- `npm run build` — passed; Vite warns the main JS chunk exceeds 500 KB.
+- `uv run pytest -q tests/prediction_service tests/public_lots_service/test_ranking_v2.py` — 276 passed, 6 FastAPI deprecation warnings.
+- `JUST4PARK_DATABASE_CLASS=test JUST4PARK_ALLOW_DESTRUCTIVE_TESTS=just4park_test uv run pytest -q tests/public_lots_service/test_search_v2_endpoint.py tests/shared/test_search_v2_contract.py` — 55 passed, 6 FastAPI deprecation warnings. Isolated `just4park_test` database.
+- `npm test -- --run` — 40 files, 331 tests passed.
+- `npm run build` — passed; Vite warns the main JS chunk is 508.77 KB (gzip 162.55 KB), above its 500 KB warning threshold.
 - `PLAYWRIGHT_BASE_URL=http://127.0.0.1:5199 npm run test:e2e -- --project=chromium e2e/search-v2.spec.ts -g 'Search V2 keeps current occupancy separate and compares semantic forecast labels'` — 1 passed against active local URL. Screenshot saved at the audit link above; API response in this E2E is a test fixture.
 - `PLAYWRIGHT_BASE_URL=http://127.0.0.1:5199 npm run test:e2e -- --project=chromium` — 76 passed, 3 failed, 6 skipped. The failures were: host background assertion expected an older heading; login test used an ambiguous button selector (8 buttons); pending-destination test did not find its fixture lot card. Search V2 current/forecast separation passed. The two Appeals mock workflow E2E tests passed. No Appeals files were modified.
 
@@ -140,10 +139,10 @@ The final builder now records `inference_implementation_sha256`; the artifact an
 | Sapir history | EMPTY | 384 UNKNOWN-only observations, zero binary training rows. |
 | Availability-first ranking | GREEN | Fresh supported evidence tier precedes composite score; hard constraints remain. |
 | V1.0 artifact integrity | GREEN | S3 readback SHA unchanged at `6888f6…874216`. |
-| V1.1 matched grid | AMBER | Same 54 lots/issue/cutoff, lower coverage; no matched outcomes or proper scores. |
+| V1.1 matched grid | AMBER | Same 54 lots/issue/cutoff, 2,535/15,498 future slots supported; no matched outcomes or proper scores. |
 | Local website / full Playwright | AMBER | Targeted Search V2 passed; full run 76/3/6, three unrelated pre-existing locator/heading/fixture failures. Runtime revision labels do not match checkout. |
 | Production prediction / deployment | EMPTY | Release gate stays closed; no serving config or runtime restart changed. |
 
 ## Remaining work / safety limits
 
-Before declaring this checkpoint fully verified, rebuild the immutable artifact with the final implementation digest and update the final key/hash in this report; rerun Python prediction/search/ranking suites after the last code/test edits; review the code for conflicting edits; verify S3 readback for final artifact/grid/manifest; record the final production-gate state. No historical training dataset was written to the local filesystem. No branch change, merge, deployment, model-weight update, production enablement, persistent database mutation, data deletion or paid AWS resource creation was performed.
+The final artifact/grid/manifest were read back and hash-verified; Python prediction/ranking, Search V2, frontend unit/build and actual-site Playwright runs are complete. A final self-review and working-tree scope check remain. No historical training dataset was written to the local filesystem. No branch change, merge, deployment, model-weight update, production enablement, persistent database mutation, data deletion or paid AWS resource creation was performed.
