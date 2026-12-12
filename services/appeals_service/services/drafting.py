@@ -491,6 +491,19 @@ class StructuredDraftOutput(BaseModel):
     requires_user_confirmation: bool
 
 
+class ModelDraftOutput(BaseModel):
+    """Internal model contract; the server assembles the letter from claims."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    body: str | None = Field(default=None, min_length=20, max_length=8000)
+    claims: list[DraftClaim] = Field(min_length=1, max_length=30)
+    supporting_fact_ids: list[str] = Field(max_length=100)
+    legal_source_ids: list[str] = Field(max_length=30)
+    missing_information: list[str] = Field(max_length=20)
+    conflicts: list[str] = Field(max_length=20)
+    warnings: list[str] = Field(max_length=20)
+    requires_user_confirmation: bool
+
+
 @dataclass(frozen=True)
 class DraftingInput:
     facts: dict[str, str]
@@ -749,15 +762,21 @@ def validate_structured_draft(
 ) -> ValidatedAIDraft:
     """Fail closed on unsupported claims, citations, or an invalid model contract."""
     try:
-        result = StructuredDraftOutput.model_validate(raw)
+        result = ModelDraftOutput.model_validate(raw)
     except ValidationError as exc:
         raise DraftingFailure("malformed_structured_output") from exc
-    body = result.body.strip()
+    claim_body = "\n\n".join(claim.text.strip() for claim in result.claims)
+    if result.body is None:
+        body = claim_body
+    else:
+        body = result.body.strip()
+        if " ".join(body.split()) not in {
+            " ".join(claim_body.split()),
+            " ".join(" ".join(claim.text.strip() for claim in result.claims).split()),
+        }:
+            raise DraftingFailure("body_claim_mismatch")
     if len(body) < 20 or len(body) > 8000 or len(_HEBREW_WORDS.findall(body)) < 3:
         raise DraftingFailure("invalid_body")
-    claim_text = " ".join(claim.text.strip() for claim in result.claims)
-    if " ".join(body.split()) != " ".join(claim_text.split()):
-        raise DraftingFailure("body_claim_mismatch")
     facts_used = {fact_id for claim in result.claims for fact_id in claim.supporting_fact_ids}
     sources_used = {source_id for claim in result.claims for source_id in claim.supporting_source_ids}
     if set(result.supporting_fact_ids) != facts_used or set(result.legal_source_ids) != sources_used:
@@ -855,7 +874,7 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
             "tools": [{"toolSpec": {
                 "name": "submit_grounded_appeal_draft",
                 "description": "Return the structured Hebrew appeal and grounding metadata.",
-                "inputSchema": {"json": StructuredDraftOutput.model_json_schema()},
+                "inputSchema": {"json": ModelDraftOutput.model_json_schema()},
             }}],
             "toolChoice": {"tool": {"name": "submit_grounded_appeal_draft"}},
         }
@@ -947,7 +966,7 @@ async def build_ai_draft(
             "approved_legal_sources": drafting_input.legal_sources,
             "revision_instruction": REVISION_INSTRUCTIONS[revision_action] if revision_action else None,
             "current_draft_for_style_only": _redact_identity_values(current_body or "") if revision_action else None,
-            "output_contract": StructuredDraftOutput.model_json_schema(),
+            "output_contract": ModelDraftOutput.model_json_schema(),
         },
         ensure_ascii=False,
     )

@@ -8,6 +8,22 @@ from services.appeals_service.services import extraction
 from tests.appeals_service.conftest import GOOD_RAW, PDF, PNG, FakeExtractor
 
 
+def test_image_preprocessing_bounds_and_pdf_passthrough() -> None:
+    import io
+
+    from PIL import Image
+
+    from services.appeals_service.services.extraction import preprocess_image
+
+    image = Image.new("RGB", (8001, 4000), "white")
+    source = io.BytesIO()
+    image.save(source, format="JPEG")
+    processed = preprocess_image(source.getvalue(), "image/jpeg")
+    with Image.open(io.BytesIO(processed)) as normalized:
+        assert max(normalized.size) <= 3000
+    assert preprocess_image(b"%PDF-synthetic", "application/pdf") == b"%PDF-synthetic"
+
+
 def test_confident_fields_are_normalized_and_certain() -> None:
     fields = extraction.build_fields(GOOD_RAW)
     assert fields["ticket_number"] == {

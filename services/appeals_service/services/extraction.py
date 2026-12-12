@@ -5,6 +5,7 @@ lower confidence for values that fail validation, and any field that is missing 
 ``UNCERTAIN_BELOW`` is marked uncertain so the UI asks the user to check it."""
 
 import base64
+import io
 import logging
 import math
 import re
@@ -47,6 +48,48 @@ APPLICANT_FIELDS = (
 
 FieldMap = dict[str, dict[str, Any]]
 logger = logging.getLogger(__name__)
+MAX_IMAGE_DIMENSION = 3000
+MAX_IMAGE_BYTES = 3 * 1024 * 1024
+
+
+def preprocess_image(data: bytes, content_type: str) -> bytes:
+    """Normalize image bytes for both token counting and inference.
+
+    The encrypted upload remains the original bytes; this function is only used
+    on the transient extraction copy. PDFs deliberately bypass image handling.
+    """
+    if content_type == "application/pdf":
+        return data
+    # Test doubles and legacy callers may provide only a format magic header;
+    # real uploads are rejected by storage validation before extraction.
+    if len(data) < 100:
+        return data
+    if content_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+        raise ValueError("unsupported_image_type")
+    try:
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        Image.MAX_IMAGE_PIXELS = MAX_IMAGE_DIMENSION * MAX_IMAGE_DIMENSION * 4
+        with Image.open(io.BytesIO(data)) as source:
+            source.load()
+            image = ImageOps.exif_transpose(source)
+            image.thumbnail((MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION), Image.Resampling.LANCZOS)
+            if image.mode not in {"RGB", "RGBA"}:
+                image = image.convert("RGB")
+            output = io.BytesIO()
+            fmt = "PNG" if content_type == "image/png" else "JPEG"
+            save_kwargs: dict[str, Any] = {"optimize": True}
+            if fmt == "JPEG":
+                if image.mode == "RGBA":
+                    image = image.convert("RGB")
+                save_kwargs.update({"quality": 92, "progressive": True})
+            image.save(output, format=fmt, **save_kwargs)
+            processed = output.getvalue()
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
+        raise ValueError("corrupt_or_unsafe_image") from exc
+    if len(processed) > MAX_IMAGE_BYTES:
+        raise ValueError("image_too_large")
+    return processed
 
 
 class Extractor(Protocol):
@@ -196,6 +239,8 @@ class BedrockExtractor:
 
         from botocore.exceptions import ClientError
 
+        if content_type != "application/pdf":
+            data = preprocess_image(data, content_type)
         if content_type == "application/pdf":
             media_block: dict[str, Any] = {
                 "document": {

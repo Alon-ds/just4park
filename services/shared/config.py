@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # Disabled by default. The absolute ledger path must be on persistent shared storage.
     APPEALS_BEDROCK_BUDGET_LEDGER_PATH: str = ""
     APPEALS_BEDROCK_MAX_REQUESTS: int = Field(default=0, ge=0, le=1000)
+    APPEALS_BEDROCK_MAX_REQUESTS_PER_DAY: int = Field(default=0, ge=0, le=1000)
     APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: float = Field(default=0.0, ge=0.0, le=100.0)
     APPEALS_BEDROCK_MAX_INPUT_TOKENS: int = Field(default=20000, ge=1, le=100000)
     APPEALS_BEDROCK_MAX_OUTPUT_TOKENS: int = Field(default=2500, ge=1, le=10000)

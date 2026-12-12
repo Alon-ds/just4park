@@ -66,6 +66,26 @@ def test_v10_runtime_prompt_and_release_contract() -> None:
         drafting.StructuredDraftOutput.model_validate(examples["invalid_output"])
 
 
+def test_claims_are_canonical_and_legacy_body_mismatch_fails() -> None:
+    data = drafting.build_drafting_input(confirmed(), "other", FACTS, {}, TODAY)
+    claim = {
+        "text": FACTS,
+        "kind": "fact",
+        "supporting_fact_ids": ["user.narrative"],
+        "supporting_source_ids": [],
+        "source_quotes": [{"fact_id": "user.narrative", "quote": FACTS}],
+    }
+    raw = {
+        "claims": [claim], "supporting_fact_ids": ["user.narrative"], "legal_source_ids": [],
+        "missing_information": [], "conflicts": [], "warnings": [],
+        "requires_user_confirmation": True,
+    }
+    result = drafting.validate_structured_draft(raw, data)
+    assert result.body == FACTS
+    with pytest.raises(drafting.DraftingFailure, match="body_claim_mismatch"):
+        drafting.validate_structured_draft({**raw, "body": "טענה מומצאת שאינה נתמכת כלל."}, data)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("narrative", [
     "התמרור במקום לא היה ברור לי בזמן החניה.",

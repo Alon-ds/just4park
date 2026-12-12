@@ -1010,7 +1010,10 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         {t.consent}
       </label>
-      <button
+      {!isParking && <button type="button" className="primary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>
+        פתח את טופס העירייה
+      </button>}
+      {isParking && <button
         type="button"
         disabled={busy || !consent || !isParking}
         onClick={() => void run(async () => {
@@ -1045,9 +1048,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
               : "לא ניתן לפתוח את הדפדפן המקומי. הפעל את גשר Appeals במחשב ונסה שוב.");
           }
         })}
-      >
-        פתח את אתר העירייה ומלא את הערעור
-      </button>
+      >פתח את אתר העירייה ומלא את הערעור</button>}
       {launchError && <p className="error" role="alert">{launchError}</p>}
       {launchStatus && <p className="note" role="status">{launchStatus}</p>}
       {prepared && (
