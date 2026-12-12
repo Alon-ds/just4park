@@ -875,7 +875,7 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
         modelId=model_id,
         system=system,
         messages=messages,
-        inferenceConfig={"maxTokens": settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS, "temperature": 0.1},
+        inferenceConfig={"maxTokens": settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS},
         toolConfig=tool_config,
     )
     usage = response.get("usage") or {}
