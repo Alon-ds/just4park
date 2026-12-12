@@ -9,13 +9,15 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.engine import URL
 
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
@@ -47,7 +49,8 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
     rows = payload.get("records")
     if payload.get("records_count") != 94 or not isinstance(rows, list) or len(rows) != 94:
         raise ValueError("policy must contain exactly 94 records")
-    if payload.get("rds_write") is not False or payload.get("approval_required") is not True:
+    approved = payload.get("rds_write") is True and payload.get("approval_required") is False
+    if not approved and (payload.get("rds_write") is not False or payload.get("approval_required") is not True):
         raise ValueError("policy must remain approval-gated")
     source_sha = hashlib.sha256(source_bytes).hexdigest()
     batch_id = hashlib.sha256(f"pricing_policy_v2:{source_sha}".encode()).hexdigest()[:32]
@@ -71,10 +74,11 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
             raise ValueError(f"{lot_id}: pricing label is required")
         packed = {"type": "pricing_policy_v2", "policy_rules": rules, "policy_schedule": schedule,
                   "pricing_label_he": label, "batch_id": batch_id}
-        raw = json.dumps(item, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        raw = json.dumps({"batch_id": batch_id, "source_record": item}, ensure_ascii=False,
+                         sort_keys=True, separators=(",", ":"))
         # The existing repository computes the canonical fingerprint during upsert.
         prepared.append(PolicyRecord(lot_id, label, SOURCE_URL, [packed], raw, ""))
-    return PolicyBatch(batch_id, source_sha, False, tuple(prepared))
+    return PolicyBatch(batch_id, source_sha, approved, tuple(prepared))
 
 
 async def preview(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -> dict[str, Any]:
@@ -118,6 +122,22 @@ async def apply(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -
     return inserted
 
 
+async def change_batch_status(batch_id: str, status_from: str, status_to: str,
+                              factory: async_sessionmaker[AsyncSession]) -> int:
+    async with factory() as session, session.begin():
+        result = await session.execute(update(ParkingTariff).where(
+            ParkingTariff.source_name.like("Pricing policy v2%"),
+            ParkingTariff.raw_source_text.contains(batch_id),
+            ParkingTariff.verification_status == status_from,
+        ).values(verification_status=status_to))
+        return int(result.rowcount or 0)
+
+
+async def rollback(batch_id: str, factory: async_sessionmaker[AsyncSession]) -> int:
+    """Reversibly retire only this policy batch; historical rows are untouched."""
+    return await change_batch_status(batch_id, "unverified", "retired", factory)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
@@ -126,13 +146,32 @@ def main() -> None:
     args = parser.parse_args()
     batch = prepare_policy_batch(json.loads(args.input.read_text()), source_bytes=args.input.read_bytes())
     if args.apply:
-        raise RuntimeError("live writes require an approved manifest and owner-run command")
-    url = "postgresql+asyncpg://j4p_test_runner:z10keyyPYK20efXOpQu24V4dY3RZximeXAhVBxS5lqqa_Vg2@localhost:5433/just4park_test"
-    engine = create_async_engine(url)
-    try:
-        print(json.dumps(asyncio.run(preview(batch, async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False))), ensure_ascii=False, indent=2))
-    finally:
-        asyncio.run(engine.dispose())
+        if not batch.apply_allowed:
+            raise RuntimeError("approval gate is closed; use an owner-approved manifest with rds_write=true")
+    if args.target == "test":
+        url = os.environ.get("TEST_DATABASE_URL")
+        if not url:
+            raise RuntimeError("TEST_DATABASE_URL is required for an isolated dry-run")
+    else:
+        username, password = os.environ.get("PGUSER"), os.environ.get("PGPASSWORD")
+        if not username or not password:
+            raise RuntimeError("RDS dry-run requires PGUSER and PGPASSWORD via asm-exec")
+        url = URL.create("postgresql+asyncpg", username=username, password=password,
+                         host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
+                         port=5432, database="just4park", query={"ssl": "require"})
+
+    async def run() -> None:
+        engine = create_async_engine(url)
+        try:
+            factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+            if args.apply:
+                print(json.dumps({"batch_id": batch.batch_id, "inserted": await apply(batch, factory), "mode": "apply"}, ensure_ascii=False, indent=2))
+            else:
+                print(json.dumps(await preview(batch, factory), ensure_ascii=False, indent=2))
+        finally:
+            await engine.dispose()
+
+    asyncio.run(run())
 
 
 if __name__ == "__main__":

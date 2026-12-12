@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from services.shared.models import ParkingTariff
 from tests.public_lots_service.conftest import add_lot
 
-from scripts.import_pricing_policy_v2 import apply, prepare_policy_batch
+from scripts.import_pricing_policy_v2 import apply, prepare_policy_batch, rollback
 
 
 POLICY = Path("reports/audits/pricing_policy_v2_94_rds_change_set.json")
@@ -35,10 +36,11 @@ async def test_policy_import_is_idempotent_in_isolated_database(db_session) -> N
     await db_session.commit()
     batch = prepare_policy_batch(json.loads(POLICY.read_text()), source_bytes=POLICY.read_bytes())
     one = replace(batch, records=(next(r for r in batch.records if r.lot_id == "tlv_11"),), apply_allowed=True)
-    test_engine = create_async_engine("postgresql+asyncpg://j4p_test_runner:z10keyyPYK20efXOpQu24V4dY3RZximeXAhVBxS5lqqa_Vg2@localhost:5433/just4park_test")
+    test_engine = create_async_engine(os.environ["TEST_DATABASE_URL"])
     factory = async_sessionmaker(test_engine, expire_on_commit=False)
     assert await apply(one, factory) == 1
     assert await apply(one, factory) == 0
     rows = (await db_session.scalars(select(ParkingTariff).where(ParkingTariff.lot_id == "tlv_11"))).all()
     assert len(rows) == 1
+    assert await rollback(one.batch_id, factory) == 1
     await test_engine.dispose()
