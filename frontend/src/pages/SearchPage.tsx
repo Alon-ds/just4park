@@ -19,7 +19,6 @@ import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { formatParkingPrice } from "../lib/parkingPresentation";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
-import { shekelsToAgorot } from "../lib/money";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
   abortInflight,
@@ -74,8 +73,6 @@ function initialFormState(): SearchFormState {
     durationMinutes: DEFAULT_DURATION_MINUTES,
     radiusM: 800,
     maxWalkingDistanceM: null,
-    maxPrice: "",
-    includeUnknownPriceAlternatives: false,
     parkingKind: "both",
   };
 }
@@ -102,7 +99,7 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "price" | "walkDistance" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
@@ -132,11 +129,6 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       const ap = a.arrival_prediction?.validated_for_production ? a.arrival_prediction.availability_probability ?? -1 : -1;
       const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
       return bp - ap;
-    }
-    if (key === "price") {
-      const ap = a.price.total_agorot ?? Infinity;
-      const bp = b.price.total_agorot ?? Infinity;
-      return ap - bp;
     }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
@@ -176,9 +168,6 @@ export function SearchPage() {
   const [showAllLots, setShowAllLots] = useState(false);
   const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
-  const [savedLocationsReady, setSavedLocationsReady] = useState(false);
-  const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
-  const [favoriteError, setFavoriteError] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(null);
@@ -235,7 +224,6 @@ export function SearchPage() {
   }
 
   useEffect(() => {
-    setSavedLocationsReady(false);
     setSavedLocations([]);
     if (!user) return;
     let cancelled = false;
@@ -244,45 +232,12 @@ export function SearchPage() {
       .then((r) => {
         if (!cancelled) {
           setSavedLocations(r);
-          setSavedLocationsReady(true);
         }
       })
       .catch(() => {
-        if (!cancelled) setSavedLocationsReady(false);
       });
     return () => { cancelled = true; };
   }, [user]);
-
-  async function toggleFavoriteLot(lot: RecommendedLot) {
-    if (!user || favoritePendingId) return;
-    const existing = savedLocations.find((location) =>
-      location.slot === null
-      && location.name === lot.name
-      && location.lat === lot.lat
-      && location.lon === lot.lon,
-    );
-    setFavoritePendingId(lot.lot_id);
-    setFavoriteError(null);
-    try {
-      if (existing) {
-        await savedLocationsApi.remove(existing.id);
-        setSavedLocations((locations) => locations.filter((location) => location.id !== existing.id));
-      } else {
-        const saved = await savedLocationsApi.create({
-          slot: null,
-          name: lot.name,
-          address: lot.address ?? "",
-          lat: lot.lat,
-          lon: lot.lon,
-        });
-        setSavedLocations((locations) => [...locations, saved]);
-      }
-    } catch {
-      setFavoriteError("לא ניתן לעדכן את רשימת המועדפים. נסו שוב.");
-    } finally {
-      setFavoritePendingId(null);
-    }
-  }
 
   // Destination is confirmed only when coords are set
   const confirmedDest = useMemo(() => {
@@ -562,8 +517,6 @@ export function SearchPage() {
       ...form,
       radiusM: 800,
       maxWalkingDistanceM: null,
-      maxPrice: "",
-      includeUnknownPriceAlternatives: false,
       parkingKind: "both",
     };
     setForm(() => resetForm);
@@ -667,7 +620,7 @@ export function SearchPage() {
     const shouldSearchListings = wantsListings && confirmedArrival;
 
     const durationMinutes = Math.ceil((exitMs - arrivalMs) / 60_000);
-    const maxTotalAgorot = shekelsToAgorot(searchOptions.maxPrice);
+    const maxTotalAgorot = null;
 
     const [lotsRes, listingsRes] = await Promise.allSettled([
       shouldSearchLots
@@ -681,7 +634,7 @@ export function SearchPage() {
             radius_m: searchOptions.radiusM,
             max_walking_distance_m: searchOptions.maxWalkingDistanceM,
             max_total_agorot: maxTotalAgorot,
-            include_unknown_price_alternatives: maxTotalAgorot !== null && searchOptions.includeUnknownPriceAlternatives,
+            include_unknown_price_alternatives: false,
             parking_kind: parkingKind === "both" ? "public" : parkingKind,
             routing_enabled: originAtSearch !== null || searchOptions.maxWalkingDistanceM !== null,
           })
@@ -694,7 +647,6 @@ export function SearchPage() {
             vehicle_type: "car" as const,
             start_at: startAt,
             end_at: endAt,
-            ...(searchOptions.maxPrice !== "" ? { max_price: Number(searchOptions.maxPrice) } : {}),
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
@@ -952,33 +904,6 @@ export function SearchPage() {
               ))}
             </select>
           </label>
-          <label>
-            {he.search.maxPrice}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.maxPrice}
-              placeholder={he.search.noLimit}
-              onChange={(e) => {
-                invalidatePendingSearch();
-                setForm((f) => ({ ...f, maxPrice: e.target.value }));
-              }}
-            />
-          </label>
-          {form.parkingKind !== "private" && shekelsToAgorot(form.maxPrice) !== null && (
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={form.includeUnknownPriceAlternatives}
-                onChange={(e) => {
-                  invalidatePendingSearch();
-                  setForm((f) => ({ ...f, includeUnknownPriceAlternatives: e.target.checked }));
-                }}
-              />
-              {he.search.showUnknownPrices}
-            </label>
-          )}
           <button type="submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
           </button>
@@ -1058,7 +983,6 @@ export function SearchPage() {
 
       {results && (
         <div className="results">
-          {favoriteError && <p className="error" role="alert">{favoriteError}</p>}
           {(results.lotsFailed || results.listingsFailed) && (
             <p className="warning" role="alert">
               {results.lotsFailed ? he.search.v2Failed : he.search.partialListings}
@@ -1079,7 +1003,6 @@ export function SearchPage() {
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
                         <option value="availability">{he.search.sortAvailability}</option>
-                        <option value="price">{he.search.sortPrice}</option>
                         <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
@@ -1120,10 +1043,6 @@ export function SearchPage() {
                       setSelected(`lot:${r.lot_id}`);
                       setWalkingRouteId(r.lot_id);
                     }}
-                    favorite={savedLocations.some((location) => location.slot === null && location.name === r.name && location.lat === r.lat && location.lon === r.lon)}
-                    favoriteBusy={favoritePendingId === r.lot_id}
-                    favoriteDisabled={favoritePendingId !== null}
-                    onToggleFavorite={user && savedLocationsReady ? () => void toggleFavoriteLot(r) : undefined}
                   />
                 ))}
               </div>
@@ -1147,10 +1066,6 @@ export function SearchPage() {
                     fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}
-                    favorite={savedLocations.some((location) => location.slot === null && location.name === lot.name && location.lat === lot.lat && location.lon === lot.lon)}
-                    favoriteBusy={favoritePendingId === lot.lot_id}
-                    favoriteDisabled={favoritePendingId !== null}
-                    onToggleFavorite={user && savedLocationsReady ? () => void toggleFavoriteLot(lot) : undefined}
                   />
                 ))}
               </div>

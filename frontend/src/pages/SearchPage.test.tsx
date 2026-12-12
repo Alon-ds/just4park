@@ -269,30 +269,11 @@ describe("SearchPage redesigned form", () => {
     fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T16:45" } });
   }
 
-  it("only asks for unknown-price alternatives after the driver opts in", async () => {
+  it("does not expose a public price filter", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await pickDestination(user);
-    expect(screen.queryByRole("checkbox", { name: he.search.showUnknownPrices })).not.toBeInTheDocument();
-    await user.type(screen.getByRole("spinbutton", { name: he.search.maxPrice }), "0");
-    const preference = screen.getByRole("checkbox", { name: he.search.showUnknownPrices });
-    expect(preference).not.toBeChecked();
-    await user.click(preference);
-    searchV2Spy.mockResolvedValue({
-      ...makeV2Response(),
-      unknown_price_alternatives: [makeRecommendedLot("alternative")],
-    });
-
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-
-    expect(searchV2Spy).toHaveBeenCalledWith(expect.objectContaining({
-      max_total_agorot: 0,
-      include_unknown_price_alternatives: true,
-    }));
-    const alternatives = await screen.findByRole("region", { name: he.search.unknownPricesHeading });
-    expect(within(alternatives).getByText("Lot alternative")).toBeInTheDocument();
-    expect(within(alternatives).getByText(he.lot.unknownCost)).toBeInTheDocument();
-    expect(screen.getByText(he.search.noRecommendations)).toBeInTheDocument();
+    expect(screen.queryByLabelText(he.search.maxPrice)).not.toBeInTheDocument();
   });
 
 
@@ -336,29 +317,6 @@ describe("SearchPage redesigned form", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(3));
     expect(screen.getByLabelText(he.search.sortBy)).toBeInTheDocument();
-  });
-
-  it("sorts the available recommendations by verified total price", async () => {
-    const makePriced = (id: string, total_agorot: number) => makeRecommendedLot(id, {
-      price: {
-        total_agorot, status: "exact", billed_hours: 1, capped_by_daily_maximum: false,
-        unavailable_reason: null, tariff_source: "fixture", tariff_source_url: null,
-        tariff_verified_at: "2026-11-29T00:00:00Z", tariff_confidence: "verified",
-        tariff_observed_at: "2026-11-29T00:00:00Z", applied_tariff_rules: [], limitations: [],
-      },
-    });
-    searchV2Spy.mockResolvedValue(makeV2Response([
-      makePriced("expensive", 3000), makePriced("cheap", 1000),
-    ]));
-    const user = userEvent.setup();
-    renderSearchPage();
-    await pickDestination(user);
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
-    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "price");
-    const cards = screen.getAllByTestId("recommended-lot-card");
-    expect(within(cards[0]).getByRole("heading")).toHaveTextContent("Lot cheap");
-    expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot expensive");
   });
 
   it("sorts availability evidence before unknown status", async () => {
@@ -657,20 +615,21 @@ describe("SearchPage arrival confirmation and constraints", () => {
     );
   });
 
-  it("discards a pending search after the budget changes", async () => {
+  /* Price filters are intentionally not part of the public search UI. */
+  it("discards a pending search after the form changes", async () => {
     let resolveSearch!: (value: unknown) => void;
     searchV2Spy.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
     const { user } = await ready();
     await click(user, he.search.submit);
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    fireEvent.change(screen.getByLabelText(he.search.maxPrice), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T18:00" } });
     await act(async () => resolveSearch(makeV2Response([makeRecommendedLot("stale")])));
     expect(screen.queryByText("Lot stale")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.search.submit })).not.toBeDisabled();
     searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("fresh")]));
     await click(user, he.search.submit);
     expect(await screen.findByText("Lot fresh")).toBeInTheDocument();
-    expect(searchV2Spy.mock.calls[1][0]).toMatchObject({ max_total_agorot: 2000 });
+    expect(searchV2Spy.mock.calls[1][0].max_total_agorot).toBeNull();
   });
 
   it("discards a pending ETA error after the user manually overrides arrival", async () => {
@@ -699,16 +658,6 @@ describe("SearchPage arrival confirmation and constraints", () => {
 
     expect(wasAborted).toBe(true);
     expect(arrival).toHaveValue("2026-12-02T18:00");
-  });
-
-  it("sends an exact typed budget that the browser accepts", async () => {
-    const { user } = await ready();
-    const budget = screen.getByLabelText(he.search.maxPrice) as HTMLInputElement;
-    await user.type(budget, "10.50");
-    expect(budget.validity.stepMismatch).toBe(false);
-    await click(user, he.search.submit);
-    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    expect(searchV2Spy.mock.calls[0][0].max_total_agorot).toBe(1050);
   });
 
   it("sends only the fixed exit time in fixed-exit mode", async () => {

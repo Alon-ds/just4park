@@ -33,6 +33,7 @@ function formatVerifiedAt(iso: string | null): string | null {
 interface Props {
   lot: RecommendedLot;
   durationMinutes?: number;
+  onDurationChange?: (minutes: number) => void;
   fixedExitAt?: string | null;
   rank?: number;
   selected?: boolean;
@@ -53,7 +54,7 @@ function formatDuration(minutes: number | null): string | null {
   return he.lot.minutes(minutes);
 }
 
-export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
+export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const prediction = lot.arrival_prediction;
   const probability = prediction?.availability_probability;
@@ -116,6 +117,20 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span>{he.lot.walkingDistance}</span><strong>{lot.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(lot.walking.distance_meters)} ${he.common.meters}`}</strong>
           <span>{he.lot.parkingArrival}</span><strong dir="ltr">{formatTime(lot.parking_arrival_at)}</strong>
           {formatDuration(actualDurationMinutes) && <><span>{he.lot.parkingDuration}</span><strong>{formatDuration(actualDurationMinutes)}</strong></>}
+          {!fixedExitAt && durationMinutes !== undefined && (
+            <label className="pricing-duration-control" onClick={(event) => event.stopPropagation()}>
+              <span>{he.lot.parkingDuration} לתמחור</span>
+              <input
+                type="number"
+                min="15"
+                max="1440"
+                step="15"
+                value={durationMinutes}
+                aria-label={`${he.lot.parkingDuration} לתמחור`}
+                onChange={(event) => onDurationChange?.(Number(event.target.value))}
+              />
+            </label>
+          )}
           {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
           <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
         </div>

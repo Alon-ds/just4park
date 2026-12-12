@@ -600,7 +600,5 @@ export interface SearchFormState {
   durationMinutes: number; // used when exitTimeFixed is false
   radiusM: number;
   maxWalkingDistanceM: number | null;
-  maxPrice: string;
-  includeUnknownPriceAlternatives: boolean;
   parkingKind: ParkingKind;
 }

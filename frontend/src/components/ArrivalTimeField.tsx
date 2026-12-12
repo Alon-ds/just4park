@@ -38,6 +38,10 @@ export function ArrivalTimeField({
   etaSource,
   navStatus,
 }: ArrivalTimeFieldProps) {
+  // Parking duration is a pricing input, not a search filter. It is edited in
+  // the parking details surface after results are available.
+  void durationMinutes;
+  void onDurationChange;
   const drivingMins = etaSeconds != null ? Math.ceil(etaSeconds / 60) : null;
   const sourceLabel = etaSource === "amazon_location_routes_v2" || etaSource === "amazon_location_routes"
     ? he.arrivalTime.sourceAmazon
@@ -127,19 +131,7 @@ export function ArrivalTimeField({
             <span className="error-inline">{he.search.exitTimeBeforeArrival}</span>
           )}
         </label>
-      ) : (
-        <label>
-          <span>{he.search.parkingDuration}</span>
-          <input
-            type="number"
-            min="15"
-            max="1440"
-            step="15"
-            value={durationMinutes}
-            onChange={(e) => onDurationChange(Number(e.target.value))}
-          />
-        </label>
-      )}
+      ) : null}
     </div>
   );
 }

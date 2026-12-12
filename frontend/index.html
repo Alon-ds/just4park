@@ -3,9 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- iPhone-first viewport, respect safe areas, prevent user zoom to feel native -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <title>Just4Park - &#x05D7;&#x05E0;&#x05D9;&#x05D4; &#x05D1;&#x05EA;&#x05DC; &#x05D0;&#x05D1;&#x05D9;&#x05D1;</title>
+
+    <!-- "Add to Home Screen" on iOS makes this launch full-screen like a native app -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Just4Park" />
+    <meta name="theme-color" content="#FFFFFF" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+
+    <!-- System font eager hint; actual font-family is in CSS -->
+    <style>html{background:#fff}</style>
+
+    <title>Just4Park - חניה בתל אביב</title>
   </head>
   <body>
     <div id="root"></div>
