@@ -561,6 +561,20 @@ async def _search_v2_execute(
         prediction_failed = True
         degradation_messages.append("arrival prediction unavailable")
     current_by_lot = {lot_id: current_readings[lot_id] for lot_id in candidate_arrivals}
+    # A target-time LotStat forecast is a bounded, database-backed historical
+    # aggregate. It is deliberately kept separate from V1.1 probabilities.
+    historical_readings: dict[str, object] = {}
+    long_targets = [(lot_id, target) for lot_id, target in candidate_arrivals.items() if target is not None]
+    if long_targets:
+        try:
+            for lot_id, target in long_targets:
+                if (target - now).total_seconds() <= 30 * 60:
+                    continue
+                historical_readings[lot_id] = (
+                    await get_occupancies(session, [lot_id], target, now=now)
+                )[lot_id]
+        except Exception:
+            historical_readings = {}
     trusted_probabilities = {
         lot_id: result.probability_available
         for lot_id, result in predictions.items()
@@ -837,6 +851,11 @@ async def _search_v2_execute(
                     getattr(prediction, "historical_probability", None) if prediction else None
                 ),
                 historical_observed_at=(prediction.issued_at if prediction else None),
+                historical_status=(
+                    getattr(historical_readings.get(c.lot_id), "status", None)
+                    if getattr(historical_readings.get(c.lot_id), "source", None) == "forecast"
+                    else None
+                ),
             )
             arrival_prediction = arrival_prediction.model_copy(update={
                 "predicted_status": fallback.status.value if fallback.status != LotStatus.UNKNOWN else "UNKNOWN",

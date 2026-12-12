@@ -3,13 +3,17 @@
   "version": 8,
   "metadata": {
     "just4park": {
-      "base": "Amazon Location Monochrome",
+      "base": "MapLibre-compatible vector style",
       "language": "he",
       "poiDensity": "off",
-      "note": "Use as the documented override contract for the AWS style descriptor; the runtime style URL remains opt-in."
+      "note": "Runtime applies these overrides to the configured vector base style. Amazon Location Monochrome remains an opt-in compatible provider, not an enabled paid service."
     }
   },
-  "layers": [
-    { "id": "just4park-overlay-placeholder", "type": "background", "paint": { "background-color": "#eef1f3" } }
-  ]
+  "layers": {
+    "background": { "background-color": "#eef1f3" },
+    "buildings": { "fill-color": "#d9dde0" },
+    "parks": { "fill-color": "#dfe9e2" },
+    "water": { "fill-color": "#dfeaf1" },
+    "roads": { "line-color": "#ffffff" }
+  }
 }

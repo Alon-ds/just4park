@@ -9,11 +9,14 @@ test.describe("active MapLibre renderer", () => {
     await page.goto("/");
     const map = page.locator('[data-map-engine="maplibre"]');
     await expect(map).toBeVisible();
+    await expect(map).toHaveAttribute("data-map-ready", "ready", { timeout: 30_000 });
+    await expect.poll(async () => await map.getAttribute("data-map-style"), { timeout: 30_000 }).toBe("just4park monochrome overlay");
     await expect(page.locator(".maplibre-price-marker")).toHaveCount(0);
     const toggle = page.locator(".maplibre-3d-toggle");
     await expect(toggle).toBeVisible();
     await toggle.evaluate((element) => (element as HTMLButtonElement).click());
     await expect(toggle).toHaveText("2D");
+    await page.screenshot({ path: testInfo.outputPath("v3.3-maplibre-3d-390.png"), fullPage: true });
     await toggle.evaluate((element) => (element as HTMLButtonElement).click());
     await expect(toggle).toHaveText("3D");
     for (const width of [360, 390, 430, 768, 1440]) {

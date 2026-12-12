@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { LotStatus } from "../types";
+import just4parkStyleContract from "../map/just4park-map-style.json";
 
 // Isolated map component: the rest of the app only depends on these props,
 // so Leaflet/OSM can be swapped for another provider later.
@@ -96,9 +97,6 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   const markerRefs = useRef<maplibregl.Marker[]>([]);
   const userInteractedRef = useRef(false);
   const initialCenter = center;
-  void pin;
-  void originPin;
-  void pendingPin;
 
   useEffect(() => {
     if (!containerRef.current || !MAPLIBRE_STYLE_URL) return;
@@ -110,6 +108,16 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       attributionControl: {},
       cooperativeGestures: true,
     });
+    const container = containerRef.current;
+    container.dataset.mapReady = "loading";
+    const markReady = () => {
+      container.dataset.mapReady = "ready";
+      container.dataset.mapSources = String(map.areTilesLoaded());
+    };
+    const markError = (event: maplibregl.ErrorEvent) => {
+      container.dataset.mapReady = "error";
+      container.dataset.mapError = event.error?.message ?? "Map style or tile loading failed";
+    };
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-left");
     map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), "top-left");
     const toggle = document.createElement("button");
@@ -137,18 +145,27 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       for (const layer of map.getStyle().layers ?? []) {
         const id = `${layer.id} ${(layer as { "source-layer"?: string })["source-layer"] ?? ""}`.toLowerCase();
         if (layer.type === "symbol" && /poi|point-of-interest|business/.test(id)) map.setLayoutProperty(layer.id, "visibility", "none");
-        if (layer.type === "fill" && /building/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#d9dde0");
-        if (layer.type === "fill" && /park|green|landuse/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dfe9e2");
-        if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dfeaf1");
+        if (layer.type === "fill" && /building/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.buildings["fill-color"]));
+        if (layer.type === "fill" && /park|green|landuse/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.parks["fill-color"]));
+        if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.water["fill-color"]));
         if (layer.type === "line" && /road|street|highway/.test(id)) map.setPaintProperty(layer.id, "line-color", "#ffffff");
       }
+      container.dataset.mapStyle = just4parkStyleContract.name;
+      markReady();
     };
     map.once("load", applyJust4ParkStyle);
+    map.on("error", markError);
+    map.on("idle", markReady);
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(container);
     mapRef.current = map;
     const handleMapClick = (event: maplibregl.MapMouseEvent) => onMapClick?.(event.lngLat.lat, event.lngLat.lng);
     if (onMapClick) map.on("click", handleMapClick);
     return () => {
       if (onMapClick) map.off("click", handleMapClick);
+      map.off("error", markError);
+      map.off("idle", markReady);
+      resizeObserver.disconnect();
       markerRefs.current.forEach((marker) => marker.remove());
       markerRefs.current = [];
       map.remove();
@@ -180,11 +197,23 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       node.addEventListener("click", (event) => { event.stopPropagation(); onMarkerClick?.(marker.id); });
       return new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat([marker.lon, marker.lat]).addTo(map);
     });
+    const pinMarkers = [
+      pin && { point: pin, className: "maplibre-location-pin is-destination", label: "יעד" },
+      originPin && { point: originPin, className: "maplibre-location-pin is-origin", label: "מוצא" },
+      pendingPin && { point: pendingPin, className: "maplibre-location-pin is-pending", label: "מיקום בבחירה" },
+    ].filter(Boolean) as { point: { lat: number; lon: number }; className: string; label: string }[];
+    const locationMarkers = pinMarkers.map(({ point, className, label }) => {
+      const node = document.createElement("span");
+      node.className = className;
+      node.setAttribute("aria-label", label);
+      return new maplibregl.Marker({ element: node, anchor: "center" }).setLngLat([point.lon, point.lat]).addTo(map);
+    });
     if (selectedId) {
       const selected = markers.find((marker) => marker.id === selectedId);
       if (selected) map.easeTo({ center: [selected.lon, selected.lat], zoom: Math.max(map.getZoom(), 16), duration: 420 });
     }
-  }, [markers, selectedId, onMarkerClick]);
+    return () => locationMarkers.forEach((marker) => marker.remove());
+  }, [markers, pin, originPin, pendingPin, selectedId, onMarkerClick]);
 
   useEffect(() => {
     const map = mapRef.current;

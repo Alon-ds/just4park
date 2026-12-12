@@ -998,6 +998,25 @@ export function SearchPage() {
       </div>
 
       <div className="map-col" role="region" aria-label={he.search.mapRegionLabel}>
+        <form className="mobile-driver-search" onSubmit={onSubmit}>
+          <button type="button" className="mobile-destination-trigger" onClick={() => {
+            document.querySelector<HTMLInputElement>(".search-form input")?.focus();
+          }}>
+            {form.destinationLabel || he.search.addressPlaceholder}
+          </button>
+          <div className="mobile-driver-actions">
+            <button type="button" className="secondary" onClick={() => startMapSelection("origin")}>מוצא</button>
+            <button type="button" disabled={busy || !confirmedDest} onClick={() => document.querySelector<HTMLFormElement>(".search-form")?.requestSubmit()}>{busy ? he.search.searching : "התחל"}</button>
+          </div>
+          <details className="mobile-filter-sheet">
+            <summary>סינון מתקדם</summary>
+            <div className="mobile-filter-content">
+              <span>משך חניה: {form.durationMinutes} דקות</span>
+              <span>רדיוס חיפוש: {form.radiusM} מטר</span>
+              <button type="button" className="secondary" onClick={resetFilters}>{he.search.resetFilters}</button>
+            </div>
+          </details>
+        </form>
         {mapPinTarget && (
           <div className="card stack">
             <p role="status">{mapPinTarget === "origin" ? he.search.selectOriginPin : he.search.selectDestinationPin}</p>

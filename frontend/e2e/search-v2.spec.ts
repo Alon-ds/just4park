@@ -183,17 +183,19 @@ test("renders Search V2 status-shaped occupancy and incomplete optional fields s
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toHaveCount(2);
   await expect(card.nth(0)).toContainText("E2E lot");
-  await expect(card.nth(0)).toContainText(he.lot.availableNow);
+  // Current occupancy and arrival forecast are intentionally separate. The
+  // customer contract uses the concise categorical label "פנוי".
+  await expect(card.nth(0)).toContainText(he.status.AVAILABLE);
   await expect(card.nth(0)).toContainText(he.lot.predictionUnavailable);
   await expect(card.nth(0)).toContainText(he.lot.freeCost);
-  await expect(card.nth(1)).toContainText(he.lot.fullNow);
-  await expect(page.locator(".leaflet-marker-icon")).toHaveCount(2);
+  await expect(card.nth(1)).toContainText("כמעט מלא");
+  await expect(page.locator(".leaflet-marker-icon, .maplibre-price-marker")).toHaveCount(2);
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   const compare = page.locator(".compare-panel");
   await expect(compare).toContainText(he.lot.currentOccupancy);
-  await expect(compare).toContainText(he.lot.availableNow);
-  await expect(compare).toContainText(he.lot.fullNow);
+  await expect(compare).toContainText(he.status.AVAILABLE);
+  await expect(compare).toContainText("כמעט מלא");
   await expect(page.getByRole("alert").filter({ hasText: he.common.genericError })).toHaveCount(0);
 });
 

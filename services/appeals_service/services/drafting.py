@@ -710,6 +710,21 @@ def _normalized_words(value: str) -> set[str]:
     return {word.lower() for word in _FACT_WORDS.findall(value) if len(word) > 1}
 
 
+# These are complete procedural clauses, not a vocabulary that may be mixed
+# into arbitrary factual assertions. New facts must still match quoted input.
+_NEUTRAL_REQUEST_CLAUSES = (
+    "אבקש לבחון את נסיבות המקרה.",
+    "אבקש לשקול מחדש את הדוח בהתאם לנסיבות שתיארתי.",
+    "אבקש לבחון את הדברים כפי שמסרתי.",
+)
+
+
+def _strip_neutral_request(text: str) -> str:
+    for clause in _NEUTRAL_REQUEST_CLAUSES:
+        text = text.replace(clause, "")
+    return text.strip(" \n,.;")
+
+
 def _validate_claim_support(
     claim: DraftClaim,
     facts: dict[str, str],
@@ -738,7 +753,10 @@ def _validate_claim_support(
         if not isinstance(source, str) or not quote or quote not in source:
             raise DraftingFailure("unsupported_legal_source_quote")
         quote_texts.append(quote)
-    claim_words = _normalized_words(claim.text)
+    substantive_text = _strip_neutral_request(claim.text)
+    if claim.kind == "request" and not substantive_text:
+        return
+    claim_words = _normalized_words(substantive_text)
     quote_words = set().union(*(_normalized_words(quote) for quote in quote_texts))
     equivalents = set()
     for quote in quote_texts:

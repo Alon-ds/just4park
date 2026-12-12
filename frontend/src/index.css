@@ -284,6 +284,11 @@ button.secondary:disabled:hover { background: #fff; }
 .results { grid-column: 1 / -1; }
 .map { width: 100%; border-radius: var(--radius-card); border: 1px solid var(--border); z-index: 0; overflow: hidden; }
 .maplibre-map { background: #eef1f3; }
+.maplibre-map[data-map-ready="loading"]::after { content: "טוען מפה…"; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%); padding: .45rem .75rem; border-radius: 999px; background: rgba(255,255,255,.9); color: var(--muted); font-size: .8rem; box-shadow: 0 2px 10px rgba(15,23,42,.12); pointer-events: none; }
+.maplibre-location-pin { width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(15,23,42,.35); }
+.maplibre-location-pin.is-destination { background: #193e58; width: 22px; height: 22px; }
+.maplibre-location-pin.is-origin { background: #2563eb; }
+.maplibre-location-pin.is-pending { background: #fff; border-color: #2563eb; outline: 2px dashed #2563eb; outline-offset: 3px; }
 .maplibre-price-marker { border: 2px solid #fff; border-radius: 999px 999px 999px 4px; background: var(--marker-color); color: #fff; min-width: 42px; min-height: 30px; padding: .25rem .45rem; font: 700 .72rem system-ui; box-shadow: 0 3px 10px rgba(24,35,44,.28); cursor: pointer; transform: translateY(-2px); }
 .maplibre-price-marker.is-selected { min-width: 54px; min-height: 38px; font-size: .85rem; box-shadow: 0 0 0 4px rgba(255,255,255,.8), 0 5px 18px rgba(24,35,44,.34); }
 .maplibre-control { background: #fff; border: 0; border-radius: 8px; color: var(--primary); cursor: pointer; font: 700 .75rem system-ui; min-width: 32px; min-height: 32px; box-shadow: 0 1px 5px rgba(24,35,44,.22); }
@@ -347,10 +352,12 @@ button.secondary:disabled:hover { background: #fff; }
 .search-layout {
   max-width: 1440px;
   margin-inline: auto;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  grid-template-columns: minmax(300px, 35fr) minmax(0, 65fr);
   gap: 1rem;
   align-items: start;
 }
+.search-layout > .stack { grid-column: 1; }
+.search-layout > .map-col { grid-column: 2; grid-row: 1; }
 .search-layout > .stack { min-width: 0; }
 .search-form {
   position: sticky;
@@ -363,6 +370,7 @@ button.secondary:disabled:hover { background: #fff; }
 .search-form .row > button { flex: 1 1 0; }
 .search-form fieldset { background: var(--bg-secondary); border-color: transparent; }
 .map-col { min-width: 0; }
+.mobile-driver-search { display: none; }
 .map-col > .map { min-height: 520px; box-shadow: 0 8px 24px rgba(15, 23, 42, .08); }
 .results {
   grid-column: 1 / -1;
@@ -406,10 +414,19 @@ button.secondary:disabled:hover { background: #fff; }
   .mobile-bottom-nav a { color: var(--muted); text-decoration: none; text-align: center; padding: .45rem .2rem; min-height: 44px; font-size: .78rem; font-weight: 650; }
   .mobile-bottom-nav a.active { color: var(--primary); }
   .page { padding-bottom: 5.5rem; }
-  .search-layout { display: flex; flex-direction: column; gap: .75rem; }
+  .search-layout { display: flex; flex-direction: column; gap: .75rem; position: relative; }
   .search-layout > .map-col { order: -1; width: 100%; }
   .search-layout > .stack, .search-layout > .results { width: 100%; }
-  .map-col > .map { min-height: 300px; height: 46vh !important; max-height: 420px; border-radius: 18px; }
+  .search-layout > .stack { display: none; }
+  .mobile-driver-search { display: block; position: absolute; inset-inline: .75rem; top: .75rem; z-index: 20; padding: .6rem; border-radius: 18px; background: rgba(255,255,255,.96); box-shadow: 0 8px 28px rgba(15,23,42,.18); }
+  .mobile-driver-search input { min-height: 48px; border: 0; background: #f5f7f8; border-radius: 14px; font-size: 1rem; }
+  .mobile-driver-actions { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem; margin-top: .5rem; }
+  .mobile-driver-actions button { min-height: 46px; border-radius: 14px; }
+  .mobile-filter-sheet { margin-top: .45rem; border-top: 1px solid var(--border); padding-top: .35rem; }
+  .mobile-filter-sheet summary { cursor: pointer; color: var(--primary); font-size: .82rem; font-weight: 700; padding: .3rem; }
+  .mobile-filter-content { display: grid; gap: .55rem; padding: .6rem .3rem .2rem; font-size: .82rem; color: var(--muted); }
+  .mobile-filter-content button { min-height: 40px; }
+  .map-col > .map { min-height: 360px; height: clamp(360px, 56vh, 560px) !important; max-height: 560px; border-radius: 18px; }
   .search-form { border: 0; padding: .35rem 0; }
   .search-form > fieldset, .search-form > .radius-field, .search-form > label:nth-of-type(n+2) { display: none; }
   .search-form > button[type="submit"] { position: sticky; bottom: .75rem; z-index: 4; min-height: 52px; border-radius: 999px; box-shadow: 0 8px 24px rgba(25,62,88,.22); }
