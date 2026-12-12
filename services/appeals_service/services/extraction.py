@@ -52,18 +52,14 @@ MAX_IMAGE_DIMENSION = 3000
 MAX_IMAGE_BYTES = 3 * 1024 * 1024
 
 
-def preprocess_image(data: bytes, content_type: str) -> bytes:
+def preprocess_image(data: bytes, content_type: str) -> tuple[bytes, str]:
     """Normalize image bytes for both token counting and inference.
 
     The encrypted upload remains the original bytes; this function is only used
     on the transient extraction copy. PDFs deliberately bypass image handling.
     """
     if content_type == "application/pdf":
-        return data
-    # Test doubles and legacy callers may provide only a format magic header;
-    # real uploads are rejected by storage validation before extraction.
-    if len(data) < 100:
-        return data
+        return data, content_type
     if content_type not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
         raise ValueError("unsupported_image_type")
     try:
@@ -89,7 +85,7 @@ def preprocess_image(data: bytes, content_type: str) -> bytes:
         raise ValueError("corrupt_or_unsafe_image") from exc
     if len(processed) > MAX_IMAGE_BYTES:
         raise ValueError("image_too_large")
-    return processed
+    return processed, ("image/png" if fmt == "PNG" else "image/jpeg")
 
 
 class Extractor(Protocol):
@@ -240,7 +236,7 @@ class BedrockExtractor:
         from botocore.exceptions import ClientError
 
         if content_type != "application/pdf":
-            data = preprocess_image(data, content_type)
+            data, content_type = preprocess_image(data, content_type)
         if content_type == "application/pdf":
             media_block: dict[str, Any] = {
                 "document": {

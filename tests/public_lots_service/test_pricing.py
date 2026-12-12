@@ -39,6 +39,43 @@ def test_policy_v2_night_flat_and_hourly_duration_rules() -> None:
     assert calculate_price(duration_minutes=120, tariff=night, arrival_at=friday_evening).total_agorot == 3600
     assert calculate_price(duration_minutes=120, tariff=hourly, arrival_at=friday_evening).total_agorot == 4800
 
+
+@pytest.mark.parametrize(
+    ("kind", "rule", "duration", "expected"),
+    [
+        ("first_hour_then_15min", {"kind": "first_hour_then_15min", "first_hour_agorot": 1600, "additional_15min_agorot": 400}, 90, 2400),
+        ("rolling_24h_entry", {"kind": "rolling_24h_entry", "amount_agorot": 3000}, 1500, 6000),
+        ("fixed_daily_entry", {"kind": "fixed_daily_entry", "amount_agorot": 4400}, 1500, 8800),
+        ("flat_during_open_hours", {"kind": "flat_during_open_hours", "amount_agorot": 4900}, 1500, 4900),
+    ],
+)
+def test_policy_v2_supports_all_non_hourly_rule_types(kind: str, rule: dict[str, object], duration: int, expected: int) -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    arrival = datetime(2026, 12, 11, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    tariff = Tariff(
+        hourly_agorot=None, estimate_only=True, source="https://example.test/policy", currency="ILS",
+        policy_rules={kind: rule}, policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": kind}]},
+    )
+    result = calculate_price(duration_minutes=duration, tariff=tariff, arrival_at=arrival)
+    assert result.status == "estimated"
+    assert result.total_agorot == expected
+
+
+def test_policy_v2_applies_hourly_daily_cap() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    tariff = Tariff(
+        hourly_agorot=None, estimate_only=True, source="https://example.test/policy", currency="ILS",
+        policy_rules={"hourly": {"kind": "hourly_actual_minutes", "amount_agorot": 2000, "daily_cap_agorot": 5200}},
+        policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": "hourly"}]},
+    )
+    result = calculate_price(duration_minutes=360, tariff=tariff,
+        arrival_at=datetime(2026, 12, 11, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem")))
+    assert result.total_agorot == 5200
+
 # Minimal provenance required for an exact calculation.
 VERIFIED = dict(
     verified=True,

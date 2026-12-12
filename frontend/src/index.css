@@ -95,6 +95,10 @@ a { color: var(--primary); }
   box-shadow: 0 1px 2px rgba(0,0,0,.03), 0 1px 3px rgba(0,0,0,.02);
 }
 .card.selected { outline: 3px solid var(--primary); outline-offset: 1px; }
+.parking-details { border-top: 1px solid var(--border); margin-top: .75rem; padding-top: .65rem; }
+.parking-details summary { cursor: pointer; color: var(--primary); font-weight: 650; }
+.details-grid { display: grid; grid-template-columns: minmax(110px, .7fr) minmax(0, 1.3fr); gap: .35rem .75rem; margin-top: .65rem; font-size: var(--text-label); }
+.details-grid strong { font-weight: 500; }
 .card-head { display: flex; justify-content: space-between; gap: .5rem; align-items: start; margin-bottom: .5rem; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
 .listing-cover-frame { position:relative; width:100%; margin:0 0 .75rem; }
@@ -366,7 +370,14 @@ button.secondary:disabled:hover { background: #fff; }
 }
 .results .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .recommended-lot { border-inline-start-width: 4px; }
-.forecast-primary { background: #f8fafc; }
+.forecast-primary { background: var(--primary-soft); border-radius: 12px; padding: .7rem .8rem; }
+.recommended-lot .forecast-primary-head { display: grid; grid-template-columns: 1fr auto; gap: .2rem .5rem; align-items: center; }
+.recommended-lot .forecast-primary-head strong { font-size: .82rem; color: var(--muted); }
+.recommended-lot .forecast-value { grid-column: 1 / -1; font-size: 1.2rem; font-weight: 750; color: var(--text); }
+.recommended-lot .facts { display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; margin: .9rem 0 0; }
+.recommended-lot .facts dt { color: var(--muted); font-size: var(--text-label); }
+.recommended-lot .facts dd { margin: 0; font-weight: 650; text-align: start; }
+.recommended-lot .facts .price { font-size: 1.15rem; color: var(--primary); }
 .rank-badge {
   display: inline-grid;
   place-items: center;
@@ -395,6 +406,13 @@ button.secondary:disabled:hover { background: #fff; }
   .search-layout > .map-col { order: -1; width: 100%; }
   .search-layout > .stack, .search-layout > .results { width: 100%; }
   .map-col > .map { min-height: 300px; height: 46vh !important; max-height: 420px; border-radius: 18px; }
+  .search-form { border: 0; padding: .35rem 0; }
+  .search-form > fieldset, .search-form > .radius-field, .search-form > label:nth-of-type(n+2) { display: none; }
+  .search-form > button[type="submit"] { position: sticky; bottom: .75rem; z-index: 4; min-height: 52px; border-radius: 999px; box-shadow: 0 8px 24px rgba(25,62,88,.22); }
+  .recommended-lot .booking-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .recommended-lot .booking-actions > * { width: 100%; }
+  .compare-table-wrapper { overflow-x: auto; }
+  .compare-table { min-width: 620px; }
   .legend { gap: .45rem; font-size: .75rem; padding-inline: .25rem; }
   .search-form { position: static; padding: .85rem; border-radius: 18px; box-shadow: none; }
   .search-form h1 { margin-bottom: .15rem; }

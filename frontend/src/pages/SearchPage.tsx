@@ -17,6 +17,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
+import { formatParkingPrice } from "../lib/parkingPresentation";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import { shekelsToAgorot } from "../lib/money";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
@@ -750,13 +751,12 @@ export function SearchPage() {
             || r.arrival_prediction?.serving_mode === "experimental"
             ? forecastLabel(r.arrival_prediction.availability_probability)
             : he.lot.predictionUnavailable}</p>
-          {r.arrival_prediction?.serving_mode === "experimental" && (
-            <p>{he.lot.experimentalPreview}</p>
-          )}
           <p><strong>{he.lot.currentOccupancy}</strong>: {currentOccupancyLabel(
             (r.current_occupancy ?? r.availability).tier,
             (r.current_occupancy ?? r.availability).source,
+            (r.current_occupancy ?? r.availability).is_stale,
           )}</p>
+          <p><strong>{he.lot.totalCost}</strong>: {formatParkingPrice(r)}</p>
         </div>
       ),
     })),
@@ -1043,13 +1043,6 @@ export function SearchPage() {
             <p className="warning" role="alert">
               {results.lotsFailed ? he.search.v2Failed : he.search.partialListings}
             </p>
-          )}
-          {results.v2Degradations.length > 0 && (
-            <ul className="degradations muted small" aria-label={he.search.searchNotes}>
-              {results.v2Degradations.map((msg, i) => (
-                <li key={i}>{msg}</li>
-              ))}
-            </ul>
           )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>

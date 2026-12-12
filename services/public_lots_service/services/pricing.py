@@ -478,10 +478,12 @@ def _calculate_policy_estimate(
     if tariff.currency != "ILS" or not tariff.source or not tariff.source.startswith("https://"):
         return PriceCalculation("unavailable", None, 0, False, "policy source is incomplete")
     local = arrival_at.astimezone(LOCAL_TZ)
+    local_exit = (arrival_at + timedelta(minutes=duration_minutes)).astimezone(LOCAL_TZ)
     day_names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
     windows = (tariff.policy_schedule or {}).get(day_names[local.weekday()], [])
     minute = local.hour * 60 + local.minute
     selected: dict[str, object] | None = None
+    selected_window: dict[str, str] | None = None
     for window in windows:
         start = _clock_minutes(window.get("start"))
         end = _clock_minutes(window.get("end"))
@@ -489,20 +491,52 @@ def _calculate_policy_estimate(
             continue
         if (start <= minute < end) if start < end else (minute >= start or minute < end):
             selected = (tariff.policy_rules or {}).get(window.get("rule_id", ""))
+            selected_window = window
             break
     if selected is None:
         return PriceCalculation("unavailable", None, 0, False, "no applicable policy window")
     kind = selected.get("kind")
-    amount = selected.get("amount_agorot")
-    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
-        return PriceCalculation("unavailable", None, 0, False, "policy amount is unavailable")
     billed_hours = (duration_minutes + 59) // 60
-    if kind == "flat_until_window_end":
+    if kind == "first_hour_then_15min":
+        first = selected.get("first_hour_agorot", selected.get("amount_agorot"))
+        increment = selected.get("additional_15min_agorot")
+        if not all(isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in (first, increment)):
+            return PriceCalculation("unavailable", None, 0, False, "first-hour policy is incomplete")
+        total = first if duration_minutes <= 60 else first + ((duration_minutes - 60 + 14) // 15) * increment
+        summary = f"Estimated first hour {first} agorot, then {increment} agorot per 15 minutes."
+    elif kind in {"rolling_24h_entry", "fixed_daily_entry"}:
+        amount = selected.get("amount_agorot")
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+            return PriceCalculation("unavailable", None, 0, False, "daily entry policy is incomplete")
+        total = ((duration_minutes + 1439) // 1440) * amount
+        summary = f"Estimated {amount} agorot per 24-hour entry period."
+    elif kind in {"flat_until_window_end", "flat_during_open_hours"}:
+        amount = selected.get("amount_agorot")
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+            return PriceCalculation("unavailable", None, 0, False, "flat policy amount is unavailable")
+        if kind == "flat_during_open_hours" and selected_window is not None:
+            end = _clock_minutes(selected_window.get("end"))
+            exit_minute = local_exit.hour * 60 + local_exit.minute
+            if end is not None and end < 1440 and (local_exit.date() != local.date() or exit_minute > end):
+                return PriceCalculation("unavailable", None, 0, False, "stay exceeds published opening hours")
         total = amount
         summary = f"Estimated flat entry price: {amount} agorot."
     elif kind == "hourly_actual_minutes":
-        total = (amount * duration_minutes + 59) // 60
-        summary = f"Estimated hourly price: {amount} agorot per hour."
+        amount = selected.get("amount_agorot")
+        if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+            return PriceCalculation("unavailable", None, 0, False, "hourly policy amount is unavailable")
+        increment = selected.get("billing_increment_minutes", selected.get("increment_minutes", 15))
+        if not isinstance(increment, int) or isinstance(increment, bool) or increment <= 0:
+            return PriceCalculation("unavailable", None, 0, False, "hourly billing increment is unavailable")
+        total = ((duration_minutes + increment - 1) // increment) * amount * increment // 60
+        cap = selected.get("daily_cap_agorot")
+        if isinstance(cap, int) and not isinstance(cap, bool) and cap >= 0:
+            total = min(total, ((duration_minutes + 1439) // 1440) * cap)
+        summary = (
+            f"Estimated average price: {amount} agorot per hour."
+            if selected.get("origin") == "product_average_assumption"
+            else f"Estimated hourly price: {amount} agorot per hour."
+        )
     elif kind == "free_parking":
         total = 0
         summary = "Estimated free parking; signage and applicability control."

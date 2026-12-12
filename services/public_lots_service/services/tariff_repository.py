@@ -457,24 +457,6 @@ def _select_published_estimate(
         policy_candidates = [requested_record]
     if policy_candidates:
         record = max(policy_candidates, key=lambda item: (item.collected_at, item.version))
-        explicit_free = next(
-            (item for item in records
-             if item.lot_id == lot_id and item.verification_status == "unverified"
-             and _is_gis_source(item)
-             and len(item.rules) == 1
-             and item.rules[0].get("type") == "free_parking"
-             and _explicit_free_source(item, item.rules[0])),
-            None,
-        )
-        if explicit_free is not None:
-            return record, Tariff(
-                hourly_agorot=None, verified=False, source=record.source_url,
-                currency="ILS", estimate_only=True, published_free=True,
-                estimate_limitations=(
-                    "Explicit municipal GIS source reports free parking; signage and applicability control.",
-                    "The Pango policy assumption is retained as provenance but does not override the explicit free source.",
-                ),
-            )
         estimate = _build_policy_estimate(record)
         if estimate is not None:
             return record, estimate

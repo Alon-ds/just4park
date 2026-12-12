@@ -35,6 +35,34 @@ def test_policy_v2_record_beats_stale_gis_for_estimated_quote() -> None:
     assert calculate_price(duration_minutes=120, tariff=estimate,
         arrival_at=datetime(2026, 12, 11, 20, 20, tzinfo=ZoneInfo("Asia/Jerusalem"))).total_agorot == 3600
 
+
+def test_owner_pango_policy_is_not_overridden_by_historical_gis_free() -> None:
+    gis = make_record(
+        source_name="GIS tariff review candidate",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        operator_id=None,
+        rules=[{"type": "free_parking"}],
+    )
+    gis.lot_id = "tlv_2007"
+    gis.raw_source_text = "ללא תשלום בכפוף לשילוט"
+    policy = make_record(
+        source_name="Pricing policy v2 · פנגו",
+        source_url="https://www.ahuzot.co.il/Parking/",
+        operator_id=None,
+        rules=[{"type": "pricing_policy_v2", "policy_rules": {
+            "pango": {"kind": "hourly_actual_minutes", "amount_agorot": 1240,
+                       "origin": "product_pango_assumption"}},
+            "policy_schedule": {day: [{"start": "00:00", "end": "24:00", "rule_id": "pango"}]
+                                for day in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")}}],
+    )
+    policy.lot_id = "tlv_2007"
+    record, estimate = _select_published_estimate([gis, policy], "tlv_2007")
+    assert record is policy
+    assert estimate is not None
+    result = calculate_price(duration_minutes=60, tariff=estimate,
+        arrival_at=datetime(2026, 12, 11, 20, 0, tzinfo=UTC))
+    assert (result.status, result.total_agorot) == ("estimated", 1240)
+
 OPERATOR_RULES = [
     {
         "type": "hourly_window",

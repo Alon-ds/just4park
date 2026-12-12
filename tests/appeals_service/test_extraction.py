@@ -18,10 +18,11 @@ def test_image_preprocessing_bounds_and_pdf_passthrough() -> None:
     image = Image.new("RGB", (8001, 4000), "white")
     source = io.BytesIO()
     image.save(source, format="JPEG")
-    processed = preprocess_image(source.getvalue(), "image/jpeg")
+    processed, mime = preprocess_image(source.getvalue(), "image/jpeg")
+    assert mime == "image/jpeg"
     with Image.open(io.BytesIO(processed)) as normalized:
         assert max(normalized.size) <= 3000
-    assert preprocess_image(b"%PDF-synthetic", "application/pdf") == b"%PDF-synthetic"
+    assert preprocess_image(b"%PDF-synthetic", "application/pdf") == (b"%PDF-synthetic", "application/pdf")
 
 
 def test_confident_fields_are_normalized_and_certain() -> None:

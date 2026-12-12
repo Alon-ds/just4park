@@ -90,15 +90,17 @@ class BedrockBudget:
         self._limits(settings, model_id)
         connection = self._connect(settings)
         try:
-            requests = connection.execute(
+            requests = connection.execute("SELECT COUNT(*) FROM reservations").fetchone()[0]
+            daily_requests = connection.execute(
                 "SELECT COUNT(*) FROM reservations WHERE created_at >= date('now')"
             ).fetchone()[0]
         finally:
             connection.close()
         daily_limit = getattr(settings, "APPEALS_BEDROCK_MAX_REQUESTS_PER_DAY", 0)
-        limit = daily_limit or settings.APPEALS_BEDROCK_MAX_REQUESTS
-        if requests >= limit:
+        if requests >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
             raise BedrockBudgetExceeded("request_limit_reached")
+        if daily_limit and daily_requests >= daily_limit:
+            raise BedrockBudgetExceeded("daily_request_limit_reached")
 
     def reserve(self, *, input_tokens: int, settings: Any, max_output_tokens: int, model_id: str | None = None) -> Reservation:
         self._limits(settings, model_id)
@@ -121,8 +123,10 @@ class BedrockBudget:
                 "SELECT COUNT(*) FROM reservations WHERE created_at >= date('now')"
             ).fetchone()[0]
             daily_limit = getattr(settings, "APPEALS_BEDROCK_MAX_REQUESTS_PER_DAY", 0)
-            if daily_count >= (daily_limit or settings.APPEALS_BEDROCK_MAX_REQUESTS):
+            if count >= settings.APPEALS_BEDROCK_MAX_REQUESTS:
                 raise BedrockBudgetExceeded("request_limit_reached")
+            if daily_limit and daily_count >= daily_limit:
+                raise BedrockBudgetExceeded("daily_request_limit_reached")
             if reserved + micro > math.floor(settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD * 1_000_000):
                 raise BedrockBudgetExceeded("estimated_cost_limit_reached")
             connection.execute(

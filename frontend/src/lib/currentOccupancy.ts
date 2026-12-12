@@ -8,9 +8,9 @@ export function currentOccupancyLabel(
 ): string {
   if (source !== "live" || isStale) return he.lot.currentStatusUnknown;
   switch (status) {
-    case "AVAILABLE": return he.lot.availableNow;
-    case "LIMITED": return he.lot.partiallyOccupied;
-    case "FULL": return he.lot.fullNow;
+    case "AVAILABLE": return "פנוי";
+    case "LIMITED": return "פנוי מעט";
+    case "FULL": return "כמעט מלא";
     case "CLOSED": return he.status.CLOSED;
     default: return he.lot.currentStatusUnknown;
   }

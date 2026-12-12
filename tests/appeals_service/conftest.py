@@ -20,8 +20,11 @@ from services.shared.models import User
 
 NOW = datetime(2026, 11, 29, 10, 0, tzinfo=UTC)
 
-# Minimal valid file headers; content beyond the magic bytes is irrelevant to the fake extractor.
-PNG = b"\x89PNG\r\n\x1a\n" + b"ticket-image-bytes"
+# Small, fully decodable PNG fixture used by preprocessing and fake extraction tests.
+PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
+    b"\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDAT\x08\xd7c\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82"
+)
 PDF = b"%PDF-1.4\n" + b"ticket-pdf-bytes"
 
 GOOD_RAW: dict[str, Any] = {
