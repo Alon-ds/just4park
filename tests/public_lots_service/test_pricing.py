@@ -11,6 +11,34 @@ from services.public_lots_service.services.pricing import (
     calculate_price,
 )
 
+
+def test_policy_v2_night_flat_and_hourly_duration_rules() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    friday_evening = datetime(2026, 12, 11, 20, 20, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    night = Tariff(
+        hourly_agorot=None,
+        estimate_only=True,
+        source="https://example.test/policy",
+        currency="ILS",
+        policy_rules={
+            "night": {"kind": "flat_until_window_end", "amount_agorot": 3600,
+                      "window_start_local": "19:00", "window_end_local": "07:00"},
+        },
+        policy_schedule={"fri": [{"start": "19:00", "end": "24:00", "rule_id": "night"}]},
+    )
+    hourly = Tariff(
+        hourly_agorot=None,
+        estimate_only=True,
+        source="https://example.test/policy",
+        currency="ILS",
+        policy_rules={"hourly": {"kind": "hourly_actual_minutes", "amount_agorot": 2400}},
+        policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": "hourly"}]},
+    )
+    assert calculate_price(duration_minutes=120, tariff=night, arrival_at=friday_evening).total_agorot == 3600
+    assert calculate_price(duration_minutes=120, tariff=hourly, arrival_at=friday_evening).total_agorot == 4800
+
 # Minimal provenance required for an exact calculation.
 VERIFIED = dict(
     verified=True,

@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass
@@ -557,6 +558,8 @@ _PARAPHRASE_EQUIVALENTS = {
     "לא נתן": {"לא", "אפשר", "הציג", "להציג", "דבריי", "עמדתי"},
 }
 BEDROCK_DRAFT_TIMEOUT_SECONDS = 40
+BEDROCK_SDK_READ_TIMEOUT_SECONDS = 30
+logger = logging.getLogger(__name__)
 LEGAL_PROMPT_VERSION = "israeli-parking-legal-agent-v1.0-rc1"
 _RUNTIME_PROMPT_PATH = (
     Path(__file__).resolve().parents[1]
@@ -842,7 +845,7 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
         region_name=settings.AWS_REGION,
         config=Config(
             connect_timeout=5,
-            read_timeout=30,
+            read_timeout=BEDROCK_SDK_READ_TIMEOUT_SECONDS,
             retries={"total_max_attempts": 1, "mode": "standard"},
         ),
     )
@@ -858,19 +861,22 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
         }
     model_id = model_id or settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
     bedrock_budget.assert_enabled(settings=settings, model_id=model_id)
+    stage_started = time.perf_counter()
     input_tokens = count_mantle_tokens(
-        region=settings.AWS_REGION,
-        model_id=model_id,
-        system=system,
-        messages=messages,
-        tool_config=tool_config,
+        region=settings.AWS_REGION, model_id=model_id, system=system,
+        messages=messages, tool_config=tool_config,
     )
+    logger.info("appeals_bedrock_stage stage=token_count model=%s input_tokens=%d latency_ms=%d",
+                model_id, input_tokens, round((time.perf_counter() - stage_started) * 1000))
     reservation = bedrock_budget.reserve(
         input_tokens=input_tokens + max(64, input_tokens // 10),
         settings=settings,
         max_output_tokens=settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS,
         model_id=model_id,
     )
+    logger.info("appeals_bedrock_stage stage=reserved model=%s input_tokens=%d max_output_tokens=%d reserved_cost_usd=%.6f",
+                model_id, input_tokens, settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS, reservation.cost_usd)
+    request_started = time.perf_counter()
     response = client.converse(
         modelId=model_id,
         system=system,
@@ -880,10 +886,18 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
         toolConfig=tool_config,
     )
     usage = response.get("usage") or {}
+    request_id = (response.get("ResponseMetadata") or {}).get("RequestId")
+    logger.info("appeals_bedrock_stage stage=response model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
+                model_id, request_id or "missing", round((time.perf_counter() - request_started) * 1000),
+                usage.get("inputTokens"), usage.get("outputTokens"))
+    reconciliation_started = time.perf_counter()
     bedrock_budget.reconcile(
         reservation, settings=settings,
         input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
     )
+    logger.info("appeals_bedrock_stage stage=reconciled model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
+                model_id, request_id or "missing", round((time.perf_counter() - reconciliation_started) * 1000),
+                usage.get("inputTokens"), usage.get("outputTokens"))
     return response
 
 
@@ -945,16 +959,27 @@ async def build_ai_draft(
             invocation, timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
         )
     except TimeoutError as exc:
+        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
+                       selected_model, type(exc).__name__, round((time.perf_counter() - call_started) * 1000))
         raise DraftingFailure("provider_timeout") from exc
     except BedrockBudgetExceeded as exc:
+        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s code=%s latency_ms=%d",
+                       selected_model, type(exc).__name__, exc.args[0] if exc.args else "unknown",
+                       round((time.perf_counter() - call_started) * 1000))
         raise DraftingFailure(str(exc)) from exc
     except Exception as exc:
+        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
+                       selected_model, type(exc).__name__, round((time.perf_counter() - call_started) * 1000))
         raise DraftingFailure("provider_failure") from exc
     content = response.get("output", {}).get("message", {}).get("content", [])
     tool_inputs = [block.get("toolUse", {}).get("input") for block in content if "toolUse" in block]
+    logger.info("appeals_bedrock_stage stage=parsing model=%s content_blocks=%d tool_inputs=%d",
+                selected_model, len(content), len(tool_inputs))
     if len(tool_inputs) != 1 or not isinstance(tool_inputs[0], dict):
         raise DraftingFailure("malformed_provider_response")
     validated = validate_structured_draft(tool_inputs[0], drafting_input)
+    logger.info("appeals_bedrock_stage stage=validated model=%s claims=%d legal_sources=%d",
+                selected_model, len(validated.claims), len(validated.legal_source_ids))
     usage = response.get("usage") or {}
     input_tokens = usage.get("inputTokens")
     output_tokens = usage.get("outputTokens")

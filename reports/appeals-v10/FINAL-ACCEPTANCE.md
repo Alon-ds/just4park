@@ -4,6 +4,12 @@
 
 **AMBER for local deterministic workflow; RED for live AI and production readiness.** Legal Agent V1.0 RC1 is integrated in source and a safe image is prepared, but the authorized live Sonnet evaluation failed on the first request. No AI-generated appeal or revision was accepted. The active Appeals container was deliberately not replaced because the specified evaluation gate did not pass. No live model capability or unapproved legal source was activated.
 
+## V10.1 runtime debugging
+
+CloudTrail request `e4a4fd9e-1902-4789-8837-e797774189c7` at `2026-12-12T00:26:38Z` is the corrected Appeals evaluation request: model `us.anthropic.claude-sonnet-5`, macOS/Boto3 caller, no AWS error, and usage `5292` input / `2500` output tokens. The application had already reserved the second ledger entry, but its historical logs only retained the sanitized `provider_failure`; they did not preserve the original exception. Because CloudTrail proves the response completed, a botocore read timeout is ruled out for this request. The confirmed failure boundary is response processing after Converse (structured tool extraction, Pydantic/grounding validation, or reconciliation); the exact sub-stage cannot be recovered retroactively without the new diagnostics.
+
+The runtime now emits sanitized stage records for token counting, reservation, Converse response (request ID, latency and usage), parsing, validation, reconciliation and exception type. It never logs prompts, narratives, credentials or personal data. SDK/application timeout constants remain 30/40 seconds because the supplied request was not a timeout; no unconfirmed timeout change was shipped. Sonnet 5.5 and Haiku 5.5 events were traced to a Linux EC2 caller using `langchain-aws`, separate from the local Appeals macOS caller, and were not attributed to Appeals.
+
 ## Integration
 
 - Runtime prompt: `services/appeals_service/legal_agent/runtime/legal-drafting-v1.0.md`; version `israeli-parking-legal-agent-v1.0-rc1`. The V0.1 runtime prompt is retained.
@@ -18,9 +24,9 @@
 - Synthetic parking appeal only; temporary guarded PostgreSQL database and fake document extraction. No RDS mutation or real document used.
 - The prepared V9 evaluation limits were applied in the isolated test process: 2 requests, $5 reserved ceiling, 20,000 input and 2,500 output tokens, durable SQLite ledger outside Git. Live extraction was disabled.
 - First attempt: 5,821 input tokens reserved (includes guard margin), 2,500 maximum output tokens, **$0.040307 reserved**. The actual model invocation was rejected with `ValidationException`: `temperature is deprecated for this model` (CloudTrail event `ec1393ff-5fdd-477c-89d0-5d201526ccff`, 11 Dec 2026 23:54:39 UTC). No output or usage tokens were returned. Actual bill is unverified; do not treat the reservation as a charge.
-- The API returned a deterministic fallback with accurate provider metadata. It did not mislabel fallback text as AI. This is a critical validation failure, so the revision request was not made and no paid retry occurred. Ledger: 1 reserved request, 0 reconciled, remaining authorization unused but held. The ledger was not reset.
-- The incompatible `temperature` parameter has been removed from Converse configuration, and a mock regression asserts its absence. This fix has **not** been verified by another paid request.
-- No actual Sonnet Hebrew appeal, revision, usage, latency or quality assessment exists for V10. No AI screenshot can truthfully be provided. Two requests could not establish corpus quality even if both had succeeded.
+- The API returned a deterministic fallback with accurate provider metadata. It did not mislabel fallback text as AI. This is a critical validation failure, so the revision request was not made and no paid retry occurred. Ledger after the corrected attempt: 2 reserved requests, 0 reconciled, no remaining request allowance. The ledger was not reset.
+- The incompatible `temperature` parameter has been removed from Converse configuration, and mock regressions assert both its absence and explicit disabled Thinking in Converse/Mantle. The corrected attempt consumed the final authorized request slot but still failed before usage reconciliation with a provider failure; no retry was made.
+- No actual Sonnet Hebrew appeal, revision, usage or latency assessment exists for V10. The model output could not be validated or persisted; a revision was not permitted. No AI screenshot can truthfully be provided. Two requests could not establish corpus quality even if both had succeeded.
 
 ## Tests
 
@@ -53,4 +59,4 @@ For the remaining working-tree changes, stage only `drafting.py`, `tests/appeals
 
 ## Team lead summary (עברית)
 
-הסוכן המשפטי V1.0 שולב בקוד עם בקרת מקורות ותקציב, אך בדיקת Sonnet החיה הראשונה נדחתה כי הפרמטר `temperature` אינו נתמך במודל. תיקנתי את הבקשה והוספתי בדיקת רגרסיה מדומה. לפי תנאי העצירה לא בוצעה קריאה בתשלום נוספת. המערכת המקומית הפעילה נשארה במצב בטוח עם ניסוח דטרמיניסטי, וחילוץ וניסוח AI כבויים. נדרשת הערכת AI חדשה ומוגדרת מראש לפני הפעלה, וכן אישור משפטי למקורות ואימות ידני של טופס העירייה.
+הסוכן המשפטי V1.0 שולב בקוד עם בקרת מקורות ותקציב. שתי בקשות Sonnet הוקצו במסגרת המכסה: הראשונה נדחתה בגלל `temperature`, והשנייה לאחר התיקון הסתיימה ב־`provider_failure` בלי פלט או usage מאומת. לכן לא בוצע revision. המערכת המקומית הפעילה נשארה במצב בטוח עם ניסוח דטרמיניסטי, וחילוץ וניסוח AI כבויים. נדרשת הערכת AI חדשה ומוגדרת מראש לפני הפעלה, וכן אישור משפטי למקורות ואימות ידני של טופס העירייה.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import re
 from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -62,6 +63,11 @@ class Tariff:
     # An explicitly estimated one-hour quote by local entry hour. It never
     # implies billing behavior for any duration other than 60 minutes.
     hourly_estimates_by_hour: tuple[int | None, ...] | None = None
+    # Policy v2 preserves source rules and the weekly entry schedule so an
+    # estimate can be calculated for the requested duration without turning it
+    # into a verified tariff.
+    policy_rules: dict[str, dict[str, object]] | None = None
+    policy_schedule: dict[str, list[dict[str, str]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,12 @@ def calculate_price(
     if duration_minutes <= 0:
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
     if tariff.estimate_only:
+        if tariff.policy_rules is not None and tariff.policy_schedule is not None:
+            return _calculate_policy_estimate(
+                duration_minutes=duration_minutes,
+                arrival_at=arrival_at,
+                tariff=tariff,
+            )
         return _calculate_published_estimate(
             duration_minutes=duration_minutes,
             arrival_at=arrival_at,
@@ -456,6 +468,57 @@ def _window_matches(window: PricingWindow, moment: datetime) -> bool:
         moment.weekday() in window.weekdays
         and window.start_minute <= minute < window.end_minute
     )
+
+
+def _calculate_policy_estimate(
+    *, duration_minutes: int, arrival_at: datetime | None, tariff: Tariff
+) -> PriceCalculation:
+    if arrival_at is None or arrival_at.tzinfo is None:
+        return PriceCalculation("unavailable", None, 0, False, "arrival time is required")
+    if tariff.currency != "ILS" or not tariff.source or not tariff.source.startswith("https://"):
+        return PriceCalculation("unavailable", None, 0, False, "policy source is incomplete")
+    local = arrival_at.astimezone(LOCAL_TZ)
+    day_names = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+    windows = (tariff.policy_schedule or {}).get(day_names[local.weekday()], [])
+    minute = local.hour * 60 + local.minute
+    selected: dict[str, object] | None = None
+    for window in windows:
+        start = _clock_minutes(window.get("start"))
+        end = _clock_minutes(window.get("end"))
+        if start is None or end is None:
+            continue
+        if (start <= minute < end) if start < end else (minute >= start or minute < end):
+            selected = (tariff.policy_rules or {}).get(window.get("rule_id", ""))
+            break
+    if selected is None:
+        return PriceCalculation("unavailable", None, 0, False, "no applicable policy window")
+    kind = selected.get("kind")
+    amount = selected.get("amount_agorot")
+    if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
+        return PriceCalculation("unavailable", None, 0, False, "policy amount is unavailable")
+    billed_hours = (duration_minutes + 59) // 60
+    if kind == "flat_until_window_end":
+        total = amount
+        summary = f"Estimated flat entry price: {amount} agorot."
+    elif kind == "hourly_actual_minutes":
+        total = (amount * duration_minutes + 59) // 60
+        summary = f"Estimated hourly price: {amount} agorot per hour."
+    elif kind == "free_parking":
+        total = 0
+        summary = "Estimated free parking; signage and applicability control."
+    else:
+        return PriceCalculation("unavailable", None, 0, False, "policy rule is unsupported")
+    return PriceCalculation(
+        "estimated", total, billed_hours, False, rule_summary=summary,
+        limitations=("Pricing policy v2 is source-backed but not formally verified.",),
+    )
+
+
+def _clock_minutes(value: object) -> int | None:
+    if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d|24:00", value):
+        return None
+    hour, minute = (int(part) for part in value.split(":"))
+    return hour * 60 + minute
 
 
 def _has_exact_evidence(tariff: Tariff) -> bool:

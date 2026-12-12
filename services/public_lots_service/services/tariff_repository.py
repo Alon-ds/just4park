@@ -447,6 +447,19 @@ def _select_published_estimate(
     requested_record: ParkingTariff | None = None,
 ) -> tuple[ParkingTariff | None, Tariff | None]:
     """Resolve explicitly modeled public source estimates, never exact prices."""
+    policy_candidates = [
+        record for record in records
+        if record.lot_id == lot_id
+        and record.verification_status == "unverified"
+        and record.source_name.startswith("Pricing policy v2")
+    ]
+    if requested_record is not None and requested_record.source_name.startswith("Pricing policy v2"):
+        policy_candidates = [requested_record]
+    if policy_candidates:
+        record = max(policy_candidates, key=lambda item: (item.collected_at, item.version))
+        estimate = _build_policy_estimate(record)
+        if estimate is not None:
+            return record, estimate
     gis_candidates = [
         record for record in records
         if record.lot_id == lot_id
@@ -745,6 +758,37 @@ def _select_published_estimate(
         if estimate is not None:
             return record, estimate
     return None, None
+
+
+def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:
+    if len(record.rules) != 1:
+        return None
+    rule = record.rules[0]
+    if rule.get("type") != "pricing_policy_v2":
+        return None
+    policy_rules = rule.get("policy_rules")
+    policy_schedule = rule.get("policy_schedule")
+    if not isinstance(policy_rules, dict) or not isinstance(policy_schedule, dict):
+        return None
+    if any(not isinstance(name, str) or not isinstance(value, dict) for name, value in policy_rules.items()):
+        return None
+    if set(policy_schedule) != {"sun", "mon", "tue", "wed", "thu", "fri", "sat"}:
+        return None
+    if any(not isinstance(day, str) or not isinstance(windows, list) for day, windows in policy_schedule.items()):
+        return None
+    return Tariff(
+        hourly_agorot=None,
+        verified=False,
+        source=record.source_url,
+        currency="ILS",
+        estimate_only=True,
+        policy_rules=cast(dict[str, dict[str, object]], policy_rules),
+        policy_schedule=cast(dict[str, list[dict[str, str]]], policy_schedule),
+        estimate_limitations=(
+            "Pricing policy v2 is source-backed but not formally verified.",
+            "Entrance signage and source applicability control.",
+        ),
+    )
 
 
 def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
