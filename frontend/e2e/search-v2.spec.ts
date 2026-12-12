@@ -189,7 +189,7 @@ test("renders Search V2 status-shaped occupancy and incomplete optional fields s
   await expect(card.nth(0)).toContainText(he.lot.predictionUnavailable);
   await expect(card.nth(0)).toContainText(he.lot.freeCost);
   await expect(card.nth(1)).toContainText("כמעט מלא");
-  await expect(page.locator(".leaflet-marker-icon, .maplibre-price-marker")).toHaveCount(2);
+  await expect(page.locator(".maplibre-parking-pin, .leaflet-marker-icon, .maplibre-price-marker")).toHaveCount(2);
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   const compare = page.locator(".compare-panel");
