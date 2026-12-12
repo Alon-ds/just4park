@@ -8,6 +8,33 @@ from services.public_lots_service.services.gis_tariff_normalization import (
 from services.public_lots_service.services.pricing import PricingWindow, Tariff, calculate_price
 from services.public_lots_service.services.tariff_repository import _select_published_estimate
 
+
+def test_policy_v2_record_beats_stale_gis_for_estimated_quote() -> None:
+    from zoneinfo import ZoneInfo
+
+    old_gis = make_record(
+        source_name="GIS tariff review candidate",
+        source_url="https://gisn.tel-aviv.gov.il/FeatureServer/0",
+        operator_id=None,
+        rules=[{"type": "free_parking"}],
+    )
+    old_gis.lot_id = "tlv_11"
+    policy = make_record(
+        source_name="Pricing policy v2 · תעריף חניון",
+        source_url="https://www.ahuzot.co.il/Parking/",
+        operator_id=None,
+        rules=[{"type": "pricing_policy_v2", "policy_rules": {
+            "night": {"kind": "flat_until_window_end", "amount_agorot": 3600}},
+            "policy_schedule": {"sun": [], "mon": [], "tue": [], "wed": [], "thu": [],
+            "fri": [{"start": "19:00", "end": "24:00", "rule_id": "night"}], "sat": []}}],
+    )
+    policy.lot_id = "tlv_11"
+    record, estimate = _select_published_estimate([old_gis, policy], "tlv_11")
+    assert record is policy
+    assert estimate is not None
+    assert calculate_price(duration_minutes=120, tariff=estimate,
+        arrival_at=datetime(2026, 12, 11, 20, 20, tzinfo=ZoneInfo("Asia/Jerusalem"))).total_agorot == 3600
+
 OPERATOR_RULES = [
     {
         "type": "hourly_window",
