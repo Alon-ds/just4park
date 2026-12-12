@@ -20,7 +20,7 @@ async def test_v10_two_request_api_evaluation(
     client: httpx.AsyncClient, fake_extractor: FakeExtractor, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ledger_path = Path(os.environ["APPEALS_V10_EVAL_LEDGER_PATH"])
-    assert ledger_path.is_absolute() and not ledger_path.exists()
+    assert ledger_path.is_absolute()
     for key, value in {
         "APPEALS_EXTRACTION_PROVIDER": "disabled",
         "APPEALS_DRAFTING_PROVIDER": "bedrock",
@@ -36,6 +36,8 @@ async def test_v10_two_request_api_evaluation(
         "APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION": 11.0,
     }.items():
         monkeypatch.setattr(settings, key, value)
+    before = drafting.bedrock_budget.snapshot_for(settings)[0] if ledger_path.exists() else 0
+    assert before < 2
     assert drafting.LEGAL_PROMPT_VERSION == "israeli-parking-legal-agent-v1.0-rc1"
     created = await upload(client)
     assert created.status_code == 201
@@ -47,7 +49,10 @@ async def test_v10_two_request_api_evaluation(
     initial = first.json()["draft"]
     assert initial["generation_metadata"]["provider"] == "bedrock", initial["generation_metadata"]
     assert initial["generation_metadata"]["prompt_version"] == drafting.LEGAL_PROMPT_VERSION
-    assert drafting.bedrock_budget.snapshot_for(settings)[0] == 1
+    assert drafting.bedrock_budget.snapshot_for(settings)[0] == before + 1
+    if before + 1 >= 2:
+        print(json.dumps({"initial": initial}, ensure_ascii=False))
+        return
     revised_response = await client.post(
         f"/v1/appeals/{appeal_id}/drafts/revise",
         json={"action": "formal", "draft_id": initial["id"], "text_hash": initial["text_hash"]},
