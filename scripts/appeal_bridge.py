@@ -143,10 +143,13 @@ class Handler(BaseHTTPRequestHandler):
             appeal_id = str(uuid.UUID(body["appeal_id"]))
             text_hash = body["text_hash"]
             nonce = body["nonce"]
+            target = body.get("target", "authority")
             bearer = self.headers.get("Authorization", "")
             if not isinstance(text_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", text_hash):
                 raise ValueError
             if not isinstance(nonce, str) or not bearer.startswith("Bearer ") or len(bearer) > 4096:
+                raise ValueError
+            if target not in {"authority", "municipal"}:
                 raise ValueError
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
             self._reply(400, {"error": "invalid_request"})
@@ -161,7 +164,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _active.add(appeal_id)
         try:
-            payload = json.dumps({"text_hash": text_hash, "target": "authority", "confirm": True}).encode()
+            payload = json.dumps({"text_hash": text_hash, "target": target, "confirm": True}).encode()
             request = Request(
                 f"{APPEALS_API}/{appeal_id}/autofill", data=payload, method="POST",
                 headers={"Authorization": bearer, "Content-Type": "application/json"},
@@ -170,6 +173,8 @@ class Handler(BaseHTTPRequestHandler):
                 package = json.load(response)
             if package.get("text_hash") != text_hash or package.get("is_demo") is not False or not package.get("never_submit"):
                 raise ValueError("invalid approved package")
+            if package.get("target") != target:
+                raise ValueError("incorrect municipal adapter")
             if not appeal_autofill.allowed_url(str(package.get("start_url", "")), demo=False):
                 raise ValueError("unapproved municipal origin")
         except (HTTPError, URLError, ValueError, TimeoutError, json.JSONDecodeError):

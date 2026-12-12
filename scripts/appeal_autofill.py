@@ -96,8 +96,9 @@ def allowed_url(url: str, *, demo: bool) -> bool:
             return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
         return (
             parsed.scheme == "https"
-            and parsed.hostname in {"www.tel-aviv.gov.il", "parking.tel-aviv.gov.il"}
+            and parsed.hostname in {"www.tel-aviv.gov.il", "parking.tel-aviv.gov.il", "www5.tel-aviv.gov.il"}
             and parsed.port in (None, 443)
+            and (parsed.hostname != "www5.tel-aviv.gov.il" or parsed.path.lower().startswith("/tlvformcollection/tlvagds/agdshrequest/"))
         )
     except ValueError:
         return False
@@ -147,6 +148,20 @@ def fill_page(page: Any, fields: list[dict[str, Any]], *, demo: bool = True) -> 
     return filled
 
 
+def fill_scooter_entry(page: Any, fields: list[dict[str, Any]]) -> list[str]:
+    """Only the ticket field on the inspected municipal entry page is verified."""
+    if page.url.split("?", 1)[0].lower() != "https://www5.tel-aviv.gov.il/tlvformcollection/tlvagds/agdshrequest/default.aspx":
+        return []
+    ticket = next((str(field["value"]) for field in fields if field["key"] == "ticket_number"), None)
+    if not ticket:
+        return []
+    field = page.locator("#cntBody_txtReportId")
+    if field.count() != 1 or not field.is_visible() or not field.is_editable() or field.input_value():
+        return []
+    field.fill(ticket)
+    return ["ticket_number"] if field.input_value() == ticket else []
+
+
 def run(
     pkg: dict[str, Any], headless: bool = False,
     progress: Callable[[str, list[str] | None], None] | None = None,
@@ -166,7 +181,11 @@ def run(
         def on_load(page: Any) -> None:
             if not allowed_url(page.url, demo=demo):
                 return
-            if demo or pkg.get("verified_fields"):
+            if pkg.get("adapter") == "municipal_scooter":
+                done = fill_scooter_entry(page, pkg["fields"])
+                if progress:
+                    progress("authentication_required", done)
+            elif demo or pkg.get("verified_fields"):
                 if progress:
                     progress("fields_discovered", None)
                     progress("filling_in_progress", None)
