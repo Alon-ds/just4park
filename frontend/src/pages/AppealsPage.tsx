@@ -353,7 +353,7 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
           ))}
           {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} />}
           {stage === 3 && appeal.draft && <DraftStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} onGoToStep4={() => setStage(4)} />}
-          {stage === 4 && appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
+          {stage === 4 && appeal.draft?.approved && <SendStep key={appeal.id + appeal.draft.text_hash} appeal={appeal} busy={busy} run={run} />}
         </main>
         <aside className="appeals-sidebar" aria-label="סיכום הדוח" hidden={stage === 1}>
           <TicketSummary appeal={appeal} />
@@ -939,8 +939,16 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const [bridgePolling, setBridgePolling] = useState(false);
   const [bridgeReady, setBridgeReady] = useState<boolean | null>(null);
   const [key] = useState(newKey);
-  const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
-  const isMunicipal = ["scooter_ticket", "electric_bicycle_ticket", "municipal_enforcement_ticket"].includes(appeal.classification?.kind ?? "");
+  const [offline, setOffline] = useState(false);
+  const [attempt, retry] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [personal, setPersonal] = useState(false);
+  const [filled, setFilled] = useState<string[]>([]);
+  const classification = appeal.classification;
+  const verified = classification?.normalized_authority === "tel_aviv" && !classification.uncertain && classification.supported && !classification.conflicts.length;
+  const isParking = verified && classification.kind === "regular_parking_ticket";
+  const isMunicipal = verified && classification.kind === "scooter_ticket";
+  const names: Record<string, string> = { filing_category: "סוג הפנייה", ticket_number: "מספר הדוח", phone: "טלפון", email: "דואר אלקטרוני", id_number: "מספר מזהה", letter: "נוסח הערעור" };
   const routeUrl = isParking
     ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
@@ -951,9 +959,9 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
     fetch("http://127.0.0.1:8765/health")
       .then((response) => response.ok ? response.json() : Promise.reject())
       .then((state: { live_transfer_enabled?: boolean }) => { if (active) setBridgeReady(state.live_transfer_enabled === true); })
-      .catch(() => { if (active) setBridgeReady(false); });
+      .catch(() => { if (active) { setBridgeReady(false); setOffline(true); } });
     return () => { active = false; };
-  }, [isParking, isMunicipal]);
+  }, [isParking, isMunicipal, attempt]);
 
   useEffect(() => {
     if (!bridgePolling) return;
@@ -967,6 +975,12 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       ready_for_user_review: "הטופס מוכן לבדיקה שלך",
       manual_completion_required: "לא מולאו שדות אוטומטית; יש להשלים את הטופס ידנית",
       failed: "פתיחת הדפדפן או המילוי נכשלו",
+      selector_unverified: "שדות המסך הנוכחי לא אומתו. יש להמשיך ידנית",
+      validation_failed: "העירייה לא קיבלה את הערך. יש לבדוק אותו בחלון העירייה",
+      category_conflict: "כבר נבחר סוג פנייה אחר. בדוק את הטופס",
+      municipal_page_changed: "מבנה הטופס השתנה. המילוי נעצר",
+      conflicting_ticket_number: "מספר הדוח בטופס שונה. המילוי נעצר",
+      invalid_ticket_number: "מספר הדוח חסר או אינו מתאים לטופס",
       browser_closed: "חלון העירייה נסגר",
     };
     const poll = async () => {
@@ -981,7 +995,9 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         if (!response.ok) throw new Error("status_unavailable");
         const state = await response.json() as { status: string; filled_keys: string[]; unverified_keys: string[] };
         if (!active) return;
-        setLaunchStatus(`${labels[state.status] ?? "בודק התקדמות"}. שדות שמולאו: ${state.filled_keys.length}; שדות להשלמה או לאימות: ${state.unverified_keys.length}.`);
+        setFilled(state.filled_keys);
+        const reason = state.status.startsWith("text_limit:") ? "מגבלת תווים בטופס " + state.status.split(":")[1] + ". נדרש אישור נוסח קצר בנפרד" : "יש לבדוק את הנתונים בחלון העירייה ולהשלים ידנית";
+        setLaunchStatus(`${labels[state.status] ?? reason}. שדות שמולאו: ${state.filled_keys.length}; שדות להשלמה או לאימות: ${state.unverified_keys.length}.`);
         if (state.status === "failed" || state.status === "browser_closed") setBridgePolling(false);
       } catch {
         if (active) { setLaunchStatus("לא ניתן לקבל עדכון מהדפדפן המקומי. בדוק את החלון והשלם את הטופס בעצמך."); setBridgePolling(false); }
@@ -1023,22 +1039,40 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {(isParking || isMunicipal) && <a href={routeUrl} target="_blank" rel="noreferrer">
         {isParking ? "פתיחת טופס ביטול דוח חניה בעיריית תל אביב-יפו" : "פתיחת טופס פניות בנושא דוחות עירוניים בעיריית תל אביב-יפו"}
       </a>}
-      {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} יש לבחור בעצמך את סוג הפנייה לפי ההודעה שבידך ולהשלים CAPTCHA. המתאם מאמת כרגע מילוי מספר דוח בשלב הראשון בלבד; יתר השדות דורשים בדיקה ידנית.</p>}
+      {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} יש לבחור בעצמך את סוג הפנייה לפי ההודעה שבידך ולהשלים CAPTCHA. בשלב הראשון ניתן למלא סוג פנייה, מספר דוח ומזהה מאושר; יתר השדות דורשים בדיקה ידנית.</p>}
       {!isParking && !isMunicipal && <p className="warning">לא אומת מסלול הגשה לסוג הדוח הזה. יש לבדוק את פרטי הדוח מול הרשות.</p>}
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
       {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>}
-      {(isParking || isMunicipal) && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : "המילוי האוטומטי אינו פעיל כרגע"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
+      {(isParking || isMunicipal) && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : offline ? "אין חיבור לגשר במחשב" : "המילוי האוטומטי אינו פעיל כרגע. ניתן לפתוח את אתר העירייה ולמלא ידנית"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}
       </button>
-      <label className="inline">
+      <details>
+        <summary>הצג פרטים להשלמה</summary>
+        {[...FIELD_ORDER.map(k => [k, t.fieldLabels[k]] as const), ...APPLICANT_FIELDS].map(([k, label]) => {
+          const value = appeal.fields[k]?.value;
+          return <p key={k}>{label} · {value || "חסר"} {value && <button type="button" className="secondary" onClick={() => void navigator.clipboard.writeText(value).then(() => setCopyMsg(t.copyDraftDone)).catch(() => setCopyMsg(t.copyDraftFailed))}>העתק {label}</button>}</p>;
+        })}
+        <p>לאחר ההזדהות יש לבדוק את מספר הדוח, להעתיק את הנוסח המאושר ולצרף מסמכים באופן ידני. המילוי האוטומטי דורש את הגשר במחשב המק.</p>
+      </details>
+      {isMunicipal && <label>סוג ההודעה כפי שמודפס בדוח
+        <select value={notice} onChange={e => { setNotice(e.target.value); setConsent(false); }}>
+          <option value="">יש לבדוק ולבחור לפני המילוי</option>
+          <option value="fine_notice">הודעת תשלום קנס — בקשה לביטול</option>
+          <option value="fine_decision">החלטה להטיל קנס — השגה</option>
+        </select>
+      </label>}
+      {(isParking || isMunicipal) && <label className="inline"><input type="checkbox" checked={personal} onChange={e => setPersonal(e.target.checked)} />
+        {isParking ? "בדקתי ואני מאשר להעביר את מספר הזהות ופרטי הקשר המוצגים בפרטים להשלמה" : "בדקתי שמספר הזהות בפרטים להשלמה זהה למזהה המודפס בדוח ואני מאשר להעבירו"}
+      </label>}
+      {(isParking || isMunicipal) && <label className="inline">
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         {t.consent}
-      </label>
-      {(isParking || isMunicipal) && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
+      </label>}
+      {bridgeReady && !consent && <p>נדרש אישור להעברת פרטי הדוח לפני המילוי.</p>}
       {(isParking || isMunicipal) && <button
         type="button"
-        disabled={busy || !consent || bridgeReady !== true || !appeal.autofill_sites.includes(isParking ? "authority" : "municipal")}
+        disabled={busy || bridgePolling || !consent || (isMunicipal && !notice) || bridgeReady !== true || !appeal.autofill_sites.includes(isParking ? "authority" : "municipal")}
         onClick={() => void run(async () => {
           setLaunchError(null);
           setLaunchStatus(null);
@@ -1051,10 +1085,13 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             const launch = await fetch("http://127.0.0.1:8765/launch", {
               method: "POST",
               headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({ nonce, appeal_id: appeal.id, text_hash: draft.text_hash, target: isParking ? "authority" : "municipal" }),
+              body: JSON.stringify({ nonce, appeal_id: appeal.id, text_hash: draft.text_hash, target: isParking ? "authority" : "municipal", confirm: consent, personal_confirmed: personal, notice_type: notice || null }),
             });
             if (!launch.ok) {
               const reason = await launch.json().catch(() => ({})) as { error?: string };
+              if (reason.error === "invalid_auth") { setLaunchError("נדרשת כניסה מחדש לחשבון"); return; }
+              if (reason.error === "stale_draft") { setLaunchError("הנוסח או פרטי הדוח השתנו. רענן ובדוק את האישור"); return; }
+              if (reason.error === "approved_package_unavailable") { setLaunchError("לא ניתן לאמת את הנוסח המאושר ואת מסלול ההגשה"); return; }
               throw new Error(reason.error === "live_transfer_disabled" ? "live_transfer_disabled" : reason.error === "already_open" ? "already_open" : "launch_failed");
             }
             const outcome = await launch.json() as { status?: string; filled_keys?: string[]; unverified_keys?: string[] };
@@ -1072,6 +1109,9 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
           }
         })}
       >פתח את אתר העירייה ומלא את הערעור</button>}
+      {(isParking || isMunicipal) && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
+      {(launchError || bridgeReady === false || launchStatus && !bridgePolling) && <button type="button" className="secondary" onClick={() => { setOffline(false); setBridgeReady(null); setLaunchError(null); setLaunchStatus(null); setFilled([]); retry(n => n + 1); }}>נסה שוב</button>}
+      {filled.length > 0 && <ul>{filled.map(k => <li key={k}>✓ {names[k] ?? k}</li>)}</ul>}
       {launchError && <p className="error" role="alert">{launchError}</p>}
       {launchStatus && <p className="note" role="status">{launchStatus}</p>}
       {prepared && (

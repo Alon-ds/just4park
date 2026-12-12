@@ -441,6 +441,8 @@ async def autofill_package(
         confirm=body.confirm,
         full_name=body.full_name,
         id_number=body.id_number,
+        notice_type=body.notice_type,
+        personal_confirmed=body.personal_confirmed,
     )
 
 

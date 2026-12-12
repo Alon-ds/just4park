@@ -7,9 +7,10 @@ const appeals = he.appeals;
 const id = "e2e-appeal-synthetic-01";
 const hash = "a".repeat(64);
 const unknownDeadlineWarning = "לא ניתן לקבוע מועד הגשה לפי המידע המאומת הזמין.";
-const screenshotDir = path.resolve("../reports/audits/appeals-v6-1/screenshots");
+
 
 async function screenshot(page: Page, name: string) {
+  const screenshotDir = path.join(test.info().outputDir, "screenshots");
   await mkdir(screenshotDir, { recursive: true });
   await page.screenshot({ path: path.join(screenshotDir, name), fullPage: true });
 }
@@ -39,6 +40,7 @@ const summary = () => ({ id, status: "drafted", ticket_number: values.ticket_num
   authority: values.authority, violation_date: values.violation_date,
   created_at: "2026-12-09T10:00:00Z", submission_reference: null });
 const appeal = (status: string, extractionOk: boolean) => ({
+  classification: { status: "classified", kind: "regular_parking_ticket", candidates: ["regular_parking_ticket"], normalized_authority: "tel_aviv", conflicts: [], evidence: [], provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null },
   id, status, fields: fields(!extractionOk), ground: status === "drafted" ? "signage_unclear" : null,
   facts: status === "drafted" ? "התמרור היה מוסתר" : null,
   evidence: null,
@@ -69,6 +71,7 @@ async function installApiMock(page: Page, options: { failExtraction?: boolean; l
       normalized_authority: "tel_aviv", conflicts: [], evidence: [],
       provenance: "deterministic_rules", uncertain: false, supported: true, legal_procedure: null,
     };
+    current.autofill_sites = ["municipal"];
     current.ground = "other";
     current.facts = "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.";
   }
@@ -190,6 +193,8 @@ test("Appeals mock workflow uploads, corrects, confirms, saves, refreshes and sh
 test("Appeals shows the approved submission step and launches only through the local bridge", async ({ page }) => {
   await installApiMock(page, { approvedResponse: true });
   const cors = { "Access-Control-Allow-Origin": new URL(process.env.PLAYWRIGHT_BASE_URL || "http://localhost:5173").origin, "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": "Authorization, Content-Type" };
+  await page.route("http://127.0.0.1:8765/health", route => route.fulfill({ headers: cors, json: { live_transfer_enabled: true } }));
+  await page.route("http://127.0.0.1:8765/status", route => route.fulfill({ headers: cors, json: { status: "authentication_required", filled_keys: [], unverified_keys: ["letter"] } }));
   await page.route("http://127.0.0.1:8765/challenge", (route) => {
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
     return route.fulfill({ headers: cors, json: { nonce: "synthetic-nonce" } });
@@ -210,13 +215,21 @@ test("Appeals shows the approved submission step and launches only through the l
   await expect.poll(() => launches).toBe(1);
 });
 
-test("Scooter appeal shows municipal route and keeps autofill disabled", async ({ page }) => {
+test("Scooter appeal requires a verified notice type and consent", async ({ page }) => {
   await installApiMock(page, { scooterResponse: true });
+  await page.route("http://127.0.0.1:8765/health", route => route.fulfill({ headers: { "Access-Control-Allow-Origin": "*" }, json: {live_transfer_enabled:true} }));
   await page.goto("/appeals");
   await page.getByRole("button", { name: appeals.open }).click();
   await expect(page.getByRole("link", { name: /טופס פניות בנושא דוחות עירוניים/ })).toHaveAttribute(
     "href", "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx",
   );
+  const launch = page.getByRole("button",{name:"פתח את אתר העירייה ומלא את הערעור"});
+  await page.getByLabel(appeals.consent).check();
+  await expect(launch).toBeDisabled();
+  await page.getByRole("combobox").selectOption("fine_decision");
+  await expect(launch).toBeDisabled();
+  await page.getByLabel(appeals.consent).check();
+  await expect(launch).toBeEnabled();
   await screenshot(page, "06-scooter-route-1440.png");
   await page.getByRole("navigation", { name: "שלבי הערעור" }).getByRole("button", { name: /נסיבות המקרה/ }).click();
   await expect(page.getByText("תקלה בתשלום באפליקציה")).toHaveCount(0);

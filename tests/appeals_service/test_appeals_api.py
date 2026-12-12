@@ -699,6 +699,11 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
         json={"text_hash": latest["text_hash"], "target": "authority", "confirm": True},
     )
     assert authority_autofill.status_code == 409
+    payload = {"text_hash": latest["text_hash"], "target": "municipal", "confirm": True}
+    assert (await client.post(f"/v1/appeals/{aid}/autofill", json=payload)).status_code == 422
+    pkg = (await client.post(f"/v1/appeals/{aid}/autofill", json={**payload, "notice_type": "fine_decision"})).json()
+    assert pkg["draft_id"] == latest["id"] and pkg["adapter"] == "municipal_scooter"
+    assert next(f["value"] for f in pkg["fields"] if f["key"] == "letter") == latest["body"]
 
 
 async def test_legacy_parking_answers_are_archived_not_drafted_for_scooter(

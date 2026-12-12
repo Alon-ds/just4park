@@ -671,6 +671,8 @@ async def prepare_autofill(
     confirm: bool,
     full_name: str | None,
     id_number: str | None,
+    notice_type: str | None = None,
+    personal_confirmed: bool = False,
 ) -> dict[str, Any]:
     """Approved text → package for the user's browser. Status becomes ``pending_user_submit``: the
     user still has to press "send" on the site themselves."""
@@ -681,6 +683,8 @@ async def prepare_autofill(
     if appeal.status not in (AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT):
         raise AppError(INVALID_STATE, "Approve the draft first", 409)
     if target == autofill.MUNICIPAL:
+        if notice_type not in {"fine_notice", "fine_decision"}:
+            raise AppError(CONFIRMATION_REQUIRED, "Confirm the printed notice type", 422)
         from services.appeals_service.services.classification import TicketKind, classify_ticket
 
         fields = appeal.fields or {}
@@ -709,6 +713,8 @@ async def prepare_autofill(
         raise AppError(
             NO_SITE_PROFILE, "No site profile for this authority; use the demo form", 422
         )
+    if drafting.text_hash(draft.body) != text_hash:
+        raise AppError(DRAFT_CHANGED, "The approved body has changed", 409)
     package = autofill.build_package(
         appeal_id=str(appeal.id),
         target=target,
@@ -716,9 +722,12 @@ async def prepare_autofill(
         fields=appeal.fields or {},
         letter=draft.body,
         text_hash=draft.text_hash,
-        full_name=full_name,
-        id_number=id_number,
+        full_name=full_name if target == autofill.DEMO else None,
+        id_number=id_number if target == autofill.DEMO else None,
+        personal_confirmed=personal_confirmed,
     )
+    package.update(draft_id=str(draft.id), notice_type=notice_type,
+                   notice_id_confirmed=personal_confirmed and target == autofill.MUNICIPAL)
     appeal.status = AppealStatus.PENDING_USER_SUBMIT
     appeal.autofill_target = target
     appeal.autofill_prepared_at = clock.utcnow()

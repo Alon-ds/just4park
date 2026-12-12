@@ -9,9 +9,8 @@ The JSON file is the "autofill package" downloaded from the Just4Park appeals pa
 approve the letter. The script:
 
 1. opens ``start_url`` in a normal, visible Chromium window;
-2. on every page you reach, fills empty fields whose label matches (e.g. "\u05de\u05e1\u05e4\u05e8 \u05d3\u05d5\u05d7");
-3. shows a side panel with every value and a copy button, for anything it could not fill;
-4. never clicks a submit button, never ticks declaration boxes, and never sends anything itself.
+2. uses verified entry controls only on live forms. Label matching and the copy panel are demo-only;
+3. never clicks a submit button, never ticks declaration boxes, and never sends anything itself.
 
 You read the form, tick the declarations, and press "send" yourself. Then return to Just4Park and
 enter the confirmation number the site showed you.
@@ -96,9 +95,13 @@ def allowed_url(url: str, *, demo: bool) -> bool:
             return parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
         return (
             parsed.scheme == "https"
-            and parsed.hostname in {"www.tel-aviv.gov.il", "parking.tel-aviv.gov.il", "www5.tel-aviv.gov.il"}
+            and parsed.hostname
+            in {"www.tel-aviv.gov.il", "parking.tel-aviv.gov.il", "www5.tel-aviv.gov.il"}
             and parsed.port in (None, 443)
-            and (parsed.hostname != "www5.tel-aviv.gov.il" or parsed.path.lower().startswith("/tlvformcollection/tlvagds/agdshrequest/"))
+            and (
+                parsed.hostname != "www5.tel-aviv.gov.il"
+                or parsed.path.lower().startswith("/tlvformcollection/tlvagds/agdshrequest/")
+            )
         )
     except ValueError:
         return False
@@ -148,22 +151,60 @@ def fill_page(page: Any, fields: list[dict[str, Any]], *, demo: bool = True) -> 
     return filled
 
 
-def fill_scooter_entry(page: Any, fields: list[dict[str, Any]]) -> list[str]:
-    """Only the ticket field on the inspected municipal entry page is verified."""
-    if page.url.split("?", 1)[0].lower() != "https://www5.tel-aviv.gov.il/tlvformcollection/tlvagds/agdshrequest/default.aspx":
-        return []
-    ticket = next((str(field["value"]) for field in fields if field["key"] == "ticket_number"), None)
-    if not ticket:
-        return []
-    field = page.locator("#cntBody_txtReportId")
-    if field.count() != 1 or not field.is_visible() or not field.is_editable() or field.input_value():
-        return []
-    field.fill(ticket)
-    return ["ticket_number"] if field.input_value() == ticket else []
+def watch_municipality(
+    context: Any, pkg: dict[str, Any], progress: Callable[[str, list[str] | None], None] | None
+) -> None:
+    from playwright.sync_api import Error
+
+    from scripts.municipal_forms import EntrySession
+
+    session = EntrySession(pkg)
+    context.set_default_timeout(1800)
+    page = context.new_page()
+    page.goto(session.adapter.start, wait_until="domcontentloaded", timeout=45000)
+    if progress:
+        progress("browser_opened", [])
+    # Observe SPA transitions, postbacks and replacement windows. Never act on
+    # an ambiguous pair of frames or an external page embedding a trusted frame.
+    while context.pages:
+        try:
+            frames = [
+                frame
+                for tab in context.pages
+                if tab.url == session.adapter.entry
+                for frame in tab.frames
+                if frame.url == session.adapter.entry
+                and frame.locator(session.adapter.marker).is_visible()
+            ]
+            if len(frames) == 1 and not session.finished:
+                if progress and not session.entered:
+                    progress("filling_in_progress", [])
+                state = session.inspect(frames[0])
+            else:
+                if session.entered:
+                    session.finished = True
+                state = session.error or "selector_unverified"
+            if progress:
+                progress(state, list(session.filled))
+            if context.pages:
+                context.pages[0].wait_for_timeout(800)
+        except Error:
+            if context.pages:
+                session.finished = True
+                session.error = "municipal_page_changed"
+                if progress:
+                    progress(session.error, [])
+                break
+    while context.pages:
+        try:
+            context.pages[0].wait_for_event("close", timeout=0)
+        except Error:
+            break
 
 
 def run(
-    pkg: dict[str, Any], headless: bool = False,
+    pkg: dict[str, Any],
+    headless: bool = False,
     progress: Callable[[str, list[str] | None], None] | None = None,
 ) -> None:
     from playwright.sync_api import sync_playwright
@@ -178,35 +219,15 @@ def run(
             progress("browser_opened", None)
         context = browser.new_context(locale="he-IL")
 
+        if not demo:
+            watch_municipality(context, pkg, progress)
+            return
+
         def on_load(page: Any) -> None:
             if not allowed_url(page.url, demo=demo):
                 return
-            if pkg.get("adapter") == "municipal_scooter":
-                done = fill_scooter_entry(page, pkg["fields"])
-                if progress:
-                    progress("authentication_required", done)
-            elif demo or pkg.get("verified_fields"):
-                if progress:
-                    progress("fields_discovered", None)
-                    progress("filling_in_progress", None)
-                done = fill_page(page, pkg["fields"], demo=demo)
-                if progress:
-                    progress("ready_for_user_review" if done else "manual_completion_required", done)
-            else:
-                done = []
-                if progress:
-                    progress("authentication_required", done)
-            page.evaluate(
-                """(pkg) => {
-                    if (["www.tel-aviv.gov.il", "parking.tel-aviv.gov.il"].includes(location.hostname) ||
-                        (pkg.is_demo && ["localhost", "127.0.0.1"].includes(location.hostname))) {
-                        return ("""
-                + PANEL_JS
-                + """)(pkg);
-                    }
-                }""",
-                pkg,
-            )
+            done = fill_page(page, pkg["fields"], demo=True)
+            page.evaluate("(" + PANEL_JS + ")", pkg)
             print(f"Verified fields: {', '.join(done) or 'nothing (use the side panel)'}")
 
         def watch(page: Any) -> None:
@@ -230,7 +251,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("package", type=Path, help="autofill package JSON from Just4Park")
     args = parser.parse_args(argv)
-    run(load_package(args.package))
+    package = load_package(args.package)
+    if package.get("is_demo") is not True:
+        raise SystemExit("Use the authenticated Just4Park bridge for live appeals.")
+    run(package)
 
 
 if __name__ == "__main__":

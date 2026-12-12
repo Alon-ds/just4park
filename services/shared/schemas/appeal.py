@@ -95,6 +95,8 @@ class ApproveRequest(BaseModel):
 
 
 class AutofillRequest(BaseModel):
+    notice_type: Literal["fine_notice", "fine_decision"] | None = None
+    personal_confirmed: bool = False
     text_hash: str = Field(min_length=64, max_length=64)
     target: Literal["demo", "authority", "municipal"] = "demo"
     # "I approve opening the authority's form filled with this text; I will press send myself."

@@ -20,6 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from scripts import appeal_autofill
+from scripts.municipal_forms import adapter_for
 
 ORIGIN = "http://127.0.0.1:5199"
 APPEALS_API = "http://127.0.0.1:8005/v1/appeals"
@@ -28,6 +29,8 @@ PORT = 8765
 NONCE_LIFETIME = 30
 _nonces: dict[str, float] = {}
 _active: set[str] = set()
+
+
 @dataclass
 class ProgressState:
     token_digest: str
@@ -65,10 +68,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health" or self.client_address[0] != HOST:
             self._reply(404, {"error": "not_found"})
             return
-        self._reply(200, {
-            "status": "ok",
-            "live_transfer_enabled": os.environ.get("APPEALS_BRIDGE_LIVE_ENABLED") == "true",
-        })
+        self._reply(
+            200,
+            {
+                "status": "ok",
+                "live_transfer_enabled": os.environ.get("APPEALS_BRIDGE_LIVE_ENABLED") == "true",
+            },
+        )
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         if not self._trusted() or self.path not in {"/challenge", "/launch", "/status"}:
@@ -107,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(int(length)))
                 appeal_id = str(uuid.UUID(body["appeal_id"]))
                 bearer = self.headers.get("Authorization", "")
-                if not bearer.startswith("Bearer ") or len(bearer) > 4096:
+                if not bearer.startswith("Bearer ") or not bearer[7:].strip() or len(bearer) > 4096:
                     raise ValueError
             except (ValueError, KeyError, TypeError, json.JSONDecodeError):
                 self._reply(400, {"error": "invalid_request"})
@@ -144,10 +150,32 @@ class Handler(BaseHTTPRequestHandler):
             text_hash = body["text_hash"]
             nonce = body["nonce"]
             target = body.get("target", "authority")
+            if set(body) - {
+                "target",
+                "appeal_id",
+                "nonce",
+                "text_hash",
+                "confirm",
+                "notice_type",
+                "personal_confirmed",
+            }:
+                raise ValueError
+            if body.get("confirm") is not True:
+                self._reply(422, {"error": "consent_required"})
+                return
+            notice = body.get("notice_type")
+            if target == "municipal" and notice not in ("fine_notice", "fine_decision"):
+                self._reply(422, {"error": "notice_required"})
+                return
             bearer = self.headers.get("Authorization", "")
             if not isinstance(text_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", text_hash):
                 raise ValueError
-            if not isinstance(nonce, str) or not bearer.startswith("Bearer ") or len(bearer) > 4096:
+            if (
+                not isinstance(nonce, str)
+                or not bearer.startswith("Bearer ")
+                or not bearer[7:].strip()
+                or len(bearer) > 4096
+            ):
                 raise ValueError
             if target not in {"authority", "municipal"}:
                 raise ValueError
@@ -164,23 +192,61 @@ class Handler(BaseHTTPRequestHandler):
                 return
             _active.add(appeal_id)
         try:
-            payload = json.dumps({"text_hash": text_hash, "target": target, "confirm": True}).encode()
+            payload = json.dumps(
+                {
+                    "text_hash": text_hash,
+                    "target": target,
+                    "confirm": True,
+                    "notice_type": notice,
+                    "personal_confirmed": body.get("personal_confirmed") is True,
+                }
+            ).encode()
             request = Request(
-                f"{APPEALS_API}/{appeal_id}/autofill", data=payload, method="POST",
+                f"{APPEALS_API}/{appeal_id}/autofill",
+                data=payload,
+                method="POST",
                 headers={"Authorization": bearer, "Content-Type": "application/json"},
             )
             with urlopen(request, timeout=12) as response:  # noqa: S310 - fixed loopback URL
                 package = json.load(response)
-            if package.get("text_hash") != text_hash or package.get("is_demo") is not False or not package.get("never_submit"):
+            if (
+                package.get("text_hash") != text_hash
+                or package.get("is_demo") is not False
+                or not package.get("never_submit")
+            ):
                 raise ValueError("invalid approved package")
-            if package.get("target", "authority") != target:
+            adapter_for(package)
+            if body.get("personal_confirmed") is not True and any(
+                f["key"] in {"id_number", "full_name", "phone", "email", "address"}
+                for f in package["fields"]
+            ):
+                raise ValueError("personal confirmation missing")
+            (letter,) = [f["value"] for f in package["fields"] if f["key"] == "letter"]
+            if (
+                package["appeal_id"] != appeal_id
+                or not package["draft_id"]
+                or hashlib.sha256(letter.encode()).hexdigest() != text_hash
+            ):
+                raise ValueError("invalid draft")
+            if package.get("target") != target or package.get("notice_type") != notice:
                 raise ValueError("incorrect municipal adapter")
             if not appeal_autofill.allowed_url(str(package.get("start_url", "")), demo=False):
                 raise ValueError("unapproved municipal origin")
-        except (HTTPError, URLError, ValueError, TimeoutError, json.JSONDecodeError):
+        except (
+            HTTPError,
+            URLError,
+            ValueError,
+            TimeoutError,
+            KeyError,
+            TypeError,
+            AttributeError,
+        ) as exc:
             with _lock:
                 _active.discard(appeal_id)
-            self._reply(502, {"error": "approved_package_unavailable"})
+            reason = {401: "invalid_auth", 403: "invalid_auth", 409: "stale_draft"}.get(
+                getattr(exc, "code", 0)
+            )
+            self._reply(502, {"error": reason or "approved_package_unavailable"})
             return
 
         with _lock:
@@ -200,7 +266,8 @@ class Handler(BaseHTTPRequestHandler):
                     if filled_keys is not None:
                         state.filled_keys = sorted(set(filled_keys))
                         state.unverified_keys = [
-                            field["key"] for field in package.get("fields", [])
+                            field["key"]
+                            for field in package.get("fields", [])
                             if field["key"] not in state.filled_keys
                         ]
                     state.expires_at = time.monotonic() + PROGRESS_LIFETIME
@@ -221,12 +288,15 @@ class Handler(BaseHTTPRequestHandler):
         threading.Thread(target=launch, name="appeal-visible-browser", daemon=True).start()
         # 202 confirms only that a launch was queued. The municipal form is still
         # behind identification, so no field may be reported as filled here.
-        self._reply(202, {
-            "status": "browser_opening",
-            "filled_keys": [],
-            "unverified_keys": [field["key"] for field in package.get("fields", [])],
-            "verified_fields": bool(package.get("verified_fields")),
-        })
+        self._reply(
+            202,
+            {
+                "status": "browser_opening",
+                "filled_keys": [],
+                "unverified_keys": [field["key"] for field in package.get("fields", [])],
+                "verified_fields": bool(package.get("verified_fields")),
+            },
+        )
 
 
 def main() -> None:
