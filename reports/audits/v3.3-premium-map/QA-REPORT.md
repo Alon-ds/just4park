@@ -38,6 +38,9 @@ capturing. Empty or partially loaded maps are rejected by the test.
 - Desktop workspace now uses an explicit approximately 35% search/results
   panel and 65% map split.
 - Mobile map sizing is viewport-based and the map remains the first surface.
+- Mobile now has a floating destination trigger/search surface, compact origin
+  action, primary start action and a separate advanced-filter sheet; the long
+  desktop form is not rendered into the mobile visual flow.
 - Route lines and parking marker state continue using existing backend values.
 
 ## Evidence

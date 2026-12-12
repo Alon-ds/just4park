@@ -8,6 +8,7 @@ import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap,
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { LotStatus } from "../types";
 import just4parkStyleContract from "../map/just4park-map-style.json";
+import appleInspiredStyle from "../map/just4park-apple-inspired.json";
 
 // Isolated map component: the rest of the app only depends on these props,
 // so Leaflet/OSM can be swapped for another provider later.
@@ -38,6 +39,7 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
 };
 
 const MAPLIBRE_STYLE_URL = import.meta.env.VITE_MAPLIBRE_STYLE_URL as string | undefined;
+const MAPLIBRE_STYLE = MAPLIBRE_STYLE_URL === "disabled" ? null : appleInspiredStyle;
 
 interface Props {
   center?: [number, number];
@@ -99,10 +101,10 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   const initialCenter = center;
 
   useEffect(() => {
-    if (!containerRef.current || !MAPLIBRE_STYLE_URL) return;
+    if (!containerRef.current || !MAPLIBRE_STYLE) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: MAPLIBRE_STYLE_URL,
+      style: MAPLIBRE_STYLE as maplibregl.StyleSpecification,
       center: [initialCenter[1], initialCenter[0]],
       zoom: 14,
       attributionControl: {},
@@ -145,12 +147,12 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       for (const layer of map.getStyle().layers ?? []) {
         const id = `${layer.id} ${(layer as { "source-layer"?: string })["source-layer"] ?? ""}`.toLowerCase();
         if (layer.type === "symbol" && /poi|point-of-interest|business/.test(id)) map.setLayoutProperty(layer.id, "visibility", "none");
-        if (layer.type === "fill" && /building/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.buildings["fill-color"]));
-        if (layer.type === "fill" && /park|green|landuse/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.parks["fill-color"]));
-        if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", String(just4parkStyleContract.layers.water["fill-color"]));
+        if (layer.type === "fill" && /building/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#e3ded6");
+        if (layer.type === "fill" && /park|green|landuse/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dce9d8");
+        if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dbeaf2");
         if (layer.type === "line" && /road|street|highway/.test(id)) map.setPaintProperty(layer.id, "line-color", "#ffffff");
       }
-      container.dataset.mapStyle = just4parkStyleContract.name;
+      container.dataset.mapStyle = just4parkStyleContract.metadata.just4park.direction;
       markReady();
     };
     map.once("load", applyJust4ParkStyle);
@@ -257,7 +259,7 @@ export function Map({
     }
     return out;
   }, []);
-  if (MAPLIBRE_STYLE_URL) {
+  if (MAPLIBRE_STYLE) {
     return <MapLibreRenderer center={center} markers={markers} polylines={polylines} pin={pin} originPin={originPin} pendingPin={pendingPin} selectedId={selectedId} onMarkerClick={onMarkerClick} onMapClick={onMapClick} height={height} />;
   }
   return (

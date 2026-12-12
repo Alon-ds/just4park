@@ -3,6 +3,7 @@
   "version": 8,
   "metadata": {
     "just4park": {
+      "direction": "Apple-inspired Bright",
       "base": "MapLibre-compatible vector style",
       "language": "he",
       "poiDensity": "off",

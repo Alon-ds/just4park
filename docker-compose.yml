@@ -15,7 +15,7 @@ services:
         SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
     environment:
       J4P_PROXY_USE_DOCKER_DNS: "true"
-      VITE_MAPLIBRE_STYLE_URL: ${VITE_MAPLIBRE_STYLE_URL:-https://tiles.openfreemap.org/styles/positron}
+      VITE_MAPLIBRE_STYLE_URL: ${VITE_MAPLIBRE_STYLE_URL:-local-apple}
     ports:
       - "127.0.0.1:5199:5199"
     volumes:

@@ -10,7 +10,7 @@ test.describe("active MapLibre renderer", () => {
     const map = page.locator('[data-map-engine="maplibre"]');
     await expect(map).toBeVisible();
     await expect(map).toHaveAttribute("data-map-ready", "ready", { timeout: 30_000 });
-    await expect.poll(async () => await map.getAttribute("data-map-style"), { timeout: 30_000 }).toBe("just4park monochrome overlay");
+    await expect.poll(async () => await map.getAttribute("data-map-style"), { timeout: 30_000 }).toBe("Apple-inspired Bright");
     await expect(page.locator(".maplibre-price-marker")).toHaveCount(0);
     const toggle = page.locator(".maplibre-3d-toggle");
     await expect(toggle).toBeVisible();
