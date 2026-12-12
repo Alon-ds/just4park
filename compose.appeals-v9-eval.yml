@@ -9,7 +9,7 @@ services:
       APPEALS_DRAFTING_MODEL: us.anthropic.claude-sonnet-5
       APPEALS_REVISION_MODEL: us.anthropic.claude-sonnet-5
       APPEALS_BEDROCK_BUDGET_LEDGER_PATH: /var/lib/just4park/appeals-budget/eval-ledger.sqlite
-      APPEALS_BEDROCK_MAX_REQUESTS: "4"
+      APPEALS_BEDROCK_MAX_REQUESTS: "5"
       APPEALS_BEDROCK_MAX_REQUESTS_PER_DAY: "30"
       APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: "5"
       APPEALS_BEDROCK_MAX_INPUT_TOKENS: "20000"

@@ -23,6 +23,27 @@ The overlay removes application dependencies on the local PostgreSQL service whi
 
 ## Running locally / demo
 
+### Frontend dependency recovery
+
+The frontend Compose service mounts `frontend_node_modules` at `/app/node_modules`. Its startup entrypoint compares a SHA-256 checksum of `frontend/package-lock.json` with the checksum stored in that volume and runs `npm ci` only when the lockfile changes or a required dependency is missing.
+
+After changing frontend dependencies, run:
+
+```bash
+docker compose stop frontend
+docker compose run --rm --no-deps frontend npm ci
+docker compose up -d --force-recreate frontend
+```
+
+Verify the dependency and Vite runtime:
+
+```bash
+docker compose exec frontend node -p 'require("maplibre-gl/package.json").version'
+curl -I http://127.0.0.1:5199/
+```
+
+Do not use `docker compose down -v`; the named frontend dependency volume is preserved.
+
 ```bash
 cd ~/just4park                            # owner's active checkout
 git branch --show-current                 # must be devloper

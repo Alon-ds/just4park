@@ -94,6 +94,7 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRefs = useRef<maplibregl.Marker[]>([]);
+  const userInteractedRef = useRef(false);
   const initialCenter = center;
   void pin;
   void originPin;
@@ -110,6 +111,39 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       cooperativeGestures: true,
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-left");
+    map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true }, trackUserLocation: false }), "top-left");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "maplibre-control maplibre-3d-toggle";
+    toggle.textContent = "3D";
+    toggle.title = "מעבר לתצוגת תלת־ממד";
+    let is3d = false;
+    const toggle3d = () => {
+      is3d = !is3d;
+      map.easeTo({ pitch: is3d ? 55 : 0, bearing: is3d ? map.getBearing() : 0, duration: 500 });
+      toggle.textContent = is3d ? "2D" : "3D";
+    };
+    toggle.addEventListener("click", toggle3d);
+    map.addControl({ onAdd: () => toggle, onRemove: () => toggle.remove() }, "top-left");
+    const recenter = document.createElement("button");
+    recenter.type = "button";
+    recenter.className = "maplibre-control maplibre-recenter";
+    recenter.textContent = "⌖";
+    recenter.title = "מרכז את המפה";
+    recenter.addEventListener("click", () => { userInteractedRef.current = false; map.easeTo({ center: [initialCenter[1], initialCenter[0]], duration: 420 }); });
+    map.addControl({ onAdd: () => recenter, onRemove: () => recenter.remove() }, "top-left");
+    map.on("dragstart", () => { userInteractedRef.current = true; });
+    const applyJust4ParkStyle = () => {
+      for (const layer of map.getStyle().layers ?? []) {
+        const id = `${layer.id} ${(layer as { "source-layer"?: string })["source-layer"] ?? ""}`.toLowerCase();
+        if (layer.type === "symbol" && /poi|point-of-interest|business/.test(id)) map.setLayoutProperty(layer.id, "visibility", "none");
+        if (layer.type === "fill" && /building/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#d9dde0");
+        if (layer.type === "fill" && /park|green|landuse/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dfe9e2");
+        if (layer.type === "fill" && /water|sea|ocean/.test(id)) map.setPaintProperty(layer.id, "fill-color", "#dfeaf1");
+        if (layer.type === "line" && /road|street|highway/.test(id)) map.setPaintProperty(layer.id, "line-color", "#ffffff");
+      }
+    };
+    map.once("load", applyJust4ParkStyle);
     mapRef.current = map;
     const handleMapClick = (event: maplibregl.MapMouseEvent) => onMapClick?.(event.lngLat.lat, event.lngLat.lng);
     if (onMapClick) map.on("click", handleMapClick);
@@ -127,8 +161,9 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    if (userInteractedRef.current && !selectedId) return;
     map.easeTo({ center: [center[1], center[0]], duration: 420 });
-  }, [center]);
+  }, [center, selectedId]);
 
   useEffect(() => {
     const map = mapRef.current;

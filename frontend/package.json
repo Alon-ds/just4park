@@ -7,6 +7,7 @@
     "preview": "vite preview",
     "test": "node scripts/run-tests.mjs",
     "lint": "eslint .",
+    "deps:smoke": "node scripts/dependency-smoke.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
