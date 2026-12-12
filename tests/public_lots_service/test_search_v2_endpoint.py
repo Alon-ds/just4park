@@ -63,6 +63,15 @@ async def lot(session: AsyncSession, tariff_day: float | None) -> None:
     await session.commit()
 
 
+@pytest.mark.parametrize("city", ["tel_aviv", "Tel Aviv", "תל אביב", "תל אביב-יפו"])
+async def test_city_aliases_match_canonical_public_lot_city(
+    search: Search, db_session: AsyncSession, city: str
+) -> None:
+    await lot(db_session, 20.0)
+    body = (await search(**stay(), city=city)).json()
+    assert body["total_candidates"] == 1
+
+
 def stay(minutes: int = 120) -> dict[str, object]:
     return {"arrival_at": ARRIVAL.isoformat(), "duration_minutes": minutes}
 

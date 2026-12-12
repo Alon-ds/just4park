@@ -78,6 +78,14 @@ from services.shared.schemas.search_v2 import (
 )
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
+
+
+def _canonical_city(value: str) -> str:
+    """Normalize user-facing Tel Aviv aliases to the stored PublicLot key."""
+    normalized = value.strip().casefold().replace("-", " ").replace("_", " ")
+    if normalized in {"tel aviv", "tel aviv yafo", "תל אביב", "תל אביב יפו"}:
+        return DEFAULT_CITY
+    return value
 logger = logging.getLogger(__name__)
 _RouteValue = TypeVar("_RouteValue")
 search_replay = SearchReplay(
@@ -373,10 +381,11 @@ async def _search_v2_execute(
         body.destination.lat, body.destination.lon, body.radius_m
     )
     dist_expr = distance_m(body.destination.lat, body.destination.lon)
+    city = _canonical_city(body.city)
     rows = (
         await session.execute(
             select(PublicLot, dist_expr.label("distance_m")).where(
-                PublicLot.city == body.city,
+                PublicLot.city == city,
                 PublicLot.lat.between(min_lat, max_lat),
                 PublicLot.lon.between(min_lon, max_lon),
                 dist_expr <= body.radius_m,
