@@ -504,10 +504,9 @@ async def test_provider_prompts_treat_uploaded_document_as_untrusted_data(
     assert "untrusted data" in extraction._PROMPT.lower()
 
 
-async def test_expired_bedrock_credentials_rebuild_client_and_retry(
+async def test_expired_bedrock_credentials_do_not_retry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    import threading
     from unittest.mock import Mock
 
     from botocore.exceptions import ClientError
@@ -528,20 +527,14 @@ async def test_expired_bedrock_credentials_rebuild_client_and_retry(
     )
     ex._client = first
     ex._model = "test-model"
-    ex._refresh_lock = threading.Lock()
-    refreshed_session = SimpleNamespace(client=Mock(return_value=second))
-    ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed_session))
-    ex._session = SimpleNamespace(client=Mock(return_value=first))
     monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
     from services.shared.config import settings
 
     monkeypatch.setattr(settings, "AWS_REGION", "us-east-1")
-    result = await ex.extract("image/png", PNG)
-    assert result["ticket_number"]["value"] == "00012345"
-    ex._boto3.Session.assert_called_once()
-    refreshed_session.client.assert_called_once()
+    with pytest.raises(ClientError):
+        await ex.extract("image/png", PNG)
     first.converse.assert_called_once()
-    second.converse.assert_called_once()
+    second.converse.assert_not_called()
 
 
 def test_bedrock_client_uses_bounded_timeout_without_implicit_paid_retry() -> None:
@@ -567,7 +560,7 @@ def test_bedrock_client_uses_bounded_timeout_without_implicit_paid_retry() -> No
     assert config.retries == {"total_max_attempts": 1, "mode": "standard"}
 
 
-async def test_concurrent_expired_bedrock_requests_share_one_refresh(
+async def test_concurrent_expired_bedrock_requests_never_refresh(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import threading
@@ -598,19 +591,19 @@ async def test_concurrent_expired_bedrock_requests_share_one_refresh(
     ex._client = old
     ex._session = SimpleNamespace(client=Mock(return_value=old))
     ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed))
-    ex._refresh_lock = threading.Lock()
     monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
     monkeypatch.setattr("services.shared.config.settings.AWS_REGION", "us-east-1")
 
     results = await asyncio.gather(
         ex.extract("image/png", PNG),
         ex.extract("image/png", PNG),
+        return_exceptions=True,
     )
-    assert all(result["ticket_number"]["value"] == "00012345" for result in results)
-    ex._boto3.Session.assert_called_once()
-    refreshed.client.assert_called_once()
+    assert all(isinstance(result, ClientError) for result in results)
+    ex._boto3.Session.assert_not_called()
+    refreshed.client.assert_not_called()
     assert old.converse.call_count == 2
-    assert new.converse.call_count == 2
+    assert new.converse.call_count == 0
 
 
 @pytest.mark.parametrize(

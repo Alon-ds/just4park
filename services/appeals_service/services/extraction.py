@@ -9,7 +9,6 @@ import io
 import logging
 import math
 import re
-import threading
 from datetime import date
 from typing import Any, Protocol
 
@@ -198,20 +197,10 @@ class AnthropicExtractor:
 class BedrockExtractor:
     """Extract ticket fields directly from the original image using Claude Vision on AWS Bedrock."""
 
-    _EXPIRED_CODES = frozenset(
-        {
-            "ExpiredToken",
-            "ExpiredTokenException",
-            "RequestExpired",
-        }
-    )
-
     def __init__(self, model: str | None = None) -> None:
         import boto3
 
-        self._boto3 = boto3
         self._session = boto3.Session()
-        self._refresh_lock = threading.Lock()
         self._client = self._make_client()
         self._model = model or settings.APPEALS_EXTRACTION_MODEL or settings.BEDROCK_MODEL
 
@@ -224,16 +213,13 @@ class BedrockExtractor:
             config=Config(
                 connect_timeout=5,
                 read_timeout=60,
-                # Each Converse attempt needs its own reservation. Only the
-                # explicit expired-credential retry below may issue another.
+                # A failed Converse call must never trigger another paid call.
                 retries={"total_max_attempts": 1, "mode": "standard"},
             ),
         )
 
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
         import asyncio
-
-        from botocore.exceptions import ClientError
 
         if content_type != "application/pdf":
             data, content_type = preprocess_image(data, content_type)
@@ -309,26 +295,9 @@ Rules:
 
 """
 
-        def call_bedrock() -> dict[str, Any]:
-            client = self._client
-            try:
-                return self._guarded_invoke(media_block, prompt, content_type, data, client)
-            except ClientError as exc:
-                aws_code = exc.response.get("Error", {}).get("Code", "")
-                if aws_code in self._EXPIRED_CODES:
-                    logger.warning("bedrock_credentials_expired, refreshing client")
-                    with self._refresh_lock:
-                        if self._client is client:
-                            # Rebuild once for all concurrent callers that observed this client.
-                            self._session = self._boto3.Session()
-                            self._client = self._make_client()
-                        refreshed_client = self._client
-                    return self._guarded_invoke(
-                        media_block, prompt, content_type, data, refreshed_client
-                    )
-                raise
-
-        return await asyncio.to_thread(call_bedrock)
+        return await asyncio.to_thread(
+            self._guarded_invoke, media_block, prompt, content_type, data, self._client
+        )
 
     def _guarded_invoke(
         self, media_block: dict[str, Any], prompt: str, content_type: str,

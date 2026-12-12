@@ -236,6 +236,13 @@ def _value(fields: dict[str, Any], name: str) -> Any:
     return (fields.get(name) or {}).get("value")
 
 
+def _meaningful_narrative(value: str | None) -> bool:
+    """Require an actual account of events, without judging legal merit."""
+    text = (value or "").strip()
+    hebrew_words = re.findall(r"[\u05d0-\u05ea]{2,}", text)
+    return len(hebrew_words) >= 3 and len(text) >= 18
+
+
 def review(
     fields: dict[str, Any],
     ground: str | None,
@@ -343,8 +350,8 @@ def review(
                     True,
                 )
             )
-        if not (user_facts or "").strip():
-            questions.append(Question("facts", "מה קרה בפועל?", True))
+        if not _meaningful_narrative(user_facts):
+            questions.append(Question("facts", "תאר במילים שלך מה קרה בפועל, מה היה לא ברור או מדוע לדעתך יש לבחון את הדוח מחדש.", True))
         if not str(answers.get("evidence") or "").strip():
             questions.append(
                 Question(

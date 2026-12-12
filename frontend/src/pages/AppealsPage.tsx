@@ -352,7 +352,7 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
             </section>
           ))}
           {stage === 2 && fieldsConfirmed && <QuestionsStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} />}
-          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} busy={busy || locked} run={run} onProgress={onProgress} onGoToStep4={() => setStage(4)} />}
+          {stage === 3 && appeal.draft && <DraftStep appeal={appeal} meta={meta} busy={busy || locked} run={run} onProgress={onProgress} onGoToStep4={() => setStage(4)} />}
           {stage === 4 && appeal.draft?.approved && <SendStep appeal={appeal} busy={busy} run={run} />}
         </main>
         <aside className="appeals-sidebar" aria-label="סיכום הדוח" hidden={stage === 1}>
@@ -777,7 +777,7 @@ function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, 
   );
 }
 
-function DraftStep({ appeal, busy, run, onProgress, onGoToStep4 }: Omit<FlowProps, "onClose" | "meta"> & { onGoToStep4: () => void }) {
+function DraftStep({ appeal, meta, busy, run, onProgress, onGoToStep4 }: Omit<FlowProps, "onClose"> & { onGoToStep4: () => void }) {
   const draft = appeal.draft!;
   const generationProvider = draft.generation_metadata?.provider;
   const generationStatus = draft.edited_by_user || draft.generation_metadata?.edited_by_user
@@ -845,6 +845,18 @@ function DraftStep({ appeal, busy, run, onProgress, onGoToStep4 }: Omit<FlowProp
       ))}
       <p className="muted small">{t.draftHint}{dirty && <> · {autoSaved ? "שינויים לא שמורים בשרת; נשמרו זמנית בלשונית זו" : "שינויים לא שמורים בשרת"}</>}</p>
       {draftError && <p className="error" role="alert">{draftError}</p>}
+      {generationProvider !== "bedrock" && (
+        <div className="stack">
+          <button type="button" disabled={busy || dirty || meta.drafting_provider !== "bedrock"} onClick={() => {
+            setDraftError(null);
+            void run(async () => {
+              try { return await appealsApi.createDraft(appeal.id, "bedrock"); }
+              catch { setDraftError("הסוכן המשפטי לא הצליח ליצור נוסח מאומת. הנוסח הבסיסי והאישור הקודם נשמרו; ניתן לנסות שוב רק לאחר אישור שימוש ב־AI."); return appeal; }
+            });
+          }}>שפר את הערעור באמצעות הסוכן המשפטי</button>
+          {meta.drafting_provider !== "bedrock" && <p className="muted small">יצירת נוסח מקצועי באמצעות AI אינה זמינה כרגע. הנוסח המוצג הוא תבנית בסיסית.</p>}
+        </div>
+      )}
       <textarea
         aria-label={t.stepDraft}
         className="letter"
@@ -925,12 +937,23 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [launchStatus, setLaunchStatus] = useState<string | null>(null);
   const [bridgePolling, setBridgePolling] = useState(false);
+  const [bridgeReady, setBridgeReady] = useState<boolean | null>(null);
   const [key] = useState(newKey);
   const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
   const isMunicipal = ["scooter_ticket", "electric_bicycle_ticket", "municipal_enforcement_ticket"].includes(appeal.classification?.kind ?? "");
   const routeUrl = isParking
     ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
+
+  useEffect(() => {
+    if (!isParking) return;
+    let active = true;
+    fetch("http://127.0.0.1:8765/health")
+      .then((response) => response.ok ? response.json() : Promise.reject())
+      .then((state: { live_transfer_enabled?: boolean }) => { if (active) setBridgeReady(state.live_transfer_enabled === true); })
+      .catch(() => { if (active) setBridgeReady(false); });
+    return () => { active = false; };
+  }, [isParking]);
 
   useEffect(() => {
     if (!bridgePolling) return;
@@ -1003,6 +1026,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {!isParking && !isMunicipal && <p className="warning">לא אומת מסלול הגשה לסוג הדוח הזה. יש לבדוק את פרטי הדוח מול הרשות.</p>}
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
       {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>}
+      {isParking && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : "המילוי האוטומטי אינו פעיל כרגע"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}
       </button>
@@ -1013,9 +1037,10 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {!isParking && <button type="button" className="primary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>
         פתח את טופס העירייה
       </button>}
+      {isParking && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
       {isParking && <button
         type="button"
-        disabled={busy || !consent || !isParking}
+        disabled={busy || !consent || bridgeReady !== true}
         onClick={() => void run(async () => {
           setLaunchError(null);
           setLaunchStatus(null);
@@ -1042,7 +1067,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             return appealsApi.get(appeal.id);
           } catch (error) {
             setLaunchError(error instanceof Error && error.message === "live_transfer_disabled"
-              ? "המילוי באתר העירייה עדיין לא הופעל. נדרש אישור להעברת פרטים אישיים לאתר העירייה."
+              ? "המילוי האוטומטי אינו פעיל כרגע. ניתן לפתוח את אתר העירייה ולמלא ידנית."
               : error instanceof Error && error.message === "already_open"
                 ? "חלון העירייה כבר פתוח. סגור אותו לפני ניסיון חוזר."
               : "לא ניתן לפתוח את הדפדפן המקומי. הפעל את גשר Appeals במחשב ונסה שוב.");

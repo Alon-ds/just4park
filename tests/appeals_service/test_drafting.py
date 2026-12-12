@@ -29,6 +29,13 @@ def confirmed(**overrides: str) -> dict[str, dict[str, object]]:
 FACTS = "\u05d4\u05ea\u05de\u05e8\u05d5\u05e8 \u05d4\u05d9\u05d4 \u05de\u05d5\u05e1\u05ea\u05e8 \u05e2\u05dc \u05d9\u05d3\u05d9 \u05e2\u05e0\u05e4\u05d9 \u05e2\u05e5."
 
 
+def test_meaningless_narrative_requires_clarification() -> None:
+    reviewed = drafting.review(confirmed(), "other", "sdadas", {}, TODAY)
+    assert not reviewed.can_draft
+    assert any(question.key == "facts" and question.blocking for question in reviewed.questions)
+    assert drafting.review(confirmed(), "other", FACTS, {}, TODAY).can_draft
+
+
 def test_scooter_factual_draft_without_plate_or_parking_questions() -> None:
     fields = confirmed(violation_reason="רכיבה על קורקינט במדרכה")
     fields["vehicle_plate"]["value"] = None
