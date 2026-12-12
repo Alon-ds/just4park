@@ -88,6 +88,11 @@ function normalizePrediction(value: unknown): ArrivalPrediction | null {
     validated_for_production: raw.validated_for_production === true
       && probability !== null && probability >= 0 && probability <= 1
       && raw.predicted_status !== "UNKNOWN" && PREDICTED_STATUSES.has(String(raw.predicted_status)),
+    estimate_source: ["model", "current_persistence", "lot_history", "broad_lot_history", "regional_history", "last_known"].includes(String(raw.estimate_source))
+      ? raw.estimate_source as ArrivalPrediction["estimate_source"] : "no_evidence",
+    evidence_timestamp: stringOrNull(raw.evidence_timestamp),
+    estimate_type: typeof raw.estimate_type === "string" ? raw.estimate_type : "none",
+    research_only: raw.research_only !== false,
   };
 }
 

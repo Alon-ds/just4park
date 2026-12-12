@@ -60,7 +60,11 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
   const isExperimentalPreview = prediction?.serving_mode === "experimental"
     && prediction.validated_for_production !== true;
   const showProbability = prediction?.validated_for_production === true && probability !== null && probability !== undefined;
-  const forecastStatus = showProbability ? availabilityLabel(probability) : he.lot.predictionUnavailable;
+  const fallbackLabels: Record<string, string> = { AVAILABLE: "פנוי", LIMITED: "פנוי מעט", FULL: "מלא", CLOSED: "סגור", UNKNOWN: he.lot.predictionUnavailable };
+  const forecastStatus = showProbability ? availabilityLabel(probability)
+    : prediction?.estimate_source && prediction.estimate_source !== "no_evidence" ? fallbackLabels[prediction.predicted_status] : he.lot.predictionUnavailable;
+  const fallbackNote = prediction?.estimate_source === "current_persistence" ? "הערכה לפי מצב נוכחי"
+    : prediction?.estimate_source && prediction.estimate_source !== "no_evidence" && prediction.estimate_source !== "model" ? "הערכה לפי נתוני עבר" : null;
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(
     currentOccupancy.tier,
@@ -101,6 +105,7 @@ export function RecommendedLotCard({ lot, durationMinutes, fixedExitAt, rank, se
           <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
           <span className="forecast-value">{forecastStatus}</span>
         </div>
+        {fallbackNote && <p className="muted small">{fallbackNote}</p>}
         {isExperimentalPreview && <p className="muted small">אין תחזית מאומתת לשעה זו</p>}
       </section>
 

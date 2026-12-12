@@ -43,6 +43,7 @@ from services.public_lots_service.services.routing_policy import (
 from services.public_lots_service.services.search_metrics import search_metrics
 from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
+from services.public_lots_service.services.smart_fallback import choose_fallback
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -811,6 +812,24 @@ async def _search_v2_execute(
                 and settings.PREDICTION_RELEASE_GATE_PASSED
             ),
         )
+        if arrival_prediction.predicted_status == "UNKNOWN":
+            fallback = choose_fallback(
+                status=current.status,
+                issue_at=now,
+                target_at=arrival_prediction.target_arrival_at or now,
+                observed_at=current.observed_at,
+                fetched_at=current.fetched_at,
+                is_stale=current.is_stale,
+            )
+            arrival_prediction = arrival_prediction.model_copy(update={
+                "predicted_status": fallback.status.value if fallback.status != LotStatus.UNKNOWN else "UNKNOWN",
+                "estimate_source": fallback.source,
+                "evidence_timestamp": fallback.evidence_timestamp,
+                "estimate_type": fallback.estimate_type,
+                "research_only": fallback.research_only,
+                "unavailable_reason": fallback.reason or arrival_prediction.unavailable_reason,
+                "limitations": [*arrival_prediction.limitations, "Categorical fallback; no probability is implied."],
+            })
         return RecommendedLotSchema(
             lot_id=c.lot_id,
             name=lot.name,

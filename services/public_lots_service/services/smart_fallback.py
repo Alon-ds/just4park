@@ -1,0 +1,62 @@
+"""Customer-facing categorical fallback layered on top of the research model.
+
+This module never creates a probability.  It only returns a labelled status and
+its evidence provenance when the strict model abstains.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+
+from services.shared.models import LotStatus
+
+
+@dataclass(frozen=True)
+class SmartFallback:
+    status: LotStatus
+    source: str
+    estimate_type: str
+    evidence_timestamp: datetime | None
+    research_only: bool = True
+    reason: str | None = None
+
+
+def choose_fallback(
+    *,
+    status: LotStatus | None,
+    issue_at: datetime,
+    target_at: datetime,
+    observed_at: datetime | None,
+    fetched_at: datetime | None,
+    is_stale: bool,
+    max_fresh_minutes: float = 10.0,
+    historical_status: LotStatus | None = None,
+    historical_observed_at: datetime | None = None,
+) -> SmartFallback:
+    """Select a conservative categorical estimate after model abstention."""
+    horizon = (target_at - issue_at).total_seconds() / 60
+    valid_times = (
+        observed_at is not None
+        and fetched_at is not None
+        and observed_at <= fetched_at <= issue_at
+        and (issue_at - fetched_at).total_seconds() / 60 <= max_fresh_minutes
+        and not is_stale
+    )
+    if status == LotStatus.CLOSED:
+        return SmartFallback(LotStatus.CLOSED, "current_persistence", "closed_access_restriction", observed_at)
+    if 0 <= horizon <= 30 and valid_times and status in {
+        LotStatus.AVAILABLE,
+        LotStatus.LIMITED,
+        LotStatus.FULL,
+    }:
+        return SmartFallback(status, "current_persistence", "categorical_persistence", observed_at)
+    if historical_status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL}:
+        return SmartFallback(
+            historical_status,
+            "lot_history",
+            "descriptive_historical_heuristic",
+            historical_observed_at,
+        )
+    if status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL} and observed_at is not None:
+        return SmartFallback(status, "last_known", "last_known_status", observed_at, reason="current evidence is stale or non-causal")
+    return SmartFallback(LotStatus.UNKNOWN, "no_evidence", "neutral_no_evidence", None, reason="no usable availability evidence")
