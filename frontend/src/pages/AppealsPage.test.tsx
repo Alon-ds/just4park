@@ -449,7 +449,7 @@ describe("AppealsPage", () => {
     expect(screen.getByRole("link", { name: /טופס פניות בנושא דוחות עירוניים/ })).toHaveAttribute(
       "href", "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx",
     );
-    expect(screen.getByRole("button", { name: "פתח את טופס העירייה" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "פתח את אתר העירייה ללא מילוי אוטומטי" })).toBeEnabled();
   });
 
   it("opens a historical confirmed appeal without newer optional response fields", async () => {

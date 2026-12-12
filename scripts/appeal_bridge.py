@@ -173,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
                 package = json.load(response)
             if package.get("text_hash") != text_hash or package.get("is_demo") is not False or not package.get("never_submit"):
                 raise ValueError("invalid approved package")
-            if package.get("target") != target:
+            if package.get("target", "authority") != target:
                 raise ValueError("incorrect municipal adapter")
             if not appeal_autofill.allowed_url(str(package.get("start_url", "")), demo=False):
                 raise ValueError("unapproved municipal origin")
