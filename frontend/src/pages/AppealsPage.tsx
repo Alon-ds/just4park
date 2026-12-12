@@ -980,10 +980,19 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       category_conflict: "כבר נבחר סוג פנייה אחר. בדוק את הטופס",
       municipal_page_changed: "מבנה הטופס השתנה. המילוי נעצר",
       conflicting_ticket_number: "מספר הדוח בטופס שונה. המילוי נעצר",
+      invalid_phone: "מספר הנייד אינו בתבנית הנדרשת. בדוק אותו בחלון העירייה",
+      invalid_email: "יש לבדוק את כתובת הדואר האלקטרוני בחלון העירייה",
+      invalid_id_number: "יש לבדוק את המספר המזהה בחלון העירייה",
+      conflicting_id_number: "בשדה המזהה כבר קיים ערך שונה. הוא לא הוחלף",
+      conflicting_phone: "בשדה הטלפון כבר קיים ערך שונה. הוא לא הוחלף",
+      conflicting_email: "בשדה הדואר האלקטרוני כבר קיים ערך שונה. הוא לא הוחלף",
       invalid_ticket_number: "מספר הדוח חסר או אינו מתאים לטופס",
       browser_closed: "חלון העירייה נסגר",
     };
+    let pending = false;
     const poll = async () => {
+      if (pending || !active) return;
+      pending = true;
       const token = getToken();
       if (!token) { setBridgePolling(false); return; }
       try {
@@ -997,16 +1006,24 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         if (!active) return;
         setFilled(state.filled_keys);
         const reason = state.status.startsWith("text_limit:") ? "מגבלת תווים בטופס " + state.status.split(":")[1] + ". נדרש אישור נוסח קצר בנפרד" : "יש לבדוק את הנתונים בחלון העירייה ולהשלים ידנית";
-        setLaunchStatus(`${labels[state.status] ?? reason}. שדות שמולאו: ${state.filled_keys.length}; שדות להשלמה או לאימות: ${state.unverified_keys.length}.`);
-        if (state.status === "failed" || state.status === "browser_closed") setBridgePolling(false);
+        const closed = state.status === "browser_closed";
+        const waiting = state.status === "authentication_required";
+        const next = isParking
+          ? "בדוק את המספר המזהה ואת הטלפון או הדואר האלקטרוני. המשך בעצמך לקבלת קוד האימות."
+          : "בדוק את סוג הפנייה, מספר הדוח והמזהה. השלם בעצמך את האימות באתר העירייה.";
+        const hint = closed
+          ? "הנתונים מתייחסים לחלון שנסגר. אם טרם הגשת, אפשר לפתוח את הטופס מחדש."
+          : waiting ? next : "";
+        setLaunchStatus(`${labels[state.status] ?? reason}. שדות שמולאו ואומתו בחלון העירייה: ${state.filled_keys.length}. ${hint}`);
+        if (state.status === "failed" || closed) setBridgePolling(false);
       } catch {
         if (active) { setLaunchStatus("לא ניתן לקבל עדכון מהדפדפן המקומי. בדוק את החלון והשלם את הטופס בעצמך."); setBridgePolling(false); }
-      }
+      } finally { pending = false; }
     };
     void poll();
     const timer = window.setInterval(() => void poll(), 2000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [appeal.id, bridgePolling]);
+  }, [appeal.id, bridgePolling, isParking]);
 
   async function copyDraft() {
     try {
@@ -1076,6 +1093,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         onClick={() => void run(async () => {
           setLaunchError(null);
           setLaunchStatus(null);
+          setFilled([]);
           try {
             const token = getToken();
             if (!token) throw new Error("missing_token");
@@ -1096,7 +1114,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
             }
             const outcome = await launch.json() as { status?: string; filled_keys?: string[]; unverified_keys?: string[] };
             if (launch.status !== 202 || outcome.status !== "browser_opening") throw new Error("launch_failed");
-            setLaunchStatus(`בקשת פתיחת הדפדפן התקבלה. שדות שמולאו עד כה: ${outcome.filled_keys?.length ?? 0}; שדות שטרם אומתו: ${outcome.unverified_keys?.length ?? 0}. השלם את ההזדהות ובדוק את הטופס בעצמך. אפשר לנסות לפתוח שוב אם החלון נסגר.`);
+            setLaunchStatus("בקשת הפתיחה התקבלה. ממתינים לאימות השדות בחלון העירייה.");
             setBridgePolling(true);
             setPrepared(true);
             return appealsApi.get(appeal.id);
@@ -1111,9 +1129,12 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       >פתח את אתר העירייה ומלא את הערעור</button>}
       {(isParking || isMunicipal) && <button type="button" className="secondary" onClick={() => window.open(routeUrl, "_blank", "noopener,noreferrer")}>פתח את אתר העירייה ללא מילוי אוטומטי</button>}
       {(launchError || bridgeReady === false || launchStatus && !bridgePolling) && <button type="button" className="secondary" onClick={() => { setOffline(false); setBridgeReady(null); setLaunchError(null); setLaunchStatus(null); setFilled([]); retry(n => n + 1); }}>נסה שוב</button>}
-      {filled.length > 0 && <ul>{filled.map(k => <li key={k}>✓ {names[k] ?? k}</li>)}</ul>}
+
       {launchError && <p className="error" role="alert">{launchError}</p>}
-      {launchStatus && <p className="note" role="status">{launchStatus}</p>}
+      {launchStatus && <div role="status">
+        <p className="note">{launchStatus}</p>
+        {filled.length > 0 && <ul>{filled.map(k => <li key={k}>✓ {names[k] ?? k}</li>)}</ul>}
+      </div>}
       {prepared && (
         <div className="stack">
           <form

@@ -574,7 +574,7 @@ describe("AppealsPage", () => {
       body: JSON.stringify({ nonce: "one-time-test-nonce", appeal_id: "ap1", text_hash: HASH, target: "authority", confirm: true, personal_confirmed: false, notice_type: null }),
     }));
     expect(api.autofill).not.toHaveBeenCalled();
-    expect(await screen.findByText(/נדרשת הזדהות באתר העירייה. שדות שמולאו: 0; שדות להשלמה או לאימות: 1/)).toBeInTheDocument();
+    expect(await screen.findByText(/נדרשת הזדהות באתר העירייה. שדות שמולאו ואומתו בחלון העירייה: 0/)).toBeInTheDocument();
 
     const report = await screen.findByRole("button", { name: t.report });
     expect(report).toBeDisabled();
@@ -590,6 +590,24 @@ describe("AppealsPage", () => {
     await userEvent.click(report);
     expect(api.markSubmitted).toHaveBeenCalledWith("ap1", "DEMO-123456", expect.any(String));
     expect(await screen.findByTestId("submitted")).toHaveTextContent("DEMO-123456");
+  });
+
+  it("shows only verified field names after closing the municipal window", async () => {
+    vi.stubGlobal("fetch", vi.fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ live_transfer_enabled: true }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ nonce: "once" }) })
+      .mockResolvedValueOnce({ ok: true, status: 202, json: async () => ({ status: "browser_opening" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ status: "browser_closed", filled_keys: ["id_number"], unverified_keys: Array(12).fill("other") }) }));
+    await openWith(approved);
+    vi.stubGlobal("localStorage", { getItem: () => "test-token" });
+    api.get.mockResolvedValue({ ...approved, status: "pending_user_submit" });
+    await userEvent.click(screen.getByLabelText(t.consent));
+    const button = screen.getByRole("button", { name: "פתח את אתר העירייה ומלא את הערעור" });
+    await userEvent.click(button);
+    expect(await screen.findByText(/חלון העירייה נסגר/)).toHaveTextContent("בחלון העירייה: 1");
+    expect(screen.getByText("✓ מספר מזהה")).toBeVisible();
+    expect(screen.queryByText(/להשלמה או לאימות: 12/)).toBeNull();
+    expect(button).toBeEnabled();
   });
 
   it("explains when live municipal data transfer is disabled", async () => {
