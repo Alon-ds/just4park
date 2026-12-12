@@ -77,6 +77,8 @@ services:
       ENV: dev  # local compose only; production is deployed via systemd (deploy/env.example)
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
       GIS_S3_LATEST_ENABLED: ${GIS_S3_LATEST_ENABLED:-false}
+      HISTORICAL_S3_AGGREGATE_ENABLED: ${HISTORICAL_S3_AGGREGATE_ENABLED:-true}
+      HISTORICAL_S3_AGGREGATE_MANIFEST_KEY: ${HISTORICAL_S3_AGGREGATE_MANIFEST_KEY:-manifests/prediction/historical-availability-aggregate.json}
       GIS_LOCAL_INGEST_ENABLED: ${GIS_LOCAL_INGEST_ENABLED:-true}
     ports:
       - "127.0.0.1:8002:8002"

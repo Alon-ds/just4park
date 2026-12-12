@@ -30,11 +30,11 @@ export interface MapPolyline {
 }
 
 export const MARKER_COLORS: Record<MarkerKind, string> = {
-  AVAILABLE: "#16a34a",
-  LIMITED: "#eab308",
-  FULL: "#dc2626",
-  CLOSED: "#6b7280",
-  UNKNOWN: "#6b7280",
+  AVAILABLE: "#25965D",
+  LIMITED: "#E8B53C",
+  FULL: "#D94C4C",
+  CLOSED: "#4B5563",
+  UNKNOWN: "#929AA4",
   PRIVATE: "#2563eb",
 };
 
@@ -111,7 +111,7 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
     if (!containerRef.current || !MAPLIBRE_STYLE) return;
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: MAPLIBRE_STYLE as maplibregl.StyleSpecification,
+      style: MAPLIBRE_STYLE as unknown as maplibregl.StyleSpecification,
       center: [initialCenter[1], initialCenter[0]],
       zoom: 14,
       attributionControl: {},
@@ -199,9 +199,9 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       const selected = marker.id === selectedId;
       const node = document.createElement("button");
       node.type = "button";
-      node.className = `maplibre-price-marker ${selected ? "is-selected" : ""}`;
+      node.className = `maplibre-parking-pin ${selected ? "is-selected" : ""}`;
       node.style.setProperty("--marker-color", MARKER_COLORS[marker.kind]);
-      node.textContent = marker.price ?? (marker.kind === "PRIVATE" ? "P" : "₪");
+      node.innerHTML = `<svg viewBox="0 0 32 40" aria-hidden="true" focusable="false"><path d="M16 2C8.3 2 2 8.3 2 16c0 9.7 14 22 14 22s14-12.3 14-22C30 8.3 23.7 2 16 2Z" fill="currentColor" stroke="white" stroke-width="2.5"/><circle cx="16" cy="16" r="4" fill="white"/></svg>`;
       node.setAttribute("aria-label", typeof marker.label === "string" ? marker.label : marker.id);
       node.addEventListener("click", (event) => { event.stopPropagation(); onMarkerClick?.(marker.id); });
       return new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat([marker.lon, marker.lat]).addTo(map);
@@ -236,7 +236,7 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       if (map.getSource(sourceId)) (map.getSource(sourceId) as maplibregl.GeoJSONSource).setData(data);
       else {
         map.addSource(sourceId, { type: "geojson", data });
-        map.addLayer({ id: "just4park-route-line", type: "line", source: sourceId, paint: { "line-color": "#193E58", "line-width": 5, "line-opacity": 0.9 } });
+        map.addLayer({ id: "just4park-route-line", type: "line", source: sourceId, paint: { "line-color": "#007AFF", "line-width": 5, "line-opacity": 0.9, "line-dasharray": [1, 2] } });
       }
     };
     if (map.isStyleLoaded()) addRoutes(); else map.once("load", addRoutes);
@@ -304,7 +304,7 @@ export function Map({
         />
       )}
       {polylines.map((route) => (
-        <Polyline key={route.id} positions={route.positions} pathOptions={{ color: "#2563eb", weight: 5, className: "walking-route-path" }} />
+        <Polyline key={route.id} positions={route.positions} pathOptions={{ color: "#007AFF", weight: 5, dashArray: "6 8", className: "walking-route-path" }} />
       ))}
       {markers.map((m) => (
         <Marker

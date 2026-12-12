@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     GIS_S3_LATEST_ENABLED: bool = False
     GIS_S3_LATEST_MANIFEST_KEY: str = "manifests/gis/latest.json"
     GIS_S3_LATEST_CACHE_SECONDS: int = Field(default=30, ge=0, le=300)
+    HISTORICAL_S3_AGGREGATE_ENABLED: bool = False
+    HISTORICAL_S3_AGGREGATE_MANIFEST_KEY: str = "manifests/prediction/historical-availability-aggregate.json"
+    HISTORICAL_S3_AGGREGATE_CACHE_SECONDS: int = Field(default=300, ge=0, le=3600)
     GIS_LOCAL_INGEST_ENABLED: bool = True
     S3_MODEL_STORAGE_ENABLED: bool = False
     S3_MODEL_KEY: str = ""

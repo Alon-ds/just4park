@@ -44,6 +44,7 @@ from services.public_lots_service.services.search_metrics import search_metrics
 from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.public_lots_service.services.smart_fallback import choose_fallback
+from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -564,6 +565,7 @@ async def _search_v2_execute(
     # A target-time LotStat forecast is a bounded, database-backed historical
     # aggregate. It is deliberately kept separate from V1.1 probabilities.
     historical_readings: dict[str, object] = {}
+    historical_s3: dict[str, object] = {}
     long_targets = [(lot_id, target) for lot_id, target in candidate_arrivals.items() if target is not None]
     if long_targets:
         try:
@@ -573,6 +575,7 @@ async def _search_v2_execute(
                 historical_readings[lot_id] = (
                     await get_occupancies(session, [lot_id], target, now=now)
                 )[lot_id]
+                historical_s3[lot_id] = await get_historical_evidence(lot_id, target)
         except Exception:
             historical_readings = {}
     trusted_probabilities = {
@@ -847,14 +850,18 @@ async def _search_v2_execute(
                 observed_at=current.observed_at,
                 fetched_at=current.fetched_at,
                 is_stale=current.is_stale,
-                historical_probability=(
-                    getattr(prediction, "historical_probability", None) if prediction else None
+                historical_probability=None,
+                historical_observed_at=(
+                    getattr(historical_s3.get(c.lot_id), "observed_at", None)
+                    or (prediction.issued_at if prediction else None)
                 ),
-                historical_observed_at=(prediction.issued_at if prediction else None),
                 historical_status=(
-                    getattr(historical_readings.get(c.lot_id), "status", None)
-                    if getattr(historical_readings.get(c.lot_id), "source", None) == "forecast"
-                    else None
+                    getattr(historical_s3.get(c.lot_id), "status", None)
+                    or (
+                        getattr(historical_readings.get(c.lot_id), "status", None)
+                        if getattr(historical_readings.get(c.lot_id), "source", None) == "forecast"
+                        else None
+                    )
                 ),
             )
             arrival_prediction = arrival_prediction.model_copy(update={
