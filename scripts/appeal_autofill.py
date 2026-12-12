@@ -156,7 +156,7 @@ def watch_municipality(
 ) -> None:
     from playwright.sync_api import Error
 
-    from scripts.municipal_forms import EntrySession
+    from scripts.municipal_forms import PARKING, PARKING_DETAILS, EntrySession
 
     session = EntrySession(pkg)
     context.set_default_timeout(1800)
@@ -166,6 +166,7 @@ def watch_municipality(
         progress("browser_opened", [])
     # Observe SPA transitions, postbacks and replacement windows. Never act on
     # an ambiguous pair of frames or an external page embedding a trusted frame.
+    details_status = None
     while context.pages:
         try:
             frames = [
@@ -176,7 +177,23 @@ def watch_municipality(
                 if frame.url == session.adapter.entry
                 and frame.locator(session.adapter.marker).is_visible()
             ]
-            if len(frames) == 1 and not session.finished:
+            if (
+                session.adapter == PARKING
+                and len(context.pages) == 1
+                and context.pages[0].url == PARKING_DETAILS
+            ):
+                session.finished = True
+                if details_status is None:
+                    state = session.parking_details(context.pages[0])
+                    if (
+                        state != "selector_unverified"
+                        or "ticket_number" in session.attempted
+                        or "vehicle_plate" in session.attempted
+                    ):
+                        details_status = state
+                else:
+                    state = details_status
+            elif len(frames) == 1 and not session.finished:
                 if progress and not session.entered:
                     progress("filling_in_progress", [])
                 state = session.inspect(frames[0])

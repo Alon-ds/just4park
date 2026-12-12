@@ -83,6 +83,27 @@ def browser_check():
         entry = EntrySession(package(PARKING))
         entry.put(page, "letter", "#mock", "[\\s\\S]+")
         assert entry.error == "text_limit:2" and not page.input_value("#mock")
+        from scripts.municipal_forms import PARKING_DETAILS
+
+        page.goto(PARKING_DETAILS)
+        html = """<h2>שלב 2 - פרטי דוח</h2><label><input type=checkbox>אני פונה בשם תאגיד</label>
+          <input aria-label="*מספר רכב"><input aria-label="*מספר דוח">
+          <button onclick="this.remove()">אימות דוח</button>"""
+        page.set_content(html)
+        entry = EntrySession(package(PARKING))
+        entry.values["vehicle_plate"] = "01-234-56"
+        assert entry.parking_details(page) == "ticket_verification_required"
+        assert page.get_by_role("textbox").first.input_value() == "0123456"
+        assert page.get_by_role("textbox").last.input_value() == "0012345678"
+        assert entry.filled == ["vehicle_plate", "ticket_number"]
+        assert page.get_by_role("button").count() == 1
+        page.set_content(html)
+        page.get_by_role("textbox").last.fill("99999")
+        assert entry.parking_details(page) == "conflicting_ticket_number"
+        assert not page.get_by_role("textbox").first.input_value()
+        page.set_content(html + '<input aria-label="*מספר דוח">')
+        assert entry.parking_details(page) == "selector_unverified"
+        assert EntrySession(package(SCOOTER)).parking_details(page) == "selector_unverified"
         browser.close()
 
 

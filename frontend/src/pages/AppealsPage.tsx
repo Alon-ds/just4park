@@ -948,7 +948,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const verified = classification?.normalized_authority === "tel_aviv" && !classification.uncertain && classification.supported && !classification.conflicts.length;
   const isParking = verified && classification.kind === "regular_parking_ticket";
   const isMunicipal = verified && classification.kind === "scooter_ticket";
-  const names: Record<string, string> = { filing_category: "סוג הפנייה", ticket_number: "מספר הדוח", phone: "טלפון", email: "דואר אלקטרוני", id_number: "מספר מזהה", letter: "נוסח הערעור" };
+  const names: Record<string, string> = { vehicle_plate: "מספר רכב", filing_category: "סוג הפנייה", ticket_number: "מספר הדוח", phone: "טלפון", email: "דואר אלקטרוני", id_number: "מספר מזהה", letter: "נוסח הערעור" };
   const routeUrl = isParking
     ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
@@ -969,6 +969,9 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
     const labels: Record<string, string> = {
       browser_opening: "הדפדפן נפתח כעת",
       browser_opened: "הדפדפן נפתח",
+      ticket_verification_required: "פרטי הדוח תואמים. יש ללחוץ על ״אימות דוח״ באתר העירייה ולהמתין לתוצאה",
+      invalid_vehicle_plate: "מספר הרכב חסר או אינו מתאים לטופס",
+      conflicting_vehicle_plate: "מספר הרכב בטופס שונה. המילוי נעצר",
       authentication_required: "נדרשת הזדהות באתר העירייה",
       fields_discovered: "שדות הטופס זוהו",
       filling_in_progress: "השדות המאומתים מתמלאים",
@@ -1059,7 +1062,7 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
       {isMunicipal && <p className="warning">{municipalProcedureHint(appeal)} יש לבחור בעצמך את סוג הפנייה לפי ההודעה שבידך ולהשלים CAPTCHA. בשלב הראשון ניתן למלא סוג פנייה, מספר דוח ומזהה מאושר; יתר השדות דורשים בדיקה ידנית.</p>}
       {!isParking && !isMunicipal && <p className="warning">לא אומת מסלול הגשה לסוג הדוח הזה. יש לבדוק את פרטי הדוח מול הרשות.</p>}
       <p className="muted small">יש למלא את הטופס באתר העירייה. ניתן להעתיק אליו את הנוסח המאושר.</p>
-      {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. שדות הטופס שאחריה עדיין לא אומתו למילוי אוטומטי; בדוק והשלם אותם בעצמך.</p>}
+      {isParking && <p className="muted small">האתר מפנה תחילה להזדהות. לאחר ההזדהות ניתן למלא מספר רכב ומספר דוח. אימות הדוח והמעבר לשלב הבא בידיך.</p>}
       {(isParking || isMunicipal) && <p className="muted small" role="status">מצב גשר המילוי: {bridgeReady === null ? "בודק זמינות" : bridgeReady ? "זמין לפתיחת דפדפן" : offline ? "אין חיבור לגשר במחשב" : "המילוי האוטומטי אינו פעיל כרגע. ניתן לפתוח את אתר העירייה ולמלא ידנית"}. הסכמתך להעברת פרטים ניתנת בנפרד.</p>}
       <button type="button" className="secondary" onClick={() => void copyDraft()}>
         {copyMsg ?? t.copyDraft}

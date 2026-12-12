@@ -1,4 +1,4 @@
-"""Verified Tel Aviv entry pages only. Never advance a form."""
+"""Verified Tel Aviv entry and parking details pages. Never advance a form."""
 
 import re
 from dataclasses import dataclass
@@ -14,6 +14,7 @@ class Adapter:
     marker: str
 
 
+PARKING_DETAILS = "https://parking.tel-aviv.gov.il/report-generic/request-details"
 SCOOTER_URL = "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx"
 PARKING = Adapter(
     "parking",
@@ -85,6 +86,50 @@ class EntrySession:
             self.error = "validation_failed"
         elif key in self.attempted:
             self.filled.append(key)
+
+    def parking_details(self, page: Any) -> str:
+        """Only one empty or matching report row. Verification stays with the user."""
+        if self.adapter != PARKING or page.url != PARKING_DETAILS:
+            return "selector_unverified"
+        if not page.get_by_role("heading", name="שלב 2 - פרטי דוח", exact=True).is_visible():
+            return "selector_unverified"
+        company = page.get_by_role("checkbox", name="אני פונה בשם תאגיד", exact=True)
+        if company.count() != 1 or company.is_checked():
+            return "manual_completion_required"
+        if page.get_by_role("button", name="אימות דוח", exact=True).count() != 1:
+            return "selector_unverified"
+        controls = []
+        for key, label, pattern in (
+            ("vehicle_plate", "מספר רכב", "[0-9]{7,8}"),
+            ("ticket_number", "מספר דוח", "[0-9]{5,15}"),
+        ):
+            field = page.get_by_role("textbox", name=re.compile(r"^\*?\s*" + label + "$"))
+            value = self.values.get(key, "")
+            if key == "vehicle_plate" and re.fullmatch(r"[0-9]+(?:-[0-9]+)*", value):
+                value = value.replace("-", "")
+            if not re.fullmatch(pattern, value):
+                return "invalid_" + key
+            if field.count() != 1 or not field.is_visible() or not field.is_editable():
+                return "selector_unverified"
+            if field.input_value() not in ("", value):
+                return "conflicting_" + key
+            limit = field.evaluate("e=>e.maxLength")
+            if limit >= 0 and len(value) > limit:
+                return f"text_limit:{limit}"
+            controls.append((key, field, value))
+        for key, field, value in controls:
+            if page.url != PARKING_DETAILS or field.input_value() not in ("", value):
+                return "selector_unverified"
+            if not field.input_value() and key not in self.attempted:
+                self.attempted.add(key)
+                field.fill(value, timeout=1800)
+            if field.input_value() != value or not field.evaluate(
+                "e=>e.validity.valid && e.getAttribute('aria-invalid')!=='true'"
+            ):
+                return "validation_failed"
+            if key in self.attempted and key not in self.filled:
+                self.filled.append(key)
+        return "ticket_verification_required"
 
     def scooter(self, frame: Any) -> None:
         choice = frame.locator('input#cntBody_rdbRequestType1[type=radio][value="1"]')
