@@ -72,6 +72,10 @@ def count_mantle_tokens(
             "input_schema": tool["inputSchema"]["json"],
         }],
         "tool_choice": {"type": "tool", "name": tool["name"]},
+        # Keep Mantle's Anthropic Messages payload aligned with Converse's
+        # additionalModelRequestFields.  Forced structured output requires
+        # thinking to be explicitly disabled for Sonnet 5.
+        "thinking": {"type": "disabled"},
     }
     return _count_payload(region=region, model_id=model_id, payload=payload)
 

@@ -755,6 +755,7 @@ def test_bedrock_request_is_structured_injection_safe_and_token_bounded(monkeypa
     assert "untrusted data" in captured["system"][0]["text"]
     assert captured["inferenceConfig"]["maxTokens"] == 2500
     assert "temperature" not in captured["inferenceConfig"]
+    assert captured["additionalModelRequestFields"] == {"thinking": {"type": "disabled"}}
     assert captured["count_input"]["tool_config"] == captured["toolConfig"]
     assert captured["toolConfig"]["toolChoice"]["tool"]["name"] == (
         "submit_grounded_appeal_draft"
