@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
@@ -43,18 +43,23 @@ describe("Layout", () => {
 
   it("renders navigation links", async () => {
     renderLayout();
-    expect(await screen.findByText(he.nav.search)).toBeInTheDocument();
-    expect(screen.getByText(he.nav.bookings)).toBeInTheDocument();
-    expect(screen.getByText(he.nav.routines)).toBeInTheDocument();
-    expect(screen.getByText(he.nav.chat)).toBeInTheDocument();
-    expect(screen.getByText(he.nav.appeals)).toBeInTheDocument();
+    const primary = await screen.findByRole("navigation", { name: "ראשי" });
+    expect(within(primary).getByText(he.nav.search)).toBeInTheDocument();
+    expect(within(primary).getByText(he.nav.bookings)).toBeInTheDocument();
+    expect(within(primary).getByText(he.nav.appeals)).toBeInTheDocument();
+    expect(screen.queryByText(he.nav.routines)).not.toBeInTheDocument();
+    expect(screen.queryByText(he.nav.chat)).not.toBeInTheDocument();
+    const mobile = screen.getByRole("navigation", { name: "ניווט מהיר" });
+    expect(within(mobile).getByText(he.nav.search)).toBeInTheDocument();
+    expect(within(mobile).getByText(he.nav.appeals)).toBeInTheDocument();
+    expect(within(mobile).getByText("פרופיל")).toBeInTheDocument();
   });
 });
 
 describe("Layout navigation label", () => {
   it("is decoded text, not literal escape sequences", async () => {
     renderLayout();
-    const nav = await screen.findByRole("navigation");
+    const nav = await screen.findByRole("navigation", { name: "ראשי" });
     expect(nav.getAttribute("aria-label")).toBe("\u05e8\u05d0\u05e9\u05d9");
   });
 });

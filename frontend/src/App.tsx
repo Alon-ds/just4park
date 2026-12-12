@@ -1,5 +1,5 @@
 import { Suspense, lazy } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "./auth/ProtectedRoute";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
@@ -10,14 +10,12 @@ import { SearchPage } from "./pages/SearchPage";
 const AppealsPage = lazy(() => import("./pages/AppealsPage").then((m) => ({ default: m.AppealsPage })));
 const AuthCallbackPage = lazy(() => import("./pages/AuthCallbackPage").then((m) => ({ default: m.AuthCallbackPage })));
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
-const ChatPage = lazy(() => import("./pages/ChatPage").then((m) => ({ default: m.ChatPage })));
 const GateCameraPage = lazy(() => import("./pages/GateCameraPage").then((m) => ({ default: m.GateCameraPage })));
 const HostPage = lazy(() => import("./pages/HostPage").then((m) => ({ default: m.HostPage })));
 const ListingDetailPage = lazy(() => import("./pages/ListingDetailPage").then((m) => ({ default: m.ListingDetailPage })));
 const DemoListingsPage = lazy(() => import("./pages/DemoListingsPage").then((m) => ({ default: m.DemoListingsPage })));
 const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
-const RoutinesPage = lazy(() => import("./pages/RoutinesPage").then((m) => ({ default: m.RoutinesPage })));
 
 export function App() {
   return (
@@ -42,11 +40,11 @@ export function App() {
           <Route path="/book" element={<BookingPage />} />
           <Route path="/parking/:listingId" element={<ListingDetailPage />} />
           <Route path="/bookings" element={<MyBookingsPage />} />
-          <Route path="/routines" element={<RoutinesPage />} />
+          <Route path="/routines" element={<Navigate to="/" replace />} />
           <Route path="/host" element={<HostPage />} />
           {import.meta.env.DEV && <Route path="/demo-listings" element={<DemoListingsPage />} />}
           <Route path="/host/camera" element={<GateCameraPage />} />
-          <Route path="/chat" element={<ChatPage />} />
+          <Route path="/chat" element={<Navigate to="/" replace />} />
           <Route path="/appeals" element={<AppealsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>

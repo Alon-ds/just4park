@@ -557,8 +557,8 @@ _PARAPHRASE_EQUIVALENTS = {
     "אגרסיבי": {"תקיף", "תקיפה", "גישה", "נקט"},
     "לא נתן": {"לא", "אפשר", "הציג", "להציג", "דבריי", "עמדתי"},
 }
-BEDROCK_DRAFT_TIMEOUT_SECONDS = 40
-BEDROCK_SDK_READ_TIMEOUT_SECONDS = 30
+BEDROCK_DRAFT_TIMEOUT_SECONDS = 150
+BEDROCK_SDK_READ_TIMEOUT_SECONDS = 120
 logger = logging.getLogger(__name__)
 LEGAL_PROMPT_VERSION = "israeli-parking-legal-agent-v1.0-rc1"
 _RUNTIME_PROMPT_PATH = (
@@ -886,9 +886,14 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
         toolConfig=tool_config,
     )
     usage = response.get("usage") or {}
+    stop_reason = response.get("stopReason")
+    content = (response.get("output") or {}).get("message", {}).get("content", [])
+    block_types = [str(block.get("type") or next(iter(block), "unknown")) for block in content]
+    tool_names = [str(block.get("toolUse", {}).get("name")) for block in content if "toolUse" in block]
     request_id = (response.get("ResponseMetadata") or {}).get("RequestId")
-    logger.info("appeals_bedrock_stage stage=response model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
+    logger.info("appeals_bedrock_stage stage=response model=%s request_id=%s latency_ms=%d stop_reason=%s block_types=%s tool_names=%s input_tokens=%s output_tokens=%s",
                 model_id, request_id or "missing", round((time.perf_counter() - request_started) * 1000),
+                stop_reason or "missing", ",".join(block_types) or "none", ",".join(tool_names) or "none",
                 usage.get("inputTokens"), usage.get("outputTokens"))
     reconciliation_started = time.perf_counter()
     bedrock_budget.reconcile(
@@ -898,6 +903,8 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
     logger.info("appeals_bedrock_stage stage=reconciled model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
                 model_id, request_id or "missing", round((time.perf_counter() - reconciliation_started) * 1000),
                 usage.get("inputTokens"), usage.get("outputTokens"))
+    if stop_reason == "max_tokens":
+        raise DraftingFailure("truncated_structured_output")
     return response
 
 

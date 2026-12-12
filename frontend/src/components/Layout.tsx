@@ -14,14 +14,12 @@ export function Layout() {
         <nav aria-label={"\u05e8\u05d0\u05e9\u05d9"}>
           <NavLink to="/">{he.nav.search}</NavLink>
           <NavLink to="/bookings">{he.nav.bookings}</NavLink>
-          <NavLink to="/routines">{he.nav.routines}</NavLink>
           {hasRole("host") && (
             <NavLink to="/host" end>
               {he.nav.host}
             </NavLink>
           )}
           {hasRole("host") && <NavLink to="/host/camera">{he.nav.camera}</NavLink>}
-          <NavLink to="/chat">{he.nav.chat}</NavLink>
           <NavLink to="/appeals">{he.nav.appeals}</NavLink>
         </nav>
         {user && (
@@ -35,6 +33,11 @@ export function Layout() {
           </span>
         )}
       </header>
+      <nav className="mobile-bottom-nav" aria-label="ניווט מהיר">
+        <NavLink to="/" end>{he.nav.search}</NavLink>
+        <NavLink to="/appeals">{he.nav.appeals}</NavLink>
+        <NavLink to="/profile">פרופיל</NavLink>
+      </nav>
       <main id="main-content" className="page">
         <Outlet />
       </main>

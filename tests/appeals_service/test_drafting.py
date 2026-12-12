@@ -692,6 +692,8 @@ async def test_mocked_scooter_ai_draft_uses_only_user_narrative(monkeypatch) -> 
 async def test_bedrock_draft_rejects_malformed_response_and_times_out(monkeypatch) -> None:
     from services.shared.config import settings
 
+    assert drafting.BEDROCK_SDK_READ_TIMEOUT_SECONDS == 120
+    assert drafting.BEDROCK_DRAFT_TIMEOUT_SECONDS == 150
     monkeypatch.setattr(settings, "APPEALS_BEDROCK_DRAFTING_ENABLED", True)
     monkeypatch.setattr(settings, "APPEALS_DRAFTING_PROVIDER", "bedrock")
     monkeypatch.setattr(drafting, "_invoke_bedrock", lambda _prompt: {"output": {}})

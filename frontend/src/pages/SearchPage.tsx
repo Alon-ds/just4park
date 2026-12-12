@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
-import { lotsApi, marketplaceApi, routinesApi, savedLocationsApi } from "../api/services";
+import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
@@ -30,9 +30,8 @@ import {
   setInflight,
 } from "../lib/navigation-state";
 import { TEL_AVIV_CENTER } from "../lib/places";
-import { todaySuggestion } from "../lib/suggestion";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
-import type { ListingSearchItem, ParkingKind, Routine, SavedLocation, SearchFormState } from "../types";
+import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
 interface Results {
   recommendations: RecommendedLot[] | null;
@@ -175,12 +174,10 @@ export function SearchPage() {
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllLots, setShowAllLots] = useState(false);
   const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
-  const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
   const [savedLocationsReady, setSavedLocationsReady] = useState(false);
   const [favoritePendingId, setFavoritePendingId] = useState<string | null>(null);
   const [favoriteError, setFavoriteError] = useState<string | null>(null);
-  const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(null);
@@ -237,15 +234,6 @@ export function SearchPage() {
   }
 
   useEffect(() => {
-    let cancelled = false;
-    routinesApi
-      .list()
-      .then((r) => !cancelled && setRoutines(r))
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
     setSavedLocationsReady(false);
     setSavedLocations([]);
     if (!user) return;
@@ -294,14 +282,6 @@ export function SearchPage() {
       setFavoritePendingId(null);
     }
   }
-
-  // Use server-side enabled flag; filter disabled routines
-  const suggestion = useMemo(() => {
-    const enabled = routines.filter((r) => r.enabled);
-    const s = todaySuggestion(enabled);
-    if (!s || s.routine.id === dismissedSuggestionId) return null;
-    return s;
-  }, [routines, dismissedSuggestionId]);
 
   // Destination is confirmed only when coords are set
   const confirmedDest = useMemo(() => {
@@ -626,58 +606,6 @@ export function SearchPage() {
     );
   }
 
-  // Populate origin + destination from suggestion; preserve parking duration
-  function applySuggestion() {
-    if (!suggestion || busy) return;
-    invalidatePendingRoute();
-    invalidatePendingSearch();
-    const suggDest = { lat: suggestion.routine.destination_lat, lon: suggestion.routine.destination_lon };
-    cancelMapSelection();
-
-    // Use routine's duration_minutes if present; otherwise keep the current form duration
-    let durationMs: number;
-    if (suggestion.routine.duration_minutes) {
-      durationMs = suggestion.routine.duration_minutes * 60_000;
-    } else {
-      const currentArrivalMs = new Date(localInputToUtcIso(form.arrivalAt)).getTime();
-      const currentExitMs = new Date(localInputToUtcIso(form.exitAt)).getTime();
-      durationMs = Math.max(currentExitMs - currentArrivalMs, 60 * 60_000);
-    }
-
-    setDepartNow(false); // An explicitly chosen routine is a scheduled trip.
-    const departureWhen = suggestion.when;
-    const arrivalWhen = departureWhen; // placeholder until ETA is resolved
-    const exitAt = toLocalInput(new Date(new Date(localInputToUtcIso(arrivalWhen)).getTime() + durationMs));
-
-    if (suggestion.routine.origin_lat !== null && suggestion.routine.origin_lon !== null) {
-      setOrigin({
-        lat: suggestion.routine.origin_lat,
-        lon: suggestion.routine.origin_lon,
-        label: suggestion.routine.label || he.origin.notGps,
-      });
-    }
-
-    const durationMins = suggestion.routine.duration_minutes ?? Math.round(durationMs / 60_000);
-    setForm((f) => ({
-      ...f,
-      destinationLabel: suggestion.destinationName,
-      destinationLat: suggDest.lat,
-      destinationLon: suggDest.lon,
-      departureAt: departureWhen,
-      arrivalAt: arrivalWhen,
-      arrivalIsManual: false,
-      exitTimeFixed: false,
-      durationMinutes: durationMins,
-      exitAt,
-      ...(suggestion.routine.radius_m ? { radiusM: suggestion.routine.radius_m } : {}),
-      ...(suggestion.routine.parking_kind ? { parkingKind: suggestion.routine.parking_kind as ParkingKind } : {}),
-      // Fix: use != null to preserve explicit zero budget (truthy check would drop 0)
-      ...(suggestion.routine.max_budget_agorot != null
-        ? { maxPrice: (suggestion.routine.max_budget_agorot / 100).toFixed(2) }
-        : {}),
-    }));
-  }
-
   async function runSearch(
     target: { lat: number; lon: number },
     departureLocal: string,
@@ -850,24 +778,6 @@ export function SearchPage() {
   return (
     <div className="search-layout">
       <div className="stack">
-        {suggestion && (
-          <div className="card suggestion" data-testid="suggestion">
-            <p>{he.search.suggestion.leavingToday(suggestion.time, suggestion.destinationName)}</p>
-            <div className="booking-actions">
-              <button type="button" onClick={applySuggestion} disabled={busy}>
-                {he.search.suggestion.action}
-              </button>
-              <button
-                type="button"
-                className="link small"
-                onClick={() => setDismissedSuggestionId(suggestion.routine.id)}
-                aria-label={he.search.suggestion.dismiss}
-              >
-                {he.search.suggestion.dismiss}
-              </button>
-            </div>
-          </div>
-        )}
         <form className="card stack search-form" onSubmit={onSubmit}>
           <h1>{he.search.title}</h1>
           {/* Origin */}

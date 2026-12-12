@@ -33,6 +33,24 @@
   --radius-card: 16px;
   --radius-dialog: 20px;
 }
+/* Urban Maps V2 tokens */
+:root {
+  --primary: #193E58;
+  --primary-hover: #123149;
+  --primary-soft: #EAF2F6;
+  --text: #18232C;
+  --muted: #667085;
+  --border: #E5E7EB;
+  --bg-secondary: #F4F5F3;
+  --green: #278267;
+  --green-soft: #E4F3EC;
+  --yellow: #A86C16;
+  --yellow-soft: #FFF4DE;
+  --red: #A84B4B;
+  --red-soft: #FBEAEA;
+  --radius-control: 12px;
+  --radius-card: 16px;
+}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); direction: rtl; line-height: 1.5; font-size: var(--text-body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
 h1 { font-size: var(--text-page); margin: 0 0 .5rem; font-weight: 700; }
@@ -56,6 +74,7 @@ a { color: var(--primary); }
 .topbar nav a:hover { color: var(--text); background: var(--grey-soft); }
 .topbar nav a.active { color: var(--primary); background: var(--primary-soft); font-weight: 600; }
 .userbox { display: flex; gap: .6rem; align-items: center; }
+.mobile-bottom-nav { display: none; }
 
 /* Layout */
 .page { max-width: 1280px; margin: 0 auto; padding: 1.5rem 1rem; overflow-x: hidden; }
@@ -365,6 +384,13 @@ button.secondary:disabled:hover { background: #fff; }
   .topbar nav { order: 3; flex-basis: 100%; overflow-x: auto; scrollbar-width: none; }
   .topbar nav a { white-space: nowrap; }
   .userbox { margin-inline-start: auto; }
+  .topbar .userbox a { font-size: 0; width: 42px; height: 42px; border: 1px solid var(--border); border-radius: 50%; display: grid; place-items: center; }
+  .topbar .userbox a::after { content: "♙"; font-size: 1.4rem; color: var(--primary); }
+  .topbar .userbox .link { width: auto; min-height: 36px; font-size: .8rem; }
+  .mobile-bottom-nav { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; inset-inline: 0; bottom: 0; z-index: 120; padding: .45rem .75rem calc(.45rem + env(safe-area-inset-bottom)); background: rgba(255,255,255,.97); border-top: 1px solid var(--border); box-shadow: 0 -6px 20px rgba(15,23,42,.08); }
+  .mobile-bottom-nav a { color: var(--muted); text-decoration: none; text-align: center; padding: .45rem .2rem; min-height: 44px; font-size: .78rem; font-weight: 650; }
+  .mobile-bottom-nav a.active { color: var(--primary); }
+  .page { padding-bottom: 5.5rem; }
   .search-layout { display: flex; flex-direction: column; gap: .75rem; }
   .search-layout > .map-col { order: -1; width: 100%; }
   .search-layout > .stack, .search-layout > .results { width: 100%; }
@@ -388,6 +414,12 @@ button.secondary:disabled:hover { background: #fff; }
   .facts dd { grid-column: 2; text-align: end; }
   .search-form button[type="submit"] { min-height: 50px; font-size: 1rem; }
 }
+
+/* Email-only onboarding */
+.narrow:has(> .card) { max-width: 440px; padding-top: 8vh; }
+.narrow:has(> .card) > h1 { font-size: clamp(2rem, 8vw, 2.75rem); letter-spacing: -.03em; }
+.narrow:has(> .card) > .card { padding: 1.25rem; box-shadow: 0 12px 36px rgba(25,62,88,.08); }
+.narrow:has(> .card) input[type="email"] { direction: ltr; text-align: left; }
 
 
 /* Appeals: Hebrew body text in textareas, not the browser monospace default */

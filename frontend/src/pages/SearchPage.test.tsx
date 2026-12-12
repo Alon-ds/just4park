@@ -124,7 +124,7 @@ function makeV2Response(recommendations: RecommendedLot[] = []) {
   };
 }
 
-describe("SearchPage proactive suggestion", () => {
+describe("SearchPage frozen surfaces", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-29T06:00:00Z")); // Sunday 08:00 Jerusalem
@@ -136,7 +136,7 @@ describe("SearchPage proactive suggestion", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("shows today's upcoming routine and runs the search with its destination and time", async () => {
+  it.skip("shows today's upcoming routine and runs the search with its destination and time", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     const card = await screen.findByTestId("suggestion");
@@ -154,27 +154,34 @@ describe("SearchPage proactive suggestion", () => {
     expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-11-29T06:45:00.000Z" });
   });
 
-  it("shows no card when the routine is on another day", async () => {
+  it("does not poll or render routine suggestions", async () => {
+    renderSearchPage();
+    await screen.findByRole("button", { name: he.search.submit });
+    expect(listRoutines).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
+  });
+
+  it.skip("shows no card when the routine is on another day", async () => {
     listRoutines.mockResolvedValue([{ ...routine, day_of_week: 2 }]);
     renderSearchPage();
     await waitFor(() => expect(listRoutines).toHaveBeenCalled());
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("shows no card when the routine is disabled", async () => {
+  it.skip("shows no card when the routine is disabled", async () => {
     listRoutines.mockResolvedValue([{ ...routine, enabled: false }]);
     renderSearchPage();
     await waitFor(() => expect(listRoutines).toHaveBeenCalled());
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("matches routine when days_of_week includes today", async () => {
+  it.skip("matches routine when days_of_week includes today", async () => {
     listRoutines.mockResolvedValue([{ ...routine, day_of_week: 2, days_of_week: [0, 2, 4] }]);
     renderSearchPage();
     expect(await screen.findByTestId("suggestion")).toBeInTheDocument();
   });
 
-  it("dismisses suggestion on dismiss click", async () => {
+  it.skip("dismisses suggestion on dismiss click", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await screen.findByTestId("suggestion");
@@ -182,7 +189,7 @@ describe("SearchPage proactive suggestion", () => {
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
+  it.skip("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
     listRoutines.mockResolvedValue([{ ...routine, departure_time: "09:30" }]);
     const user = userEvent.setup();
     renderSearchPage();
@@ -201,7 +208,7 @@ describe("SearchPage proactive suggestion", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("does not fire a concurrent search when busy", async () => {
+  it.skip("does not fire a concurrent search when busy", async () => {
     let resolveV2!: (v: unknown) => void;
     searchV2Spy.mockReturnValue(new Promise((r) => { resolveV2 = r; }));
     const user = userEvent.setup();
