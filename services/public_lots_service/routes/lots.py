@@ -384,7 +384,11 @@ async def _search_v2_execute(
         )
     ).all()
     raw_candidates = [(lot, float(d)) for lot, d in rows]
-    db_candidates = collapse_candidate_rows(raw_candidates, lot_id=lambda lot: lot.id)
+    db_candidates = collapse_candidate_rows(
+        raw_candidates,
+        lot_id=lambda lot: lot.id,
+        duplicate_key=lambda lot: str(getattr(lot, "source_id", "") or ""),
+    )
     search_metrics.increment("canonical_candidates", len(db_candidates))
     total_candidates = len(db_candidates)
     duplicates_removed = len(raw_candidates) - total_candidates
@@ -820,6 +824,10 @@ async def _search_v2_execute(
                 observed_at=current.observed_at,
                 fetched_at=current.fetched_at,
                 is_stale=current.is_stale,
+                historical_probability=(
+                    getattr(prediction, "historical_probability", None) if prediction else None
+                ),
+                historical_observed_at=(prediction.issued_at if prediction else None),
             )
             arrival_prediction = arrival_prediction.model_copy(update={
                 "predicted_status": fallback.status.value if fallback.status != LotStatus.UNKNOWN else "UNKNOWN",

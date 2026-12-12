@@ -1,6 +1,8 @@
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { useEffect, useMemo } from "react";
+import "maplibre-gl/dist/maplibre-gl.css";
+import maplibregl from "maplibre-gl";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { TEL_AVIV_CENTER } from "../lib/places";
@@ -17,6 +19,7 @@ export interface MapMarker {
   lon: number;
   kind: MarkerKind;
   label: ReactNode;
+  price?: string;
 }
 
 export interface MapPolyline {
@@ -32,6 +35,8 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   UNKNOWN: "#6b7280",
   PRIVATE: "#2563eb",
 };
+
+const MAPLIBRE_STYLE_URL = import.meta.env.VITE_MAPLIBRE_STYLE_URL as string | undefined;
 
 interface Props {
   center?: [number, number];
@@ -85,6 +90,89 @@ function pinIcon(color: string, selected: boolean): L.DivIcon {
   });
 }
 
+function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = [], pin, originPin, pendingPin, selectedId, onMarkerClick, onMapClick, height = 380 }: Props) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markerRefs = useRef<maplibregl.Marker[]>([]);
+  const initialCenter = center;
+  void pin;
+  void originPin;
+  void pendingPin;
+
+  useEffect(() => {
+    if (!containerRef.current || !MAPLIBRE_STYLE_URL) return;
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: MAPLIBRE_STYLE_URL,
+      center: [initialCenter[1], initialCenter[0]],
+      zoom: 14,
+      attributionControl: {},
+      cooperativeGestures: true,
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: true }), "top-left");
+    mapRef.current = map;
+    const handleMapClick = (event: maplibregl.MapMouseEvent) => onMapClick?.(event.lngLat.lat, event.lngLat.lng);
+    if (onMapClick) map.on("click", handleMapClick);
+    return () => {
+      if (onMapClick) map.off("click", handleMapClick);
+      markerRefs.current.forEach((marker) => marker.remove());
+      markerRefs.current = [];
+      map.remove();
+      mapRef.current = null;
+    };
+  // The map instance is intentionally created once per renderer mount.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.easeTo({ center: [center[1], center[0]], duration: 420 });
+  }, [center]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    markerRefs.current.forEach((marker) => marker.remove());
+    markerRefs.current = markers.map((marker) => {
+      const selected = marker.id === selectedId;
+      const node = document.createElement("button");
+      node.type = "button";
+      node.className = `maplibre-price-marker ${selected ? "is-selected" : ""}`;
+      node.style.setProperty("--marker-color", MARKER_COLORS[marker.kind]);
+      node.textContent = marker.price ?? (marker.kind === "PRIVATE" ? "P" : "₪");
+      node.setAttribute("aria-label", typeof marker.label === "string" ? marker.label : marker.id);
+      node.addEventListener("click", (event) => { event.stopPropagation(); onMarkerClick?.(marker.id); });
+      return new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat([marker.lon, marker.lat]).addTo(map);
+    });
+    if (selectedId) {
+      const selected = markers.find((marker) => marker.id === selectedId);
+      if (selected) map.easeTo({ center: [selected.lon, selected.lat], zoom: Math.max(map.getZoom(), 16), duration: 420 });
+    }
+  }, [markers, selectedId, onMarkerClick]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const sourceId = "just4park-routes";
+    const addRoutes = () => {
+      const data: GeoJSON.FeatureCollection<GeoJSON.LineString> = {
+        type: "FeatureCollection",
+        features: polylines.map((route) => ({ type: "Feature", properties: { id: route.id }, geometry: { type: "LineString", coordinates: route.positions.map(([lat, lon]) => [lon, lat]) } })),
+      };
+      if (map.getSource(sourceId)) (map.getSource(sourceId) as maplibregl.GeoJSONSource).setData(data);
+      else {
+        map.addSource(sourceId, { type: "geojson", data });
+        map.addLayer({ id: "just4park-route-line", type: "line", source: sourceId, paint: { "line-color": "#193E58", "line-width": 5, "line-opacity": 0.9 } });
+      }
+    };
+    if (map.isStyleLoaded()) addRoutes(); else map.once("load", addRoutes);
+    return () => { map.off("load", addRoutes); };
+  }, [polylines]);
+
+  return <div ref={containerRef} className="map maplibre-map" style={{ height }} data-map-engine="maplibre" />;
+}
+
 export function Map({
   center = TEL_AVIV_CENTER,
   markers = [],
@@ -105,7 +193,9 @@ export function Map({
     }
     return out;
   }, []);
-
+  if (MAPLIBRE_STYLE_URL) {
+    return <MapLibreRenderer center={center} markers={markers} polylines={polylines} pin={pin} originPin={originPin} pendingPin={pendingPin} selectedId={selectedId} onMarkerClick={onMarkerClick} onMapClick={onMapClick} height={height} />;
+  }
   return (
     <MapContainer center={center} zoom={15} style={{ height }} className="map" scrollWheelZoom>
       <TileLayer

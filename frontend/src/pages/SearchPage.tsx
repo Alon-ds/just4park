@@ -741,6 +741,7 @@ export function SearchPage() {
       id: `lot:${r.lot_id}`,
       lat: r.lat,
       lon: r.lon,
+      price: formatParkingPrice(r),
       kind: r.arrival_prediction?.validated_for_production
         ? r.arrival_prediction.predicted_status
         : (r.current_occupancy ?? r.availability).tier,

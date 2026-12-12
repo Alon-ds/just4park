@@ -112,6 +112,7 @@ def collapse_candidate_rows(
     rows: Sequence[tuple[LotRow, float]],
     *,
     lot_id: Callable[[LotRow], str],
+    duplicate_key: Callable[[LotRow], str] | None = None,
     aliases: dict[str, str] | None = None,
 ) -> list[tuple[str, LotRow, float]]:
     """Return one spatial candidate per canonical identity.
@@ -121,7 +122,14 @@ def collapse_candidate_rows(
     the canonical ID to downstream occupancy, prediction, pricing and ranking.
     """
     grouped: dict[str, list[tuple[LotRow, float]]] = {}
+    seen_duplicate_keys: set[str] = set()
     for row, distance_m in rows:
+        if duplicate_key is not None:
+            key = duplicate_key(row)
+            if key and key in seen_duplicate_keys:
+                continue
+            if key:
+                seen_duplicate_keys.add(key)
         resolved = canonical_lot_id(lot_id(row), aliases)
         grouped.setdefault(resolved, []).append((row, distance_m))
 

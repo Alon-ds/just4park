@@ -1,0 +1,15 @@
+{
+  "name": "just4park monochrome overlay",
+  "version": 8,
+  "metadata": {
+    "just4park": {
+      "base": "Amazon Location Monochrome",
+      "language": "he",
+      "poiDensity": "off",
+      "note": "Use as the documented override contract for the AWS style descriptor; the runtime style URL remains opt-in."
+    }
+  },
+  "layers": [
+    { "id": "just4park-overlay-placeholder", "type": "background", "paint": { "background-color": "#eef1f3" } }
+  ]
+}

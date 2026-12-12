@@ -34,6 +34,19 @@ def test_alias_keeps_nearest_spatial_row_when_canonical_is_outside_radius() -> N
     assert rows == [("tlv_2000", alias, 20.0)]
 
 
+def test_same_source_identity_is_collapsed_but_distinct_lots_with_same_name_are_kept() -> None:
+    first = type("Lot", (), {"id": "tlv_a", "source_id": "gis-1", "name": "Jaffa College"})()
+    duplicate = type("Lot", (), {"id": "tlv_b", "source_id": "gis-1", "name": "Jaffa College"})()
+    distinct = type("Lot", (), {"id": "tlv_c", "source_id": "gis-2", "name": "Jaffa College"})()
+    rows = collapse_candidate_rows(
+        [(first, 10.0), (duplicate, 12.0), (distinct, 14.0)],
+        lot_id=lambda row: row.id,
+        duplicate_key=lambda row: row.source_id,
+        aliases={},
+    )
+    assert [row[0] for row in rows] == ["tlv_a", "tlv_c"]
+
+
 def test_identity_map_contains_only_audited_high_confidence_pairs() -> None:
     assert len(CANONICAL_LOT_ALIASES) == 18
     assert canonical_lot_id("tlv_249") == "tlv_249"  # approval gate is closed by default
