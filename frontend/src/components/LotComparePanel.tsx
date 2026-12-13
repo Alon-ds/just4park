@@ -1,9 +1,9 @@
 import { he } from "../i18n/he";
 import type { RecommendedLot } from "../api/services";
 import { navigateUrl } from "../lib/places";
-import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { compactMinutes, formatParkingPrice } from "../lib/parkingPresentation";
+import { forecastStatusLabel } from "../lib/forecastStatus";
 
 interface Props {
   lots: RecommendedLot[];
@@ -13,13 +13,7 @@ interface Props {
 const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   {
     label: he.lot.futureAvailability,
-    get: (lot) => {
-      const prediction = lot.arrival_prediction;
-      if (!prediction?.validated_for_production) {
-        return he.lot.predictionUnavailable;
-      }
-      return forecastLabel(prediction.availability_probability);
-    },
+    get: forecastStatusLabel,
   },
   {
     label: he.lot.currentOccupancy,

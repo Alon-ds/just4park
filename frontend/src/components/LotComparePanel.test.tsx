@@ -82,6 +82,34 @@ describe("LotComparePanel", () => {
     expect(screen.queryByText(/NaN%/)).not.toBeInTheDocument();
   });
 
+  it("uses the lot card fallback status when a non-production estimate has no probability", () => {
+    const prediction = {
+      predicted_status: "AVAILABLE" as const,
+      target_arrival_at: "2026-12-08T00:00:00Z",
+      issued_at: "2026-12-07T22:00:00Z",
+      horizon_minutes: 120,
+      model_horizon_minutes: 120,
+      availability_probability: null,
+      confidence: null,
+      reliability: "low" as const,
+      serving_mode: "shadow" as const,
+      evidence_volume: 0,
+      effective_sample_size: 0,
+      contributing_factors: [],
+      model_version: "fixture-v1",
+      source: "fallback",
+      estimate_source: "current_persistence" as const,
+      limitations: [],
+      unavailable_reason: null,
+      validated_for_production: false,
+    };
+    render(<LotComparePanel lots={[{ ...baseLot, arrival_prediction: prediction }, lot2]} onClose={vi.fn()} />);
+    const forecastRow = screen.getAllByRole("row").find((row) => row.textContent?.includes(he.lot.futureAvailability));
+    const cells = forecastRow ? Array.from(forecastRow.querySelectorAll("td")) : [];
+    expect(cells[1]?.textContent).toBe("פנוי");
+    expect(cells[1]?.textContent).not.toContain(he.lot.predictionUnavailable);
+  });
+
   it("compares current occupancy and freshness separately from forecast", () => {
     const prediction = {
       predicted_status: "AVAILABLE" as const,

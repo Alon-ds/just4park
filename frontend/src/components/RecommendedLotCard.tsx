@@ -2,9 +2,9 @@ import { useState } from "react";
 import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
 import type { RecommendedLot } from "../api/services";
-import { forecastLabel as availabilityLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { compactMinutes, formatParkingPrice } from "../lib/parkingPresentation";
+import { forecastStatusLabel } from "../lib/forecastStatus";
 
 function formatTime(iso: string | null): string {
   if (!iso) return "—";
@@ -57,11 +57,7 @@ function formatDuration(minutes: number | null): string | null {
 export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const prediction = lot.arrival_prediction;
-  const probability = prediction?.availability_probability;
-  const showProbability = prediction?.validated_for_production === true && probability !== null && probability !== undefined;
-  const fallbackLabels: Record<string, string> = { AVAILABLE: "פנוי", LIMITED: "פנוי מעט", FULL: "מלא", CLOSED: "סגור", UNKNOWN: he.lot.predictionUnavailable };
-  const forecastStatus = showProbability ? availabilityLabel(probability)
-    : prediction?.estimate_source && prediction.estimate_source !== "no_evidence" ? fallbackLabels[prediction.predicted_status] : he.lot.predictionUnavailable;
+  const forecastStatus = forecastStatusLabel(lot);
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(
     currentOccupancy.tier,
