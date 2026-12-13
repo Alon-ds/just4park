@@ -47,8 +47,7 @@ def test_normalizes_actual_minute_hourly_rate_and_daily_maximum() -> None:
     parsed = normalize_gis_tariff(
         {
             "tariff_day_text": (
-                "שעתי, 20 ₪ לשעה, החיוב לפי משך החניה בדקות בפועל, "
-                "מקסימום ליום 52 ₪"
+                "שעתי, 20 ₪ לשעה, החיוב לפי משך החניה בדקות בפועל, " "מקסימום ליום 52 ₪"
             ),
             "tariff_day_window": "בין השעות 07:00 בבוקר ועד 07:00 למחרת",
         }
@@ -56,12 +55,15 @@ def test_normalizes_actual_minute_hourly_rate_and_daily_maximum() -> None:
 
     assert parsed.status == "partial"
     assert {rule["type"] for rule in parsed.rules} == {"hourly_actual_minutes", "daily_max"}
-    assert next(rule for rule in parsed.rules if rule["type"] == "hourly_actual_minutes")[
-        "hourly_agorot"
-    ] == 2000
-    assert next(rule for rule in parsed.rules if rule["type"] == "daily_max")[
-        "amount_agorot"
-    ] == 5200
+    assert (
+        next(rule for rule in parsed.rules if rule["type"] == "hourly_actual_minutes")[
+            "hourly_agorot"
+        ]
+        == 2000
+    )
+    assert (
+        next(rule for rule in parsed.rules if rule["type"] == "daily_max")["amount_agorot"] == 5200
+    )
     assert "window_texts" in parsed.rules[0] or "window_texts" in parsed.rules[1]
     assert parsed.estimated_calculation_ready is False
 
@@ -85,8 +87,7 @@ def test_time_independent_quarter_hour_tariff_is_estimate_ready_without_effectiv
     parsed = normalize_gis_tariff(
         {
             "tariff_day_text": (
-                "ימים א`-ו`/שבת לשעה ראשונה או חלק ממנה 16 ₪, "
-                "כל ¼ שעה נוספת או חלק ממנה 4 ₪"
+                "ימים א`-ו`/שבת לשעה ראשונה או חלק ממנה 16 ₪, " "כל ¼ שעה נוספת או חלק ממנה 4 ₪"
             ),
             "tariff_notes": "השהייה בחניון עד 15 דקות ללא תשלום",
         }
@@ -133,10 +134,9 @@ def test_unknown_billing_semantics_remain_ambiguous_and_source_text_is_preserved
 def test_duplicate_fixed_entry_text_merges_without_losing_source_windows() -> None:
     parsed = normalize_gis_tariff(
         {
-            "tariff_night_text": "למחרת כניסה חד פעמית 24 ש\"ח",
+            "tariff_night_text": 'למחרת כניסה חד פעמית 24 ש"ח',
             "tariff_night_window": (
-                "תעריף לכניסה חד פעמית 24 ₪, תקף בימים א`- ה` "
-                "בין השעות 22:00 עד 07:00 למחרת"
+                "תעריף לכניסה חד פעמית 24 ₪, תקף בימים א`- ה` " "בין השעות 22:00 עד 07:00 למחרת"
             ),
         }
     )
@@ -157,9 +157,7 @@ def test_separate_day_and_night_tariff_fields_are_calculation_ready() -> None:
     )
 
     assert parsed.estimated_calculation_ready is True
-    assert {rule["type"] for rule in parsed.rules} == {
-        "first_hour_increment", "fixed_entry"
-    }
+    assert {rule["type"] for rule in parsed.rules} == {"first_hour_increment", "fixed_entry"}
     assert "calendar window interpretation" not in parsed.missing_rules
     assert "fixed-entry validity" not in parsed.missing_rules
 
@@ -190,7 +188,7 @@ def test_normalizes_laskov_day_and_fixed_entry_schedules_from_existing_lot_text(
             "tariff_day_text": (
                 "ימים א-ה משעה 07:00 - 16:00 לשעה ראשונה או חלק ממנה 12 ₪, "
                 "כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 "
-                "כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש\"ח"
+                'כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש"ח'
             ),
             "tariff_notes": "בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.",
         }
@@ -198,8 +196,6 @@ def test_normalizes_laskov_day_and_fixed_entry_schedules_from_existing_lot_text(
 
     assert parsed.status == "parseable"
     assert parsed.estimated_calculation_ready is True
-    assert {rule["type"] for rule in parsed.rules} == {
-        "first_hour_increment", "fixed_entry"
-    }
+    assert {rule["type"] for rule in parsed.rules} == {"first_hour_increment", "fixed_entry"}
     assert parsed.discount_conditions[0]["percent"] == 75
     assert "fixed-entry validity" not in parsed.missing_rules

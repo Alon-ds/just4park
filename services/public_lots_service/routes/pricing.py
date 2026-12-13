@@ -102,7 +102,10 @@ async def quote(
         limitations=(
             [*tariff.estimate_limitations, *calculation.limitations]
             if calculation.status == "estimated"
-            else ["No user-specific discount is included.", "Tax treatment is not stated in the source."]
+            else [
+                "No user-specific discount is included.",
+                "Tax treatment is not stated in the source.",
+            ]
             if calculation.status == "exact"
             else [calculation.reason or "No supported tariff rule set is available."]
         ),

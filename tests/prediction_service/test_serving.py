@@ -23,7 +23,9 @@ def test_disabled_mode_returns_no_probability(monkeypatch) -> None:
     assert result.model_version is None
 
 
-def test_experimental_v1_preview_abstains_when_temporal_dependence_is_unidentified(monkeypatch) -> None:
+def test_experimental_v1_preview_abstains_when_temporal_dependence_is_unidentified(
+    monkeypatch,
+) -> None:
     from services.prediction_service.v1 import HistoricalParkingModel, Observation
 
     monkeypatch.setattr(settings, "ENV", "dev")

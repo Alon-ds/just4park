@@ -84,14 +84,24 @@ def refresh_credentials(
 
     executable = shutil.which(aws_executable) or aws_executable
     host_env = os.environ.copy()
-    host_env.update({"AWS_PROFILE": profile, "AWS_DEFAULT_PROFILE": profile, "AWS_DEFAULT_REGION": "us-east-1"})
+    host_env.update(
+        {"AWS_PROFILE": profile, "AWS_DEFAULT_PROFILE": profile, "AWS_DEFAULT_REGION": "us-east-1"}
+    )
     host_identity = _run_json(
         [executable, "sts", "get-caller-identity", "--region", "us-east-1", "--output", "json"],
         runner=runner,
         env=host_env,
     )
     exported = _run_json(
-        [executable, "configure", "export-credentials", "--profile", profile, "--format", "process"],
+        [
+            executable,
+            "configure",
+            "export-credentials",
+            "--profile",
+            profile,
+            "--format",
+            "process",
+        ],
         runner=runner,
         env=host_env,
     )
@@ -102,7 +112,12 @@ def refresh_credentials(
     )
 
     validation_env = host_env.copy()
-    for name in ("AWS_PROFILE", "AWS_DEFAULT_PROFILE", "AWS_CONFIG_FILE", "AWS_SHARED_CREDENTIALS_FILE"):
+    for name in (
+        "AWS_PROFILE",
+        "AWS_DEFAULT_PROFILE",
+        "AWS_CONFIG_FILE",
+        "AWS_SHARED_CREDENTIALS_FILE",
+    ):
         validation_env.pop(name, None)
     validation_env.update(
         {
@@ -119,10 +134,9 @@ def refresh_credentials(
         runner=runner,
         env=validation_env,
     )
-    if (
-        host_identity.get("Account") != exported_identity.get("Account")
-        or host_identity.get("Arn") != exported_identity.get("Arn")
-    ):
+    if host_identity.get("Account") != exported_identity.get("Account") or host_identity.get(
+        "Arn"
+    ) != exported_identity.get("Arn"):
         raise CredentialDocumentError("Exported credential identity differs from host profile")
 
     changed = atomic_replace_credentials(target, credentials, now=current)
@@ -188,10 +202,17 @@ def main(argv: list[str] | None = None) -> int:
         state_path = args.directory / ".refresh-state.json"
         state = _read_state(state_path)
         try:
-            retry_after = datetime.fromisoformat(state.get("retry_after", "").replace("Z", "+00:00"))
+            retry_after = datetime.fromisoformat(
+                state.get("retry_after", "").replace("Z", "+00:00")
+            )
         except (AttributeError, ValueError):
             retry_after = None
-        if not args.force and retry_after and retry_after.tzinfo and now < retry_after.astimezone(UTC):
+        if (
+            not args.force
+            and retry_after
+            and retry_after.tzinfo
+            and now < retry_after.astimezone(UTC)
+        ):
             print("credentials_refresh_skipped=backoff")
             return 0
 
@@ -205,7 +226,9 @@ def main(argv: list[str] | None = None) -> int:
                 state_path,
                 {"attempts": attempts, "retry_after": retry.isoformat().replace("+00:00", "Z")},
             )
-            print(f"credentials_refresh_failed={type(exc).__name__}; retry_after={retry.isoformat()}")
+            print(
+                f"credentials_refresh_failed={type(exc).__name__}; retry_after={retry.isoformat()}"
+            )
             return 1
         _write_state(state_path, {"attempts": 0, "retry_after": None})
         expiration = credential_expiration_from_file(target)

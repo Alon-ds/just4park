@@ -84,9 +84,7 @@ def test_rds_cutover_guard_requires_exact_snapshot_and_identity(monkeypatch) -> 
 def test_migration_guard_accepts_revision_neutral_active_postgres_image() -> None:
     from scripts.database_target_guard import validate_migration_target
 
-    target = _development_target(
-        compose=replace(_development_target().compose, source_revision="")
-    )
+    target = _development_target(compose=replace(_development_target().compose, source_revision=""))
     validate_migration_target(
         target, repository_root="/workspace/just4park", expected_revision="abc1234"
     )
@@ -289,7 +287,9 @@ def _public_parking_rehearsal_target(**changes):
             source_revision="abc1234-dirty",
             network_addresses=("172.30.0.2",),
             published_endpoints=(("127.0.0.1", 55440, 5432),),
-            volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park-sprint11-pricing-data"),),
+            volume_mounts=(
+                ("volume", "/var/lib/postgresql/data", "just4park-sprint11-pricing-data"),
+            ),
         ),
         git_branch="devloper",
         is_superuser=False,
@@ -356,7 +356,9 @@ def _rds_b14_rehearsal_target(**changes):
             source_revision="abc1234-dirty",
             network_addresses=("172.31.0.2",),
             published_endpoints=(("127.0.0.1", 55483, 5432),),
-            volume_mounts=(("volume", "/var/lib/postgresql/data", "just4park_rds_rehearsal_b14_data"),),
+            volume_mounts=(
+                ("volume", "/var/lib/postgresql/data", "just4park_rds_rehearsal_b14_data"),
+            ),
         ),
         git_branch="devloper",
         is_superuser=False,
@@ -453,9 +455,7 @@ def test_compose_postgres_inspection_reads_loopback_binding_on_internal_network(
         return type("Completed", (), {"stdout": json.dumps([record])})()
 
     monkeypatch.setattr(database_target_guard.subprocess, "run", fake_run)
-    target = database_target_guard.inspect_compose_postgres(
-        "just4park-sprint11-pricing-postgres-1"
-    )
+    target = database_target_guard.inspect_compose_postgres("just4park-sprint11-pricing-postgres-1")
     assert target.published_endpoints == (("127.0.0.1", 55440, 5432),)
     assert target.volume_mounts == (
         ("volume", "/var/lib/postgresql/data", "just4park-sprint11-pricing-data"),

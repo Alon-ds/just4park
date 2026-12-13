@@ -70,11 +70,19 @@ def test_monthly_reconciliation_omits_unchanged_and_emits_changed_fingerprint() 
 def test_monthly_reconciliation_rejects_invalid_month_or_duplicate_lots() -> None:
     with pytest.raises(ValueError, match="YYYY-MM"):
         reconciliation.build_monthly_tariff_changes(
-            records=[], previous_by_lot={}, cycle_id="c", scheduled_at="2026-12-10",
-            fetched_at="2026-12-10", refresh_month="202612",
+            records=[],
+            previous_by_lot={},
+            cycle_id="c",
+            scheduled_at="2026-12-10",
+            fetched_at="2026-12-10",
+            refresh_month="202612",
         )
     with pytest.raises(ValueError, match="unique"):
         reconciliation.build_monthly_tariff_changes(
-            records=[_record(), _record()], previous_by_lot={}, cycle_id="c",
-            scheduled_at="2026-12-10", fetched_at="2026-12-10", refresh_month="2026-12",
+            records=[_record(), _record()],
+            previous_by_lot={},
+            cycle_id="c",
+            scheduled_at="2026-12-10",
+            fetched_at="2026-12-10",
+            refresh_month="2026-12",
         )

@@ -22,9 +22,9 @@ from services.shared.database import Base, get_session
 from services.user_service.main import app as user_app
 from tests.conftest import (
     TEST_DATABASE_URL,
+    _test_database_connect_args,
     _validate_test_url_configuration,
     assert_disposable_test_database,
-    _test_database_connect_args,
 )
 
 INTERNAL_KEY = "integration-internal-key"

@@ -91,6 +91,8 @@ def ensure_model_cached(
         return destination
     except Exception:
         if _is_trusted_cache(destination, expected_sha256):
-            _MODEL_CACHE_STATUS.update({"source": "local-cache-fallback", "sha256": expected_sha256})
+            _MODEL_CACHE_STATUS.update(
+                {"source": "local-cache-fallback", "sha256": expected_sha256}
+            )
             return destination
         raise

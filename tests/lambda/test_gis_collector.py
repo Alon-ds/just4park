@@ -92,7 +92,10 @@ class FakeS3:
             from botocore.exceptions import ClientError
 
             raise ClientError(
-                {"Error": {"Code": "NoSuchKey", "Message": "missing"}, "ResponseMetadata": {"HTTPStatusCode": 404}},
+                {
+                    "Error": {"Code": "NoSuchKey", "Message": "missing"},
+                    "ResponseMetadata": {"HTTPStatusCode": 404},
+                },
                 "GetObject",
             ) from exc
         return {
@@ -128,9 +131,7 @@ class GISCollectorTests(unittest.TestCase):
 
     def test_cycle_identity_is_deterministic_for_the_same_scheduled_instant(self) -> None:
         first = collector.collection_cycle_id("layer-970", "2026-12-10T04:20:00Z")
-        equivalent_offset = collector.collection_cycle_id(
-            "layer-970", "2026-12-10T06:20:00+02:00"
-        )
+        equivalent_offset = collector.collection_cycle_id("layer-970", "2026-12-10T06:20:00+02:00")
         self.assertEqual(first, equivalent_offset)
         self.assertNotEqual(
             first, collector.collection_cycle_id("layer-970", "2026-12-10T04:30:00Z")
@@ -149,18 +150,28 @@ class GISCollectorTests(unittest.TestCase):
         self.assertEqual(result["unknown_occupancy_count"], 2)
         self.assertEqual(raw["scheduled_at"], "2026-12-10T04:20:00.000000+00:00")
         self.assertEqual(raw["schema_version"], 2)
-        self.assertEqual(raw["raw_source_payload"]["features"][0]["attributes"]["taarif_yom"], "20 NIS per hour")
+        self.assertEqual(
+            raw["raw_source_payload"]["features"][0]["attributes"]["taarif_yom"], "20 NIS per hour"
+        )
         self.assertEqual(table.num_rows, 2)
         self.assertIn("observed_at", table.column_names)
         self.assertEqual(table.column("schema_version").to_pylist(), [2, 2])
         self.assertEqual(table.column("tariff_day_text").to_pylist(), ["20 NIS per hour"] * 2)
-        self.assertEqual(table.column("tariff_day_window").to_pylist(), ["ימים א-ה 07:00-16:00"] * 2)
-        self.assertEqual(table.column("tariff_monthly_night_text").to_pylist(), ["150 NIS monthly night"] * 2)
+        self.assertEqual(
+            table.column("tariff_day_window").to_pylist(), ["ימים א-ה 07:00-16:00"] * 2
+        )
+        self.assertEqual(
+            table.column("tariff_monthly_night_text").to_pylist(), ["150 NIS monthly night"] * 2
+        )
         self.assertEqual(table.column("tariff_notes").to_pylist(), ["Check signs"] * 2)
-        self.assertEqual(table.column("source_imported_at").to_pylist(), ["2026-12-10T14:00:00Z"] * 2)
+        self.assertEqual(
+            table.column("source_imported_at").to_pylist(), ["2026-12-10T14:00:00Z"] * 2
+        )
         self.assertEqual(table.column("status").to_pylist().count("UNKNOWN"), 1)
         self.assertEqual(table.column("occupancy_status").to_pylist().count("UNKNOWN"), 2)
-        self.assertEqual(result["raw_sha256"], hashlib.sha256(self.s3.objects[raw_key]["Body"]).hexdigest())
+        self.assertEqual(
+            result["raw_sha256"], hashlib.sha256(self.s3.objects[raw_key]["Body"]).hexdigest()
+        )
         latest = json.loads(self.s3.objects[result["latest_manifest_key"]]["Body"])
         self.assertEqual(latest["collection_cycle_id"], result["collection_cycle_id"])
         self.assertEqual(latest["record_count"], 2)
@@ -185,13 +196,13 @@ class GISCollectorTests(unittest.TestCase):
             "validation/manifests/gis/latest.json",
         )
         self.assertFalse(old_result["latest_manifest_updated"])
-        latest = json.loads(
-            self.s3.objects["validation/manifests/gis/latest.json"]["Body"]
-        )
+        latest = json.loads(self.s3.objects["validation/manifests/gis/latest.json"]["Body"])
         self.assertEqual(latest["collection_cycle_id"], latest_result["collection_cycle_id"])
         self.assertFalse(
             any(
-                key.startswith(("raw/gis/", "analytics/gis/", "analytics/gis-v2/", "manifests/gis/"))
+                key.startswith(
+                    ("raw/gis/", "analytics/gis/", "analytics/gis-v2/", "manifests/gis/")
+                )
                 for key in self.s3.objects
             )
         )
@@ -226,7 +237,9 @@ class GISCollectorTests(unittest.TestCase):
 
     def test_redirected_maintenance_response_is_not_archived_as_empty_data(self) -> None:
         collector.TRANSPORT = httpx.MockTransport(
-            lambda _request: httpx.Response(302, headers={"Location": "https://gis.test/maintenance"})
+            lambda _request: httpx.Response(
+                302, headers={"Location": "https://gis.test/maintenance"}
+            )
         )
         with self.assertRaises(httpx.HTTPStatusError):
             collector.handler({"scheduled_at": "2026-12-10T04:20:00Z"}, None)
@@ -249,18 +262,28 @@ class GISCollectorTests(unittest.TestCase):
         current_record = collector._normalize_feature(feature, fetched)
         assert current_record is not None
         old_record = {
-            key: value for key, value in current_record.items()
-            if key not in {
-                "tariff_day_text", "tariff_day_window", "tariff_night_text",
-                "tariff_night_window", "tariff_daily_text", "tariff_daily_window",
-                "tariff_monthly_day_text", "tariff_monthly_day_window",
-                "tariff_monthly_night_text", "tariff_monthly_night_window",
+            key: value
+            for key, value in current_record.items()
+            if key
+            not in {
+                "tariff_day_text",
+                "tariff_day_window",
+                "tariff_night_text",
+                "tariff_night_window",
+                "tariff_daily_text",
+                "tariff_daily_window",
+                "tariff_monthly_day_text",
+                "tariff_monthly_day_window",
+                "tariff_monthly_night_text",
+                "tariff_monthly_night_window",
             }
         }
         payload = {
             "source": collector.SOURCE_ID,
             "collection_cycle_id": cycle_id,
-            "scheduled_at": collector._scheduled_at({"scheduled_at": scheduled}).isoformat(timespec="microseconds"),
+            "scheduled_at": collector._scheduled_at({"scheduled_at": scheduled}).isoformat(
+                timespec="microseconds"
+            ),
             "fetched_at": fetched.isoformat(timespec="microseconds"),
             "source_feature_count": 1,
             "record_count": 1,
@@ -271,18 +294,28 @@ class GISCollectorTests(unittest.TestCase):
         raw = collector._raw_bytes(payload)
         self.s3.objects[keys["raw"]] = {
             "Body": raw,
-            "Metadata": {"sha256": hashlib.sha256(raw).hexdigest(), "collection-cycle-id": cycle_id},
+            "Metadata": {
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "collection-cycle-id": cycle_id,
+            },
             "VersionId": "legacy-raw-v1",
             "ETag": '"legacy-raw-etag"',
         }
 
         result = collector.handler({"scheduled_at": scheduled}, None)
-        table = pq.read_table(__import__("io").BytesIO(self.s3.objects[result["parquet_s3_key"]]["Body"]))
+        table = pq.read_table(
+            __import__("io").BytesIO(self.s3.objects[result["parquet_s3_key"]]["Body"])
+        )
         self.assertEqual(result["raw_version_id"], "legacy-raw-v1")
         self.assertIn("analytics/gis-v2/", result["parquet_s3_key"])
         self.assertEqual(table.column("tariff_day_text").to_pylist(), ["20 NIS per hour"])
-        self.assertEqual(table.column("tariff_monthly_night_text").to_pylist(), ["150 NIS monthly night"])
-        self.assertEqual(table.column("observed_at").to_pylist()[0], datetime.fromisoformat(current_record["observed_at"]))
+        self.assertEqual(
+            table.column("tariff_monthly_night_text").to_pylist(), ["150 NIS monthly night"]
+        )
+        self.assertEqual(
+            table.column("observed_at").to_pylist()[0],
+            datetime.fromisoformat(current_record["observed_at"]),
+        )
 
         # Reprocessing the same source cycle is idempotent and does not add object versions.
         object_count = len(self.s3.objects)
@@ -290,10 +323,18 @@ class GISCollectorTests(unittest.TestCase):
         self.assertEqual(len(self.s3.objects), object_count)
         self.assertEqual(repeated["parquet_sha256"], result["parquet_sha256"])
 
-    def test_legacy_normalized_raw_without_original_payload_keeps_existing_tariff_text(self) -> None:
+    def test_legacy_normalized_raw_without_original_payload_keeps_existing_tariff_text(
+        self,
+    ) -> None:
         payload = {
             "fetched_at": "2026-12-10T07:05:39+00:00",
-            "records": [{"lot_id": "legacy-1", "tariff_day_text": "20 NIS/hour", "tariff_day_window": "Sun-Thu"}],
+            "records": [
+                {
+                    "lot_id": "legacy-1",
+                    "tariff_day_text": "20 NIS/hour",
+                    "tariff_day_window": "Sun-Thu",
+                }
+            ],
         }
         upgraded = collector._upgrade_payload(payload)
         self.assertEqual(upgraded["schema_version"], 2)
@@ -312,9 +353,7 @@ class GISCollectorTests(unittest.TestCase):
         ]
         self.assertEqual(len(self.s3.objects), 7)
         self.assertEqual([item["record_count"] for item in first_pass], [2, 2, 2])
-        self.assertEqual(
-            len({item["collection_cycle_id"] for item in first_pass}), 3
-        )
+        self.assertEqual(len({item["collection_cycle_id"] for item in first_pass}), 3)
 
         fetches = self.fetch_count
         retries = [

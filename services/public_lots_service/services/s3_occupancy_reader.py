@@ -9,11 +9,10 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 import pyarrow.parquet as pq
-from botocore.exceptions import ClientError
 
 from services.shared.aws_s3_session import create_s3_client
 from services.shared.config import settings
@@ -136,7 +135,9 @@ def _read_with_stale_fallback() -> dict[str, S3OccupancyState]:
         readings = _read_cycle(_client())
     except Exception as exc:
         if _CACHE and now - _CACHE[0] <= CACHE_MAX_STALE_SECONDS:
-            logger.warning("latest GIS S3 read failed; using bounded in-memory cycle (%s)", type(exc).__name__)
+            logger.warning(
+                "latest GIS S3 read failed; using bounded in-memory cycle (%s)", type(exc).__name__
+            )
             return _CACHE[1]
         raise
     _CACHE = (now, readings)

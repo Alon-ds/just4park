@@ -3,6 +3,7 @@
 This module never creates a probability.  It only returns a labelled status and
 its evidence provenance when the strict model abstains.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -44,12 +45,19 @@ def choose_fallback(
         and not is_stale
     )
     if status == LotStatus.CLOSED:
-        return SmartFallback(LotStatus.CLOSED, "current_persistence", "closed_access_restriction", observed_at)
-    if 0 <= horizon <= 30 and valid_times and status in {
-        LotStatus.AVAILABLE,
-        LotStatus.LIMITED,
-        LotStatus.FULL,
-    }:
+        return SmartFallback(
+            LotStatus.CLOSED, "current_persistence", "closed_access_restriction", observed_at
+        )
+    if (
+        0 <= horizon <= 30
+        and valid_times
+        and status
+        in {
+            LotStatus.AVAILABLE,
+            LotStatus.LIMITED,
+            LotStatus.FULL,
+        }
+    ):
         return SmartFallback(status, "current_persistence", "categorical_persistence", observed_at)
     if historical_status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL}:
         return SmartFallback(
@@ -60,8 +68,10 @@ def choose_fallback(
         )
     if historical_probability is not None and 0 <= historical_probability <= 1:
         historical_status = (
-            LotStatus.AVAILABLE if historical_probability >= 0.6
-            else LotStatus.LIMITED if historical_probability >= 0.25
+            LotStatus.AVAILABLE
+            if historical_probability >= 0.6
+            else LotStatus.LIMITED
+            if historical_probability >= 0.25
             else LotStatus.FULL
         )
         return SmartFallback(
@@ -70,6 +80,21 @@ def choose_fallback(
             "descriptive_historical_heuristic",
             historical_observed_at,
         )
-    if status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL} and observed_at is not None:
-        return SmartFallback(status, "last_known", "last_known_status", observed_at, reason="current evidence is stale or non-causal")
-    return SmartFallback(LotStatus.UNKNOWN, "no_evidence", "neutral_no_evidence", None, reason="no usable availability evidence")
+    if (
+        status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL}
+        and observed_at is not None
+    ):
+        return SmartFallback(
+            status,
+            "last_known",
+            "last_known_status",
+            observed_at,
+            reason="current evidence is stale or non-causal",
+        )
+    return SmartFallback(
+        LotStatus.UNKNOWN,
+        "no_evidence",
+        "neutral_no_evidence",
+        None,
+        reason="no usable availability evidence",
+    )

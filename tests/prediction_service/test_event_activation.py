@@ -154,9 +154,7 @@ def test_cancelled_and_missing_end_are_not_treated_as_active():
 
 def test_missing_end_still_has_known_ninety_minute_pre_event_window():
     starts = BASE + timedelta(minutes=30)
-    missing_end = Event(
-        "pre", BASE - timedelta(hours=2), starts, None, 32, 34, attendance=8000
-    )
+    missing_end = Event("pre", BASE - timedelta(hours=2), starts, None, 32, 34, attendance=8000)
     before_window = event_activation(missing_end, starts - timedelta(minutes=91), 32, 34)
     inside_window = event_activation(missing_end, starts - timedelta(minutes=90), 32, 34)
     during = event_activation(missing_end, starts, 32, 34)

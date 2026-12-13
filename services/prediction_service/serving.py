@@ -200,8 +200,14 @@ def predict_availability_batch(
                 status="shadow_unavailable",
                 model_version="persistence-baseline-v1",
                 source="shadow",
-                limitations=("persistence is a comparison baseline only; future probability withheld",),
-                unavailable_reason=("unsupported model horizon" if model_horizon is None else "persistence baseline does not validate a future state"),
+                limitations=(
+                    "persistence is a comparison baseline only; future probability withheld",
+                ),
+                unavailable_reason=(
+                    "unsupported model horizon"
+                    if model_horizon is None
+                    else "persistence baseline does not validate a future state"
+                ),
             )
         elif (
             mode == "experimental_preview"

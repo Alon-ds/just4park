@@ -29,14 +29,18 @@ PKG = build_package(
 
 def test_package_carries_confirmed_applicant_contact_fields() -> None:
     package = build_package(
-        appeal_id="a1", target="demo", authority="tel_aviv",
+        appeal_id="a1",
+        target="demo",
+        authority="tel_aviv",
         fields={
             "applicant_address": {"value": "רחוב הדגמה 1"},
             "applicant_phone": {"value": "0500000000"},
             "applicant_email": {"value": "person@example.test"},
         },
-        letter="נוסח בדיקה בלבד", text_hash="0" * 64,
-        full_name=None, id_number=None,
+        letter="נוסח בדיקה בלבד",
+        text_hash="0" * 64,
+        full_name=None,
+        id_number=None,
     )
     values = {field["key"]: field["value"] for field in package["fields"]}
     assert values["address"] == "רחוב הדגמה 1"

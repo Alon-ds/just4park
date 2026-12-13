@@ -41,7 +41,9 @@ def test_local_snapshot_older_than_freshness_limit_has_unknown_current_status() 
 
 
 @pytest.mark.asyncio
-async def test_stale_s3_cycle_cannot_supply_current_occupancy(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_stale_s3_cycle_cannot_supply_current_occupancy(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     now = datetime(2026, 12, 10, 15, 0, tzinfo=UTC)
     observed = now - timedelta(minutes=11)
 

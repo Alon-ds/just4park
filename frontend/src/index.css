@@ -309,6 +309,9 @@ button:disabled:hover { background: var(--primary); }
 .search-form .row { gap: 8px; }
 .search-form .row > button { flex: 1 1 0; }
 .search-form fieldset { background: var(--bg-grouped); border-color: transparent; }
+.arrival-time-field { width: 100%; min-width: 0; overflow: hidden; }
+.arrival-time-field > label { min-width: 0; width: 100%; }
+.arrival-time-field input[type="datetime-local"] { display: block; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 
 .map { width: 100%; border-radius: var(--radius-card); border: 1px solid var(--border); overflow: hidden; box-shadow: var(--shadow-sm); z-index: 0; }
 .maplibre-map { background: var(--bg-grouped); }
@@ -333,6 +336,9 @@ button:disabled:hover { background: var(--primary); }
 
 .maplibre-control { background: rgba(255,255,255,0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 10px; color: var(--text); cursor: pointer; font: 600 13px -apple-system, system-ui; min-width: 44px; min-height: 44px; box-shadow: var(--shadow-sm); }
 .maplibre-control:hover { background: #fff; }
+/* Keep the stacked MapLibre controls fully inside the map viewport. */
+.maplibregl-ctrl-top-left { top: 12px; left: 12px; }
+.maplibregl-ctrl-top-right { top: 12px; right: 12px; }
 
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 0; margin: 8px 0 0; font-size: var(--text-label); color: var(--text-secondary); }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; vertical-align: middle; }
@@ -700,6 +706,8 @@ progress { width: 100%; accent-color: var(--text); }
     max-height: 620px;
     border-radius: 16px;
   }
+  .maplibregl-ctrl-top-left { top: 12px; left: 12px; }
+  .maplibregl-ctrl-top-right { top: 12px; right: 12px; }
 
   .mobile-driver-search {
     display: block; position: absolute; inset-inline: 12px; top: 12px; z-index: 20;

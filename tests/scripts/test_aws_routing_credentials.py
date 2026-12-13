@@ -55,7 +55,8 @@ def test_atomically_writes_valid_credentials_with_private_permissions(tmp_path) 
     assert changed is True
     written = json.loads(target.read_text())
     assert {key: value for key, value in written.items() if key != "Expiration"} == {
-        key: value for key, value in credential_document(NOW + timedelta(minutes=20)).items()
+        key: value
+        for key, value in credential_document(NOW + timedelta(minutes=20)).items()
         if key != "Expiration"
     }
     assert written["Expiration"] == "2026-12-09T09:20:00Z"

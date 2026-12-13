@@ -59,10 +59,18 @@ class QuestionnaireField:
 
 
 _YES_NO = ("yes", "no")
-PARKING_ONLY_GROUNDS = frozenset({
-    "paid", "permit", "breakdown", "app_failure", "replacement_vehicle",
-    "special_entitlement", "signage_unclear", "emergency",
-})
+PARKING_ONLY_GROUNDS = frozenset(
+    {
+        "paid",
+        "permit",
+        "breakdown",
+        "app_failure",
+        "replacement_vehicle",
+        "special_entitlement",
+        "signage_unclear",
+        "emergency",
+    }
+)
 QUESTIONNAIRES: dict[str, tuple[QuestionnaireField, ...]] = {
     "paid": (
         QuestionnaireField("paid", "האם שולמה חניה?", "choice", _YES_NO),
@@ -331,8 +339,17 @@ def review(
     selected_grounds = grounds or ([ground] if ground else [])
     if not selected_grounds and (user_facts or "").strip():
         selected_grounds = ["other"]
-    if classification.kind in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL} and set(selected_grounds) & PARKING_ONLY_GROUNDS:
-        questions.append(Question("ground:parking_only", "נבחר נימוק שמתייחס לחניה. יש לבחור נימוק מתאים לדוח העירוני או לתאר את המקרה במילים שלך.", True))
+    if (
+        classification.kind in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL}
+        and set(selected_grounds) & PARKING_ONLY_GROUNDS
+    ):
+        questions.append(
+            Question(
+                "ground:parking_only",
+                "נבחר נימוק שמתייחס לחניה. יש לבחור נימוק מתאים לדוח העירוני או לתאר את המקרה במילים שלך.",
+                True,
+            )
+        )
     if not selected_grounds or any(key not in GROUNDS for key in selected_grounds):
         questions.append(
             Question(
@@ -351,7 +368,13 @@ def review(
                 )
             )
         if not _meaningful_narrative(user_facts):
-            questions.append(Question("facts", "תאר במילים שלך מה קרה בפועל, מה היה לא ברור או מדוע לדעתך יש לבחון את הדוח מחדש.", True))
+            questions.append(
+                Question(
+                    "facts",
+                    "תאר במילים שלך מה קרה בפועל, מה היה לא ברור או מדוע לדעתך יש לבחון את הדוח מחדש.",
+                    True,
+                )
+            )
         if not str(answers.get("evidence") or "").strip():
             questions.append(
                 Question(
@@ -367,13 +390,15 @@ def review(
             _value(fields, "violation_reason"),
             selected_grounds[0] if selected_grounds else None,
         )
-        if classification.kind is TicketKind.PARKING else []
+        if classification.kind is TicketKind.PARKING
+        else []
     )
     stored_responses = answers.get("responses")
     responses: dict[str, Any] = stored_responses if isinstance(stored_responses, dict) else {}
     questionnaire = (
         questionnaire_for(ground, responses, selected_grounds)
-        if classification.kind not in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL} else []
+        if classification.kind not in {TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL}
+        else []
     )
     if (user_facts or "").strip():
         questionnaire = [item for item in questionnaire if item.key != "other_ground"]
@@ -500,6 +525,7 @@ class StructuredDraftOutput(BaseModel):
 
 class ModelDraftOutput(BaseModel):
     """Internal model contract; the server assembles the letter from claims."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
     body: str | None = Field(default=None, min_length=20, max_length=8000)
     claims: list[DraftClaim] = Field(min_length=1, max_length=30)
@@ -548,9 +574,16 @@ class DraftingFailure(RuntimeError):
 
 
 _PERSONAL_FIELD_IDS = {
-    "full_name", "id_number", "applicant_name", "applicant_id",
-    "applicant_full_name", "applicant_id_number", "applicant_address",
-    "vehicle_owner_name", "applicant_phone", "applicant_email",
+    "full_name",
+    "id_number",
+    "applicant_name",
+    "applicant_id",
+    "applicant_full_name",
+    "applicant_id_number",
+    "applicant_address",
+    "vehicle_owner_name",
+    "applicant_phone",
+    "applicant_email",
 }
 _FACT_WORDS = re.compile(r"[\w\u0590-\u05ff]+", re.UNICODE)
 _HEBREW_WORDS = re.compile(r"[\u0590-\u05ff]{2,}")
@@ -560,18 +593,62 @@ _STATUTORY_CITATION = re.compile(
 )
 _SECTION_CITATION = re.compile(r"\u05e1\u05e2\u05d9\u05e3\s+([\w./-]+)", re.I)
 _UNSUPPORTED_ALLEGATION = {
-    "violence": re.compile(r"\b(?:\u05d0\u05dc\u05d9\u05dd|\u05ea\u05e7\u05e3|\u05d4\u05db\u05d4)\b"),
+    "violence": re.compile(
+        r"\b(?:\u05d0\u05dc\u05d9\u05dd|\u05ea\u05e7\u05e3|\u05d4\u05db\u05d4)\b"
+    ),
     "threat": re.compile(r"\b(?:\u05d0\u05d9\u05d9\u05dd|\u05d0\u05d9\u05d5\u05dd)\b"),
     "shouting": re.compile(r"\b(?:\u05e6\u05e2\u05e7|\u05e6\u05e2\u05e7\u05d5\u05ea)\b"),
-    "abuse_of_authority": re.compile(r"\b(?:\u05d7\u05e8\u05d2\s+\u05de\u05e1\u05de\u05db\u05d5\u05ea|\u05e9\u05d9\u05de\u05d5\u05e9\s+\u05dc\u05e8\u05e2\u05d4\s+\u05d1\u05e1\u05de\u05db\u05d5\u05ea)\b"),
+    "abuse_of_authority": re.compile(
+        r"\b(?:\u05d7\u05e8\u05d2\s+\u05de\u05e1\u05de\u05db\u05d5\u05ea|\u05e9\u05d9\u05de\u05d5\u05e9\s+\u05dc\u05e8\u05e2\u05d4\s+\u05d1\u05e1\u05de\u05db\u05d5\u05ea)\b"
+    ),
 }
 _WORD_STOPLIST = {"היה", "הייתה", "ולא", "לא", "לי", "את", "של", "על", "עם", "מה", "אני"}
 _EDITORIAL_WORDS = {
-    "אבקש", "לבחון", "בחינה", "נבחן", "בקשה", "הבקשה", "הדברים", "תיאור", "האירוע",
-    "נסיבות", "המקרה", "מסרתי", "לדבריי", "המתואר", "כפי", "שנמסר", "הנוגע", "לדוח",
-    "הדוח", "רישום", "העניין", "בעניין", "נקט", "גישה", "תקיפה", "אפשר", "הציג",
-    "הציגו", "דבריי", "עמדתי", "נמסר", "תומכים", "לצרף", "בבקשה", "לבקשה", "לאפשר",
-    "על", "פי", "העירונית", "העירוני", "החניה", "החנייה", "ביטול", "דוח", "חניה",
+    "אבקש",
+    "לבחון",
+    "בחינה",
+    "נבחן",
+    "בקשה",
+    "הבקשה",
+    "הדברים",
+    "תיאור",
+    "האירוע",
+    "נסיבות",
+    "המקרה",
+    "מסרתי",
+    "לדבריי",
+    "המתואר",
+    "כפי",
+    "שנמסר",
+    "הנוגע",
+    "לדוח",
+    "הדוח",
+    "רישום",
+    "העניין",
+    "בעניין",
+    "נקט",
+    "גישה",
+    "תקיפה",
+    "אפשר",
+    "הציג",
+    "הציגו",
+    "דבריי",
+    "עמדתי",
+    "נמסר",
+    "תומכים",
+    "לצרף",
+    "בבקשה",
+    "לבקשה",
+    "לאפשר",
+    "על",
+    "פי",
+    "העירונית",
+    "העירוני",
+    "החניה",
+    "החנייה",
+    "ביטול",
+    "דוח",
+    "חניה",
 }
 _PARAPHRASE_EQUIVALENTS = {
     "אגרסיבי": {"תקיף", "תקיפה", "גישה", "נקט"},
@@ -582,10 +659,7 @@ BEDROCK_SDK_READ_TIMEOUT_SECONDS = 120
 logger = logging.getLogger(__name__)
 LEGAL_PROMPT_VERSION = "israeli-parking-legal-agent-v1.0-rc1"
 _RUNTIME_PROMPT_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "legal_agent"
-    / "runtime"
-    / "legal-drafting-v1.0.md"
+    Path(__file__).resolve().parents[1] / "legal_agent" / "runtime" / "legal-drafting-v1.0.md"
 )
 LEGAL_SYSTEM_PROMPT = _RUNTIME_PROMPT_PATH.read_text(encoding="utf-8").strip()
 
@@ -624,7 +698,11 @@ def build_drafting_input(
     }
     fact_values.update(response_values)
     evidence = answers.get("evidence")
-    descriptions = [evidence.strip()] if isinstance(evidence, str) and evidence.strip() not in {"אין", "לא"} else []
+    descriptions = (
+        [evidence.strip()]
+        if isinstance(evidence, str) and evidence.strip() not in {"אין", "לא"}
+        else []
+    )
     descriptions.extend(item.strip() for item in (evidence_descriptions or []) if item.strip())
     for index, description in enumerate(descriptions):
         fact_values[f"evidence.description.{index + 1}"] = description
@@ -642,7 +720,9 @@ def build_drafting_input(
         authority=fact_values.get("ticket.authority"),
         violation_reason=fact_values.get("ticket.violation_reason"),
     ).kind
-    category = "municipal_parking_ticket" if kind is TicketKind.PARKING else "municipal_scooter_ticket"
+    category = (
+        "municipal_parking_ticket" if kind is TicketKind.PARKING else "municipal_scooter_ticket"
+    )
     try:
         offense_date = date.fromisoformat(fact_values["ticket.violation_date"])
     except (KeyError, ValueError):
@@ -684,9 +764,7 @@ def _redact_identity_values(text: str) -> str:
     )
     redacted = labeled.sub("פרטי זיהוי הושמטו", text)
     redacted = re.sub(r"(?<!\d)\d{9}(?!\d)", "מספר זיהוי הושמט", redacted)
-    redacted = re.sub(
-        r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "פרטי קשר הושמטו", redacted
-    )
+    redacted = re.sub(r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", "פרטי קשר הושמטו", redacted)
     redacted = re.sub(
         r"(?<!\d)(?:\+?972[- ]?|0)5\d(?:[- ]?\d){7,8}(?!\d)",
         "פרטי קשר הושמטו",
@@ -746,9 +824,7 @@ def _validate_claim_support(
     quote_texts: list[str] = []
     for fact_id in claim.supporting_fact_ids:
         source = facts.get(fact_id)
-        quote = next(
-            (item.quote for item in claim.source_quotes if item.fact_id == fact_id), None
-        )
+        quote = next((item.quote for item in claim.source_quotes if item.fact_id == fact_id), None)
         if source is None or not quote or quote not in source:
             raise DraftingFailure("unsupported_fact_quote")
         quote_texts.append(quote)
@@ -778,7 +854,9 @@ def _validate_claim_support(
     if claim_words - allowed_claim_words:
         raise DraftingFailure("claim_contains_unsupported_terms")
     negation = re.compile(r"\b(?:לא|אין|בלי|אינו|אינה|אינם|אינן)\b")
-    if len(quote_texts) == 1 and bool(negation.search(claim.text)) != bool(negation.search(quote_texts[0])):
+    if len(quote_texts) == 1 and bool(negation.search(claim.text)) != bool(
+        negation.search(quote_texts[0])
+    ):
         raise DraftingFailure("claim_negation_conflicts_with_source")
 
 
@@ -803,8 +881,13 @@ def validate_structured_draft(
     if len(body) < 20 or len(body) > 8000 or len(_HEBREW_WORDS.findall(body)) < 3:
         raise DraftingFailure("invalid_body")
     facts_used = {fact_id for claim in result.claims for fact_id in claim.supporting_fact_ids}
-    sources_used = {source_id for claim in result.claims for source_id in claim.supporting_source_ids}
-    if set(result.supporting_fact_ids) != facts_used or set(result.legal_source_ids) != sources_used:
+    sources_used = {
+        source_id for claim in result.claims for source_id in claim.supporting_source_ids
+    }
+    if (
+        set(result.supporting_fact_ids) != facts_used
+        or set(result.legal_source_ids) != sources_used
+    ):
         raise DraftingFailure("supporting_identifier_mismatch")
     if facts_used - drafting_input.facts.keys():
         raise DraftingFailure("unknown_fact_identifier")
@@ -835,9 +918,7 @@ def validate_structured_draft(
     source_numbers = set(re.findall(r"\d+", source_text))
     for source_id in sources_used:
         source_numbers.update(
-            re.findall(
-                r"\d+", str(drafting_input.legal_sources[source_id].get("section") or "")
-            )
+            re.findall(r"\d+", str(drafting_input.legal_sources[source_id].get("section") or ""))
         )
     if set(re.findall(r"\d+", body)) - source_numbers:
         raise DraftingFailure("unsupported_numeric_claim")
@@ -896,30 +977,46 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
     system = [{"text": LEGAL_SYSTEM_PROMPT}]
     messages = [{"role": "user", "content": [{"text": prompt}]}]
     tool_config = {
-            "tools": [{"toolSpec": {
-                "name": "submit_grounded_appeal_draft",
-                "description": "Return the structured Hebrew appeal and grounding metadata.",
-                "inputSchema": {"json": ModelDraftOutput.model_json_schema()},
-            }}],
-            "toolChoice": {"tool": {"name": "submit_grounded_appeal_draft"}},
-        }
+        "tools": [
+            {
+                "toolSpec": {
+                    "name": "submit_grounded_appeal_draft",
+                    "description": "Return the structured Hebrew appeal and grounding metadata.",
+                    "inputSchema": {"json": ModelDraftOutput.model_json_schema()},
+                }
+            }
+        ],
+        "toolChoice": {"tool": {"name": "submit_grounded_appeal_draft"}},
+    }
     model_id = model_id or settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
     bedrock_budget.assert_enabled(settings=settings, model_id=model_id)
     stage_started = time.perf_counter()
     input_tokens = count_mantle_tokens(
-        region=settings.AWS_REGION, model_id=model_id, system=system,
-        messages=messages, tool_config=tool_config,
+        region=settings.AWS_REGION,
+        model_id=model_id,
+        system=system,
+        messages=messages,
+        tool_config=tool_config,
     )
-    logger.info("appeals_bedrock_stage stage=token_count model=%s input_tokens=%d latency_ms=%d",
-                model_id, input_tokens, round((time.perf_counter() - stage_started) * 1000))
+    logger.info(
+        "appeals_bedrock_stage stage=token_count model=%s input_tokens=%d latency_ms=%d",
+        model_id,
+        input_tokens,
+        round((time.perf_counter() - stage_started) * 1000),
+    )
     reservation = bedrock_budget.reserve(
         input_tokens=input_tokens + max(64, input_tokens // 10),
         settings=settings,
         max_output_tokens=settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS,
         model_id=model_id,
     )
-    logger.info("appeals_bedrock_stage stage=reserved model=%s input_tokens=%d max_output_tokens=%d reserved_cost_usd=%.6f",
-                model_id, input_tokens, settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS, reservation.cost_usd)
+    logger.info(
+        "appeals_bedrock_stage stage=reserved model=%s input_tokens=%d max_output_tokens=%d reserved_cost_usd=%.6f",
+        model_id,
+        input_tokens,
+        settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS,
+        reservation.cost_usd,
+    )
     request_started = time.perf_counter()
     response = client.converse(
         modelId=model_id,
@@ -933,20 +1030,36 @@ def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
     stop_reason = response.get("stopReason")
     content = (response.get("output") or {}).get("message", {}).get("content", [])
     block_types = [str(block.get("type") or next(iter(block), "unknown")) for block in content]
-    tool_names = [str(block.get("toolUse", {}).get("name")) for block in content if "toolUse" in block]
+    tool_names = [
+        str(block.get("toolUse", {}).get("name")) for block in content if "toolUse" in block
+    ]
     request_id = (response.get("ResponseMetadata") or {}).get("RequestId")
-    logger.info("appeals_bedrock_stage stage=response model=%s request_id=%s latency_ms=%d stop_reason=%s block_types=%s tool_names=%s input_tokens=%s output_tokens=%s",
-                model_id, request_id or "missing", round((time.perf_counter() - request_started) * 1000),
-                stop_reason or "missing", ",".join(block_types) or "none", ",".join(tool_names) or "none",
-                usage.get("inputTokens"), usage.get("outputTokens"))
+    logger.info(
+        "appeals_bedrock_stage stage=response model=%s request_id=%s latency_ms=%d stop_reason=%s block_types=%s tool_names=%s input_tokens=%s output_tokens=%s",
+        model_id,
+        request_id or "missing",
+        round((time.perf_counter() - request_started) * 1000),
+        stop_reason or "missing",
+        ",".join(block_types) or "none",
+        ",".join(tool_names) or "none",
+        usage.get("inputTokens"),
+        usage.get("outputTokens"),
+    )
     reconciliation_started = time.perf_counter()
     bedrock_budget.reconcile(
-        reservation, settings=settings,
-        input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+        reservation,
+        settings=settings,
+        input_tokens=usage.get("inputTokens"),
+        output_tokens=usage.get("outputTokens"),
     )
-    logger.info("appeals_bedrock_stage stage=reconciled model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
-                model_id, request_id or "missing", round((time.perf_counter() - reconciliation_started) * 1000),
-                usage.get("inputTokens"), usage.get("outputTokens"))
+    logger.info(
+        "appeals_bedrock_stage stage=reconciled model=%s request_id=%s latency_ms=%d input_tokens=%s output_tokens=%s",
+        model_id,
+        request_id or "missing",
+        round((time.perf_counter() - reconciliation_started) * 1000),
+        usage.get("inputTokens"),
+        usage.get("outputTokens"),
+    )
     if stop_reason == "max_tokens":
         raise DraftingFailure("truncated_structured_output")
     return response
@@ -989,8 +1102,12 @@ async def build_ai_draft(
             "questionnaire_answers": drafting_input.questionnaire_answers,
             "confirmed_evidence_descriptions": drafting_input.evidence_descriptions,
             "approved_legal_sources": drafting_input.legal_sources,
-            "revision_instruction": REVISION_INSTRUCTIONS[revision_action] if revision_action else None,
-            "current_draft_for_style_only": _redact_identity_values(current_body or "") if revision_action else None,
+            "revision_instruction": REVISION_INSTRUCTIONS[revision_action]
+            if revision_action
+            else None,
+            "current_draft_for_style_only": _redact_identity_values(current_body or "")
+            if revision_action
+            else None,
             "output_contract": ModelDraftOutput.model_json_schema(),
         },
         ensure_ascii=False,
@@ -998,7 +1115,8 @@ async def build_ai_draft(
     call_started = time.perf_counter()
     selected_model = (
         settings.APPEALS_REVISION_MODEL or settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
-        if revision_action else settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
+        if revision_action
+        else settings.APPEALS_DRAFTING_MODEL or settings.BEDROCK_MODEL
     )
     try:
         invocation = (
@@ -1006,31 +1124,49 @@ async def build_ai_draft(
             if revision_action and settings.APPEALS_REVISION_MODEL
             else asyncio.to_thread(_invoke_bedrock, prompt)
         )
-        response = await asyncio.wait_for(
-            invocation, timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS
-        )
+        response = await asyncio.wait_for(invocation, timeout=BEDROCK_DRAFT_TIMEOUT_SECONDS)
     except TimeoutError as exc:
-        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
-                       selected_model, type(exc).__name__, round((time.perf_counter() - call_started) * 1000))
+        logger.warning(
+            "appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
+            selected_model,
+            type(exc).__name__,
+            round((time.perf_counter() - call_started) * 1000),
+        )
         raise DraftingFailure("provider_timeout") from exc
     except BedrockBudgetExceeded as exc:
-        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s code=%s latency_ms=%d",
-                       selected_model, type(exc).__name__, exc.args[0] if exc.args else "unknown",
-                       round((time.perf_counter() - call_started) * 1000))
+        logger.warning(
+            "appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s code=%s latency_ms=%d",
+            selected_model,
+            type(exc).__name__,
+            exc.args[0] if exc.args else "unknown",
+            round((time.perf_counter() - call_started) * 1000),
+        )
         raise DraftingFailure(str(exc)) from exc
     except Exception as exc:
-        logger.warning("appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
-                       selected_model, type(exc).__name__, round((time.perf_counter() - call_started) * 1000))
+        logger.warning(
+            "appeals_bedrock_stage stage=invoke_failed model=%s exception_type=%s latency_ms=%d",
+            selected_model,
+            type(exc).__name__,
+            round((time.perf_counter() - call_started) * 1000),
+        )
         raise DraftingFailure("provider_failure") from exc
     content = response.get("output", {}).get("message", {}).get("content", [])
     tool_inputs = [block.get("toolUse", {}).get("input") for block in content if "toolUse" in block]
-    logger.info("appeals_bedrock_stage stage=parsing model=%s content_blocks=%d tool_inputs=%d",
-                selected_model, len(content), len(tool_inputs))
+    logger.info(
+        "appeals_bedrock_stage stage=parsing model=%s content_blocks=%d tool_inputs=%d",
+        selected_model,
+        len(content),
+        len(tool_inputs),
+    )
     if len(tool_inputs) != 1 or not isinstance(tool_inputs[0], dict):
         raise DraftingFailure("malformed_provider_response")
     validated = validate_structured_draft(tool_inputs[0], drafting_input)
-    logger.info("appeals_bedrock_stage stage=validated model=%s claims=%d legal_sources=%d",
-                selected_model, len(validated.claims), len(validated.legal_source_ids))
+    logger.info(
+        "appeals_bedrock_stage stage=validated model=%s claims=%d legal_sources=%d",
+        selected_model,
+        len(validated.claims),
+        len(validated.legal_source_ids),
+    )
     usage = response.get("usage") or {}
     input_tokens = usage.get("inputTokens")
     output_tokens = usage.get("outputTokens")

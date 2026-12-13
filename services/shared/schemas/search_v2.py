@@ -191,8 +191,13 @@ class ArrivalPredictionSchema(BaseModel):
     unavailable_reason: str | None = None
     validated_for_production: bool = False
     estimate_source: Literal[
-        "model", "current_persistence", "lot_history", "broad_lot_history",
-        "regional_history", "last_known", "no_evidence"
+        "model",
+        "current_persistence",
+        "lot_history",
+        "broad_lot_history",
+        "regional_history",
+        "last_known",
+        "no_evidence",
     ] = "no_evidence"
     evidence_timestamp: datetime | None = None
     estimate_type: str = "none"

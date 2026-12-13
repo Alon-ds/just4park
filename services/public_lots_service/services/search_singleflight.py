@@ -7,7 +7,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from copy import deepcopy
-from typing import TypeVar
+from typing import TypeVar, cast
 
 T = TypeVar("T")
 
@@ -34,7 +34,7 @@ class SearchSingleFlight:
 
         if not owner:
             result = await asyncio.shield(future)
-            return _copy_result(result)  # type: ignore[return-value]
+            return cast(T, _copy_result(result))
 
         try:
             result = await operation()
@@ -51,7 +51,7 @@ class SearchSingleFlight:
         else:
             if not future.done():
                 future.set_result(result)
-            return _copy_result(result)
+            return cast(T, _copy_result(result))
         finally:
             async with self._lock:
                 if self._inflight.get(key) is future:

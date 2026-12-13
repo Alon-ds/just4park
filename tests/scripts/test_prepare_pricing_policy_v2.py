@@ -3,7 +3,6 @@ from pathlib import Path
 
 from scripts.prepare_pricing_policy_v2 import validate_policy
 
-
 POLICY = Path("data/tariffs/just4park_pricing_policy_v2_94.json")
 
 

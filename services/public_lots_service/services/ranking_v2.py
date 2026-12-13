@@ -126,7 +126,11 @@ def apply_hard_constraints(
             removed.append((c, "lot is closed"))
             continue
         if max_total_agorot is not None:
-            if c.cost_status not in {"exact", "estimated"} or c.total_cost_agorot is None or c.total_cost_agorot < 0:
+            if (
+                c.cost_status not in {"exact", "estimated"}
+                or c.total_cost_agorot is None
+                or c.total_cost_agorot < 0
+            ):
                 removed.append((c, "verified total price unavailable for budget constraint"))
                 continue
             if c.total_cost_agorot > max_total_agorot:
@@ -175,8 +179,11 @@ def _availability_score(c: CandidateV2) -> float:
 def availability_tier(c: CandidateV2) -> int:
     """Evidence-first ordering; composite weights apply only inside each tier."""
     fresh_live = (
-        c.source == "live" and not c.is_stale and c.confidence > 0
-        and c.freshness_minutes is not None and math.isfinite(c.freshness_minutes)
+        c.source == "live"
+        and not c.is_stale
+        and c.confidence > 0
+        and c.freshness_minutes is not None
+        and math.isfinite(c.freshness_minutes)
         and 0 <= c.freshness_minutes <= 10
     )
     if c.availability_probability is not None and math.isfinite(c.availability_probability):

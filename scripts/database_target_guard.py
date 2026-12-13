@@ -12,7 +12,14 @@ from typing import Any
 
 LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 MIGRATION_DATABASE_ENVIRONMENTS = frozenset(
-    {"development", "ci", "appeals_test", "migration_rehearsal", "rds_migration_rehearsal", "rds_cutover"}
+    {
+        "development",
+        "ci",
+        "appeals_test",
+        "migration_rehearsal",
+        "rds_migration_rehearsal",
+        "rds_cutover",
+    }
 )
 DEVELOPMENT_PROJECT = "just4park"
 DEVELOPMENT_DATABASE = "just4park"
@@ -258,7 +265,11 @@ def _validate_compose_identity(
         raise ValueError("Git source revision does not match the migration checkout")
     # PostgreSQL uses a revision-neutral upstream image. If Compose provides a
     # source label, require it to match; a missing label is not code provenance.
-    if require_revision and compose.source_revision and compose.source_revision != expected_revision:
+    if (
+        require_revision
+        and compose.source_revision
+        and compose.source_revision != expected_revision
+    ):
         raise ValueError("Compose source revision does not match the migration checkout")
 
     try:
@@ -337,9 +348,7 @@ def validate_migration_target(
         return
 
     if target.environment == "migration_rehearsal" and not ci:
-        project, database, username, container, port, volume = (
-            PUBLIC_PARKING_SPRINT11_REHEARSAL
-        )
+        project, database, username, container, port, volume = PUBLIC_PARKING_SPRINT11_REHEARSAL
         if target.git_branch != "devloper":
             raise ValueError("migration rehearsal is restricted to branch devloper")
         if (
@@ -366,7 +375,9 @@ def validate_migration_target(
             or compose.volume_mounts != (("volume", "/var/lib/postgresql/data", volume),)
             or target.git_revision != expected_revision
         ):
-            raise ValueError("migration rehearsal Compose identity, revision, or volume is not approved")
+            raise ValueError(
+                "migration rehearsal Compose identity, revision, or volume is not approved"
+            )
         try:
             server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
             network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
@@ -379,7 +390,11 @@ def validate_migration_target(
         return
 
     if target.environment == "rds_migration_rehearsal" and not ci:
-        profiles = (RDS_B14_MIGRATION_REHEARSAL, RDS_B14_INTEGRATION_TEST, RDS_B16_TIMESTAMP_REHEARSAL)
+        profiles = (
+            RDS_B14_MIGRATION_REHEARSAL,
+            RDS_B14_INTEGRATION_TEST,
+            RDS_B16_TIMESTAMP_REHEARSAL,
+        )
         profile = next(
             (
                 value
@@ -419,7 +434,7 @@ def validate_migration_target(
             or compose.volume_mounts != (("volume", "/var/lib/postgresql/data", volume),)
             or target.git_revision != expected_revision
         ):
-                raise ValueError("RDS rehearsal Compose identity, revision, or volume is not approved")
+            raise ValueError("RDS rehearsal Compose identity, revision, or volume is not approved")
         try:
             server_ip = ipaddress.ip_address(target.server_address.split("/")[0])
             network_ips = {ipaddress.ip_address(value) for value in compose.network_addresses}
@@ -527,7 +542,9 @@ def validate_test_target(
     _validate_database_url_identity(target)
     if target.environment == "rds_migration_rehearsal" and not ci:
         if approved_database != RDS_B14_INTEGRATION_TEST[1]:
-            raise ValueError("B14 destructive tests require explicit approval for the isolated test DB")
+            raise ValueError(
+                "B14 destructive tests require explicit approval for the isolated test DB"
+            )
         validate_migration_target(
             target,
             repository_root=repository_root,

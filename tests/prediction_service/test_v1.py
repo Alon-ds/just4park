@@ -193,7 +193,9 @@ def test_v1_formula_keeps_missing_separate_from_zero_and_records_contributions()
     history = HistoryEstimate(
         0.8, 12, 4, 12, 1.0, 1, "manifest_declared_real_gis_training_candidates", issue
     )
-    transition = TransitionEstimate(0.2514, 20, 4, 1, "FULL", 30, effective_sample_size=10, dependence_status="estimated_ar1")
+    transition = TransitionEstimate(
+        0.2514, 20, 4, 1, "FULL", 30, effective_sample_size=10, dependence_status="estimated_ar1"
+    )
     result = predict_v1(
         historical=history,
         transition=transition,

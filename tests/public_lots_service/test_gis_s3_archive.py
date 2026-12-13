@@ -112,10 +112,18 @@ def test_s3_batch_key_is_idempotent_and_refuses_changed_content() -> None:
     data = _raw_batch(PAYLOAD)
     cycle_id = PAYLOAD["collection_cycle_id"]
     first = _put_verify(
-        client, bucket="just4park-data-prod", key="raw/test/cycle.json.gz", data=data, cycle_id=cycle_id
+        client,
+        bucket="just4park-data-prod",
+        key="raw/test/cycle.json.gz",
+        data=data,
+        cycle_id=cycle_id,
     )
     second = _put_verify(
-        client, bucket="just4park-data-prod", key="raw/test/cycle.json.gz", data=data, cycle_id=cycle_id
+        client,
+        bucket="just4park-data-prod",
+        key="raw/test/cycle.json.gz",
+        data=data,
+        cycle_id=cycle_id,
     )
     assert first == second == "version-1"
     assert client.put_count == 1

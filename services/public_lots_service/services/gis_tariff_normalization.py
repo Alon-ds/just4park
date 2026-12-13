@@ -36,9 +36,7 @@ _AMOUNT = r"(\d+(?:[.,]\d{1,2})?)\s*(?:₪|ש['\"]?ח|שח)"
 _MONEY_RE = re.compile(_AMOUNT)
 _NEGATIVE_MONEY_RE = re.compile(r"-\s*\d+(?:[.,]\d{1,2})?\s*(?:₪|ש['\"]?ח|שח)")
 _FIRST_HOUR_RE = re.compile(r"לשעה\s+ראשונה\s+או\s+חלק\s+ממנה\s+" + _AMOUNT)
-_INCREMENT_RE = re.compile(
-    r"כל\s*(?:¼|1/4|רבע)\s*שעה\s+נוספת\s+או\s+חלק\s+ממנה\s+" + _AMOUNT
-)
+_INCREMENT_RE = re.compile(r"כל\s*(?:¼|1/4|רבע)\s*שעה\s+נוספת\s+או\s+חלק\s+ממנה\s+" + _AMOUNT)
 _FIXED_ENTRY_RE = re.compile(
     r"(?:(?:תעריף\s+)?ל?כניסה\s+חד(?:\s|־|-)?פעמית|חד(?:\s|־|-)?פעמי)\s*" + _AMOUNT
 )
@@ -51,17 +49,14 @@ _FREE_STAY_RE = re.compile(
 )
 _EXPLICIT_FREE_RE = re.compile(r"ללא\s+תשלום|חינם")
 _RESIDENT_PERCENT_RE = re.compile(
-    r"הנחת\s+תושב(?:ים)?(?:\s+בסך)?\s*(\d{1,2})\s*%"
-    r"|(?:(\d{1,2})\s*%\s*הנחה[^%]{0,40}תושב)"
+    r"הנחת\s+תושב(?:ים)?(?:\s+בסך)?\s*(\d{1,2})\s*%" r"|(?:(\d{1,2})\s*%\s*הנחה[^%]{0,40}תושב)"
 )
 _WINDOW_FIELD = {
     "tariff_day_text": "tariff_day_window",
     "tariff_night_text": "tariff_night_window",
     "tariff_daily_text": "tariff_daily_window",
 }
-_DAY_RANGE_RE = re.compile(
-    r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
-)
+_DAY_RANGE_RE = re.compile(r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])")
 _DAY_SELECTOR_RE = re.compile(
     r"(?:(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
     r"|בימי\s*([אבגדהוש])(?:[׳'`\"״])?|שבת(?:\s+ו/או\s+חג)?)"
@@ -88,6 +83,7 @@ def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int,
         if time_match is None:
             continue
         first_day, last_day, single_day = selector.groups()
+        weekdays: tuple[int, ...]
         if single_day:
             weekdays = (_DAY_NUMBERS[single_day],)
         elif "שבת" in selector.group(0):
@@ -134,9 +130,7 @@ def _has_calendar_window(rule: Mapping[str, Any]) -> bool:
     return any(isinstance(value, str) and any(char.isalnum() for char in value) for value in texts)
 
 
-def _has_explicit_day_night_pair(
-    values: Mapping[str, str], rules: list[dict[str, Any]]
-) -> bool:
+def _has_explicit_day_night_pair(values: Mapping[str, str], rules: list[dict[str, Any]]) -> bool:
     """Recognize explicit weekday day/night billing in combined or split GIS fields."""
     hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
     fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
@@ -148,16 +142,24 @@ def _has_explicit_day_night_pair(
     hour_components = hour_rule.get("source_components")
     fixed_components = fixed_rule.get("source_components")
     if (
-        not isinstance(hour_components, list) or len(hour_components) != 1
+        not isinstance(hour_components, list)
+        or len(hour_components) != 1
         or hour_components[0] not in {"tariff_day_text", "tariff_day_window"}
-        or not isinstance(fixed_components, list) or not fixed_components
+        or not isinstance(fixed_components, list)
+        or not fixed_components
         or len(fixed_components) != len(set(fixed_components))
-        or any(component not in {
-            "tariff_day_text", "tariff_day_window", "tariff_night_text", "tariff_night_window"
-        } for component in fixed_components)
-        or set(hour_rule) - metadata != {
-            "type", "first_hour_agorot", "increment_minutes", "increment_agorot"
-        }
+        or any(
+            component
+            not in {
+                "tariff_day_text",
+                "tariff_day_window",
+                "tariff_night_text",
+                "tariff_night_window",
+            }
+            for component in fixed_components
+        )
+        or set(hour_rule) - metadata
+        != {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
         or set(fixed_rule) - metadata != {"type", "amount_agorot"}
     ):
         return False
@@ -166,9 +168,12 @@ def _has_explicit_day_night_pair(
     increment_amount = hour_rule.get("increment_agorot")
     amount = fixed_rule.get("amount_agorot")
     if (
-        any(not isinstance(value, int) or isinstance(value, bool) or value < 0
-            for value in (first, increment_amount, amount))
-        or not isinstance(increment, int) or isinstance(increment, bool)
+        any(
+            not isinstance(value, int) or isinstance(value, bool) or value < 0
+            for value in (first, increment_amount, amount)
+        )
+        or not isinstance(increment, int)
+        or isinstance(increment, bool)
         or not 1 <= increment <= 60
     ):
         return False
@@ -180,8 +185,12 @@ def _has_explicit_day_night_pair(
     ):
         return False
 
-    day_source = " ".join(values.get(key, "") for key in ("tariff_day_text", "tariff_day_window")).strip()
-    night_source = " ".join(values.get(key, "") for key in ("tariff_night_text", "tariff_night_window")).strip()
+    day_source = " ".join(
+        values.get(key, "") for key in ("tariff_day_text", "tariff_day_window")
+    ).strip()
+    night_source = " ".join(
+        values.get(key, "") for key in ("tariff_night_text", "tariff_night_window")
+    ).strip()
     day_segments = _calendar_schedule_segments(day_source)
     night_segments = _calendar_schedule_segments(night_source)
     if not night_segments and not night_source:
@@ -190,13 +199,24 @@ def _has_explicit_day_night_pair(
         if len(weekday_groups) == 1 and len(day_times) == 2 and "למחרת" in day_source:
             cycle = (6, 0, 1, 2, 3, 4, 5)
             first_day, last_day = next(iter(weekday_groups))
-            first_index, last_index = cycle.index(_DAY_NUMBERS[first_day]), cycle.index(_DAY_NUMBERS[last_day])
+            first_index, last_index = (
+                cycle.index(_DAY_NUMBERS[first_day]),
+                cycle.index(_DAY_NUMBERS[last_day]),
+            )
             weekdays = cycle[first_index : last_index + 1] if first_index <= last_index else ()
             if weekdays:
-                day_start = int(day_times[0].group("start").split(":")[0]) * 60 + int(day_times[0].group("start").split(":")[1])
-                day_end = int(day_times[0].group("end").split(":")[0]) * 60 + int(day_times[0].group("end").split(":")[1])
-                night_start = int(day_times[1].group("start").split(":")[0]) * 60 + int(day_times[1].group("start").split(":")[1])
-                night_end = int(day_times[1].group("end").split(":")[0]) * 60 + int(day_times[1].group("end").split(":")[1])
+                day_start = int(day_times[0].group("start").split(":")[0]) * 60 + int(
+                    day_times[0].group("start").split(":")[1]
+                )
+                day_end = int(day_times[0].group("end").split(":")[0]) * 60 + int(
+                    day_times[0].group("end").split(":")[1]
+                )
+                night_start = int(day_times[1].group("start").split(":")[0]) * 60 + int(
+                    day_times[1].group("start").split(":")[1]
+                )
+                night_end = int(day_times[1].group("end").split(":")[0]) * 60 + int(
+                    day_times[1].group("end").split(":")[1]
+                )
                 if night_start == day_end and night_end == day_start and night_start > night_end:
                     day_segments = [(weekdays, day_start, day_end)]
                     night_segments = [(weekdays, night_start, night_end)]
@@ -285,12 +305,14 @@ def _append_rule(
     window_text: str,
 ) -> None:
     comparable = {
-        key: value for key, value in rule.items()
+        key: value
+        for key, value in rule.items()
         if key not in {"source_component", "window_text", "source_components", "window_texts"}
     }
     for existing in rules:
         existing_comparable = {
-            key: value for key, value in existing.items()
+            key: value
+            for key, value in existing.items()
             if key not in {"source_component", "window_text", "source_components", "window_texts"}
         }
         if existing_comparable != comparable:
@@ -432,9 +454,7 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
 
     notes = " ".join(values[key] for key in _ALL_FIELDS if values[key])
     free_matches = list(_FREE_STAY_RE.finditer(notes))
-    free_minutes = next(
-        (int(match.group(1) or match.group(2)) for match in free_matches), None
-    )
+    free_minutes = next((int(match.group(1) or match.group(2)) for match in free_matches), None)
     if free_minutes is not None:
         rules.append({"type": "free_stay", "minutes": free_minutes})
 
@@ -480,11 +500,15 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
             )
         if has_price_text:
             return NormalizedGISTariff(
-                "ambiguous", tuple(rules), tuple(discounts),
+                "ambiguous",
+                tuple(rules),
+                tuple(discounts),
                 tuple(sorted(missing | {"recognized pricing rule"})),
             )
         return NormalizedGISTariff(
-            "missing", tuple(rules), tuple(discounts),
+            "missing",
+            tuple(rules),
+            tuple(discounts),
             tuple(sorted(missing | {"published pricing amount"})),
         )
 
@@ -496,14 +520,18 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
     if explicit_day_night or bounded_day_entry:
         missing.discard("calendar window interpretation")
         missing.discard("fixed-entry validity")
-    estimated_ready = explicit_day_night or bounded_day_entry or (
-        len(tariff_rules) == 1
-        and tariff_rules[0].get("type") in supported_types
-        and len(free_rules) <= 1
-        and not _has_calendar_window(tariff_rules[0])
-        and (
-            tariff_rules[0].get("type") != "fixed_entry"
-            or isinstance(tariff_rules[0].get("valid_minutes"), int)
+    estimated_ready = (
+        explicit_day_night
+        or bounded_day_entry
+        or (
+            len(tariff_rules) == 1
+            and tariff_rules[0].get("type") in supported_types
+            and len(free_rules) <= 1
+            and not _has_calendar_window(tariff_rules[0])
+            and (
+                tariff_rules[0].get("type") != "fixed_entry"
+                or isinstance(tariff_rules[0].get("valid_minutes"), int)
+            )
         )
     )
     # Parse status describes source-text interpretation, not verification.
@@ -525,7 +553,5 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
 def gis_tariff_source_text(fields: Mapping[str, Any]) -> str:
     """Serialize all tariff-relevant GIS fields with field names and original text."""
     return "\n".join(
-        f"{key}={_text(fields.get(key))}"
-        for key in _ALL_FIELDS
-        if _text(fields.get(key))
+        f"{key}={_text(fields.get(key))}" for key in _ALL_FIELDS if _text(fields.get(key))
     )

@@ -19,7 +19,9 @@ def database_connect_args() -> dict[str, object]:
         connect_args["ssl"] = context
     if settings.DATABASE_PASSWORD_FILE:
         if make_url(settings.DATABASE_URL).password is not None:
-            raise RuntimeError("DATABASE_URL must not contain a password when a password file is configured")
+            raise RuntimeError(
+                "DATABASE_URL must not contain a password when a password file is configured"
+            )
         password = Path(settings.DATABASE_PASSWORD_FILE).read_text(encoding="utf-8").strip()
         if not password:
             raise RuntimeError("database password file is empty")

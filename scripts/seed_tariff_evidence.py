@@ -86,9 +86,20 @@ TARIFF_EVIDENCE: list[dict] = [
             "75%. GIS import timestamp was unavailable in the inspected database observation."
         ),
         "rules": [
-            {"type": "gis_first_hour", "amount_agorot": 1600, "weekdays": [6, 0, 1, 2, 3], "start_local": "07:00", "end_local": "16:00"},
+            {
+                "type": "gis_first_hour",
+                "amount_agorot": 1600,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "07:00",
+                "end_local": "16:00",
+            },
             {"type": "gis_increment", "amount_agorot": 400, "increment_minutes": 15},
-            {"type": "gis_fixed_entry", "amount_agorot": 2400, "start_local": "16:00", "end_local": "07:00"},
+            {
+                "type": "gis_fixed_entry",
+                "amount_agorot": 2400,
+                "start_local": "16:00",
+                "end_local": "07:00",
+            },
             {"type": "free_stay", "minutes": 15},
         ],
         "discount_conditions": [

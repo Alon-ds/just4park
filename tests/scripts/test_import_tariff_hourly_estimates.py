@@ -3,15 +3,14 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import func, select
 
+from scripts import import_tariff_hourly_estimates as importer
 from scripts.import_tariff_hourly_estimates import (
     EstimateBatch,
-    EstimateRecord,
     apply_batch,
     prepare_estimate_batch,
-    retire_batch,
     restore_batch,
+    retire_batch,
 )
-from scripts import import_tariff_hourly_estimates as importer
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
 
@@ -106,7 +105,9 @@ async def test_apply_is_idempotent_and_preserves_verified_tariff(db_session) -> 
 
     assert first.inserted == 1 and second.inserted == 0
     async with session_factory() as check:
-        rows = list((await check.scalars(select(ParkingTariff).where(ParkingTariff.lot_id == lot_id))).all())
+        rows = list(
+            (await check.scalars(select(ParkingTariff).where(ParkingTariff.lot_id == lot_id))).all()
+        )
         assert sum(row.verification_status == "verified" for row in rows) == 1
         estimate = next(row for row in rows if row.source_name == "Manual hourly estimate grid")
         assert estimate.verification_status == "unverified"
@@ -120,11 +121,16 @@ async def test_retire_and_restore_only_affect_the_import_batch(db_session) -> No
     await db_session.commit()
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    session_factory = async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        db_session.bind, class_=AsyncSession, expire_on_commit=False
+    )
     batch = prepare_estimate_batch(_payload(), source_bytes=b"test source", expected_count=1)
     approved_for_test = EstimateBatch(
-        batch_id=batch.batch_id, source_sha256=batch.source_sha256,
-        input_path=batch.input_path, apply_allowed=True, records=batch.records,
+        batch_id=batch.batch_id,
+        source_sha256=batch.source_sha256,
+        input_path=batch.input_path,
+        apply_allowed=True,
+        records=batch.records,
     )
     await apply_batch(approved_for_test, session_factory=session_factory)
 
@@ -139,17 +145,26 @@ async def test_retire_and_restore_only_affect_the_import_batch(db_session) -> No
 async def test_failed_batch_rolls_back_every_estimate(db_session, monkeypatch) -> None:
     lot_ids = ("tlv_12", "tlv_13")
     for lot_id in lot_ids:
-        db_session.add(PublicLot(id=lot_id, source_id=lot_id.removeprefix("tlv_"), name=lot_id, lat=32.0, lon=34.0))
+        db_session.add(
+            PublicLot(
+                id=lot_id, source_id=lot_id.removeprefix("tlv_"), name=lot_id, lat=32.0, lon=34.0
+            )
+        )
     await db_session.commit()
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    session_factory = async_sessionmaker(db_session.bind, class_=AsyncSession, expire_on_commit=False)
+    session_factory = async_sessionmaker(
+        db_session.bind, class_=AsyncSession, expire_on_commit=False
+    )
     payload = _payload()
     payload["records"].append({**payload["records"][0], "lot_id": "tlv_13"})
     batch = prepare_estimate_batch(payload, source_bytes=b"rollback source", expected_count=2)
     approved_for_test = EstimateBatch(
-        batch_id=batch.batch_id, source_sha256=batch.source_sha256,
-        input_path=batch.input_path, apply_allowed=True, records=batch.records,
+        batch_id=batch.batch_id,
+        source_sha256=batch.source_sha256,
+        input_path=batch.input_path,
+        apply_allowed=True,
+        records=batch.records,
     )
     real_upsert = importer.upsert_tariff
     calls = 0

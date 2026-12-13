@@ -528,7 +528,12 @@ async def test_parking_facts_only_does_not_require_duplicate_other_answer(
     assert (await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)).status_code == 200
     saved = await client.put(
         f"/v1/appeals/{aid}/answers",
-        json={"grounds": [], "facts": "התמרור במקום לא היה ברור לי.", "responses": {}, "evidence": ""},
+        json={
+            "grounds": [],
+            "facts": "התמרור במקום לא היה ברור לי.",
+            "responses": {},
+            "evidence": "",
+        },
     )
     assert saved.status_code == 200
     assert saved.json()["review"]["can_draft"] is True
@@ -651,7 +656,11 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
     client: httpx.AsyncClient, fake_extractor: FakeExtractor
 ) -> None:
     aid = (await upload(client)).json()["id"]
-    fields = {**FIELDS_BODY, "violation_reason": "רכיבה על קורקינט בשביל אופניים או במעבר הולכי רגל", "vehicle_plate": None}
+    fields = {
+        **FIELDS_BODY,
+        "violation_reason": "רכיבה על קורקינט בשביל אופניים או במעבר הולכי רגל",
+        "vehicle_plate": None,
+    }
     updated = await client.put(f"/v1/appeals/{aid}/fields", json=fields)
     assert updated.status_code == 200, updated.text
     assert updated.json()["classification"]["kind"] == "scooter_ticket"
@@ -659,7 +668,12 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
     assert updated.json()["autofill_sites"] == ["demo", "municipal"]
     answers = await client.put(
         f"/v1/appeals/{aid}/answers",
-        json={"facts": "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.", "grounds": [], "evidence": "", "responses": {}},
+        json={
+            "facts": "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי.",
+            "grounds": [],
+            "evidence": "",
+            "responses": {},
+        },
     )
     assert answers.status_code == 200, answers.text
     assert answers.json()["review"]["can_draft"] is True
@@ -701,7 +715,11 @@ async def test_synthetic_scooter_draft_has_no_parking_route_or_plate_requirement
     assert authority_autofill.status_code == 409
     payload = {"text_hash": latest["text_hash"], "target": "municipal", "confirm": True}
     assert (await client.post(f"/v1/appeals/{aid}/autofill", json=payload)).status_code == 422
-    pkg = (await client.post(f"/v1/appeals/{aid}/autofill", json={**payload, "notice_type": "fine_decision"})).json()
+    pkg = (
+        await client.post(
+            f"/v1/appeals/{aid}/autofill", json={**payload, "notice_type": "fine_decision"}
+        )
+    ).json()
     assert pkg["draft_id"] == latest["id"] and pkg["adapter"] == "municipal_scooter"
     assert next(f["value"] for f in pkg["fields"] if f["key"] == "letter") == latest["body"]
 
@@ -712,7 +730,11 @@ async def test_legacy_parking_answers_are_archived_not_drafted_for_scooter(
     aid = (await upload(client)).json()["id"]
     assert (await client.put(f"/v1/appeals/{aid}/fields", json=FIELDS_BODY)).status_code == 200
     assert (await client.put(f"/v1/appeals/{aid}/answers", json=ANSWERS_BODY)).status_code == 200
-    scooter_fields = {**FIELDS_BODY, "violation_reason": "רכיבה על קורקינט במדרכה", "vehicle_plate": None}
+    scooter_fields = {
+        **FIELDS_BODY,
+        "violation_reason": "רכיבה על קורקינט במדרכה",
+        "vehicle_plate": None,
+    }
     before = await client.put(f"/v1/appeals/{aid}/fields", json=scooter_fields)
     assert "ground:parking_only" in {q["key"] for q in before.json()["review"]["questions"]}
     facts = "ההבחנה בין שביל האופניים למעבר הולכי הרגל לא הייתה ברורה לי."
@@ -819,16 +841,28 @@ async def test_mocked_ai_revision_versions_draft_and_invalidates_approval(
         observed.update(kwargs)
         return drafting.ValidatedAIDraft(
             body="אבקש לבחון מחדש את נסיבות הדוח כפי שתיארתי בפנייתי.",
-            claims=[], supporting_fact_ids=[], legal_source_ids=[],
-            missing_information=[], conflicts=[], warnings=[],
-            requires_user_confirmation=True, citations=[], input_tokens=100, output_tokens=40,
+            claims=[],
+            supporting_fact_ids=[],
+            legal_source_ids=[],
+            missing_information=[],
+            conflicts=[],
+            warnings=[],
+            requires_user_confirmation=True,
+            citations=[],
+            input_tokens=100,
+            output_tokens=40,
         )
 
     monkeypatch.setattr(drafting, "build_ai_draft", mock_revision)
     url = f"/v1/appeals/{approved['id']}/drafts/revise"
-    response = await client.post(url, json={
-        "action": "shorten", "draft_id": previous["id"], "text_hash": previous["text_hash"],
-    })
+    response = await client.post(
+        url,
+        json={
+            "action": "shorten",
+            "draft_id": previous["id"],
+            "text_hash": previous["text_hash"],
+        },
+    )
     assert response.status_code == 201, response.text
     revised = response.json()["draft"]
     assert observed["revision_action"] == "shorten"
@@ -837,9 +871,16 @@ async def test_mocked_ai_revision_versions_draft_and_invalidates_approval(
     assert not revised["approved"]
     assert revised["generation_metadata"]["provider"] == "bedrock"
     assert revised["generation_metadata"]["prompt_version"] == drafting.LEGAL_PROMPT_VERSION
-    assert (await client.post(url, json={
-        "action": "shorten", "draft_id": previous["id"], "text_hash": previous["text_hash"],
-    })).status_code == 409
+    assert (
+        await client.post(
+            url,
+            json={
+                "action": "shorten",
+                "draft_id": previous["id"],
+                "text_hash": previous["text_hash"],
+            },
+        )
+    ).status_code == 409
 
 
 async def test_bedrock_failure_uses_accurately_labelled_fallback_once(
@@ -934,13 +975,18 @@ async def test_outdated_draft_is_hidden_and_cannot_be_approved_or_edited(
     assert changed.status_code == 200
     assert changed.json()["status"] == "confirmed"
     assert changed.json()["draft"] is None
-    assert (await client.post(
-        f"/v1/appeals/{aid}/approve",
-        json={"draft_id": old["id"], "text_hash": old["text_hash"]},
-    )).status_code == 409
-    assert (await client.put(
-        f"/v1/appeals/{aid}/drafts/current", json={"body": old["body"] + " תיקון."},
-    )).status_code == 409
+    assert (
+        await client.post(
+            f"/v1/appeals/{aid}/approve",
+            json={"draft_id": old["id"], "text_hash": old["text_hash"]},
+        )
+    ).status_code == 409
+    assert (
+        await client.put(
+            f"/v1/appeals/{aid}/drafts/current",
+            json={"body": old["body"] + " תיקון."},
+        )
+    ).status_code == 409
     renewed = await client.post(f"/v1/appeals/{aid}/drafts")
     assert renewed.status_code == 201
     assert renewed.json()["draft"]["version"] == old["version"] + 1

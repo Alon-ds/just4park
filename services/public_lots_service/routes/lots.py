@@ -22,6 +22,7 @@ from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.canonical_identity import collapse_candidate_rows
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
+from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
 from services.public_lots_service.services.ingestion import ingest_lots
 from services.public_lots_service.services.occupancy_provider import (
     STALE_AFTER,
@@ -42,9 +43,8 @@ from services.public_lots_service.services.routing_policy import (
 )
 from services.public_lots_service.services.search_metrics import search_metrics
 from services.public_lots_service.services.search_singleflight import SearchReplay
-from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.public_lots_service.services.smart_fallback import choose_fallback
-from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
+from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
 from services.shared.database import get_session
@@ -87,6 +87,8 @@ def _canonical_city(value: str) -> str:
     if normalized in {"tel aviv", "tel aviv yafo", "תל אביב", "תל אביב יפו"}:
         return DEFAULT_CITY
     return value
+
+
 logger = logging.getLogger(__name__)
 _RouteValue = TypeVar("_RouteValue")
 search_replay = SearchReplay(
@@ -164,7 +166,9 @@ async def ingest(
             return {
                 "lots_upserted": existing_cycle.record_count,
                 "snapshots_created": existing_cycle.snapshot_count,
-                "forecast_bins": int(existing_cycle.payload.get("forecast_bin_count", 0)),
+                "forecast_bins": int(
+                    cast(int, existing_cycle.payload.get("forecast_bin_count", 0))
+                ),
             }
 
     gis_started = time.perf_counter()
@@ -308,7 +312,9 @@ def _search_response_replay_ttl_seconds(response: SearchResponseV2) -> float:
         for item in [*response.recommendations, *response.unknown_price_alternatives]
     ]
     live_readings = [
-        reading for reading in current_readings if reading.source == AvailabilitySource.live
+        reading
+        for reading in current_readings
+        if reading is not None and reading.source == AvailabilitySource.live
     ]
     if not live_readings:
         return settings.SEARCH_V2_REPLAY_TTL_SECONDS
@@ -566,7 +572,9 @@ async def _search_v2_execute(
     # aggregate. It is deliberately kept separate from V1.1 probabilities.
     historical_readings: dict[str, object] = {}
     historical_s3: dict[str, object] = {}
-    long_targets = [(lot_id, target) for lot_id, target in candidate_arrivals.items() if target is not None]
+    long_targets = [
+        (lot_id, target) for lot_id, target in candidate_arrivals.items() if target is not None
+    ]
     if long_targets:
         try:
             for lot_id, target in long_targets:
@@ -864,15 +872,22 @@ async def _search_v2_execute(
                     )
                 ),
             )
-            arrival_prediction = arrival_prediction.model_copy(update={
-                "predicted_status": fallback.status.value if fallback.status != LotStatus.UNKNOWN else "UNKNOWN",
-                "estimate_source": fallback.source,
-                "evidence_timestamp": fallback.evidence_timestamp,
-                "estimate_type": fallback.estimate_type,
-                "research_only": fallback.research_only,
-                "unavailable_reason": fallback.reason or arrival_prediction.unavailable_reason,
-                "limitations": [*arrival_prediction.limitations, "Categorical fallback; no probability is implied."],
-            })
+            arrival_prediction = arrival_prediction.model_copy(
+                update={
+                    "predicted_status": fallback.status.value
+                    if fallback.status != LotStatus.UNKNOWN
+                    else "UNKNOWN",
+                    "estimate_source": fallback.source,
+                    "evidence_timestamp": fallback.evidence_timestamp,
+                    "estimate_type": fallback.estimate_type,
+                    "research_only": fallback.research_only,
+                    "unavailable_reason": fallback.reason or arrival_prediction.unavailable_reason,
+                    "limitations": [
+                        *arrival_prediction.limitations,
+                        "Categorical fallback; no probability is implied.",
+                    ],
+                }
+            )
         return RecommendedLotSchema(
             lot_id=c.lot_id,
             name=lot.name,

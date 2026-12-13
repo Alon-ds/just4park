@@ -35,7 +35,9 @@ def validate_test_database_url(
         raise ValueError("test database host must be loopback")
     if environment == "rds_migration_rehearsal" and not ci:
         if approved_database != _RDS_B14_TEST_DATABASE or database != _RDS_B14_TEST_DATABASE:
-            raise ValueError("B14 destructive tests require explicit approval for their exact database")
+            raise ValueError(
+                "B14 destructive tests require explicit approval for their exact database"
+            )
         if url.port != 55483:
             raise ValueError("B14 destructive tests require their dedicated loopback port")
         if url.username != _RDS_B14_TEST_ROLE:

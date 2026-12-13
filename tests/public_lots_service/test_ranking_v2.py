@@ -261,18 +261,23 @@ def test_validated_favorable_forecast_precedes_unknown():
 def test_validated_unfavorable_forecast_cannot_be_rescued_by_current_available():
     unfavorable = make("forecast-full", availability_probability=0.4)
     current = make("current-open", status=LotStatus.AVAILABLE)
-    assert [x.candidate.lot_id for x in rank([current, unfavorable])] == ["current-open", "forecast-full"]
+    assert [x.candidate.lot_id for x in rank([current, unfavorable])] == [
+        "current-open",
+        "forecast-full",
+    ]
 
 
 def test_stale_available_is_not_in_fresh_available_tier():
     stale = make("stale", status=LotStatus.AVAILABLE, is_stale=True)
     from services.public_lots_service.services.ranking_v2 import availability_tier
+
     assert availability_tier(stale) == 4
 
 
 def test_unfavorable_validated_forecast_has_priority_over_current_status():
     forecast_unavailable = make("forecast", status=LotStatus.FULL, availability_probability=0.4)
     from services.public_lots_service.services.ranking_v2 import availability_tier
+
     assert availability_tier(forecast_unavailable) == 5
 
 

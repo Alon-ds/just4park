@@ -136,17 +136,18 @@ def validate_migration_connection(connection: Connection) -> None:
                             RDS_B14_MIGRATION_REHEARSAL,
                             RDS_B16_TIMESTAMP_REHEARSAL,
                         )
-                    if environment == "appeals_test" and configured_url.database == profile[1]
+                        if environment == "appeals_test" and configured_url.database == profile[1]
                     ),
-                PUBLIC_PARKING_SPRINT11_REHEARSAL[3]
-                if environment == "migration_rehearsal"
-                else RDS_B16_TIMESTAMP_REHEARSAL[3]
-                if environment == "rds_migration_rehearsal" and configured_url.database == RDS_B16_TIMESTAMP_REHEARSAL[1]
-                else RDS_B14_MIGRATION_REHEARSAL[3]
-                if environment == "rds_migration_rehearsal"
-                else "appeals-sprint02-test-postgres-1"
-                if environment == "appeals_test"
-                else "just4park-postgres-1",
+                    PUBLIC_PARKING_SPRINT11_REHEARSAL[3]
+                    if environment == "migration_rehearsal"
+                    else RDS_B16_TIMESTAMP_REHEARSAL[3]
+                    if environment == "rds_migration_rehearsal"
+                    and configured_url.database == RDS_B16_TIMESTAMP_REHEARSAL[1]
+                    else RDS_B14_MIGRATION_REHEARSAL[3]
+                    if environment == "rds_migration_rehearsal"
+                    else "appeals-sprint02-test-postgres-1"
+                    if environment == "appeals_test"
+                    else "just4park-postgres-1",
                 )
             )
         ),

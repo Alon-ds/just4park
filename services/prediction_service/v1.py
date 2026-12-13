@@ -237,14 +237,15 @@ def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, 
     if len({row.available for row in ordered}) < 2:
         return None, "unidentified_constant_series"
     pairs: list[tuple[float, float]] = []
-    for left, right in zip(ordered, ordered[1:]):
+    for left, right in zip(ordered, ordered[1:], strict=False):
         gap = (right.fetched_at - left.fetched_at).total_seconds()
-        if 0 < gap <= 15 * 60:
+        if 0 < gap <= 15 * 60 and left.available is not None and right.available is not None:
             pairs.append((float(left.available), float(right.available)))
     if len(pairs) < 20:
         return None, "unidentified_sparse_series"
-    mean = sum(float(row.available) for row in ordered) / len(ordered)
-    variance = sum((float(row.available) - mean) ** 2 for row in ordered)
+    valid_values = [row.available for row in ordered if row.available is not None]
+    mean = sum(float(bool(value)) for value in valid_values) / len(valid_values)
+    variance = sum((float(bool(value)) - mean) ** 2 for value in valid_values)
     if variance <= 0:
         return None, "unidentified_constant_series"
     rho = sum((x - mean) * (y - mean) for x, y in pairs) / variance
@@ -313,9 +314,13 @@ def estimate_history(
     raw_records = _valid_rows(rows, lot_id, issued_at)
     # Count corrections in the lot's causal data so the audit can report them.
     raw_count = sum(
-        1 for row in rows
-        if row.lot_id == lot_id and row.training_eligible and row.observed_at.tzinfo is not None
-        and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+        1
+        for row in rows
+        if row.lot_id == lot_id
+        and row.training_eligible
+        and row.observed_at.tzinfo is not None
+        and row.fetched_at.tzinfo is not None
+        and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
     )
     records = raw_records
     arrival_local = arrival_at.astimezone(JERUSALEM)
@@ -338,8 +343,8 @@ def estimate_history(
             len(cohort) >= min_rows
             and len(days) >= min_days
             and (
-                _dependence_adjusted_ess(cohort)[0] is None
-                or _dependence_adjusted_ess(cohort)[0] >= min_rows
+                (ess := _dependence_adjusted_ess(cohort)[0]) is None
+                or ess >= min_rows
                 or len(cohort) == 1
             )
         ):
@@ -367,26 +372,42 @@ def estimate_history(
     cohort_map: dict[datetime, Observation] = {}
     for row in rows:
         if (
-            row.lot_id == lot_id and row.training_eligible and row.available is not None
-            and row.status in ELIGIBLE_STATUSES and row.observed_at.tzinfo is not None
-            and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
-            and _eligible_cohort([row], arrival_local, weekday, day_type, level, config.history_time_window_minutes)
+            row.lot_id == lot_id
+            and row.training_eligible
+            and row.available is not None
+            and row.status in ELIGIBLE_STATUSES
+            and row.observed_at.tzinfo is not None
+            and row.fetched_at.tzinfo is not None
+            and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+            and _eligible_cohort(
+                [row], arrival_local, weekday, day_type, level, config.history_time_window_minutes
+            )
         ):
             key = row.observed_at.astimezone(UTC)
             if key not in cohort_map or row.fetched_at > cohort_map[key].fetched_at:
                 cohort_map[key] = row
     cohort = list(cohort_map.values())
     raw_count = sum(
-        1 for row in rows
-        if row.lot_id == lot_id and row.training_eligible and row.available is not None
-        and row.status in ELIGIBLE_STATUSES and row.observed_at.tzinfo is not None
-        and row.fetched_at.tzinfo is not None and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
-        and _eligible_cohort([row], arrival_local, weekday, day_type, level, config.history_time_window_minutes)
+        1
+        for row in rows
+        if row.lot_id == lot_id
+        and row.training_eligible
+        and row.available is not None
+        and row.status in ELIGIBLE_STATUSES
+        and row.observed_at.tzinfo is not None
+        and row.fetched_at.tzinfo is not None
+        and row.observed_at <= row.fetched_at <= issued_at.astimezone(UTC)
+        and _eligible_cohort(
+            [row], arrival_local, weekday, day_type, level, config.history_time_window_minutes
+        )
     )
     positive = sum(row.available is True for row in cohort)
     n = len(cohort)
     ess, dependence_status = _dependence_adjusted_ess(cohort)
-    if dependence_status in {"unidentified_sparse_series", "unidentified_constant_series"} and n == 1:
+    if (
+        dependence_status in {"unidentified_sparse_series", "unidentified_constant_series"}
+        and n == 1
+    ):
         ess = 1.0
         dependence_status = "independent_single_observation"
     probability = None
@@ -411,10 +432,18 @@ def estimate_history(
         limitations=(
             "research-only historical frequency with dependence-adjusted Beta(1,1) smoothing",
             "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
-            *(("temporal dependence is unidentified; probability withheld",) if probability is None else ()),
+            *(
+                ("temporal dependence is unidentified; probability withheld",)
+                if probability is None
+                else ()
+            ),
             *(("broader day/time fallback; not a precise weekday estimate",) if level > 1 else ()),
         ),
-        unavailable_reason=("historical temporal dependence is unidentified or effective sample size is below threshold" if probability is None else None),
+        unavailable_reason=(
+            "historical temporal dependence is unidentified or effective sample size is below threshold"
+            if probability is None
+            else None
+        ),
         dependence_status=dependence_status,
         dependence_method="lag-1 AR(1) design effect within <=15-minute observation sessions",
         correction_rows_collapsed=max(0, raw_count - len(cohort)),
@@ -513,15 +542,24 @@ def estimate_transition(
         limitations = ("broader empirical transition for same current status; research-only",)
     else:
         return TransitionEstimate(
-            None, len(per_lot), len(lot_days), 3, status, horizon_minutes,
+            None,
+            len(per_lot),
+            len(lot_days),
+            3,
+            status,
+            horizon_minutes,
             ("insufficient per-lot transition evidence; cross-lot fallback disabled",),
         )
     target_rows = [target for _, target in pairs]
     ess, dependence_status = _dependence_adjusted_ess(target_rows)
     if ess is None:
         return TransitionEstimate(
-            None, len(pairs), len({c.fetched_at.astimezone(JERUSALEM).date() for c, _ in pairs}),
-            level, status, horizon_minutes,
+            None,
+            len(pairs),
+            len({c.fetched_at.astimezone(JERUSALEM).date() for c, _ in pairs}),
+            level,
+            status,
+            horizon_minutes,
             ("transition temporal dependence is unidentified; probability withheld",),
             effective_sample_size=ess,
             dependence_status=dependence_status,
@@ -603,7 +641,9 @@ def predict_v1(
         limitations.append("zero-horizon result reports current state only; probability withheld")
     elif exact < 10:
         reason = "below supported ten-minute observation resolution"
-        limitations.append("positive sub-ten-minute horizon abstained; no sub-10-minute precision claimed")
+        limitations.append(
+            "positive sub-ten-minute horizon abstained; no sub-10-minute precision claimed"
+        )
     else:
         configured_current_weight = 1.0 - historical_weight(rounded)
         history_weight = 1.0 - configured_current_weight
@@ -623,6 +663,8 @@ def predict_v1(
             and transition.dependence_status == "estimated_ar1"
         )
         if transition_valid:
+            assert transition is not None
+            assert transition.probability is not None
             current_probability = transition.probability
         if transition_valid and configured_current_weight > 0:
             current_weight = configured_current_weight
@@ -789,13 +831,17 @@ class HistoricalParkingModel:
     dataset_sha256: str
     model_version: str
     config: V1Config = DEFAULT_CONFIG
-    observations_by_lot: dict[str, tuple[Observation, ...]] = field(init=False, repr=False, compare=False)
+    observations_by_lot: dict[str, tuple[Observation, ...]] = field(
+        init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         grouped: dict[str, list[Observation]] = {}
         for row in self.observations:
             grouped.setdefault(row.lot_id, []).append(row)
-        object.__setattr__(self, "observations_by_lot", {key: tuple(value) for key, value in grouped.items()})
+        object.__setattr__(
+            self, "observations_by_lot", {key: tuple(value) for key, value in grouped.items()}
+        )
 
     @classmethod
     def create_artifact(
@@ -825,7 +871,10 @@ class HistoricalParkingModel:
     def from_artifact(cls, artifact: dict[str, object]) -> HistoricalParkingModel:
         if artifact.get("format") != "just4park-json-model-v1":
             raise ValueError("unsupported model artifact format")
-        if artifact.get("model_id") != MODEL_ID or artifact.get("model_version") not in {"1.0.0", MODEL_VERSION}:
+        if artifact.get("model_id") != MODEL_ID or artifact.get("model_version") not in {
+            "1.0.0",
+            MODEL_VERSION,
+        }:
             raise ValueError("unsupported model version")
         if artifact.get("feature_schema_version") != FEATURE_SCHEMA_VERSION:
             raise ValueError("incompatible feature schema")

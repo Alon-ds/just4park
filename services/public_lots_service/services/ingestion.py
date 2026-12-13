@@ -125,10 +125,7 @@ async def ingest_lots(
             "fetched_at": now.astimezone(UTC).isoformat(),
             "forecast_bin_count": stats,
             "source": "tel_aviv_gis_layer_970",
-            "records": [
-                {**asdict(raw), "status": raw.status.value}
-                for raw in raws
-            ],
+            "records": [{**asdict(raw), "status": raw.status.value} for raw in raws],
         }
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         await session.execute(

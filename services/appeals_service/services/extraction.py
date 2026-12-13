@@ -300,13 +300,20 @@ Rules:
         )
 
     def _guarded_invoke(
-        self, media_block: dict[str, Any], prompt: str, content_type: str,
-        data: bytes, client: Any,
+        self,
+        media_block: dict[str, Any],
+        prompt: str,
+        content_type: str,
+        data: bytes,
+        client: Any,
     ) -> dict[str, Any]:
         bedrock_budget.assert_enabled(settings=settings, model_id=self._model)
         counted = count_mantle_multimodal_tokens(
-            region=settings.AWS_REGION, model_id=self._model,
-            content_type=content_type, data=data, prompt=prompt,
+            region=settings.AWS_REGION,
+            model_id=self._model,
+            content_type=content_type,
+            data=data,
+            prompt=prompt,
         )
         reservation = bedrock_budget.reserve(
             input_tokens=counted + max(64, counted // 10),
@@ -317,7 +324,10 @@ Rules:
         return self._invoke(media_block, prompt, client, reservation)
 
     def _invoke(
-        self, media_block: dict[str, Any], prompt: str, client: Any | None = None,
+        self,
+        media_block: dict[str, Any],
+        prompt: str,
+        client: Any | None = None,
         reservation: Reservation | None = None,
     ) -> dict[str, Any]:
         import json
@@ -335,8 +345,10 @@ Rules:
         if reservation is not None:
             usage = response.get("usage") or {}
             bedrock_budget.reconcile(
-                reservation, settings=settings,
-                input_tokens=usage.get("inputTokens"), output_tokens=usage.get("outputTokens"),
+                reservation,
+                settings=settings,
+                input_tokens=usage.get("inputTokens"),
+                output_tokens=usage.get("outputTokens"),
             )
 
         content = response.get("output", {}).get("message", {}).get("content", [])
@@ -442,9 +454,11 @@ def _validate(
         digits = re.sub(r"[\s-]", "", value)
         if not re.fullmatch(r"\d{9}", digits):
             return value, min(conf, 0.3), "invalid_id"
-        checksum = sum((int(digit) * (1 if index % 2 == 0 else 2)) // 10 +
-                       (int(digit) * (1 if index % 2 == 0 else 2)) % 10
-                       for index, digit in enumerate(digits))
+        checksum = sum(
+            (int(digit) * (1 if index % 2 == 0 else 2)) // 10
+            + (int(digit) * (1 if index % 2 == 0 else 2)) % 10
+            for index, digit in enumerate(digits)
+        )
         if checksum % 10:
             return digits, min(conf, 0.3), "invalid_id"
         return digits, conf, None
