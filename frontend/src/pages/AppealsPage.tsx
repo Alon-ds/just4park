@@ -965,6 +965,15 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const routeUrl = isParking
     ? "https://parking.tel-aviv.gov.il/ParkingReports?reportType=cancel"
     : "https://www5.tel-aviv.gov.il/TlvFormCollection/TlvAgds/AgdshRequest/Default.aspx";
+  const target = isParking ? "authority" : "municipal";
+  const unmetRequirements = [
+    ...(busy ? ["המערכת מעבדת בקשה קודמת"] : []),
+    ...(bridgePolling ? ["המילוי הקודם עדיין מתבצע בחלון העירייה"] : []),
+    ...(bridgeReady !== true ? [offline ? "גשר המילוי אינו זמין במחשב" : "בודק זמינות גשר המילוי"] : []),
+    ...(!consent ? ["יש לאשר העברת פרטי הדוח המאושרים"] : []),
+    ...(isMunicipal && !notice ? ["יש לבחור את סוג ההודעה המודפס בדוח"] : []),
+    ...(!appeal.autofill_sites.includes(target) ? ["מסלול המילוי אינו מאומת עבור סוג הדוח הזה"] : []),
+  ];
 
   useEffect(() => {
     if (!isParking && !isMunicipal) return;
@@ -1102,7 +1111,11 @@ function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
         <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         {t.consent}
       </label>}
-      {bridgeReady && !consent && <p>נדרש אישור להעברת פרטי הדוח לפני המילוי.</p>}
+      {(isParking || isMunicipal) && <div className="warning" role="status" aria-live="polite">
+        <strong>דרישות למילוי אוטומטי</strong>
+        {unmetRequirements.length > 0 ? <ul>{unmetRequirements.map((item) => <li key={item}>{item}</li>)}</ul> : <p>כל הדרישות מולאו. אפשר לפתוח את חלון העירייה.</p>}
+        {!appeal.fields.applicant_id_number?.value && <p>מספר מזהה מאומת אינו זמין. אפשר להמשיך במילוי החלקי; יש להשלים את הזיהוי ידנית באתר העירייה.</p>}
+      </div>}
       {(isParking || isMunicipal) && <button
         type="button"
         disabled={busy || bridgePolling || !consent || (isMunicipal && !notice) || bridgeReady !== true || !appeal.autofill_sites.includes(isParking ? "authority" : "municipal")}
