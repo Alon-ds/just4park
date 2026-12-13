@@ -308,6 +308,19 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
   useEffect(() => { if (fieldsConfirmed) setEditFields(false); }, [fieldsConfirmed, appeal.id]);
   useEffect(() => { setStage(completedStage); }, [appeal.id, appeal.status, appeal.draft?.id, completedStage]);
   const stages = ["פרטי הדוח", "נסיבות המקרה", "נוסח הערעור", "הגשה לעירייה"];
+  const extractionProblem = Object.values(appeal.fields)
+    .map((field) => field.problem)
+    .find((problem): problem is string => Boolean(problem));
+  const extractionReason: Record<string, string> = {
+    extraction_disabled: "קריאת הדוח האוטומטית כבויה כרגע בהגדרת השירות. אפשר להמשיך בהזנה ידנית.",
+    provider_misconfigured: "ספק קריאת הדוח אינו מוגדר כראוי. אפשר להמשיך בהזנה ידנית.",
+    credentials_missing: "פרטי הגישה לספק קריאת הדוח חסרים. אפשר להמשיך בהזנה ידנית.",
+    credentials_expired: "פרטי הגישה לספק קריאת הדוח פגו. אפשר להמשיך בהזנה ידנית.",
+    access_denied: "לשירות אין הרשאת קריאת דוחות. אפשר להמשיך בהזנה ידנית.",
+    provider_timeout: "ספק קריאת הדוח לא השיב בזמן. אפשר לנסות שוב או להזין ידנית.",
+    rate_limited: "ספק קריאת הדוח הגביל את הבקשה. אפשר לנסות שוב מאוחר יותר.",
+    extraction_failed: "קריאת הדוח נכשלה. אפשר לנסות שוב או להזין ידנית.",
+  };
   return (
     <>
       <div className="row">
@@ -318,7 +331,7 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
       </div>
       {!appeal.extraction_ok && appeal.status === "uploaded" && (
         <div className="note stack">
-          <span>{t.extractionFailed}</span>
+          <span>{extractionReason[extractionProblem ?? ""] ?? t.extractionFailed}</span>
           <button
             type="button"
             disabled={busy}

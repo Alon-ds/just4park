@@ -99,7 +99,9 @@ test("saved locations and routines stay with their account across switching", as
   await page.goto("/routines");
   await expect(page.getByText(`place-${run}`).first()).toBeVisible();
   await expect(page.getByText(`routine-${run}`).first()).toBeVisible();
-  await page.getByRole("button", { name: he.nav.logout }).click();
+  const profileMenu = page.getByLabel("תפריט פרופיל");
+  if (await profileMenu.isVisible()) await profileMenu.click();
+  await page.getByRole("menuitem", { name: he.nav.logout }).or(page.locator(".userbox").getByRole("button", { name: he.nav.logout })).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/login/);
 
   await signIn(page, mail("b"));

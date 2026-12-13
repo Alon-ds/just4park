@@ -3,7 +3,7 @@ import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
 import type { RecommendedLot } from "../api/services";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
-import { compactMinutes, formatParkingPrice } from "../lib/parkingPresentation";
+import { compactMinutes, formatParkingPrice, formatParkingPriceShort } from "../lib/parkingPresentation";
 import { forecastStatusLabel } from "../lib/forecastStatus";
 
 function formatTime(iso: string | null): string {
@@ -58,6 +58,9 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
   const [showTariffs, setShowTariffs] = useState(false);
   const prediction = lot.arrival_prediction;
   const forecastStatus = forecastStatusLabel(lot);
+  const arrivalTier = forecastStatus !== he.lot.predictionUnavailable
+    ? prediction?.predicted_status ?? "UNKNOWN"
+    : "UNKNOWN";
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(
     currentOccupancy.tier,
@@ -84,66 +87,54 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       onClick={onSelect}
       style={{ cursor: onSelect ? "pointer" : undefined }}
     >
-      <header className="card-head">
+      <header className="card-head lot-head">
         {rank !== undefined && <span className="rank-badge">{rank}</span>}
         <h3>{lot.name}</h3>
+        <span className="lot-price" aria-hidden="true" data-label={formatParkingPriceShort(lot)} />
       </header>
 
-      <section className="forecast-primary" aria-label={he.lot.futureAvailability}>
-        <div className="forecast-primary-head">
-          <strong>{he.lot.futureAvailability}</strong>
-          <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
-          <span className="forecast-value">{forecastStatus}</span>
-        </div>
-      </section>
+      <div className="avail-rail">
+        <section className="current-occupancy avail-pill" data-testid="current-occupancy" data-tier={currentOccupancy.tier} aria-label={he.lot.currentOccupancy}>
+          <span className="avail-dot" aria-hidden="true" />
+          <strong>{he.lot.currentOccupancy}: {currentStatus}</strong>
+          {currentOccupancy.source === "live" && currentOccupancy.is_stale && (
+            <p className="warning small" role="alert">
+              <strong>&#x26A0; {he.lot.stale}</strong>{" "}
+              {he.lot.staleDetail(currentOccupancy.freshness_minutes)}
+            </p>
+          )}
+        </section>
+        <span className="avail-arrow" aria-hidden="true">&#x2190;</span>
+        <section className="forecast-primary avail-pill is-arrival" data-tier={arrivalTier} aria-label={he.lot.futureAvailability}>
+          <span className="avail-dot" aria-hidden="true" />
+          <div className="forecast-primary-head">
+            <strong>{he.lot.futureAvailability}</strong>
+            <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
+            <span className="forecast-value">{forecastStatus}</span>
+          </div>
+        </section>
+      </div>
+      {currentOccupancy.source !== "live" && <p className="sr-only">{currentStatus}</p>}
 
-      <dl className="facts">
-        <dt>{he.lot.totalCost}</dt>
-        <dd className="price">{formatParkingPrice(lot)}</dd>
-        <dt>{he.lot.drivingDuration}</dt>
+      <dl className="facts lot-facts">
+        <dt className="sr-only">{he.lot.totalCost}</dt>
+        <dd className="price sr-only">{formatParkingPrice(lot)}</dd>
+        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg>{he.lot.drivingDuration}</dt>
         <dd>{lot.driving.status === "exact" ? compactMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
-        <dt>{he.lot.walkingDuration}</dt>
+        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-7 3 3v5M8 12l3-4 3 2 3 1"/></svg>{he.lot.walkingDuration}</dt>
         <dd>{lot.walking.status === "exact" ? compactMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
       </dl>
 
-      <details className="parking-details">
-        <summary>פרטי חניה</summary>
-        <div className="details-grid">
-          {lot.address && <><span>{he.lot.address}</span><strong>{lot.address}</strong></>}
-          <span>{he.lot.walkingDistance}</span><strong>{lot.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(lot.walking.distance_meters)} ${he.common.meters}`}</strong>
-          <span>{he.lot.parkingArrival}</span><strong dir="ltr">{formatTime(lot.parking_arrival_at)}</strong>
-          {formatDuration(actualDurationMinutes) && <><span>{he.lot.parkingDuration}</span><strong>{formatDuration(actualDurationMinutes)}</strong></>}
-          {!fixedExitAt && durationMinutes !== undefined && (
-            <label className="pricing-duration-control" onClick={(event) => event.stopPropagation()}>
-              <span>{he.lot.parkingDuration} לתמחור</span>
-              <input
-                type="number"
-                min="15"
-                max="1440"
-                step="15"
-                value={durationMinutes}
-                aria-label={`${he.lot.parkingDuration} לתמחור`}
-                onChange={(event) => onDurationChange?.(Number(event.target.value))}
-              />
-            </label>
-          )}
-          {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
-          <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
-        </div>
-      </details>
-
-      <section className="current-occupancy" data-testid="current-occupancy" aria-label={he.lot.currentOccupancy}>
-        <strong>{he.lot.currentOccupancy}: {currentStatus}</strong>
-        {currentOccupancy.source === "live" && currentOccupancy.is_stale && (
-          <p className="warning" role="alert">
-            <strong>&#x26A0; {he.lot.stale}</strong>{" "}
-            {he.lot.staleDetail(currentOccupancy.freshness_minutes)}
-          </p>
-        )}
-        {currentOccupancy.source !== "live" && <p className="note">{currentStatus}</p>}
-      </section>
-
-      <div className="booking-actions">
+      <div className="booking-actions lot-actions">
+        <a
+          className="btn lot-navigate"
+          href={navigateUrl(lot.lat, lot.lon)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {he.lot.navigateLot}
+        </a>
         {lot.walking.status === "exact" && lot.walking.geometry && lot.walking.geometry.length > 1 && onShowWalkingRoute && (
           <button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); onShowWalkingRoute(); }}>
             {he.lot.walkingRoute}
@@ -186,22 +177,40 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
         )}
         <button
           type="button"
-          className="secondary"
+          className="link lot-tariffs-toggle"
+          aria-expanded={showTariffs}
           onClick={(e) => { e.stopPropagation(); setShowTariffs((v) => !v); }}
         >
           {he.lot.showTariffs}
         </button>
-        <a
-          className="btn secondary"
-          href={navigateUrl(lot.lat, lot.lon)}
-          target="_blank"
-          rel="noreferrer"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {he.lot.navigateLot}
-        </a>
       </div>
 
+
+      <details className="parking-details">
+        <summary>פרטי חניה</summary>
+        <div className="details-grid">
+          {lot.address && <><span>{he.lot.address}</span><strong>{lot.address}</strong></>}
+          <span>{he.lot.walkingDistance}</span><strong>{lot.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(lot.walking.distance_meters)} ${he.common.meters}`}</strong>
+          <span>{he.lot.parkingArrival}</span><strong dir="ltr">{formatTime(lot.parking_arrival_at)}</strong>
+          {formatDuration(actualDurationMinutes) && <><span>{he.lot.parkingDuration}</span><strong>{formatDuration(actualDurationMinutes)}</strong></>}
+          {!fixedExitAt && durationMinutes !== undefined && (
+            <label className="pricing-duration-control" onClick={(event) => event.stopPropagation()}>
+              <span>{he.lot.parkingDuration} לתמחור</span>
+              <input
+                type="number"
+                min="15"
+                max="1440"
+                step="15"
+                value={durationMinutes}
+                aria-label={`${he.lot.parkingDuration} לתמחור`}
+                onChange={(event) => onDurationChange?.(Number(event.target.value))}
+              />
+            </label>
+          )}
+          {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
+          <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
+        </div>
+      </details>
       {showTariffs && (
         <div className="note muted small" role="note">
           {lot.price.tariff_source ? (
