@@ -1,0 +1,229 @@
+/* Appeals page — visual layer only. Concept: "the ticket on the desk".
+   The parking ticket is a paper slip; the appeal is built on top of it.
+   All rules are scoped to .appeals-page so nothing else changes. */
+
+.appeals-page {
+  --ap-ink: #14283A;
+  --ap-navy: #193E58;
+  --ap-paper: #FBFAF6;
+  --ap-desk: #EEF1EF;
+  --ap-amber: #E8A317;
+  --ap-amber-soft: #FFF3D6;
+  --ap-line: #D9DED9;
+  max-width: 1120px;
+  position: relative;
+  padding: 2rem clamp(1rem, 3vw, 2.25rem) 3rem;
+  margin-block: 1rem 2rem;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(25, 62, 88, .07) 1px, transparent 0) 0 0 / 18px 18px,
+    var(--ap-desk);
+  border-radius: 28px;
+  gap: 1.25rem;
+}
+
+/* Headline: large, heavy, with an amber kerb-stripe beneath it */
+.appeals-page > h1 {
+  font-size: clamp(2rem, 4.5vw, 3.1rem);
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1.05;
+  color: var(--ap-ink);
+  margin: 0;
+  padding-bottom: 1rem;
+  position: relative;
+}
+.appeals-page > h1::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 0;
+  width: 7.5rem;
+  height: 8px;
+  border-radius: 2px;
+  background: repeating-linear-gradient(-45deg, var(--ap-amber) 0 10px, var(--ap-ink) 10px 20px);
+}
+
+/* Disclaimer: compact note, not a shouting banner */
+.appeals-page > p.warning[role="note"] {
+  background: transparent;
+  border: 0;
+  border-inline-start: 3px solid var(--ap-amber);
+  border-radius: 0;
+  padding: .15rem .9rem;
+  color: #5b4a22;
+  font-size: var(--text-label);
+  max-width: 70ch;
+}
+
+.appeals-page > p.muted { font-size: 1.1rem; color: #47586a; max-width: 62ch; margin: 0; }
+
+/* Cards become paper slips */
+.appeals-page .card {
+  background: var(--ap-paper);
+  border: 1px solid var(--ap-line);
+  border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(20, 40, 58, .04), 0 14px 30px -18px rgba(20, 40, 58, .35);
+  padding: clamp(1.1rem, 2.5vw, 1.75rem);
+}
+.appeals-page .card h2,
+.appeals-page .card h3 { color: var(--ap-ink); font-weight: 750; letter-spacing: -.01em; }
+
+/* Upload form: a big drop slip with a perforated top edge */
+.appeals-page > form.card {
+  position: relative;
+  border-top: 0;
+  padding-top: 2rem;
+}
+.appeals-page > form.card::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 10px;
+  background: radial-gradient(circle at 7px -2px, var(--ap-desk) 5px, var(--ap-paper) 5.5px) 0 0 / 14px 10px repeat-x;
+  border-radius: 6px 6px 0 0;
+}
+.appeals-page > form.card input[type="file"] {
+  width: 100%;
+  padding: 2.25rem 1rem;
+  border: 2px dashed #9fb0bd;
+  border-radius: 10px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.appeals-page > form.card input[type="file"]:hover,
+.appeals-page > form.card input[type="file"]:focus-visible {
+  border-color: var(--ap-navy);
+  background: #f3f7f9;
+}
+.appeals-page > form.card input[type="file"]::file-selector-button {
+  background: var(--ap-ink);
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  padding: .6rem 1.1rem;
+  margin-inline-end: 1rem;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Primary buttons: solid ink, firm */
+.appeals-page button:not(.link):not(.secondary):not(.danger) {
+  background: var(--ap-ink);
+  border-color: var(--ap-ink);
+  color: #fff;
+  font-weight: 650;
+  border-radius: 10px;
+}
+.appeals-page button:not(.link):not(.secondary):not(.danger):hover:not(:disabled) { background: var(--ap-navy); }
+.appeals-page button.secondary { border-radius: 10px; border-color: #b8c3cc; background: #fff; color: var(--ap-ink); }
+
+/* Appeal list rows */
+.appeals-page [data-testid="appeal-row"] {
+  border-bottom: 1px dashed var(--ap-line);
+  padding-block: .8rem;
+}
+.appeals-page [data-testid="appeal-row"]:last-child { border-bottom: 0; }
+
+/* Progress: a road with four stops */
+.appeals-page .appeals-progress {
+  gap: 0;
+  position: relative;
+  background: var(--ap-ink);
+  border-radius: 14px;
+  padding: .55rem;
+}
+.appeals-page .appeals-progress button {
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  color: #a9b9c6;
+  padding: .7rem .8rem;
+  font-weight: 600;
+  transition: background .2s, color .2s;
+}
+.appeals-page .appeals-progress button + button { border-inline-start: 1px dashed rgba(255, 255, 255, .18); border-radius: 0; }
+.appeals-page .appeals-progress button.active {
+  background: var(--ap-amber);
+  color: var(--ap-ink);
+  border-radius: 9px;
+  box-shadow: 0 6px 16px -6px rgba(232, 163, 23, .7);
+}
+.appeals-page .appeals-progress button.active + button { border-inline-start-color: transparent; }
+.appeals-page .appeals-progress button span {
+  background: rgba(255, 255, 255, .12);
+  color: #fff;
+  font-weight: 800;
+}
+.appeals-page .appeals-progress button.active span { background: var(--ap-ink); color: var(--ap-amber); }
+.appeals-page .appeals-progress button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Sidebar: the original ticket stub, pinned beside the work */
+.appeals-page .appeals-sidebar {
+  position: sticky;
+  top: 1rem;
+  background: #FFFDF2;
+  border: 0;
+  border-radius: 4px;
+  padding: 1.4rem 1.2rem 1.2rem;
+  box-shadow: 0 18px 30px -20px rgba(20, 40, 58, .55);
+  transform: rotate(-.6deg);
+  border-top: 6px solid var(--ap-amber);
+}
+.appeals-page .appeals-sidebar::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -9px;
+  height: 10px;
+  background: radial-gradient(circle at 7px 11px, var(--ap-desk) 5px, #FFFDF2 5.5px) 0 0 / 14px 10px repeat-x;
+}
+.appeals-page .appeals-ticket-summary div { border-bottom: 1px dashed #e4dcc0; grid-template-columns: 6.5rem minmax(0, 1fr); }
+.appeals-page .appeals-ticket-summary dt { font-size: var(--text-caption); color: #7a6d4b; }
+.appeals-page .appeals-ticket-summary dd { font-weight: 650; color: var(--ap-ink); font-variant-numeric: tabular-nums; }
+
+/* Fields disclosure */
+.appeals-page .appeals-fields { border-top: 1px dashed var(--ap-line); }
+.appeals-page .appeals-fields summary { color: var(--ap-navy); }
+
+/* Inputs on paper */
+.appeals-page input:not([type="file"]):not([type="checkbox"]):not([type="radio"]),
+.appeals-page select,
+.appeals-page textarea {
+  background: #fff;
+  border-color: #cfd6dc;
+  border-radius: 8px;
+}
+.appeals-page input:focus-visible,
+.appeals-page select:focus-visible,
+.appeals-page textarea:focus-visible {
+  outline: 3px solid rgba(232, 163, 23, .45);
+  outline-offset: 1px;
+  border-color: var(--ap-navy);
+}
+.appeals-page textarea.letter {
+  font-family: "Frank Ruhl Libre", "David", "Times New Roman", serif;
+  font-size: 1.05rem;
+  line-height: 1.8;
+  background: repeating-linear-gradient(#fff 0 calc(1.8em - 1px), #e7ecef calc(1.8em - 1px) 1.8em);
+  background-attachment: local;
+}
+
+/* One orchestrated moment: the slip lands on the desk */
+@media (prefers-reduced-motion: no-preference) {
+  .appeals-page > form.card,
+  .appeals-page .appeals-layout { animation: ap-land .45s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes ap-land {
+  from { opacity: 0; transform: translateY(14px) rotate(.4deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (max-width: 760px) {
+  .appeals-page { border-radius: 0; margin-inline: -1rem; padding-top: 1.5rem; }
+  .appeals-page .appeals-sidebar { position: static; transform: none; }
+  .appeals-page .appeals-progress { padding: .35rem; }
+  .appeals-page .appeals-progress button { padding: .45rem .25rem; }
+}
