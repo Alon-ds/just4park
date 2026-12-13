@@ -787,25 +787,19 @@ export function SearchPage() {
               placeholder={he.search.addressPlaceholder}
             />
           </label>
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => startMapSelection("destination")}>
+          <div className="dest-tools">
+            <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
               {he.search.chooseDestinationOnMap}
             </button>
             <button
               type="button"
-              className="secondary"
+              className="tool-btn"
               onClick={swapOriginDest}
               disabled={!confirmedDest}
               aria-label={he.search.swapOriginDest}
               title={he.search.swapOriginDest}
             >
               &#x21C5;
-            </button>
-          </div>
-          {/* ETA calculation */}
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => void calculateArrival()} disabled={routeBusy}>
-              {routeBusy ? he.common.loading : he.search.calculateArrival}
             </button>
           </div>
           {routeError && <p className="error" role="status">{routeError}</p>}
@@ -874,6 +868,12 @@ export function SearchPage() {
               }));
             }}
           />
+          {/* Arrival is recalculated automatically; this is a manual refresh. */}
+          <div className="dest-tools">
+            <button type="button" className="tool-btn" onClick={() => void calculateArrival()} disabled={routeBusy}>
+              {routeBusy ? he.common.loading : he.search.calculateArrival}
+            </button>
+          </div>
           {/* Radius */}
           <div className="radius-field">
             <div className="radius-header">
@@ -893,11 +893,8 @@ export function SearchPage() {
               }}
             />
           </div>
-          <button type="submit" disabled={busy || !confirmedDest}>
+          <button type="submit" className="search-submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
-          </button>
-          <button type="button" className="secondary" onClick={resetFilters}>
-            {he.search.resetFilters}
           </button>
           {!confirmedDest && !busy && (
             <p className="muted small">{he.search.destinationRequired}</p>
@@ -952,13 +949,14 @@ export function SearchPage() {
             if (mapPinTarget) setPendingPin({ lat, lon });
           }}
         />
-        <ul className="legend" aria-label={he.search.mapRegionLabel}>
+        <ul className="legend map-legend" aria-label={he.search.legendLabel}>
           {(
             [
               ["AVAILABLE", he.search.legend.available],
               ["LIMITED", he.search.legend.limited],
               ["FULL", he.search.legend.full],
               ["UNKNOWN", he.search.legend.unknown],
+              ["CLOSED", he.search.legend.closed],
               ["PRIVATE", he.search.legend.private],
             ] as const
           ).map(([k, label]) => (
@@ -978,7 +976,7 @@ export function SearchPage() {
           )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <div className="row results-head" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <h2>{he.search.topLotsHeading}</h2>
                 {results.recommendations.length > 1 && (
                   <div className="row" style={{ gap: ".4rem" }}>

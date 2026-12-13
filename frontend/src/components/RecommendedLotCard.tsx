@@ -119,9 +119,9 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       <dl className="facts lot-facts">
         <dt className="sr-only">{he.lot.totalCost}</dt>
         <dd className="price sr-only">{formatParkingPrice(lot)}</dd>
-        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg>{he.lot.drivingDuration}</dt>
+        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg><span className="sr-only">{he.lot.drivingDuration}</span></dt>
         <dd>{lot.driving.status === "exact" ? compactMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
-        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-7 3 3v5M8 12l3-4 3 2 3 1"/></svg>{he.lot.walkingDuration}</dt>
+        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-7 3 3v5M8 12l3-4 3 2 3 1"/></svg><span className="sr-only">{he.lot.walkingDuration}</span></dt>
         <dd>{lot.walking.status === "exact" ? compactMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
       </dl>
 
