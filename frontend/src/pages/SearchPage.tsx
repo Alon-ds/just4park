@@ -536,6 +536,30 @@ export function SearchPage() {
     }
   }
 
+  function updatePricingDuration(minutes: number) {
+    const nextMinutes = Math.min(1440, Math.max(15, Math.round(minutes / 15) * 15));
+    const nextExitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, nextMinutes);
+    setForm((current) => ({
+      ...current,
+      durationMinutes: nextMinutes,
+      exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(current.arrivalAt, nextMinutes),
+    }));
+    if (confirmedDest && results) {
+      void runSearch(
+        confirmedDest,
+        form.departureAt,
+        form.arrivalAt,
+        nextExitAt,
+        form.parkingKind,
+        origin,
+        form.exitTimeFixed,
+        arrivalConfirmed,
+        form.arrivalIsManual,
+        { ...form, durationMinutes: nextMinutes, exitAt: nextExitAt },
+      );
+    }
+  }
+
   // The driver declares they arrive when they leave: apply it and search right away.
   function searchWithDepartureAsArrival() {
     if (!confirmedDest || mapPinTarget !== null) {
@@ -850,25 +874,6 @@ export function SearchPage() {
               }));
             }}
           />
-          {/* Parking type */}
-          <fieldset>
-            <legend>{he.search.parkingKind}</legend>
-            {(["public", "private", "both"] as ParkingKind[]).map((kind) => (
-              <label key={kind} className="inline">
-                <input
-                  type="radio"
-                  name="parkingKind"
-                  value={kind}
-                  checked={form.parkingKind === kind}
-                  onChange={() => {
-                    invalidatePendingSearch();
-                    setForm((f) => ({ ...f, parkingKind: kind }));
-                  }}
-                />
-                {he.parkingKind[kind]}
-              </label>
-            ))}
-          </fieldset>
           {/* Radius */}
           <div className="radius-field">
             <div className="radius-header">
@@ -888,22 +893,6 @@ export function SearchPage() {
               }}
             />
           </div>
-          {/* Budget */}
-          <label>
-            {he.search.maxWalkingDistance}
-            <select
-              value={form.maxWalkingDistanceM ?? ""}
-              onChange={(e) => {
-                invalidatePendingSearch();
-                setForm((f) => ({ ...f, maxWalkingDistanceM: e.target.value ? Number(e.target.value) : null }));
-              }}
-            >
-              <option value="">{he.search.noLimit}</option>
-              {[250, 500, 800, 1200, 2000].map((meters) => (
-                <option key={meters} value={meters}>{meters} {he.common.meters}</option>
-              ))}
-            </select>
-          </label>
           <button type="submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
           </button>
@@ -936,7 +925,6 @@ export function SearchPage() {
           <details className="mobile-filter-sheet">
             <summary>סינון מתקדם</summary>
             <div className="mobile-filter-content">
-              <span>משך חניה: {form.durationMinutes} דקות</span>
               <span>רדיוס חיפוש: {form.radiusM} מטר</span>
               <button type="button" className="secondary" onClick={resetFilters}>{he.search.resetFilters}</button>
             </div>
@@ -1025,6 +1013,7 @@ export function SearchPage() {
                     key={r.lot_id}
                     lot={r}
                     durationMinutes={results.durationMinutes}
+                    onDurationChange={updatePricingDuration}
                     fixedExitAt={results.fixedExitAt}
                     rank={i + 1}
                     selected={selected === `lot:${r.lot_id}`}
@@ -1063,6 +1052,7 @@ export function SearchPage() {
                     key={lot.lot_id}
                     lot={lot}
                     durationMinutes={results.durationMinutes}
+                    onDurationChange={updatePricingDuration}
                     fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}

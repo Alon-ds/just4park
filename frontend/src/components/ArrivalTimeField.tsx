@@ -42,6 +42,10 @@ export function ArrivalTimeField({
   // the parking details surface after results are available.
   void durationMinutes;
   void onDurationChange;
+  void exitTimeFixed;
+  void exitAt;
+  void onExitChange;
+  void onExitTimeModeChange;
   const drivingMins = etaSeconds != null ? Math.ceil(etaSeconds / 60) : null;
   const sourceLabel = etaSource === "amazon_location_routes_v2" || etaSource === "amazon_location_routes"
     ? he.arrivalTime.sourceAmazon
@@ -97,41 +101,8 @@ export function ArrivalTimeField({
         </div>
       )}
 
-      <div className="row" style={{ alignItems: "center", gap: "0.75rem" }}>
-        <label style={{ flex: "0 0 auto" }}>
-          <input
-            type="radio"
-            name="exitTimeMode"
-            checked={!exitTimeFixed}
-            onChange={() => onExitTimeModeChange(false)}
-          />
-          {" "}{he.search.useDuration}
-        </label>
-        <label style={{ flex: "0 0 auto" }}>
-          <input
-            type="radio"
-            name="exitTimeMode"
-            checked={exitTimeFixed}
-            onChange={() => onExitTimeModeChange(true)}
-          />
-          {" "}{he.search.useFixedExit}
-        </label>
-      </div>
-
-      {exitTimeFixed ? (
-        <label>
-          <span>{he.search.fixedExitTime}</span>
-          <input
-            type="datetime-local"
-            value={exitAt}
-            aria-invalid={!!(exitAt && arrivalAt && exitAt <= arrivalAt) || undefined}
-            onChange={(e) => onExitChange(e.target.value)}
-          />
-          {exitAt && arrivalAt && exitAt <= arrivalAt && (
-            <span className="error-inline">{he.search.exitTimeBeforeArrival}</span>
-          )}
-        </label>
-      ) : null}
+      {/* Exit time and duration remain internal pricing inputs. They are edited
+          only inside parking pricing details after results are available. */}
     </div>
   );
 }
