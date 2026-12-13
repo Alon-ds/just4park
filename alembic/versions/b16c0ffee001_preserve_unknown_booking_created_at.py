@@ -5,8 +5,10 @@ observed booking creation events. Keep their prior values in a private rollback
 table so downgrade can restore them exactly. No booking rows are removed.
 """
 
-import sqlalchemy as sa
 import uuid
+
+import sqlalchemy as sa
+
 from alembic import op
 
 revision = "b16c0ffee001"
@@ -28,7 +30,15 @@ def upgrade() -> None:
         {"ids": list(_HISTORICAL_UUIDS)},
     ).all()
     found = {str(row.id): row.created_at for row in rows}
-    if set(found) != set(HISTORICAL_BOOKING_IDS) or any(value is None for value in found.values()):
+    # A new installation has no historical bookings to correct. Preserve the
+    # original strict provenance check on non-empty databases.
+    fresh_install = not found and bind.execute(
+        sa.text("SELECT count(*) FROM bookings")
+    ).scalar_one() == 0
+    if not fresh_install and (
+        set(found) != set(HISTORICAL_BOOKING_IDS)
+        or any(value is None for value in found.values())
+    ):
         raise RuntimeError("Expected historical booking provenance rows are missing or already changed")
 
     op.create_table(
@@ -62,10 +72,21 @@ def downgrade() -> None:
     # Fail closed if any migrated row has since acquired a new timestamp.
     if missing:
         raise RuntimeError("Cannot downgrade: an affected booking now has a non-NULL created_at")
-    audit_count = bind.execute(
-        sa.text("SELECT count(*) FROM _b16_booking_created_at_rollback")
-    ).scalar_one()
-    if audit_count != len(HISTORICAL_BOOKING_IDS):
+    audit_ids = {
+        str(row.booking_id)
+        for row in bind.execute(
+            sa.text("SELECT booking_id FROM _b16_booking_created_at_rollback")
+        )
+    }
+    if not audit_ids:
+        # An empty audit is valid only if there are no affected historical rows.
+        historical_count = bind.execute(
+            sa.text("SELECT count(*) FROM bookings WHERE id = ANY(:ids)"),
+            {"ids": list(_HISTORICAL_UUIDS)},
+        ).scalar_one()
+        if historical_count:
+            raise RuntimeError("Cannot downgrade: historical booking rollback audit is missing")
+    elif audit_ids != set(HISTORICAL_BOOKING_IDS):
         raise RuntimeError("Cannot downgrade: rollback audit does not contain the complete expected set")
     bind.execute(
         sa.text(

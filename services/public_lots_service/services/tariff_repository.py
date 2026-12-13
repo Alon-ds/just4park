@@ -481,7 +481,7 @@ def _select_published_estimate(
                 latest_by_source[key] = candidate
         gis_candidates = list(latest_by_source.values())
     if gis_candidates:
-        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        latest_by_source = {}
         for candidate in gis_candidates:
             key = (candidate.source_name, candidate.source_url)
             old = latest_by_source.get(key)
@@ -501,7 +501,7 @@ def _select_published_estimate(
     if gis_candidates:
         # Keep the latest observation from each GIS endpoint. If independent GIS
         # sources disagree, fail closed rather than choosing whichever is newer.
-        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        latest_by_source = {}
         for record in gis_candidates:
             key = (record.source_name, record.source_url)
             current = latest_by_source.get(key)
@@ -594,7 +594,7 @@ def _select_published_estimate(
             estimate = Tariff(
                 hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
                 billing_unit="first_hour_increment", billing_increment_minutes=increment,
-                first_hour_agorot=first, incremental_agorot=amount,
+                first_hour_agorot=cast(int, first), incremental_agorot=cast(int, amount),
                 free_stay_minutes=free_minutes, estimate_only=True,
                 estimate_limitations=tuple(limitations),
             )
@@ -707,14 +707,14 @@ def _select_published_estimate(
                 weekdays=(6, 0, 1, 2, 3),
                 start_minute=7 * 60,
                 end_minute=18 * 60,
-                hourly_agorot=hourly_amount,
+                hourly_agorot=cast(int, hourly_amount),
                 continues_after_end=True,
             ),
             PricingWindow(
                 weekdays=(6, 0, 1, 2, 3),
                 start_minute=18 * 60,
                 end_minute=7 * 60,
-                fixed_entry_agorot=entry_amount,
+                fixed_entry_agorot=cast(int, entry_amount),
                 overnight=True,
                 stay_valid_until_window_end=True,
             ),
@@ -725,7 +725,7 @@ def _select_published_estimate(
             source=record.source_url,
             currency="ILS",
             billing_unit="hour",
-            free_stay_minutes=free_minutes,
+            free_stay_minutes=cast(int, free_minutes),
             estimate_only=True,
             pricing_windows=windows,
             estimate_limitations=tuple(limitations),
@@ -739,7 +739,7 @@ def _select_published_estimate(
         and item.raw_source_text.strip()
     ]
     if grid_candidates:
-        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        latest_by_source = {}
         for item in grid_candidates:
             key = (item.source_name, item.source_url)
             previous = latest_by_source.get(key)
@@ -849,7 +849,7 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
     if free and (
         not isinstance(free[0].get("minutes"), int)
         or isinstance(free[0].get("minutes"), bool)
-        or free[0]["minutes"] < 0
+        or cast(int, free[0]["minutes"]) < 0
         or set(free[0]) - {"type", "minutes"}
     ):
         return False
@@ -862,20 +862,20 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
             not (set(rule) - metadata - {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"})
             and set(rule) - metadata == {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
             and all(
-                isinstance(rule.get(key), int) and not isinstance(rule.get(key), bool) and rule[key] >= 0
+                isinstance(rule.get(key), int) and not isinstance(rule.get(key), bool) and cast(int, rule[key]) >= 0
                 for key in ("first_hour_agorot", "increment_minutes", "increment_agorot")
             )
-            and 1 <= rule["increment_minutes"] <= 60
+            and 1 <= cast(int, rule["increment_minutes"]) <= 60
         )
     return (
         not (set(rule) - metadata - {"type", "amount_agorot", "valid_minutes"})
         and set(rule) - metadata == {"type", "amount_agorot", "valid_minutes"}
         and isinstance(rule.get("amount_agorot"), int)
         and not isinstance(rule.get("amount_agorot"), bool)
-        and rule["amount_agorot"] >= 0
+        and cast(int, rule["amount_agorot"]) >= 0
         and isinstance(rule.get("valid_minutes"), int)
         and not isinstance(rule.get("valid_minutes"), bool)
-        and rule["valid_minutes"] > 0
+        and cast(int, rule["valid_minutes"]) > 0
     )
 
 
@@ -1025,13 +1025,14 @@ def _build_gis_day_night_estimate(
     free_minutes = 0
     if free_rules:
         free = free_rules[0]
-        free_minutes = free.get("minutes")
+        free_minutes_value = free.get("minutes")
         if (
             set(free) != {"type", "minutes"}
-            or not isinstance(free_minutes, int) or isinstance(free_minutes, bool)
-            or free_minutes < 0
+            or not isinstance(free_minutes_value, int) or isinstance(free_minutes_value, bool)
+            or free_minutes_value < 0
         ):
             return None
+        free_minutes = free_minutes_value
 
     fields = {
         key: value
@@ -1091,9 +1092,9 @@ def _build_gis_day_night_estimate(
                 weekdays=(weekday,),
                 start_minute=start_minute,
                 end_minute=end_minute,
-                first_hour_agorot=first,
+                first_hour_agorot=cast(int, first),
                 billing_increment_minutes=increment,
-                incremental_agorot=increment_amount,
+                incremental_agorot=cast(int, increment_amount),
                 continues_after_end=continues_after_end,
             )
         )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 from sqlalchemy import text
@@ -62,7 +62,7 @@ async def record_shadow_forecasts(
         )
     if not rows:
         return 0
-    result = await session.execute(
+    insert_result = await session.execute(
         text("""
 INSERT INTO prediction.shadow_forecasts (
   prediction_id, lot_id, model_id, model_version, issued_at, target_arrival_at,
@@ -84,7 +84,7 @@ RETURNING prediction_id
         """),
         rows,
     )
-    return len(result.fetchall())
+    return len(insert_result.fetchall())
 
 
 async def evaluate_pending_forecasts(
@@ -189,7 +189,7 @@ WHERE prediction_id=:prediction_id AND forecast_status='issued'
         probability = forecast["experimental_probability"]
         outcome = match["actual_binary_outcome"]
         brier = (
-            (float(probability) - int(outcome)) ** 2
+            (float(probability) - int(cast(bool, outcome))) ** 2
             if probability is not None and outcome is not None
             else None
         )

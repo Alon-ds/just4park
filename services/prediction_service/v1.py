@@ -11,6 +11,7 @@ from collections.abc import Iterable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import cast
 from zoneinfo import ZoneInfo
 
 JERUSALEM = ZoneInfo("Asia/Jerusalem")
@@ -237,14 +238,15 @@ def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, 
     if len({row.available for row in ordered}) < 2:
         return None, "unidentified_constant_series"
     pairs: list[tuple[float, float]] = []
-    for left, right in zip(ordered, ordered[1:]):
+    for left, right in zip(ordered, ordered[1:], strict=False):
         gap = (right.fetched_at - left.fetched_at).total_seconds()
         if 0 < gap <= 15 * 60:
-            pairs.append((float(left.available), float(right.available)))
+            pairs.append((float(cast(bool, left.available)), float(cast(bool, right.available))))
     if len(pairs) < 20:
         return None, "unidentified_sparse_series"
-    mean = sum(float(row.available) for row in ordered) / len(ordered)
-    variance = sum((float(row.available) - mean) ** 2 for row in ordered)
+    values = [float(cast(bool, row.available)) for row in ordered]
+    mean = sum(values) / len(values)
+    variance = sum((value - mean) ** 2 for value in values)
     if variance <= 0:
         return None, "unidentified_constant_series"
     rho = sum((x - mean) * (y - mean) for x, y in pairs) / variance
@@ -338,8 +340,8 @@ def estimate_history(
             len(cohort) >= min_rows
             and len(days) >= min_days
             and (
-                _dependence_adjusted_ess(cohort)[0] is None
-                or _dependence_adjusted_ess(cohort)[0] >= min_rows
+                (cohort_ess := _dependence_adjusted_ess(cohort)[0]) is None
+                or cohort_ess >= min_rows
                 or len(cohort) == 1
             )
         ):
@@ -622,7 +624,7 @@ def predict_v1(
             and transition.distinct_observation_days >= config.min_transition_days
             and transition.dependence_status == "estimated_ar1"
         )
-        if transition_valid:
+        if transition_valid and transition is not None:
             current_probability = transition.probability
         if transition_valid and configured_current_weight > 0:
             current_weight = configured_current_weight
