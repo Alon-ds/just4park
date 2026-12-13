@@ -336,6 +336,8 @@ button:disabled:hover { background: var(--primary); }
 
 .maplibre-control { background: rgba(255,255,255,0.92); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border: 1px solid var(--border); border-radius: 10px; color: var(--text); cursor: pointer; font: 600 13px -apple-system, system-ui; min-width: 44px; min-height: 44px; box-shadow: var(--shadow-sm); }
 .maplibre-control:hover { background: #fff; }
+.letter-preview { white-space: pre-wrap; line-height: 1.8; color: var(--text); }
+.letter-preview strong { font-weight: 800; }
 /* Keep the stacked MapLibre controls fully inside the map viewport. */
 .maplibregl-ctrl-top-left { top: 12px; left: 12px; }
 .maplibregl-ctrl-top-right { top: 12px; right: 12px; }

@@ -424,6 +424,7 @@ export interface AppealDraft {
     warnings?: string[];
     missing_information?: string[];
     conflicts?: string[];
+    previous_body?: string;
   };
 }
 

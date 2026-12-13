@@ -477,6 +477,8 @@ async def generate_draft(
         "legal_sources": "approved_only",
         "requires_user_confirmation": False,
     }
+    if previous is not None:
+        metadata["previous_body"] = previous.body
     if provider == "bedrock":
         from services.shared.config import settings
 
@@ -659,6 +661,7 @@ async def revise_draft(
             "validation_status": "validated",
             "revision_action": action,
             "revision_of": str(previous.id),
+            "previous_body": previous.body,
             "claims": result.claims,
             "selected_arguments": [
                 claim["text"] for claim in result.claims if claim["kind"] == "argument"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import axios from "axios";
 import { errorMessage, getToken } from "../api/client";
 import { appealsApi } from "../api/services";
@@ -32,6 +32,26 @@ const APPLICANT_FIELDS = [
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const NON_PARKING_GROUNDS = new Set(["not_committed", "markings_conflict", "details_error", "officer_instruction", "inspector_conduct", "media_evidence", "exceptional", "other"]);
 const PARKING_ONLY_GROUNDS = new Set(["paid", "permit", "breakdown", "app_failure", "replacement_vehicle", "special_entitlement", "signage_unclear", "emergency"]);
+
+function cleanDraftText(value: string): string {
+  return value
+    .replace(/<[^>]*>/g, "")
+    .replace(/\*\*(.*?)\*\*/gs, "$1")
+    .replace(/__(.*?)__/gs, "$1")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/^\s*[-*+]\s+/gm, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .trim();
+}
+
+function highlightedDraft(previous: string, current: string): ReactNode[] {
+  const before: string[] = previous.match(/\s+|[^\s]+/g) ?? [];
+  const after: string[] = current.match(/\s+|[^\s]+/g) ?? [];
+  const common = new Set(before.filter((token) => after.includes(token)));
+  return after.map((token, index) => common.has(token)
+    ? <span key={`${token}-${index}`}>{token}</span>
+    : <strong key={`${token}-${index}`}>{token}</strong>);
+}
 
 function relevantGroundKeys(keys: string[], isParking: boolean): string[] {
   if (isParking) return keys;
@@ -838,7 +858,7 @@ function DraftStep({ appeal, meta, busy, run, onProgress, onGoToStep4 }: Omit<Fl
 
   async function copyDraft() {
     try {
-      await navigator.clipboard.writeText(body);
+      await navigator.clipboard.writeText(cleanDraftText(body));
       setCopyMsg(t.copyDraftDone);
     } catch {
       setCopyMsg(t.copyDraftFailed);
@@ -882,6 +902,11 @@ function DraftStep({ appeal, meta, busy, run, onProgress, onGoToStep4 }: Omit<Fl
         <p className="warning" data-testid="placeholders">
           {t.placeholders} {(draft.unfilled_placeholders ?? []).join(", ")}
         </p>
+      )}
+      {draft.generation_metadata?.previous_body && !dirty && (
+        <div className="letter letter-preview" aria-label="תצוגת השינויים בנוסח" dir="rtl">
+          {highlightedDraft(draft.generation_metadata.previous_body, draft.body)}
+        </div>
       )}
       {generationProvider === "bedrock" && (
         <div className="booking-actions" aria-label="שיפור נוסח בעזרת AI">
