@@ -93,11 +93,8 @@ export function ArrivalTimeField({
                 : he.arrivalTime.drivingDuration(drivingMins)}
             </span>
           )}
-          {sourceLabel && (
-            <span data-testid="eta-source" style={{ marginInlineStart: "0.5rem", opacity: 0.7, fontSize: "0.85em" }}>
-              {sourceLabel}
-            </span>
-          )}
+          {/* The routing provider is a technical detail: it decides the traffic
+              wording above but is never shown in the primary interface. */}
         </div>
       )}
 

@@ -475,7 +475,9 @@ test("driving-eta API updates arrival time and shows duration", async ({ page, c
   const hint = page.getByTestId("arrival-hint");
   await expect(hint).toContainText(he.arrivalTime.autoHint, { timeout: 8000 });
   await expect(page.getByTestId("driving-duration")).toContainText("12", { timeout: 5000 });
-  await expect(page.getByTestId("eta-source")).toBeVisible();
+  // V4.1: traffic-based duration is shown, the routing provider is not.
+  await expect(page.getByTestId("eta-source")).toHaveCount(0);
+  await expect(page.getByText(he.arrivalTime.sourceAmazon)).toHaveCount(0);
 });
 
 test("driving-eta budget exhaustion shows specific message", async ({ page, context }) => {
