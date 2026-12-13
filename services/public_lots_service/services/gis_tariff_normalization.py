@@ -88,6 +88,7 @@ def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int,
         if time_match is None:
             continue
         first_day, last_day, single_day = selector.groups()
+        weekdays: tuple[int, ...]
         if single_day:
             weekdays = (_DAY_NUMBERS[single_day],)
         elif "שבת" in selector.group(0):

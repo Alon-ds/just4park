@@ -164,7 +164,7 @@ async def ingest(
             return {
                 "lots_upserted": existing_cycle.record_count,
                 "snapshots_created": existing_cycle.snapshot_count,
-                "forecast_bins": int(existing_cycle.payload.get("forecast_bin_count", 0)),
+                "forecast_bins": int(cast(int, existing_cycle.payload.get("forecast_bin_count", 0))),
             }
 
     gis_started = time.perf_counter()
@@ -308,7 +308,9 @@ def _search_response_replay_ttl_seconds(response: SearchResponseV2) -> float:
         for item in [*response.recommendations, *response.unknown_price_alternatives]
     ]
     live_readings = [
-        reading for reading in current_readings if reading.source == AvailabilitySource.live
+        reading
+        for reading in current_readings
+        if reading is not None and reading.source == AvailabilitySource.live
     ]
     if not live_readings:
         return settings.SEARCH_V2_REPLAY_TTL_SECONDS

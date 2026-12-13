@@ -8,9 +8,9 @@ from __future__ import annotations
 import hashlib
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Iterable
 
 VALID = {"AVAILABLE", "LIMITED", "FULL", "UNKNOWN", "CLOSED"}
 
@@ -64,10 +64,10 @@ def build_aggregate(rows: Iterable[dict[str, object]], *, cutoff: datetime) -> d
     for row in dedup.values():
         observed = datetime.fromisoformat(str(row["observed_at"]))
         bucket = (observed.minute // 10) * 10
-        key = (str(row["lot_id"]), observed.weekday(), bucket + observed.hour * 60)
+        bucket_key = (str(row["lot_id"]), observed.weekday(), bucket + observed.hour * 60)
         status = str(row["status"])
-        buckets[key][status].add(f"{observed.date()}:{observed.isoformat()}")
-        latest[key] = max(latest.get(key, observed), observed)
+        buckets[bucket_key][status].add(f"{observed.date()}:{observed.isoformat()}")
+        latest[bucket_key] = max(latest.get(bucket_key, observed), observed)
     profiles = []
     for (lot_id, weekday, minute), statuses in sorted(buckets.items()):
         valid = {k: v for k, v in statuses.items() if k in {"AVAILABLE", "LIMITED", "FULL"}}

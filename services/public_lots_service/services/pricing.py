@@ -500,7 +500,14 @@ def _calculate_policy_estimate(
     if kind == "first_hour_then_15min":
         first = selected.get("first_hour_agorot", selected.get("amount_agorot"))
         increment = selected.get("additional_15min_agorot")
-        if not all(isinstance(value, int) and not isinstance(value, bool) and value >= 0 for value in (first, increment)):
+        if (
+            not isinstance(first, int)
+            or isinstance(first, bool)
+            or first < 0
+            or not isinstance(increment, int)
+            or isinstance(increment, bool)
+            or increment < 0
+        ):
             return PriceCalculation("unavailable", None, 0, False, "first-hour policy is incomplete")
         total = first if duration_minutes <= 60 else first + ((duration_minutes - 60 + 14) // 15) * increment
         summary = f"Estimated first hour {first} agorot, then {increment} agorot per 15 minutes."

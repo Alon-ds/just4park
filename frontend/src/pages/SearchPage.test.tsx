@@ -301,8 +301,10 @@ describe("SearchPage redesigned form", () => {
   });
 
   it("keeps unrestricted internal search defaults while hiding their controls", async () => {
-    const { user } = await ready();
-    await click(user, he.search.submit);
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
     const request = searchV2Spy.mock.calls[0][0];
     expect(request.duration_minutes).toBe(120);
