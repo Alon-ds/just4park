@@ -43,6 +43,7 @@ async def readiness() -> JSONResponse:
         and settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD > 0
         and bool(settings.APPEALS_BEDROCK_BUDGET_LEDGER_PATH)
     )
+    budget_blocker = None if budget_enabled else "owner_authorized_budget_required"
     return JSONResponse(
         {
             "status": "ready"
@@ -55,6 +56,7 @@ async def readiness() -> JSONResponse:
                 "configured": configured,
                 "credentials_available": credentials_available,
                 "budget_enabled": budget_enabled,
+                "budget_blocker": budget_blocker,
             },
             "drafting": {
                 "provider": settings.APPEALS_DRAFTING_PROVIDER,
