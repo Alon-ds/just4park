@@ -182,7 +182,7 @@ describe("AppealsPage", () => {
     expect(api.updateFields).not.toHaveBeenCalled();
   });
 
-  it("opens the existing appeal after a duplicate upload", async () => {
+  it("offers an explicit action to open the existing appeal after a duplicate upload", async () => {
     const id = "2e48af8f-c28f-446b-aef1-692efd8319f8";
     api.upload.mockRejectedValue({ isAxiosError: true, response: { data: { error: { code: "DUPLICATE_APPEAL", details: { existing_appeal_id: id } } } } });
     api.get.mockResolvedValue({ ...extracted, id });
@@ -190,6 +190,8 @@ describe("AppealsPage", () => {
     const file = new File(["x"], "ticket.png", { type: "image/png" });
     await userEvent.upload(screen.getByLabelText(t.upload), file);
     await userEvent.click(screen.getByRole("button", { name: t.upload }));
+    expect(api.get).not.toHaveBeenCalled();
+    await userEvent.click(await screen.findByRole("button", { name: "המשך לבקשה הקיימת" }));
     expect(api.get).toHaveBeenCalledWith(id);
     expect(await screen.findByRole("heading", { name: "בדקנו את הדוח שלך" })).toBeInTheDocument();
   });

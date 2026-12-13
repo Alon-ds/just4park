@@ -162,6 +162,7 @@ export function AppealsPage() {
   const [list, setList] = useState<AppealSummary[]>([]);
   const [appeal, setAppeal] = useState<Appeal | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [duplicateExistingId, setDuplicateExistingId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -210,13 +211,9 @@ export function AppealsPage() {
     } catch (err) {
       const existingId = duplicateAppealId(err);
       if (existingId) {
-        try {
-          setAppeal(await appealsApi.get(existingId));
-          void loadList();
-          return;
-        } catch {
-          // Preserve the original duplicate message if the existing appeal cannot be opened.
-        }
+        setDuplicateExistingId(existingId);
+        setError("כבר קיימת בקשה פעילה עבור הדוח הזה.");
+        return;
       }
       setError(errorMessage(err));
     } finally {
@@ -236,6 +233,16 @@ export function AppealsPage() {
         <p className="error" role="alert">
           {error}
         </p>
+      )}
+      {duplicateExistingId && (
+        <div className="warning stack" role="alert">
+          <p>הקובץ כבר משויך לבקשה קיימת. פתיחת הבקשה הקיימת לא תשנה את הנוסח המאושר או את הנתונים שנבדקו.</p>
+          <button type="button" className="secondary" onClick={() => void run(async () => {
+            const existing = await appealsApi.get(duplicateExistingId);
+            setDuplicateExistingId(null);
+            return existing;
+          })}>המשך לבקשה הקיימת</button>
+        </div>
       )}
 
       {!appeal && (
