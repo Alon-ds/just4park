@@ -203,6 +203,9 @@ export function SearchPage() {
 
   function invalidatePendingSearch() {
     searchSerialRef.current++;
+    // Abandoned requests must stop deduping: without this an identical resubmit is dropped and
+    // the driver is left with no results and no error while the stale response is discarded.
+    activeSearchKeysRef.current.clear();
     setBusy(false);
     setResults(null);
     setSelected(null);
