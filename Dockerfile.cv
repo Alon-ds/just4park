@@ -12,6 +12,8 @@ COPY pyproject.toml ./
 COPY services ./services
 COPY scripts ./scripts
 RUN pip install --no-cache-dir ".[cv]"
+# Per-spot occupancy classifier (model.p is a scikit-learn SVC); fail the build if it is missing.
+RUN pip install --no-cache-dir "scikit-learn>=1.4,<2" && python -c "import sklearn"
 # Bake the pretrained COCO weights into the image (no download on first run).
 RUN python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
 # Demo clip (CC BY 4.0, see scripts/fetch_cv_sample.py); the build still succeeds offline.

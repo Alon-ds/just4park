@@ -318,11 +318,19 @@ class SpotMonitor:
 
 
 def build_monitors(root: Path, *, interval_s: float) -> dict[str, SpotMonitor]:
+    def safe_load(path: Path) -> SpotClassifier | None:
+        # A broken or unloadable model disables that lot, never the whole service.
+        try:
+            return SpotClassifier(load_model(path))
+        except Exception:
+            log.exception("cannot load parking-spot model %s", path)
+            return None
+
     shared_path = root / MODEL_FILE
-    shared = SpotClassifier(load_model(shared_path)) if shared_path.is_file() else None
+    shared = safe_load(shared_path) if shared_path.is_file() else None
     monitors = {}
     for lot in discover_lots(root):
-        classifier = SpotClassifier(load_model(lot.model)) if lot.model else shared
+        classifier = safe_load(lot.model) if lot.model else shared
         if classifier is None:
             log.warning("lot %s has no model (neither %s nor a per-lot model.p)", lot.key, shared_path)
             continue
