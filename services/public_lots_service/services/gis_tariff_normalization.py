@@ -49,8 +49,7 @@ _FREE_STAY_RE = re.compile(
 )
 _EXPLICIT_FREE_RE = re.compile(r"ללא\s+תשלום|חינם")
 _RESIDENT_PERCENT_RE = re.compile(
-    r"הנחת\s+תושב(?:ים)?(?:\s+בסך)?\s*(\d{1,2})\s*%"
-    r"|(?:(\d{1,2})\s*%\s*הנחה[^%]{0,40}תושב)"
+    r"הנחת\s+תושב(?:ים)?(?:\s+בסך)?\s*(\d{1,2})\s*%" r"|(?:(\d{1,2})\s*%\s*הנחה[^%]{0,40}תושב)"
 )
 _WINDOW_FIELD = {
     "tariff_day_text": "tariff_day_window",

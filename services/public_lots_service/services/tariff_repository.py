@@ -1165,8 +1165,7 @@ def _build_gis_day_night_estimate(
     raw = record.raw_source_text or ""
     continues_after_end = bool(
         re.search(
-            r"רכב\s+הנכנס\s+לפי\s+(?:מחירון|תעריף)\s+שעתי.*?"
-            r"ישלם\s+לפי\s+תעריף\s+שעתי\s+ביציאה",
+            r"רכב\s+הנכנס\s+לפי\s+(?:מחירון|תעריף)\s+שעתי.*?" r"ישלם\s+לפי\s+תעריף\s+שעתי\s+ביציאה",
             raw,
             flags=re.DOTALL,
         )
