@@ -243,7 +243,7 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
     return () => { map.off("load", addRoutes); };
   }, [polylines]);
 
-  return <div ref={containerRef} className="map maplibre-map" style={{ height }} data-map-engine="maplibre" />;
+  return <div ref={containerRef} className="map maplibre-map" style={{ height }} data-map-engine="maplibre" data-route-count={polylines.length} />;
 }
 
 export function Map({
