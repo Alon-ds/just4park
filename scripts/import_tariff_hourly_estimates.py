@@ -269,6 +269,27 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
             or port != 5432
         ):
             raise RuntimeError("RDS target guard rejected a nonmatching host, database, or port")
+    elif target == "ci":
+        from tests.database_safety import validate_database_identity, validate_test_database_url
+
+        if (
+            os.environ.get("CI", "").lower() != "true"
+            or os.environ.get("JUST4PARK_DATABASE_CLASS") != "ci"
+            or os.environ.get("JUST4PARK_ALLOW_DESTRUCTIVE_TESTS") != "just4park_test"
+        ):
+            raise RuntimeError("ci target requires CI, JUST4PARK_DATABASE_CLASS=ci and approval")
+        validate_test_database_url(
+            url,
+            environment="ci",
+            approved_database=os.environ.get("JUST4PARK_ALLOW_DESTRUCTIVE_TESTS"),
+            ci=True,
+        )
+        validate_database_identity(
+            expected_database=url.database or "",
+            expected_user=url.username or "",
+            actual_database=database,
+            actual_user=user,
+        )
     elif target == "test":
         from scripts.database_target_guard import (
             MigrationTarget,
@@ -321,7 +342,7 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
             ci=False,
         )
     else:
-        raise ValueError("target must be 'test' or 'rds'")
+        raise ValueError("target must be 'test', 'ci' or 'rds'")
     if (
         connection.execute(text("SELECT to_regclass('public.parking_tariffs')")).scalar_one()
         is None
@@ -336,8 +357,13 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
     }
 
 
+def _default_test_target() -> str:
+    """Use the CI disposable database inside GitHub Actions, the local Compose test stack otherwise."""
+    return "ci" if os.environ.get("CI", "").lower() == "true" else "test"
+
+
 def _target_database_url(target: str) -> URL:
-    if target == "test":
+    if target in {"test", "ci"}:
         database_url = os.environ.get("TEST_DATABASE_URL", "")
         if not database_url:
             raise RuntimeError("TEST_DATABASE_URL is not configured")
@@ -434,7 +460,7 @@ async def apply_batch(
     batch: EstimateBatch,
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
-    target: str = "test",
+    target: str = _default_test_target(),
 ) -> ImportResult:
     if not batch.apply_allowed:
         raise RuntimeError("apply_allowed is false; import is blocked")
@@ -528,13 +554,13 @@ async def _change_batch_status(
             await engine.dispose()
 
 
-async def retire_batch(batch_id: str, *, session_factory=None, target: str = "test") -> int:
+async def retire_batch(batch_id: str, *, session_factory=None, target: str = _default_test_target()) -> int:
     return await _change_batch_status(
         batch_id, "unverified", "retired", session_factory=session_factory, target=target
     )
 
 
-async def restore_batch(batch_id: str, *, session_factory=None, target: str = "test") -> int:
+async def restore_batch(batch_id: str, *, session_factory=None, target: str = _default_test_target()) -> int:
     return await _change_batch_status(
         batch_id, "retired", "unverified", session_factory=session_factory, target=target
     )

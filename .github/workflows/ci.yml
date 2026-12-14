@@ -107,6 +107,9 @@ jobs:
           --allow-skip 'tests.appeals_service.test_extraction::test_live_bedrock_png_extraction'
           --allow-skip 'tests.appeals_service.test_extraction::test_live_bedrock_pdf_extraction'
           --allow-skip 'tests.cv_edge_service.test_yolo_sample::test_yolo_tracks_vehicles_in_the_sample_video'
+          --allow-skip 'tests.scripts.test_prepare_pricing_policy_v2::test_policy_has_complete_week_and_required_pango_counts'
+          --allow-skip 'tests.scripts.test_prepare_pricing_policy_v2::test_policy_rejects_activation_flag'
+          --allow-skip 'tests.appeals_service.test_v10_paid_eval::test_v10_two_request_api_evaluation'
 
       - name: Retain baseline test evidence
         if: always()

@@ -32,7 +32,10 @@ def test_forecast_report_preserves_candidate_eta_zero_and_unavailable_separately
     seven = next(row for row in rows if row["exact_horizon_minutes"] == 7)
     assert seven["rounded_horizon_minutes"] == 10
     assert seven["actual_arrival_at"] == "2026-12-09T08:07:00+00:00"
-    assert seven["experimental_probability"] is not None
+    # A constant-outcome history abstains by design; the report must say so explicitly.
+    assert (seven["experimental_probability"] is None) == (
+        seven["reliability"] == "insufficient evidence; abstained"
+    )
     assert seven["production_probability"] is None
     max_horizon = next(row for row in rows if row["exact_horizon_minutes"] == 2880)
     assert max_horizon["experimental_probability"] is None
