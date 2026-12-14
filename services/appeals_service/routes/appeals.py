@@ -143,7 +143,8 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         case_summary=drafting.case_summary(
             appeal.user_facts,
             (appeal.answers or {}).get("responses", {})
-            if classification.kind.value == "regular_parking_ticket" else {},
+            if classification.kind.value == "regular_parking_ticket"
+            else {},
         ),
         review=ReviewOut(
             deadline=DeadlineOut(
@@ -195,7 +196,17 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
         ],
         extraction_ok=appeal.extraction_ok,
         autofill_target=appeal.autofill_target,
-        autofill_sites=["demo"] + (["authority"] if appeal.authority in PROFILES and svc.authority_route_supported(appeal) else []) + (["municipal"] if appeal.authority == "tel_aviv" and classification.kind.value == "scooter_ticket" else []),
+        autofill_sites=["demo"]
+        + (
+            ["authority"]
+            if appeal.authority in PROFILES and svc.authority_route_supported(appeal)
+            else []
+        )
+        + (
+            ["municipal"]
+            if appeal.authority == "tel_aviv" and classification.kind.value == "scooter_ticket"
+            else []
+        ),
         submission_reference=appeal.submission_reference,
         submitted_at=appeal.submitted_at,
         created_at=appeal.created_at,

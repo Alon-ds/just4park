@@ -98,18 +98,18 @@ async def s3_readiness(session: AsyncSession = Depends(get_session)) -> dict[str
     source = (
         str(cache_status["source"])
         if model_verified and cache_status
-        else "local-cache" if model_verified else "unavailable"
+        else "local-cache"
+        if model_verified
+        else "unavailable"
     )
-    s3_read_passed = (
-        credentials.get("available")
-        and source == "s3"
-        and model_verified
-    )
+    s3_read_passed = credentials.get("available") and source == "s3" and model_verified
     return {
         "checked_at": datetime.now(UTC).isoformat(),
         "s3_credentials": credentials,
         "s3_read_status": "passed" if s3_read_passed else "unverified",
-        "s3_write_status": "passed" if archive_enabled and archive_state["archived_batches"] else "unverified",
+        "s3_write_status": "passed"
+        if archive_enabled and archive_state["archived_batches"]
+        else "unverified",
         "archive": archive_state,
         "model": {
             "storage_source": source,

@@ -100,8 +100,8 @@ async def assert_disposable_test_database(connection: AsyncConnection) -> None:
     )
 
     from scripts.database_target_guard import (
-        MigrationTarget,
         RDS_B14_INTEGRATION_TEST,
+        MigrationTarget,
         current_git_branch,
         expected_source_revision,
         inspect_compose_postgres,

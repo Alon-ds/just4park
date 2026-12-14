@@ -114,11 +114,7 @@ ORDER BY s.lot_id, s.fetched_at DESC, s.id DESC
                 **coverage[str(lot_id)],
                 "historical_probability": inference.historical_probability,
                 "persistence_probability": (
-                    1.0
-                    if status == "AVAILABLE"
-                    else 0.0
-                    if status == "FULL"
-                    else None
+                    1.0 if status == "AVAILABLE" else 0.0 if status == "FULL" else None
                 ),
                 "fallback_level": inference.fallback_level,
                 "sample_count": inference.sample_count,

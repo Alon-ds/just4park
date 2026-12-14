@@ -33,12 +33,16 @@ def _count_payload(*, region: str, model_id: str, payload: dict[str, Any]) -> in
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     url = f"https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages/count_tokens"
     signed = AWSRequest(
-        method="POST", url=url, data=body,
+        method="POST",
+        url=url,
+        data=body,
         headers={"Content-Type": "application/json", "anthropic-version": "2023-06-01"},
     )
     SigV4Auth(credentials.get_frozen_credentials(), "bedrock-mantle", region).add_auth(signed)
     try:
-        with urlopen(Request(url, data=body, headers=dict(signed.headers), method="POST"), timeout=10) as response:  # noqa: S310 - fixed AWS endpoint
+        with urlopen(
+            Request(url, data=body, headers=dict(signed.headers), method="POST"), timeout=10
+        ) as response:  # noqa: S310 - fixed AWS endpoint
             count = json.load(response).get("input_tokens")
     except HTTPError as exc:
         if exc.code == 404:
@@ -54,23 +58,30 @@ def _count_payload(*, region: str, model_id: str, payload: dict[str, Any]) -> in
 
 
 def count_mantle_tokens(
-    *, region: str, model_id: str, system: list[dict[str, str]],
-    messages: list[dict[str, Any]], tool_config: dict[str, Any],
+    *,
+    region: str,
+    model_id: str,
+    system: list[dict[str, str]],
+    messages: list[dict[str, Any]],
+    tool_config: dict[str, Any],
 ) -> int:
     tool = tool_config["tools"][0]["toolSpec"]
     payload = {
         "system": "\n".join(block["text"] for block in system),
         "messages": [
-            {"role": item["role"], "content": [
-                {"type": "text", "text": block["text"]} for block in item["content"]
-            ]}
+            {
+                "role": item["role"],
+                "content": [{"type": "text", "text": block["text"]} for block in item["content"]],
+            }
             for item in messages
         ],
-        "tools": [{
-            "name": tool["name"],
-            "description": tool["description"],
-            "input_schema": tool["inputSchema"]["json"],
-        }],
+        "tools": [
+            {
+                "name": tool["name"],
+                "description": tool["description"],
+                "input_schema": tool["inputSchema"]["json"],
+            }
+        ],
         "tool_choice": {"type": "tool", "name": tool["name"]},
         # Keep Mantle's Anthropic Messages payload aligned with Converse's
         # additionalModelRequestFields.  Forced structured output requires
@@ -81,19 +92,33 @@ def count_mantle_tokens(
 
 
 def count_mantle_multimodal_tokens(
-    *, region: str, model_id: str, content_type: str, data: bytes, prompt: str,
+    *,
+    region: str,
+    model_id: str,
+    content_type: str,
+    data: bytes,
+    prompt: str,
 ) -> int:
     if content_type not in {"image/jpeg", "image/png", "image/webp", "application/pdf"}:
         raise BedrockBudgetExceeded("unsupported_multimodal_count_type")
     media_type = content_type
     block_type = "document" if content_type == "application/pdf" else "image"
     payload = {
-        "messages": [{"role": "user", "content": [
-            {"type": block_type, "source": {
-                "type": "base64", "media_type": media_type,
-                "data": base64.b64encode(data).decode("ascii"),
-            }},
-            {"type": "text", "text": prompt},
-        ]}],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": block_type,
+                        "source": {
+                            "type": "base64",
+                            "media_type": media_type,
+                            "data": base64.b64encode(data).decode("ascii"),
+                        },
+                    },
+                    {"type": "text", "text": prompt},
+                ],
+            }
+        ],
     }
     return _count_payload(region=region, model_id=model_id, payload=payload)

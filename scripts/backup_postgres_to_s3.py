@@ -27,14 +27,13 @@ PART_SIZE = 8 * 1024 * 1024
 
 
 def _docker_psql_command(container: str) -> list[str]:
-    sql = (
-        "psql -X -qAt -v ON_ERROR_STOP=1 "
-        '-U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-    )
+    sql = 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     return ["docker", "exec", "-i", container, "sh", "-lc", sql]
 
 
-def _start_exported_snapshot(container: str) -> tuple[subprocess.Popen[str], str, dict[str, object]]:
+def _start_exported_snapshot(
+    container: str,
+) -> tuple[subprocess.Popen[str], str, dict[str, object]]:
     process = subprocess.Popen(
         _docker_psql_command(container),
         stdin=subprocess.PIPE,
@@ -72,7 +71,7 @@ def _start_exported_snapshot(container: str) -> tuple[subprocess.Popen[str], str
 
 def _pg_dump_command(container: str, snapshot_id: str) -> list[str]:
     dump = (
-        'pg_dump --format=custom --no-owner --no-acl '
+        "pg_dump --format=custom --no-owner --no-acl "
         f'--snapshot={snapshot_id} -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     )
     return ["docker", "exec", container, "sh", "-lc", dump]
@@ -179,9 +178,7 @@ def _verify_bucket(s3, bucket: str, expected_owner: str) -> None:
     if location != APPROVED_REGION:
         raise RuntimeError(f"backup bucket is in unexpected region {location}")
     s3.head_bucket(Bucket=bucket, ExpectedBucketOwner=expected_owner)
-    public_access = s3.get_public_access_block(Bucket=bucket)[
-        "PublicAccessBlockConfiguration"
-    ]
+    public_access = s3.get_public_access_block(Bucket=bucket)["PublicAccessBlockConfiguration"]
     if not all(
         public_access.get(setting) is True
         for setting in (
@@ -207,11 +204,15 @@ def _verify_bucket(s3, bucket: str, expected_owner: str) -> None:
         for rule in encryption["ServerSideEncryptionConfiguration"]["Rules"]
     }
     if algorithms != {"AES256"}:
-        raise RuntimeError("backup bucket default encryption is not the verified SSE-S3 configuration")
+        raise RuntimeError(
+            "backup bucket default encryption is not the verified SSE-S3 configuration"
+        )
     try:
         policy = json.loads(s3.get_bucket_policy(Bucket=bucket)["Policy"])
     except s3.exceptions.NoSuchBucketPolicy as exc:
-        raise RuntimeError("bucket has no TLS-only policy; refusing full database transfer") from exc
+        raise RuntimeError(
+            "bucket has no TLS-only policy; refusing full database transfer"
+        ) from exc
     bucket_arn = f"arn:aws:s3:::{bucket}"
     resource_arns = {bucket_arn, f"{bucket_arn}/*"}
     tls_denied = False
@@ -259,8 +260,7 @@ def run_backup(
 
     started = datetime.now(UTC)
     object_key = (
-        "postgresql/just4park_"
-        f"{started.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:12]}.dump"
+        f"postgresql/just4park_{started.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:12]}.dump"
     )
     psql, snapshot_id, db_metadata = _start_exported_snapshot(container)
     dump = subprocess.Popen(

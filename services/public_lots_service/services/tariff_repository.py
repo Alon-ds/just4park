@@ -233,8 +233,10 @@ def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> Parki
 
 def _is_gis_source(record: ParkingTariff) -> bool:
     parsed = urlsplit(record.source_url)
-    return parsed.scheme == "https" and parsed.hostname == "gisn.tel-aviv.gov.il" and (
-        "/MapServer/" in parsed.path or "/FeatureServer/" in parsed.path
+    return (
+        parsed.scheme == "https"
+        and parsed.hostname == "gisn.tel-aviv.gov.il"
+        and ("/MapServer/" in parsed.path or "/FeatureServer/" in parsed.path)
     )
 
 
@@ -286,16 +288,13 @@ async def resolve_tariff_for_stay(
         ):
             return Tariff(hourly_agorot=None), requested_record
         if requested_record.verification_status == "unverified":
-            superseded = (
-                requested_record.effective_from is None
-                and any(
-                    item.lot_id == lot_id
-                    and item.source_name == requested_record.source_name
-                    and item.source_url == requested_record.source_url
-                    and item.version > requested_record.version
-                    and item.verification_status != "retired"
-                    for item in _records
-                )
+            superseded = requested_record.effective_from is None and any(
+                item.lot_id == lot_id
+                and item.source_name == requested_record.source_name
+                and item.source_url == requested_record.source_url
+                and item.version > requested_record.version
+                and item.verification_status != "retired"
+                for item in _records
             )
             if superseded:
                 return Tariff(hourly_agorot=None), None
@@ -448,12 +447,15 @@ def _select_published_estimate(
 ) -> tuple[ParkingTariff | None, Tariff | None]:
     """Resolve explicitly modeled public source estimates, never exact prices."""
     policy_candidates = [
-        record for record in records
+        record
+        for record in records
         if record.lot_id == lot_id
         and record.verification_status == "unverified"
         and record.source_name.startswith("Pricing policy v2")
     ]
-    if requested_record is not None and requested_record.source_name.startswith("Pricing policy v2"):
+    if requested_record is not None and requested_record.source_name.startswith(
+        "Pricing policy v2"
+    ):
         policy_candidates = [requested_record]
     if policy_candidates:
         record = max(policy_candidates, key=lambda item: (item.collected_at, item.version))
@@ -461,7 +463,8 @@ def _select_published_estimate(
         if estimate is not None:
             return record, estimate
     gis_candidates = [
-        record for record in records
+        record
+        for record in records
         if record.lot_id == lot_id
         and record.verification_status == "unverified"
         and _is_gis_source(record)
@@ -477,7 +480,10 @@ def _select_published_estimate(
             old = latest_by_source.get(key)
             if key == requested_source:
                 latest_by_source[key] = requested_record
-            elif old is None or (candidate.collected_at, candidate.version) > (old.collected_at, old.version):
+            elif old is None or (candidate.collected_at, candidate.version) > (
+                old.collected_at,
+                old.version,
+            ):
                 latest_by_source[key] = candidate
         gis_candidates = list(latest_by_source.values())
     if gis_candidates:
@@ -485,7 +491,10 @@ def _select_published_estimate(
         for candidate in gis_candidates:
             key = (candidate.source_name, candidate.source_url)
             old = latest_by_source.get(key)
-            if old is None or (candidate.collected_at, candidate.version) > (old.collected_at, old.version):
+            if old is None or (candidate.collected_at, candidate.version) > (
+                old.collected_at,
+                old.version,
+            ):
                 latest_by_source[key] = candidate
         signatures = {
             json.dumps((candidate.rules, candidate.discount_conditions), sort_keys=True)
@@ -506,11 +515,13 @@ def _select_published_estimate(
             key = (record.source_name, record.source_url)
             current = latest_by_source.get(key)
             if requested_record is not None and key == (
-                requested_record.source_name, requested_record.source_url
+                requested_record.source_name,
+                requested_record.source_url,
             ):
                 latest_by_source[key] = requested_record
             elif current is None or (record.collected_at, record.version) > (
-                current.collected_at, current.version
+                current.collected_at,
+                current.version,
             ):
                 latest_by_source[key] = record
         latest_gis = list(latest_by_source.values())
@@ -554,10 +565,7 @@ def _select_published_estimate(
         if len(free) > 1 or len(hourly) + len(fixed) != 1 or len(rules) != len(free) + 1:
             return None, None
         free_minutes = free[0].get("minutes", 0) if free else 0
-        if (
-            not isinstance(free_minutes, int) or isinstance(free_minutes, bool)
-            or free_minutes < 0
-        ):
+        if not isinstance(free_minutes, int) or isinstance(free_minutes, bool) or free_minutes < 0:
             return None, None
         # A GIS time-window field means the pattern is conditional. Until its
         # calendar semantics are parsed, do not apply it to an arbitrary arrival.
@@ -567,15 +575,27 @@ def _select_published_estimate(
         metadata = {"source_component", "source_components", "window_texts", "window_text"}
         if hourly:
             rule = hourly[0]
-            allowed = {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"} | metadata
+            allowed = {
+                "type",
+                "first_hour_agorot",
+                "increment_minutes",
+                "increment_agorot",
+            } | metadata
             first = rule.get("first_hour_agorot")
             increment = rule.get("increment_minutes")
             amount = rule.get("increment_agorot")
             if (
-                set(rule) - metadata != {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
+                set(rule) - metadata
+                != {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
                 or set(rule) - allowed
-                or any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in (first, amount))
-                or not isinstance(increment, int) or isinstance(increment, bool) or increment <= 0 or increment > 60
+                or any(
+                    not isinstance(value, int) or isinstance(value, bool) or value < 0
+                    for value in (first, amount)
+                )
+                or not isinstance(increment, int)
+                or isinstance(increment, bool)
+                or increment <= 0
+                or increment > 60
             ):
                 return None, None
             limitations = [
@@ -590,12 +610,20 @@ def _select_published_estimate(
                 and other.rules != record.rules
                 for other in records
             ):
-                limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
+                limitations.append(
+                    "A conflicting secondary operator observation is retained; GIS is the primary source."
+                )
             estimate = Tariff(
-                hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
-                billing_unit="first_hour_increment", billing_increment_minutes=increment,
-                first_hour_agorot=cast(int, first), incremental_agorot=cast(int, amount),
-                free_stay_minutes=free_minutes, estimate_only=True,
+                hourly_agorot=None,
+                verified=False,
+                source=record.source_url,
+                currency="ILS",
+                billing_unit="first_hour_increment",
+                billing_increment_minutes=increment,
+                first_hour_agorot=cast(int, first),
+                incremental_agorot=cast(int, amount),
+                free_stay_minutes=free_minutes,
+                estimate_only=True,
                 estimate_limitations=tuple(limitations),
             )
             return record, estimate
@@ -604,8 +632,12 @@ def _select_published_estimate(
         valid = rule.get("valid_minutes")
         if (
             set(rule) - metadata != {"type", "amount_agorot", "valid_minutes"}
-            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
-            or not isinstance(valid, int) or isinstance(valid, bool) or valid <= 0
+            or not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount < 0
+            or not isinstance(valid, int)
+            or isinstance(valid, bool)
+            or valid <= 0
         ):
             return None, None
         limitations = [
@@ -620,11 +652,19 @@ def _select_published_estimate(
             and other.rules != record.rules
             for other in records
         ):
-            limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
+            limitations.append(
+                "A conflicting secondary operator observation is retained; GIS is the primary source."
+            )
         estimate = Tariff(
-            hourly_agorot=None, verified=False, source=record.source_url, currency="ILS",
-            billing_unit="entry", entry_fee_agorot=amount, entry_valid_minutes=valid,
-            free_stay_minutes=free_minutes, estimate_only=True,
+            hourly_agorot=None,
+            verified=False,
+            source=record.source_url,
+            currency="ILS",
+            billing_unit="entry",
+            entry_fee_agorot=amount,
+            entry_valid_minutes=valid,
+            free_stay_minutes=free_minutes,
+            estimate_only=True,
             estimate_limitations=tuple(limitations),
         )
         return record, estimate
@@ -662,13 +702,25 @@ def _select_published_estimate(
             continue
         hour_rule, fixed_rule, free_rule = hourly[0], fixed[0], free[0]
         if (
-            set(hour_rule) != {
-                "type", "amount_agorot", "weekdays", "start_local", "end_local",
-                "billing", "continues_after_end",
+            set(hour_rule)
+            != {
+                "type",
+                "amount_agorot",
+                "weekdays",
+                "start_local",
+                "end_local",
+                "billing",
+                "continues_after_end",
             }
-            or set(fixed_rule) != {
-                "type", "amount_agorot", "weekdays", "start_local", "end_local",
-                "overnight", "valid_until_local",
+            or set(fixed_rule)
+            != {
+                "type",
+                "amount_agorot",
+                "weekdays",
+                "start_local",
+                "end_local",
+                "overnight",
+                "valid_until_local",
             }
             or set(free_rule) != {"type", "minutes"}
             or hour_rule.get("billing") != "actual_minutes"
@@ -686,7 +738,10 @@ def _select_published_estimate(
         hourly_amount = hour_rule.get("amount_agorot")
         entry_amount = fixed_rule.get("amount_agorot")
         free_minutes = free_rule.get("minutes")
-        if any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in (hourly_amount, entry_amount, free_minutes)):
+        if any(
+            not isinstance(v, int) or isinstance(v, bool) or v < 0
+            for v in (hourly_amount, entry_amount, free_minutes)
+        ):
             continue
         conflicts = any(
             other.lot_id == lot_id
@@ -732,7 +787,8 @@ def _select_published_estimate(
         )
 
     grid_candidates = [
-        item for item in records
+        item
+        for item in records
         if item.lot_id == lot_id
         and item.verification_status == "unverified"
         and item.source_name == "Manual hourly estimate grid"
@@ -744,7 +800,8 @@ def _select_published_estimate(
             key = (item.source_name, item.source_url)
             previous = latest_by_source.get(key)
             if previous is None or (item.collected_at, item.version) > (
-                previous.collected_at, previous.version
+                previous.collected_at,
+                previous.version,
             ):
                 latest_by_source[key] = item
         signatures = {
@@ -770,11 +827,17 @@ def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:
     policy_schedule = rule.get("policy_schedule")
     if not isinstance(policy_rules, dict) or not isinstance(policy_schedule, dict):
         return None
-    if any(not isinstance(name, str) or not isinstance(value, dict) for name, value in policy_rules.items()):
+    if any(
+        not isinstance(name, str) or not isinstance(value, dict)
+        for name, value in policy_rules.items()
+    ):
         return None
     if set(policy_schedule) != {"sun", "mon", "tue", "wed", "thu", "fri", "sat"}:
         return None
-    if any(not isinstance(day, str) or not isinstance(windows, list) for day, windows in policy_schedule.items()):
+    if any(
+        not isinstance(day, str) or not isinstance(windows, list)
+        for day, windows in policy_schedule.items()
+    ):
         return None
     return Tariff(
         hourly_agorot=None,
@@ -797,8 +860,13 @@ def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
         return None
     rule = record.rules[0]
     required = {
-        "type", "currency", "timezone", "duration_minutes",
-        "amounts_agorot_by_local_hour", "status", "limitations",
+        "type",
+        "currency",
+        "timezone",
+        "duration_minutes",
+        "amounts_agorot_by_local_hour",
+        "status",
+        "limitations",
     }
     optional = {"batch_id", "source_sha256", "estimate_method"}
     if not isinstance(rule, dict) or required - set(rule) or set(rule) - required - optional:
@@ -822,8 +890,14 @@ def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
         or not limitations
         or any(not isinstance(item, str) or not item.strip() for item in limitations)
         or ("batch_id" in rule and (not isinstance(rule["batch_id"], str) or not rule["batch_id"]))
-        or ("source_sha256" in rule and (not isinstance(rule["source_sha256"], str) or len(rule["source_sha256"]) != 64))
-        or ("estimate_method" in rule and (not isinstance(rule["estimate_method"], str) or not rule["estimate_method"]))
+        or (
+            "source_sha256" in rule
+            and (not isinstance(rule["source_sha256"], str) or len(rule["source_sha256"]) != 64)
+        )
+        or (
+            "estimate_method" in rule
+            and (not isinstance(rule["estimate_method"], str) or not rule["estimate_method"])
+        )
     ):
         return None
     return Tariff(
@@ -859,10 +933,17 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
         return False
     if hourly:
         return (
-            not (set(rule) - metadata - {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"})
-            and set(rule) - metadata == {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
+            not (
+                set(rule)
+                - metadata
+                - {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
+            )
+            and set(rule) - metadata
+            == {"type", "first_hour_agorot", "increment_minutes", "increment_agorot"}
             and all(
-                isinstance(rule.get(key), int) and not isinstance(rule.get(key), bool) and cast(int, rule[key]) >= 0
+                isinstance(rule.get(key), int)
+                and not isinstance(rule.get(key), bool)
+                and cast(int, rule[key]) >= 0
                 for key in ("first_hour_agorot", "increment_minutes", "increment_agorot")
             )
             and 1 <= cast(int, rule["increment_minutes"]) <= 60
@@ -881,7 +962,11 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
 
 def _explicit_free_source(record: ParkingTariff, rule: dict[str, object]) -> bool:
     components = rule.get("source_components")
-    if not isinstance(components, list) or len(components) != 1 or not isinstance(components[0], str):
+    if (
+        not isinstance(components, list)
+        or len(components) != 1
+        or not isinstance(components[0], str)
+    ):
         return False
     source_fields = {
         key: value
@@ -898,9 +983,7 @@ def _explicit_free_source(record: ParkingTariff, rule: dict[str, object]) -> boo
 
 
 _HEBREW_DAY = {"א": 6, "ב": 0, "ג": 1, "ד": 2, "ה": 3, "ו": 4, "ש": 5}
-_WEEKDAY_RANGE_RE = re.compile(
-    r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])"
-)
+_WEEKDAY_RANGE_RE = re.compile(r"(?:בימים|ימים)\s*([אבגדהוש])(?:[׳'`\"״])?\s*[-–־]\s*([אבגדהוש])")
 _TIME_RANGE_RE = re.compile(
     r"(?P<start>\d{1,2}:\d{2})(?:\s*(?:בבוקר|בערב|בלילה|אחר הצהריים))?\s*"
     r"(?:ועד|עד|[-–])\s*(?:(?:השעה|שעה)\s*)?(?P<end>\d{1,2}:\d{2})"
@@ -954,7 +1037,8 @@ def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int,
         weekdays = (
             (_HEBREW_DAY[single_day],)
             if single_day
-            else (5,) if "שבת" in selector.group(0)
+            else (5,)
+            if "שבת" in selector.group(0)
             else _weekday_span(first_day, last_day)
         )
         start = _clock_minute(time_match.group("start"))
@@ -974,7 +1058,9 @@ def _build_gis_day_night_estimate(
     fixed_rules = [rule for rule in record.rules if rule.get("type") == "fixed_entry"]
     free_rules = [rule for rule in record.rules if rule.get("type") == "free_stay"]
     if (
-        len(hourly_rules) != 1 or len(fixed_rules) > 1 or len(free_rules) > 1
+        len(hourly_rules) != 1
+        or len(fixed_rules) > 1
+        or len(free_rules) > 1
         or len(record.rules) != len(hourly_rules) + len(fixed_rules) + len(free_rules)
     ):
         return None
@@ -982,15 +1068,22 @@ def _build_gis_day_night_estimate(
     hourly = hourly_rules[0]
     metadata = {"source_component", "source_components", "window_text", "window_texts"}
     if set(hourly) - metadata != {
-        "type", "first_hour_agorot", "increment_minutes", "increment_agorot"
+        "type",
+        "first_hour_agorot",
+        "increment_minutes",
+        "increment_agorot",
     }:
         return None
     first = hourly.get("first_hour_agorot")
     increment = hourly.get("increment_minutes")
     increment_amount = hourly.get("increment_agorot")
     if (
-        any(not isinstance(v, int) or isinstance(v, bool) or v < 0 for v in (first, increment_amount))
-        or not isinstance(increment, int) or isinstance(increment, bool)
+        any(
+            not isinstance(v, int) or isinstance(v, bool) or v < 0
+            for v in (first, increment_amount)
+        )
+        or not isinstance(increment, int)
+        or isinstance(increment, bool)
         or not 1 <= increment <= 60
     ):
         return None
@@ -1008,14 +1101,22 @@ def _build_gis_day_night_estimate(
         amount = fixed.get("amount_agorot")
         if (
             set(fixed) - metadata != {"type", "amount_agorot"}
-            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
+            or not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount < 0
             or not isinstance(fixed_components, list)
             or not fixed_components
             or len(fixed_components) != len(set(fixed_components))
-            or any(component not in {
-                "tariff_day_text", "tariff_day_window",
-                "tariff_night_text", "tariff_night_window",
-            } for component in fixed_components)
+            or any(
+                component
+                not in {
+                    "tariff_day_text",
+                    "tariff_day_window",
+                    "tariff_night_text",
+                    "tariff_night_window",
+                }
+                for component in fixed_components
+            )
         ):
             return None
     else:
@@ -1028,7 +1129,8 @@ def _build_gis_day_night_estimate(
         free_minutes_value = free.get("minutes")
         if (
             set(free) != {"type", "minutes"}
-            or not isinstance(free_minutes_value, int) or isinstance(free_minutes_value, bool)
+            or not isinstance(free_minutes_value, int)
+            or isinstance(free_minutes_value, bool)
             or free_minutes_value < 0
         ):
             return None
@@ -1134,8 +1236,7 @@ def _build_gis_day_night_estimate(
         # the next tariff boundary is quoted only through the end of that same
         # local calendar day. This does not assume overnight validity.
         fixed_starts = {
-            _clock_minute(match.group(1))
-            for match in _SAME_DAY_FIXED_RE.finditer(fixed_context)
+            _clock_minute(match.group(1)) for match in _SAME_DAY_FIXED_RE.finditer(fixed_context)
         }
         for weekday, (_, day_end) in day_by_weekday.items():
             if day_end in fixed_starts and not any(
@@ -1144,7 +1245,9 @@ def _build_gis_day_night_estimate(
             ):
                 windows.append(
                     PricingWindow(
-                        weekdays=(weekday,), start_minute=day_end, end_minute=1439,
+                        weekdays=(weekday,),
+                        start_minute=day_end,
+                        end_minute=1439,
                         fixed_entry_agorot=amount,
                     )
                 )
@@ -1161,7 +1264,9 @@ def _build_gis_day_night_estimate(
                 ):
                     windows.append(
                         PricingWindow(
-                            weekdays=(weekday,), start_minute=0, end_minute=1439,
+                            weekdays=(weekday,),
+                            start_minute=0,
+                            end_minute=1439,
                             fixed_entry_agorot=amount,
                         )
                     )
@@ -1172,23 +1277,37 @@ def _build_gis_day_night_estimate(
             for match in _TIME_RANGE_RE.finditer(fixed_context)
         ]
         for weekday, (day_start, day_end) in day_by_weekday.items():
-            if any(window.weekdays == (weekday,) and window.fixed_entry_agorot is not None for window in windows):
+            if any(
+                window.weekdays == (weekday,) and window.fixed_entry_agorot is not None
+                for window in windows
+            ):
                 continue
             # A fixed tariff field without day selectors can still be matched
             # safely when its explicitly written interval is exactly adjacent
             # to the hourly window and ends at its start on the next day.
-            if "למחרת" in fixed_context and (day_end, day_start) in explicit_times and day_end > day_start:
+            if (
+                "למחרת" in fixed_context
+                and (day_end, day_start) in explicit_times
+                and day_end > day_start
+            ):
                 windows.append(
                     PricingWindow(
-                        weekdays=(weekday,), start_minute=day_end, end_minute=day_start,
-                        fixed_entry_agorot=amount, overnight=True,
+                        weekdays=(weekday,),
+                        start_minute=day_end,
+                        end_minute=day_start,
+                        fixed_entry_agorot=amount,
+                        overnight=True,
                     )
                 )
                 fixed_windows_added += 1
         if fixed_windows_added == 0:
-            limitations.append("The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted.")
+            limitations.append(
+                "The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted."
+            )
     elif amount is not None:
-        limitations.append("The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted.")
+        limitations.append(
+            "The GIS fixed-entry amount has no unambiguous full validity interval and is not quoted."
+        )
 
     conflicts = any(
         other.lot_id == record.lot_id
@@ -1198,7 +1317,9 @@ def _build_gis_day_night_estimate(
         for other in (records or [])
     )
     if conflicts:
-        limitations.append("A conflicting secondary operator observation is retained; GIS is the primary source.")
+        limitations.append(
+            "A conflicting secondary operator observation is retained; GIS is the primary source."
+        )
     return Tariff(
         hourly_agorot=None,
         verified=False,

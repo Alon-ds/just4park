@@ -3,6 +3,7 @@
 Dry-run is the default. The policy itself carries ``rds_write: false`` and is
 never allowed to write RDS until a separately approved manifest opens the gate.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -16,8 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.engine import URL
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
@@ -50,7 +51,9 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
     if payload.get("records_count") != 94 or not isinstance(rows, list) or len(rows) != 94:
         raise ValueError("policy must contain exactly 94 records")
     approved = payload.get("rds_write") is True and payload.get("approval_required") is False
-    if not approved and (payload.get("rds_write") is not False or payload.get("approval_required") is not True):
+    if not approved and (
+        payload.get("rds_write") is not False or payload.get("approval_required") is not True
+    ):
         raise ValueError("policy must remain approval-gated")
     source_sha = hashlib.sha256(source_bytes).hexdigest()
     batch_id = hashlib.sha256(f"pricing_policy_v2:{source_sha}".encode()).hexdigest()[:32]
@@ -72,10 +75,19 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
         label = item.get("pricing_label_he")
         if not isinstance(label, str) or not label.strip():
             raise ValueError(f"{lot_id}: pricing label is required")
-        packed = {"type": "pricing_policy_v2", "policy_rules": rules, "policy_schedule": schedule,
-                  "pricing_label_he": label, "batch_id": batch_id}
-        raw = json.dumps({"batch_id": batch_id, "source_record": item}, ensure_ascii=False,
-                         sort_keys=True, separators=(",", ":"))
+        packed = {
+            "type": "pricing_policy_v2",
+            "policy_rules": rules,
+            "policy_schedule": schedule,
+            "pricing_label_he": label,
+            "batch_id": batch_id,
+        }
+        raw = json.dumps(
+            {"batch_id": batch_id, "source_record": item},
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
         # The existing repository computes the canonical fingerprint during upsert.
         prepared.append(PolicyRecord(lot_id, label, SOURCE_URL, [packed], raw, ""))
     return PolicyBatch(batch_id, source_sha, approved, tuple(prepared))
@@ -83,17 +95,28 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
 
 async def preview(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -> dict[str, Any]:
     async with factory() as session, session.begin():
-        lots = set((await session.scalars(select(PublicLot.id).where(
-            PublicLot.id.in_([r.lot_id for r in batch.records])
-        ))).all())
-        existing = list((await session.scalars(select(ParkingTariff).where(
-            ParkingTariff.lot_id.in_([r.lot_id for r in batch.records]),
-            ParkingTariff.source_name.like("Pricing policy v2%"),
-        ))).all())
+        lots = set(
+            (
+                await session.scalars(
+                    select(PublicLot.id).where(PublicLot.id.in_([r.lot_id for r in batch.records]))
+                )
+            ).all()
+        )
+        existing = list(
+            (
+                await session.scalars(
+                    select(ParkingTariff).where(
+                        ParkingTariff.lot_id.in_([r.lot_id for r in batch.records]),
+                        ParkingTariff.source_name.like("Pricing policy v2%"),
+                    )
+                )
+            ).all()
+        )
         return {
             "batch_id": batch.batch_id,
             "records_provided": len(batch.records),
-            "records_to_insert": len(lots) - sum(1 for r in batch.records if any(e.lot_id == r.lot_id for e in existing)),
+            "records_to_insert": len(lots)
+            - sum(1 for r in batch.records if any(e.lot_id == r.lot_id for e in existing)),
             "records_to_update": 0,
             "missing_lot_ids": sorted({r.lot_id for r in batch.records} - lots),
             "existing_policy_records_preserved": len(existing),
@@ -109,27 +132,42 @@ async def apply(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -
     inserted = 0
     async with factory() as session, session.begin():
         for record in batch.records:
-            before = await session.scalar(select(ParkingTariff.id).where(
-                ParkingTariff.lot_id == record.lot_id,
-                ParkingTariff.source_name == f"Pricing policy v2 · {record.pricing_label_he}",
-            ))
-            await upsert_tariff(session, lot_id=record.lot_id,
-                source_name=f"Pricing policy v2 · {record.pricing_label_he}", source_url=record.source_url,
-                effective_from=None, effective_until=None, verification_status="unverified",
-                raw_source_text=record.raw_source_text, rules=record.rules, discount_conditions=[],
-                collected_at=datetime.now(UTC))
+            before = await session.scalar(
+                select(ParkingTariff.id).where(
+                    ParkingTariff.lot_id == record.lot_id,
+                    ParkingTariff.source_name == f"Pricing policy v2 · {record.pricing_label_he}",
+                )
+            )
+            await upsert_tariff(
+                session,
+                lot_id=record.lot_id,
+                source_name=f"Pricing policy v2 · {record.pricing_label_he}",
+                source_url=record.source_url,
+                effective_from=None,
+                effective_until=None,
+                verification_status="unverified",
+                raw_source_text=record.raw_source_text,
+                rules=record.rules,
+                discount_conditions=[],
+                collected_at=datetime.now(UTC),
+            )
             inserted += before is None
     return inserted
 
 
-async def change_batch_status(batch_id: str, status_from: str, status_to: str,
-                              factory: async_sessionmaker[AsyncSession]) -> int:
+async def change_batch_status(
+    batch_id: str, status_from: str, status_to: str, factory: async_sessionmaker[AsyncSession]
+) -> int:
     async with factory() as session, session.begin():
-        result = await session.execute(update(ParkingTariff).where(
-            ParkingTariff.source_name.like("Pricing policy v2%"),
-            ParkingTariff.raw_source_text.contains(batch_id),
-            ParkingTariff.verification_status == status_from,
-        ).values(verification_status=status_to))
+        result = await session.execute(
+            update(ParkingTariff)
+            .where(
+                ParkingTariff.source_name.like("Pricing policy v2%"),
+                ParkingTariff.raw_source_text.contains(batch_id),
+                ParkingTariff.verification_status == status_from,
+            )
+            .values(verification_status=status_to)
+        )
         return int(result.rowcount or 0)
 
 
@@ -144,10 +182,14 @@ def main() -> None:
     parser.add_argument("--target", choices=("test", "rds"), default="test")
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
-    batch = prepare_policy_batch(json.loads(args.input.read_text()), source_bytes=args.input.read_bytes())
+    batch = prepare_policy_batch(
+        json.loads(args.input.read_text()), source_bytes=args.input.read_bytes()
+    )
     if args.apply:
         if not batch.apply_allowed:
-            raise RuntimeError("approval gate is closed; use an owner-approved manifest with rds_write=true")
+            raise RuntimeError(
+                "approval gate is closed; use an owner-approved manifest with rds_write=true"
+            )
     if args.target == "test":
         url = os.environ.get("TEST_DATABASE_URL")
         if not url:
@@ -156,16 +198,32 @@ def main() -> None:
         username, password = os.environ.get("PGUSER"), os.environ.get("PGPASSWORD")
         if not username or not password:
             raise RuntimeError("RDS dry-run requires PGUSER and PGPASSWORD via asm-exec")
-        url = URL.create("postgresql+asyncpg", username=username, password=password,
-                         host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
-                         port=5432, database="just4park", query={"ssl": "require"})
+        url = URL.create(
+            "postgresql+asyncpg",
+            username=username,
+            password=password,
+            host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
+            port=5432,
+            database="just4park",
+            query={"ssl": "require"},
+        )
 
     async def run() -> None:
         engine = create_async_engine(url)
         try:
             factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
             if args.apply:
-                print(json.dumps({"batch_id": batch.batch_id, "inserted": await apply(batch, factory), "mode": "apply"}, ensure_ascii=False, indent=2))
+                print(
+                    json.dumps(
+                        {
+                            "batch_id": batch.batch_id,
+                            "inserted": await apply(batch, factory),
+                            "mode": "apply",
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                )
             else:
                 print(json.dumps(await preview(batch, factory), ensure_ascii=False, indent=2))
         finally:

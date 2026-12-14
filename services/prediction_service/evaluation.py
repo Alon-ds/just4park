@@ -339,7 +339,8 @@ def evaluate_breakdowns(
                                     if row.get("model_version")
                                 }
                             )
-                        ) or None,
+                        )
+                        or None,
                         **metrics,
                     }
                 )

@@ -42,8 +42,12 @@ async def test_v10_two_request_api_evaluation(
     created = await upload(client)
     assert created.status_code == 201
     appeal_id = created.json()["id"]
-    assert (await client.put(f"/v1/appeals/{appeal_id}/fields", json=FIELDS_BODY)).status_code == 200
-    assert (await client.put(f"/v1/appeals/{appeal_id}/answers", json=ANSWERS_BODY)).status_code == 200
+    assert (
+        await client.put(f"/v1/appeals/{appeal_id}/fields", json=FIELDS_BODY)
+    ).status_code == 200
+    assert (
+        await client.put(f"/v1/appeals/{appeal_id}/answers", json=ANSWERS_BODY)
+    ).status_code == 200
     first = await client.post(f"/v1/appeals/{appeal_id}/drafts", json={"provider": "bedrock"})
     assert first.status_code == 201, first.text
     initial = first.json()["draft"]

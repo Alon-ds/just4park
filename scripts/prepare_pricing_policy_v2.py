@@ -4,6 +4,7 @@ The policy is deliberately staging-only (``apply_allowed`` is false).  This
 command never writes RDS; it emits a deterministic JSON change set that can be
 reviewed and imported after approval.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -31,7 +32,15 @@ def validate_policy(payload: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"invalid or duplicate lot_id: {lot_id!r}")
         seen.add(lot_id)
         schedule = lot.get("weekly_entry_schedule")
-        if not isinstance(schedule, dict) or set(schedule) != {"sun", "mon", "tue", "wed", "thu", "fri", "sat"}:
+        if not isinstance(schedule, dict) or set(schedule) != {
+            "sun",
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri",
+            "sat",
+        }:
             raise ValueError(f"{lot_id}: weekly schedule must cover all seven days")
         rules = lot.get("rules")
         if not isinstance(rules, dict) or not rules:
@@ -40,7 +49,10 @@ def validate_policy(payload: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(windows, list) or not windows:
                 raise ValueError(f"{lot_id}: {day} has no entry window")
             for window in windows:
-                if not {"start", "end", "rule_id"} <= window.keys() or window["rule_id"] not in rules:
+                if (
+                    not {"start", "end", "rule_id"} <= window.keys()
+                    or window["rule_id"] not in rules
+                ):
                     raise ValueError(f"{lot_id}: invalid {day} entry window")
         label = lot.get("pricing_label_he")
         pango_rule = rules.get("pango")
@@ -48,13 +60,33 @@ def validate_policy(payload: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(pango_rule, dict):
                 raise ValueError(f"{lot_id}: Pango label without pango rule")
             pango.append(lot)
-        changes.append({"lot_id": lot_id, "name": lot.get("name"), "pricing_label_he": label, "rules": rules, "weekly_entry_schedule": schedule})
+        changes.append(
+            {
+                "lot_id": lot_id,
+                "name": lot.get("name"),
+                "pricing_label_he": label,
+                "rules": rules,
+                "weekly_entry_schedule": schedule,
+            }
+        )
     pango_7 = sum(1 for lot in pango if lot["rules"]["pango"].get("amount_agorot") == 700)
     pango_1240 = sum(1 for lot in pango if lot["rules"]["pango"].get("amount_agorot") == 1240)
     if len(pango) != 31 or pango_7 != 28 or pango_1240 != 3:
-        raise ValueError(f"Pango counts mismatch: total={len(pango)}, 700={pango_7}, 1240={pango_1240}")
-    digest = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    return {"policy_sha256": digest, "records": changes, "records_count": 94, "pango_7_agorot": pango_7, "pango_1240_agorot": pango_1240, "rds_write": False, "approval_required": True}
+        raise ValueError(
+            f"Pango counts mismatch: total={len(pango)}, 700={pango_7}, 1240={pango_1240}"
+        )
+    digest = hashlib.sha256(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    return {
+        "policy_sha256": digest,
+        "records": changes,
+        "records_count": 94,
+        "pango_7_agorot": pango_7,
+        "pango_1240_agorot": pango_1240,
+        "rds_write": False,
+        "approval_required": True,
+    }
 
 
 def main() -> None:
@@ -65,8 +97,24 @@ def main() -> None:
     payload = json.loads(args.input.read_text(encoding="utf-8"))
     result = validate_policy(payload)
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: result[k] for k in ("records_count", "pango_7_agorot", "pango_1240_agorot", "rds_write", "approval_required")}, ensure_ascii=False))
+    args.output.write_text(
+        json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        json.dumps(
+            {
+                k: result[k]
+                for k in (
+                    "records_count",
+                    "pango_7_agorot",
+                    "pango_1240_agorot",
+                    "rds_write",
+                    "approval_required",
+                )
+            },
+            ensure_ascii=False,
+        )
+    )
 
 
 if __name__ == "__main__":

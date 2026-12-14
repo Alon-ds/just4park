@@ -123,10 +123,14 @@ async def measure() -> None:
             if len(lot_ids) != 145:
                 raise RuntimeError(f"frozen inventory expected 145 lots, found {len(lot_ids)}")
             if not gis_ids.issubset(set(lot_ids)) or len(gis_ids) != 94:
-                raise RuntimeError(f"GIS snapshot expected 94 inventory members, found {len(gis_ids)}")
+                raise RuntimeError(
+                    f"GIS snapshot expected 94 inventory members, found {len(gis_ids)}"
+                )
             canonical_ids = set(lot_ids) - set(APPROVED_CANONICAL_LOT_ALIASES)
             if len(canonical_ids) != 127:
-                raise RuntimeError(f"proposed canonical cohort expected 127 lots, found {len(canonical_ids)}")
+                raise RuntimeError(
+                    f"proposed canonical cohort expected 127 lots, found {len(canonical_ids)}"
+                )
             tariff_rows = list(
                 (
                     await session.scalars(
@@ -148,9 +152,15 @@ async def measure() -> None:
                 "active_gis_lots_94": gis_ids,
             }
             inventory_fields = (
-                "lot_id", "name", "source_id", "in_active_gis_snapshot",
-                "in_proposed_canonical_cohort", "tariff_observation_count",
-                "tariff_fingerprints", "verification_statuses", "snapshot_sha256",
+                "lot_id",
+                "name",
+                "source_id",
+                "in_active_gis_snapshot",
+                "in_proposed_canonical_cohort",
+                "tariff_observation_count",
+                "tariff_fingerprints",
+                "verification_statuses",
+                "snapshot_sha256",
             )
             OUTPUT_INVENTORY.parent.mkdir(parents=True, exist_ok=True)
             with OUTPUT_INVENTORY.open("w", encoding="utf-8", newline="") as handle:
@@ -185,7 +195,9 @@ async def measure() -> None:
                     exit_at = arrival + timedelta(minutes=duration)
                     stays = {lot_id: (arrival, exit_at) for lot_id in lot_ids}
                     resolved = await resolve_tariffs_for_stays(session, stays)
-                    scenario_counts = {name: {status: 0 for status in CATEGORIES} for name in cohorts}
+                    scenario_counts = {
+                        name: {status: 0 for status in CATEGORIES} for name in cohorts
+                    }
                     scenario_fallbacks = {name: 0 for name in cohorts}
                     for lot_id, (tariff, record) in resolved.items():
                         before_tariff = _before_fallback(tariff)
@@ -224,14 +236,30 @@ async def measure() -> None:
                         for status in CATEGORIES:
                             for phase in ("before", "after"):
                                 value = scenario_counts[cohort_name].get(f"{phase}_{status}", 0)
-                                aggregations[(cohort_name, f"{period}:{duration}", denominator, f"{phase}_{status}")] = value
+                                aggregations[
+                                    (
+                                        cohort_name,
+                                        f"{period}:{duration}",
+                                        denominator,
+                                        f"{phase}_{status}",
+                                    )
+                                ] = value
                         fallbacks[(cohort_name, period, duration)] = scenario_fallbacks[cohort_name]
 
             coverage_fields = (
-                "cohort", "cohort_size", "inventory_snapshot_sha256", "period",
-                "duration_minutes", "before_verified", "before_estimated",
-                "before_explicit_free", "before_unknown", "after_verified",
-                "after_estimated", "after_explicit_free", "after_unknown",
+                "cohort",
+                "cohort_size",
+                "inventory_snapshot_sha256",
+                "period",
+                "duration_minutes",
+                "before_verified",
+                "before_estimated",
+                "before_explicit_free",
+                "before_unknown",
+                "after_verified",
+                "after_estimated",
+                "after_explicit_free",
+                "after_unknown",
                 "new_fallback_quotes",
             )
             with OUTPUT_COVERAGE.open("w", encoding="utf-8", newline="") as handle:
@@ -270,10 +298,13 @@ async def measure() -> None:
                         name: {
                             "priceable_quote_cases_before": quote_cases_before[name],
                             "priceable_quote_cases_after": quote_cases_after[name],
-                            "priceable_case_delta": quote_cases_after[name] - quote_cases_before[name],
+                            "priceable_case_delta": quote_cases_after[name]
+                            - quote_cases_before[name],
                             "unique_lots_before": len(any_priceable_before[name]),
                             "unique_lots_after": len(any_priceable_after[name]),
-                            "unique_lot_delta": len(any_priceable_after[name] - any_priceable_before[name]),
+                            "unique_lot_delta": len(
+                                any_priceable_after[name] - any_priceable_before[name]
+                            ),
                         }
                         for name in cohorts
                     },

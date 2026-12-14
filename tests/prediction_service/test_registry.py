@@ -4,8 +4,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from services.prediction_service.evaluation import match_outcome
-from services.prediction_service.evaluation import evaluate_breakdowns, evaluate_horizon_rows
+from services.prediction_service.evaluation import (
+    evaluate_breakdowns,
+    evaluate_horizon_rows,
+    match_outcome,
+)
 from services.prediction_service.registry import (
     load_trusted_json_artifact,
     registered_v1_metadata,
@@ -179,9 +182,7 @@ def test_outcome_metrics_separate_forecast_coverage_from_matured_binary_scores()
             "fallback_level": 5,
         },
     ]
-    metrics = next(
-        row for row in evaluate_horizon_rows(rows) if row["model_horizon_minutes"] == 30
-    )
+    metrics = next(row for row in evaluate_horizon_rows(rows) if row["model_horizon_minutes"] == 30)
     assert metrics["sample_count"] == 1
     assert metrics["forecast_coverage"] == pytest.approx(2 / 3)
     assert metrics["outcome_matching_coverage"] == 1.0

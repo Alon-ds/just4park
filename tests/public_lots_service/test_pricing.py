@@ -23,8 +23,12 @@ def test_policy_v2_night_flat_and_hourly_duration_rules() -> None:
         source="https://example.test/policy",
         currency="ILS",
         policy_rules={
-            "night": {"kind": "flat_until_window_end", "amount_agorot": 3600,
-                      "window_start_local": "19:00", "window_end_local": "07:00"},
+            "night": {
+                "kind": "flat_until_window_end",
+                "amount_agorot": 3600,
+                "window_start_local": "19:00",
+                "window_end_local": "07:00",
+            },
         },
         policy_schedule={"fri": [{"start": "19:00", "end": "24:00", "rule_id": "night"}]},
     )
@@ -36,27 +40,53 @@ def test_policy_v2_night_flat_and_hourly_duration_rules() -> None:
         policy_rules={"hourly": {"kind": "hourly_actual_minutes", "amount_agorot": 2400}},
         policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": "hourly"}]},
     )
-    assert calculate_price(duration_minutes=120, tariff=night, arrival_at=friday_evening).total_agorot == 3600
-    assert calculate_price(duration_minutes=120, tariff=hourly, arrival_at=friday_evening).total_agorot == 4800
+    assert (
+        calculate_price(duration_minutes=120, tariff=night, arrival_at=friday_evening).total_agorot
+        == 3600
+    )
+    assert (
+        calculate_price(duration_minutes=120, tariff=hourly, arrival_at=friday_evening).total_agorot
+        == 4800
+    )
 
 
 @pytest.mark.parametrize(
     ("kind", "rule", "duration", "expected"),
     [
-        ("first_hour_then_15min", {"kind": "first_hour_then_15min", "first_hour_agorot": 1600, "additional_15min_agorot": 400}, 90, 2400),
+        (
+            "first_hour_then_15min",
+            {
+                "kind": "first_hour_then_15min",
+                "first_hour_agorot": 1600,
+                "additional_15min_agorot": 400,
+            },
+            90,
+            2400,
+        ),
         ("rolling_24h_entry", {"kind": "rolling_24h_entry", "amount_agorot": 3000}, 1500, 6000),
         ("fixed_daily_entry", {"kind": "fixed_daily_entry", "amount_agorot": 4400}, 1500, 8800),
-        ("flat_during_open_hours", {"kind": "flat_during_open_hours", "amount_agorot": 4900}, 1500, 4900),
+        (
+            "flat_during_open_hours",
+            {"kind": "flat_during_open_hours", "amount_agorot": 4900},
+            1500,
+            4900,
+        ),
     ],
 )
-def test_policy_v2_supports_all_non_hourly_rule_types(kind: str, rule: dict[str, object], duration: int, expected: int) -> None:
+def test_policy_v2_supports_all_non_hourly_rule_types(
+    kind: str, rule: dict[str, object], duration: int, expected: int
+) -> None:
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     arrival = datetime(2026, 12, 11, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
     tariff = Tariff(
-        hourly_agorot=None, estimate_only=True, source="https://example.test/policy", currency="ILS",
-        policy_rules={kind: rule}, policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": kind}]},
+        hourly_agorot=None,
+        estimate_only=True,
+        source="https://example.test/policy",
+        currency="ILS",
+        policy_rules={kind: rule},
+        policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": kind}]},
     )
     result = calculate_price(duration_minutes=duration, tariff=tariff, arrival_at=arrival)
     assert result.status == "estimated"
@@ -68,13 +98,26 @@ def test_policy_v2_applies_hourly_daily_cap() -> None:
     from zoneinfo import ZoneInfo
 
     tariff = Tariff(
-        hourly_agorot=None, estimate_only=True, source="https://example.test/policy", currency="ILS",
-        policy_rules={"hourly": {"kind": "hourly_actual_minutes", "amount_agorot": 2000, "daily_cap_agorot": 5200}},
+        hourly_agorot=None,
+        estimate_only=True,
+        source="https://example.test/policy",
+        currency="ILS",
+        policy_rules={
+            "hourly": {
+                "kind": "hourly_actual_minutes",
+                "amount_agorot": 2000,
+                "daily_cap_agorot": 5200,
+            }
+        },
         policy_schedule={"fri": [{"start": "00:00", "end": "24:00", "rule_id": "hourly"}]},
     )
-    result = calculate_price(duration_minutes=360, tariff=tariff,
-        arrival_at=datetime(2026, 12, 11, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem")))
+    result = calculate_price(
+        duration_minutes=360,
+        tariff=tariff,
+        arrival_at=datetime(2026, 12, 11, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem")),
+    )
     assert result.total_agorot == 5200
+
 
 # Minimal provenance required for an exact calculation.
 VERIFIED = dict(
@@ -201,7 +244,9 @@ def test_partial_provenance_is_still_unverified() -> None:
     assert quote.status == "unavailable"
 
 
-@pytest.mark.parametrize(("entry_hour", "exit_hour", "expected"), [(10, 12, 4800), (17, 19, 4800), (19, 21, 3600)])
+@pytest.mark.parametrize(
+    ("entry_hour", "exit_hour", "expected"), [(10, 12, 4800), (17, 19, 4800), (19, 21, 3600)]
+)
 def test_haarad_published_weekday_estimates_use_entry_window(
     entry_hour: int, exit_hour: int, expected: int
 ) -> None:
@@ -236,7 +281,12 @@ def test_published_estimate_abstains_for_weekends_and_missing_source() -> None:
     no_source = calculate_price(
         duration_minutes=120,
         arrival_at=datetime(2026, 12, 9, 10, tzinfo=TEL_AVIV),
-        tariff=Tariff(hourly_agorot=None, currency="ILS", estimate_only=True, pricing_windows=HAARAD_ESTIMATE.pricing_windows),
+        tariff=Tariff(
+            hourly_agorot=None,
+            currency="ILS",
+            estimate_only=True,
+            pricing_windows=HAARAD_ESTIMATE.pricing_windows,
+        ),
     )
     assert unsupported.status == "unavailable"
     assert no_source.status == "unavailable"

@@ -922,15 +922,17 @@ async def test_hourly_estimate_grid_is_labeled_in_quote_and_search_v2(
         verification_status="unverified",
         collected_at=datetime(2026, 12, 11, 12, tzinfo=UTC),
         raw_source_text="Derived one-hour estimates; not a verified tariff.",
-        rules=[{
-            "type": "hourly_estimate_grid",
-            "currency": "ILS",
-            "timezone": "Asia/Jerusalem",
-            "duration_minutes": 60,
-            "amounts_agorot_by_local_hour": [0] + [1500] * 23,
-            "status": "estimated",
-            "limitations": ["One-hour estimate only; longer stays are unavailable."],
-        }],
+        rules=[
+            {
+                "type": "hourly_estimate_grid",
+                "currency": "ILS",
+                "timezone": "Asia/Jerusalem",
+                "duration_minutes": 60,
+                "amounts_agorot_by_local_hour": [0] + [1500] * 23,
+                "status": "estimated",
+                "limitations": ["One-hour estimate only; longer stays are unavailable."],
+            }
+        ],
     )
     await db_session.commit()
     arrival = datetime(2030, 1, 2, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))

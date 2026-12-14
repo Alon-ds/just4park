@@ -1,4 +1,5 @@
 """Read-only bounded loader for the compact historical availability aggregate."""
+
 from __future__ import annotations
 
 import asyncio
@@ -8,7 +9,10 @@ import logging
 import time
 from typing import Any
 
-from services.public_lots_service.services.historical_aggregate import HistoricalEvidence, lookup_profile
+from services.public_lots_service.services.historical_aggregate import (
+    HistoricalEvidence,
+    lookup_profile,
+)
 from services.shared.aws_s3_session import create_s3_client
 from services.shared.config import settings
 
@@ -31,14 +35,18 @@ def _load() -> dict[str, object]:
     if not settings.S3_DATA_BUCKET:
         raise RuntimeError("S3_DATA_BUCKET is required for historical aggregate reader")
     client = _CLIENT or create_s3_client(region=settings.AWS_REGION)
-    manifest_response = client.get_object(Bucket=settings.S3_DATA_BUCKET, Key=settings.HISTORICAL_S3_AGGREGATE_MANIFEST_KEY)
+    manifest_response = client.get_object(
+        Bucket=settings.S3_DATA_BUCKET, Key=settings.HISTORICAL_S3_AGGREGATE_MANIFEST_KEY
+    )
     manifest_data = _body(manifest_response)
     manifest = json.loads(manifest_data)
     key = str(manifest.get("artifact_key", ""))
     expected = str(manifest.get("sha256", ""))
     if not key or not expected:
         raise RuntimeError("historical aggregate manifest is incomplete")
-    response = client.get_object(Bucket=settings.S3_DATA_BUCKET, Key=key, VersionId=manifest.get("version_id") or None)
+    response = client.get_object(
+        Bucket=settings.S3_DATA_BUCKET, Key=key, VersionId=manifest.get("version_id") or None
+    )
     data = _body(response)
     if len(data) > MAX_ARTIFACT_BYTES or hashlib.sha256(data).hexdigest() != expected:
         raise RuntimeError("historical aggregate checksum failed")
@@ -71,7 +79,11 @@ async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence 
 
 
 def diagnostics() -> dict[str, object]:
-    return {"enabled": settings.HISTORICAL_S3_AGGREGATE_ENABLED, "cached": _CACHE is not None, "max_artifact_bytes": MAX_ARTIFACT_BYTES}
+    return {
+        "enabled": settings.HISTORICAL_S3_AGGREGATE_ENABLED,
+        "cached": _CACHE is not None,
+        "max_artifact_bytes": MAX_ARTIFACT_BYTES,
+    }
 
 
 def reset_cache() -> None:

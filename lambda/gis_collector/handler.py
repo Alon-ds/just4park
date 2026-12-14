@@ -82,10 +82,7 @@ def object_keys(
         if isinstance(scheduled_at, datetime)
         else _scheduled_at({"scheduled_at": scheduled_at})
     ).astimezone(UTC)
-    partition = (
-        f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/"
-        f"collection_cycle_id={cycle_id}"
-    )
+    partition = f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/collection_cycle_id={cycle_id}"
     root = f"{archive_prefix}/" if archive_prefix else ""
     return {
         "raw": f"{root}raw/gis/{partition}.json.gz",
@@ -140,7 +137,13 @@ def _normalize_feature(feature: dict[str, Any], fetched_at: datetime) -> dict[st
     geometry = feature.get("geometry") or {}
     source_lot_id = attrs.get("code_achoza")
     lat, lon = _number(geometry.get("y")), _number(geometry.get("x"))
-    if source_lot_id is None or lat is None or lon is None or not -90 <= lat <= 90 or not -180 <= lon <= 180:
+    if (
+        source_lot_id is None
+        or lat is None
+        or lon is None
+        or not -90 <= lat <= 90
+        or not -180 <= lon <= 180
+    ):
         return None
 
     epoch_ms = attrs.get("tr_status_chenyon")
@@ -198,9 +201,9 @@ def _parse_features(features: Any, fetched_at: datetime) -> list[dict[str, Any]]
 
 
 def _canonical_json(payload: dict[str, Any]) -> bytes:
-    return json.dumps(
-        payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+        "utf-8"
+    )
 
 
 def _raw_bytes(payload: dict[str, Any]) -> bytes:
@@ -356,7 +359,9 @@ def _put_once(s3: Any, key: str, data: bytes, cycle_id: str) -> tuple[str, bool]
             raise
         existing = _read_optional(s3, key, cycle_id)
         if existing is None or _sha256(existing[0]) != digest:
-            raise RuntimeError("conditional S3 write found an object with different content") from exc
+            raise RuntimeError(
+                "conditional S3 write found an object with different content"
+            ) from exc
         return existing[1], True
 
 
@@ -381,12 +386,21 @@ def _upgrade_payload(payload: dict[str, Any]) -> dict[str, Any]:
         else {}
     )
     tariff_fields = (
-        "tariff_day", "tariff_day_text", "tariff_day_window",
-        "tariff_night", "tariff_night_text", "tariff_night_window",
-        "tariff_daily", "tariff_daily_text", "tariff_daily_window",
-        "tariff_monthly_day_text", "tariff_monthly_day_window",
-        "tariff_monthly_night_text", "tariff_monthly_night_window",
-        "tariff_notes", "source_imported_at",
+        "tariff_day",
+        "tariff_day_text",
+        "tariff_day_window",
+        "tariff_night",
+        "tariff_night_text",
+        "tariff_night_window",
+        "tariff_daily",
+        "tariff_daily_text",
+        "tariff_daily_window",
+        "tariff_monthly_day_text",
+        "tariff_monthly_day_window",
+        "tariff_monthly_night_text",
+        "tariff_monthly_night_window",
+        "tariff_notes",
+        "source_imported_at",
     )
     for row in payload.get("records", []):
         source = recovered.get(str(row.get("lot_id")))
@@ -444,9 +458,7 @@ def _publish_latest(s3: Any, key: str, manifest: dict[str, Any]) -> bool:
                 ContentType="application/json",
                 ServerSideEncryption="AES256",
                 ChecksumAlgorithm="SHA256",
-                ChecksumSHA256=base64.b64encode(hashlib.sha256(data).digest()).decode(
-                    "ascii"
-                ),
+                ChecksumSHA256=base64.b64encode(hashlib.sha256(data).digest()).decode("ascii"),
                 Metadata={"sha256": digest, "collection-cycle-id": manifest["collection_cycle_id"]},
                 **condition,
             )
@@ -520,7 +532,9 @@ def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
     if not isinstance(archive_prefix, str):
         raise ValueError("archive_prefix must be empty or validation")
     keys = object_keys(cycle_id, scheduled, archive_prefix)
-    collector_name = "gis-collector-validation" if archive_prefix == "validation" else "gis-collector"
+    collector_name = (
+        "gis-collector-validation" if archive_prefix == "validation" else "gis-collector"
+    )
     s3 = _client()
 
     existing_raw = _read_optional(s3, keys["raw"], cycle_id)
@@ -544,9 +558,7 @@ def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
             "fetched_at": fetched_at.isoformat(timespec="microseconds"),
             "source_feature_count": len(source_payload["features"]),
             "record_count": len(records),
-            "unknown_occupancy_count": sum(
-                row["occupancy_status"] == "UNKNOWN" for row in records
-            ),
+            "unknown_occupancy_count": sum(row["occupancy_status"] == "UNKNOWN" for row in records),
             "records": records,
             "raw_source_payload": source_payload,
         }

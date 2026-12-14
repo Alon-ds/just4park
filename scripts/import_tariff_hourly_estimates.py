@@ -24,7 +24,6 @@ from sqlalchemy.engine import URL, make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from services.public_lots_service.services.tariff_repository import _fingerprint, upsert_tariff
-from services.shared.config import settings
 from services.shared.models import ParkingTariff, PublicLot
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -191,11 +190,14 @@ def prepare_estimate_batch(
     if payload.get("timezone", SOURCE_TIMEZONE) != SOURCE_TIMEZONE:
         raise ValueError("hourly estimate dataset timezone must be Asia/Jerusalem")
     rows = payload.get("records")
-    if not isinstance(rows, list) or (rows and not any(
-        isinstance(item, dict)
-        and ("hourly_prices" in item or "hourly_estimates_1h_entry" in item)
-        for item in rows
-    )):
+    if not isinstance(rows, list) or (
+        rows
+        and not any(
+            isinstance(item, dict)
+            and ("hourly_prices" in item or "hourly_estimates_1h_entry" in item)
+            for item in rows
+        )
+    ):
         rows = payload.get("lots")
     if not isinstance(rows, list) or not rows:
         raise ValueError("hourly estimate dataset has no records")
@@ -255,7 +257,9 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
     revision = None
     if connection.execute(text("SELECT to_regclass('public.alembic_version')")).scalar_one():
         revision = connection.execute(
-            text("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM public.alembic_version")
+            text(
+                "SELECT string_agg(version_num, ',' ORDER BY version_num) FROM public.alembic_version"
+            )
         ).scalar_one()
     if target == "rds":
         if (
@@ -266,7 +270,6 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
         ):
             raise RuntimeError("RDS target guard rejected a nonmatching host, database, or port")
     elif target == "test":
-        from tests.database_safety import validate_database_identity, validate_test_database_url
         from scripts.database_target_guard import (
             MigrationTarget,
             current_git_branch,
@@ -274,6 +277,7 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
             inspect_compose_postgres,
             validate_test_target,
         )
+        from tests.database_safety import validate_database_identity, validate_test_database_url
 
         if (
             os.environ.get("JUST4PARK_DATABASE_CLASS") != "test"
@@ -318,7 +322,10 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
         )
     else:
         raise ValueError("target must be 'test' or 'rds'")
-    if connection.execute(text("SELECT to_regclass('public.parking_tariffs')")).scalar_one() is None:
+    if (
+        connection.execute(text("SELECT to_regclass('public.parking_tariffs')")).scalar_one()
+        is None
+    ):
         raise RuntimeError("parking_tariffs table is missing")
     return {
         "database": database,
@@ -371,12 +378,22 @@ async def preview_batch(
             await session.execute(text("SET TRANSACTION READ ONLY"))
             identity = await session.run_sync(_validate_database_connection, target=target)
             ids = [record.lot_id for record in batch.records]
-            lot_ids = set((await session.scalars(select(PublicLot.id).where(PublicLot.id.in_(ids)))).all())
-            records = list((await session.scalars(select(ParkingTariff).where(ParkingTariff.lot_id.in_(ids)))).all())
-            existing_fingerprints = {
-                record.source_fingerprint for record in records
-            }
-            inserted = [record for record in batch.records if record.fingerprint not in existing_fingerprints]
+            lot_ids = set(
+                (await session.scalars(select(PublicLot.id).where(PublicLot.id.in_(ids)))).all()
+            )
+            records = list(
+                (
+                    await session.scalars(
+                        select(ParkingTariff).where(ParkingTariff.lot_id.in_(ids))
+                    )
+                ).all()
+            )
+            existing_fingerprints = {record.source_fingerprint for record in records}
+            inserted = [
+                record
+                for record in batch.records
+                if record.fingerprint not in existing_fingerprints
+            ]
             unmatched = sorted(set(ids) - lot_ids)
             verified_lots = {
                 record.lot_id for record in records if record.verification_status == "verified"
@@ -423,7 +440,9 @@ async def apply_batch(
         raise RuntimeError("apply_allowed is false; import is blocked")
     if session_factory is None:
         if target == "rds":
-            raise RuntimeError("live RDS writes must be run by the database owner after plan approval")
+            raise RuntimeError(
+                "live RDS writes must be run by the database owner after plan approval"
+            )
         engine = _target_engine(target)
         session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     else:
@@ -432,17 +451,25 @@ async def apply_batch(
     try:
         async with session_factory() as session, session.begin():
             await session.run_sync(_validate_database_connection, target=target)
-            lot_ids = set((await session.scalars(
-                select(PublicLot.id).where(PublicLot.id.in_([record.lot_id for record in batch.records]))
-            )).all())
+            lot_ids = set(
+                (
+                    await session.scalars(
+                        select(PublicLot.id).where(
+                            PublicLot.id.in_([record.lot_id for record in batch.records])
+                        )
+                    )
+                ).all()
+            )
             missing = sorted({record.lot_id for record in batch.records} - lot_ids)
             if missing:
                 raise ValueError(f"lot IDs do not exist in target database: {missing}")
             for record in batch.records:
-                previous = await session.scalar(select(ParkingTariff.id).where(
-                    ParkingTariff.lot_id == record.lot_id,
-                    ParkingTariff.source_fingerprint == record.fingerprint,
-                ))
+                previous = await session.scalar(
+                    select(ParkingTariff.id).where(
+                        ParkingTariff.lot_id == record.lot_id,
+                        ParkingTariff.source_fingerprint == record.fingerprint,
+                    )
+                )
                 await upsert_tariff(
                     session,
                     lot_id=record.lot_id,
@@ -476,7 +503,9 @@ async def _change_batch_status(
 ) -> int:
     if session_factory is None:
         if target == "rds":
-            raise RuntimeError("live RDS writes must be run by the database owner after plan approval")
+            raise RuntimeError(
+                "live RDS writes must be run by the database owner after plan approval"
+            )
         engine = _target_engine(target)
         session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     else:
@@ -527,7 +556,17 @@ async def _run(args: argparse.Namespace) -> None:
     try:
         if args.apply:
             result = await apply_batch(batch, session_factory=factory, target=args.target)
-            print(json.dumps({"batch_id": result.batch_id, "inserted": result.inserted, "skipped_existing": result.skipped_existing, "mode": "apply"}, ensure_ascii=False))
+            print(
+                json.dumps(
+                    {
+                        "batch_id": result.batch_id,
+                        "inserted": result.inserted,
+                        "skipped_existing": result.skipped_existing,
+                        "mode": "apply",
+                    },
+                    ensure_ascii=False,
+                )
+            )
         else:
             report = await preview_batch(batch, session_factory=factory, target=args.target)
             if args.report_json:
@@ -545,7 +584,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--target", choices=("test", "rds"), default="test")
-    parser.add_argument("--apply", action="store_true", help="write only when input explicitly has apply_allowed=true")
+    parser.add_argument(
+        "--apply",
+        action="store_true",
+        help="write only when input explicitly has apply_allowed=true",
+    )
     parser.add_argument("--action", choices=("preview", "retire", "restore"), default="preview")
     parser.add_argument("--batch-id", help="deterministic batch ID for retire/restore")
     parser.add_argument("--report-json", type=Path, help="write the read-only dry-run report")

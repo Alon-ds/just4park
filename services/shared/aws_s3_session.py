@@ -74,7 +74,9 @@ def create_s3_client(*, region: str | None = None, session: boto3.Session | None
     if not status["available"] or status["provider"] not in accepted_providers:
         raise RuntimeError("S3 session did not resolve the approved scoped credentials")
     if expected_role:
-        identity = selected.client("sts", region_name=region or settings.AWS_REGION).get_caller_identity()
+        identity = selected.client(
+            "sts", region_name=region or settings.AWS_REGION
+        ).get_caller_identity()
         if f":assumed-role/{expected_role}/" not in identity.get("Arn", ""):
             raise RuntimeError("S3 session resolved credentials for an unexpected IAM role")
     return client

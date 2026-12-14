@@ -141,8 +141,7 @@ class GISArchiveStore:
         cycle_id = str(outbox.collection_cycle_id)
         moment = outbox.fetched_at.astimezone(UTC)
         prefix = (
-            f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/"
-            f"collection_cycle_id={cycle_id}"
+            f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/collection_cycle_id={cycle_id}"
         )
         raw_key = f"raw/gis/{prefix}.json.gz"
         parquet_key = f"analytics/gis/{prefix}.parquet"

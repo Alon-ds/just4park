@@ -13,8 +13,7 @@ def test_local_test_url_accepts_only_approved_loopback_database() -> None:
 
 def test_b14_rehearsal_test_url_requires_its_exact_isolated_profile() -> None:
     url = make_url(
-        "postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55483/"
-        "j4p_rds_rehearsal_test_b14"
+        "postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55483/j4p_rds_rehearsal_test_b14"
     )
     validate_test_database_url(
         url,
@@ -23,9 +22,13 @@ def test_b14_rehearsal_test_url_requires_its_exact_isolated_profile() -> None:
         ci=False,
     )
     for other in (
-        make_url("postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55440/j4p_rds_rehearsal_test_b14"),
+        make_url(
+            "postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55440/j4p_rds_rehearsal_test_b14"
+        ),
         make_url("postgresql+asyncpg://postgres@127.0.0.1:55483/j4p_rds_rehearsal_test_b14"),
-        make_url("postgresql+asyncpg://j4p_rds_rehearsal_runner@192.168.1.5:55483/j4p_rds_rehearsal_test_b14"),
+        make_url(
+            "postgresql+asyncpg://j4p_rds_rehearsal_runner@192.168.1.5:55483/j4p_rds_rehearsal_test_b14"
+        ),
     ):
         try:
             validate_test_database_url(
@@ -36,7 +39,9 @@ def test_b14_rehearsal_test_url_requires_its_exact_isolated_profile() -> None:
             )
         except ValueError:
             continue
-        raise AssertionError("the B14 destructive test target must remain an exact loopback profile")
+        raise AssertionError(
+            "the B14 destructive test target must remain an exact loopback profile"
+        )
 
 
 def test_ci_test_url_uses_ci_database_and_dedicated_ci_role(monkeypatch) -> None:

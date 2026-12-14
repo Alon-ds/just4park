@@ -70,10 +70,14 @@ class BedrockBudget:
         if settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD <= 0:
             raise BedrockBudgetExceeded("cost_budget_disabled")
         expected = VERIFIED_GEO_PRICES.get(model_id or settings.BEDROCK_MODEL)
-        if expected is None or (
-            settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION,
-            settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION,
-        ) != expected:
+        if (
+            expected is None
+            or (
+                settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION,
+                settings.APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION,
+            )
+            != expected
+        ):
             raise BedrockBudgetExceeded("unverified_model_or_pricing")
 
     def snapshot_for(self, settings: Any) -> tuple[int, float]:
@@ -102,9 +106,20 @@ class BedrockBudget:
         if daily_limit and daily_requests >= daily_limit:
             raise BedrockBudgetExceeded("daily_request_limit_reached")
 
-    def reserve(self, *, input_tokens: int, settings: Any, max_output_tokens: int, model_id: str | None = None) -> Reservation:
+    def reserve(
+        self,
+        *,
+        input_tokens: int,
+        settings: Any,
+        max_output_tokens: int,
+        model_id: str | None = None,
+    ) -> Reservation:
         self._limits(settings, model_id)
-        if not isinstance(input_tokens, int) or input_tokens < 1 or input_tokens > settings.APPEALS_BEDROCK_MAX_INPUT_TOKENS:
+        if (
+            not isinstance(input_tokens, int)
+            or input_tokens < 1
+            or input_tokens > settings.APPEALS_BEDROCK_MAX_INPUT_TOKENS
+        ):
             raise BedrockBudgetExceeded("input_token_limit_exceeded")
         if max_output_tokens < 1 or max_output_tokens > settings.APPEALS_BEDROCK_MAX_OUTPUT_TOKENS:
             raise BedrockBudgetExceeded("output_token_limit_exceeded")
@@ -127,7 +142,9 @@ class BedrockBudget:
                 raise BedrockBudgetExceeded("request_limit_reached")
             if daily_limit and daily_count >= daily_limit:
                 raise BedrockBudgetExceeded("daily_request_limit_reached")
-            if reserved + micro > math.floor(settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD * 1_000_000):
+            if reserved + micro > math.floor(
+                settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD * 1_000_000
+            ):
                 raise BedrockBudgetExceeded("estimated_cost_limit_reached")
             connection.execute(
                 "INSERT INTO reservations (id, reserved_microusd, input_tokens, max_output_tokens) VALUES (?, ?, ?, ?)",
@@ -144,8 +161,20 @@ class BedrockBudget:
             connection.close()
         return Reservation(identifier, micro / 1_000_000)
 
-    def reconcile(self, reservation: Reservation, *, settings: Any, input_tokens: object, output_tokens: object) -> None:
-        if not isinstance(input_tokens, int) or not isinstance(output_tokens, int) or input_tokens < 0 or output_tokens < 0:
+    def reconcile(
+        self,
+        reservation: Reservation,
+        *,
+        settings: Any,
+        input_tokens: object,
+        output_tokens: object,
+    ) -> None:
+        if (
+            not isinstance(input_tokens, int)
+            or not isinstance(output_tokens, int)
+            or input_tokens < 0
+            or output_tokens < 0
+        ):
             raise BedrockBudgetExceeded("actual_usage_unavailable")
         actual_micro = math.ceil(
             input_tokens * settings.APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION

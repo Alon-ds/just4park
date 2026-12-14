@@ -89,8 +89,11 @@ def draft_matches_facts(appeal: Appeal, draft: AppealDraft | None) -> bool:
     if not isinstance(recorded_hash, str) or not recorded_hash:
         return False
     current_input = drafting.build_drafting_input(
-        appeal.fields or {}, appeal.ground, appeal.user_facts,
-        appeal.answers or {}, clock.utcnow().date(),
+        appeal.fields or {},
+        appeal.ground,
+        appeal.user_facts,
+        appeal.answers or {},
+        clock.utcnow().date(),
     )
     return recorded_hash == drafting.drafting_input_hash(current_input)
 
@@ -202,7 +205,9 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         if name in body.model_fields_set:
             values[name] = getattr(body, name)
     if body.violation_date > clock.utcnow().date():
-        raise AppError(VALIDATION, "violation_date is in the future", 422, {"field": "violation_date"})
+        raise AppError(
+            VALIDATION, "violation_date is in the future", 422, {"field": "violation_date"}
+        )
 
     dup = await session.execute(
         select(Appeal.id).where(
@@ -218,7 +223,9 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
         raise _duplicate(dup_id)
 
     old = appeal.fields or {}
-    changed_facts = any((old.get(name) or {}).get("value") != value for name, value in values.items())
+    changed_facts = any(
+        (old.get(name) or {}).get("value") != value for name, value in values.items()
+    )
     new_fields: dict[str, Any] = {}
     for name, value in values.items():
         prev = old.get(name) or {}
@@ -322,7 +329,9 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
         inspector_note=(fields.get("inspector_note") or {}).get("value"),
     )
     is_municipal_riding = classification.kind in {
-        TicketKind.SCOOTER, TicketKind.E_BIKE, TicketKind.MUNICIPAL,
+        TicketKind.SCOOTER,
+        TicketKind.E_BIKE,
+        TicketKind.MUNICIPAL,
     }
     selected = list(dict.fromkeys(body.grounds or ([body.ground] if body.ground else [])))
     if not selected and body.facts.strip():
@@ -331,7 +340,9 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
         raise AppError(VALIDATION, "Unknown ground", 422, {"allowed": sorted(GROUNDS)})
     if is_municipal_riding and set(selected) & drafting.PARKING_ONLY_GROUNDS:
         raise AppError(
-            VALIDATION, "Parking ground is not applicable to this ticket", 422,
+            VALIDATION,
+            "Parking ground is not applicable to this ticket",
+            422,
             {"field": "grounds"},
         )
     allowed = {item.key: item for group in drafting.QUESTIONNAIRES.values() for item in group}
@@ -344,14 +355,22 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
         ):
             raise AppError(VALIDATION, "Invalid questionnaire answer", 422, {"field": key})
     previous_answers = appeal.answers or {}
-    active_responses = {} if is_municipal_riding else {
-        key: value for key, value in body.responses.items()
-        if key in {item.key for ground in selected for item in drafting.QUESTIONNAIRES.get(ground, ())}
-    }
+    active_responses = (
+        {}
+        if is_municipal_riding
+        else {
+            key: value
+            for key, value in body.responses.items()
+            if key
+            in {item.key for ground in selected for item in drafting.QUESTIONNAIRES.get(ground, ())}
+        }
+    )
     active_evidence = "" if is_municipal_riding else body.evidence.strip()
     legacy_answers = previous_answers.get("legacy_answers")
-    if is_municipal_riding and legacy_answers is None and (
-        previous_answers.get("responses") or previous_answers.get("grounds")
+    if (
+        is_municipal_riding
+        and legacy_answers is None
+        and (previous_answers.get("responses") or previous_answers.get("grounds"))
     ):
         legacy_answers = {
             "ground": appeal.ground,
@@ -377,7 +396,9 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
     if legacy_answers is not None:
         appeal.answers["legacy_answers"] = legacy_answers
     if changed_facts and appeal.status in (
-        AppealStatus.DRAFTED, AppealStatus.APPROVED, AppealStatus.PENDING_USER_SUBMIT,
+        AppealStatus.DRAFTED,
+        AppealStatus.APPROVED,
+        AppealStatus.PENDING_USER_SUBMIT,
     ):
         draft = await current_draft(session, appeal.id)
         if draft:
@@ -434,11 +455,15 @@ async def generate_draft(
     )
     input_hash = drafting.drafting_input_hash(drafting_input)
     previous = await current_draft(session, appeal.id)
-    if previous and (previous.generation_metadata or {}).get("input_hash") == input_hash and (
-        previous.generation_metadata or {}
-    ).get("requested_provider") == provider and (
-        provider != "bedrock"
-        or (previous.generation_metadata or {}).get("prompt_version") == drafting.LEGAL_PROMPT_VERSION
+    if (
+        previous
+        and (previous.generation_metadata or {}).get("input_hash") == input_hash
+        and (previous.generation_metadata or {}).get("requested_provider") == provider
+        and (
+            provider != "bedrock"
+            or (previous.generation_metadata or {}).get("prompt_version")
+            == drafting.LEGAL_PROMPT_VERSION
+        )
     ):
         if appeal.status == AppealStatus.CONFIRMED:
             appeal.status = AppealStatus.DRAFTED
@@ -474,7 +499,9 @@ async def generate_draft(
                     "generation_provider": "bedrock",
                     "model_id": ai_result.model_id,
                     "validation_status": "validated",
-                    "selected_arguments": [claim["text"] for claim in ai_result.claims if claim["kind"] == "argument"],
+                    "selected_arguments": [
+                        claim["text"] for claim in ai_result.claims if claim["kind"] == "argument"
+                    ],
                     "claims": ai_result.claims,
                     "supporting_fact_ids": ai_result.supporting_fact_ids,
                     "legal_source_ids": ai_result.legal_source_ids,
@@ -513,7 +540,9 @@ async def generate_draft(
                     "generation_provider": "deterministic_fallback",
                     "validation_status": "fallback",
                     "fallback_reason": (
-                        exc.code if isinstance(exc, drafting.DraftingFailure) else "provider_failure"
+                        exc.code
+                        if isinstance(exc, drafting.DraftingFailure)
+                        else "provider_failure"
                     ),
                     "requires_user_confirmation": False,
                 }
@@ -576,12 +605,18 @@ async def revise_draft(
     """Create a reviewed AI revision from the confirmed case, never from stale text alone."""
     from services.shared.config import settings
 
-    if not settings.APPEALS_BEDROCK_DRAFTING_ENABLED or settings.APPEALS_DRAFTING_PROVIDER != "bedrock":
+    if (
+        not settings.APPEALS_BEDROCK_DRAFTING_ENABLED
+        or settings.APPEALS_DRAFTING_PROVIDER != "bedrock"
+    ):
         raise AppError(VALIDATION, "AI drafting is not enabled", 409)
     if action not in drafting.REVISION_INSTRUCTIONS:
         raise AppError(VALIDATION, "Unknown revision action", 422)
     locked = await session.execute(
-        select(Appeal).where(Appeal.id == appeal.id).with_for_update().execution_options(populate_existing=True)
+        select(Appeal)
+        .where(Appeal.id == appeal.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     appeal = locked.scalar_one()
     _require_editable(appeal)
@@ -593,11 +628,18 @@ async def revise_draft(
     assert appeal.ground is not None and appeal.user_facts is not None
     try:
         result = await drafting.build_ai_draft(
-            appeal.fields, appeal.ground, appeal.user_facts, appeal.answers or {},
-            clock.utcnow().date(), revision_action=action, current_body=previous.body,
+            appeal.fields,
+            appeal.ground,
+            appeal.user_facts,
+            appeal.answers or {},
+            clock.utcnow().date(),
+            revision_action=action,
+            current_body=previous.body,
         )
     except drafting.DraftingFailure as exc:
-        raise AppError(VALIDATION, "AI revision failed validation", 502, {"reason": exc.code}) from exc
+        raise AppError(
+            VALIDATION, "AI revision failed validation", 502, {"reason": exc.code}
+        ) from exc
     except Exception as exc:
         raise AppError(VALIDATION, "AI revision is unavailable", 502) from exc
     revision = AppealDraft(
@@ -618,7 +660,9 @@ async def revise_draft(
             "revision_action": action,
             "revision_of": str(previous.id),
             "claims": result.claims,
-            "selected_arguments": [claim["text"] for claim in result.claims if claim["kind"] == "argument"],
+            "selected_arguments": [
+                claim["text"] for claim in result.claims if claim["kind"] == "argument"
+            ],
             "supporting_fact_ids": result.supporting_fact_ids,
             "legal_source_ids": result.legal_source_ids,
             "verified_legal_sources": result.citations,
@@ -627,7 +671,10 @@ async def revise_draft(
             "contradictions": result.conflicts,
             "warnings": result.warnings,
             "requires_user_confirmation": True,
-            "token_usage": {"input_tokens": result.input_tokens, "output_tokens": result.output_tokens},
+            "token_usage": {
+                "input_tokens": result.input_tokens,
+                "output_tokens": result.output_tokens,
+            },
             "estimated_cost_usd": result.estimated_cost_usd,
             "latency_ms": result.latency_ms,
         },
@@ -696,7 +743,9 @@ async def prepare_autofill(
             location=(fields.get("location") or {}).get("value"),
         )
         if appeal.authority != "tel_aviv" or classification.kind != TicketKind.SCOOTER:
-            raise AppError(INVALID_STATE, "Only a Tel Aviv scooter notice can use this municipal adapter", 409)
+            raise AppError(
+                INVALID_STATE, "Only a Tel Aviv scooter notice can use this municipal adapter", 409
+            )
     if target == autofill.AUTHORITY:
         if not authority_route_supported(appeal):
             raise AppError(
@@ -726,8 +775,11 @@ async def prepare_autofill(
         id_number=id_number if target == autofill.DEMO else None,
         personal_confirmed=personal_confirmed,
     )
-    package.update(draft_id=str(draft.id), notice_type=notice_type,
-                   notice_id_confirmed=personal_confirmed and target == autofill.MUNICIPAL)
+    package.update(
+        draft_id=str(draft.id),
+        notice_type=notice_type,
+        notice_id_confirmed=personal_confirmed and target == autofill.MUNICIPAL,
+    )
     appeal.status = AppealStatus.PENDING_USER_SUBMIT
     appeal.autofill_target = target
     appeal.autofill_prepared_at = clock.utcnow()

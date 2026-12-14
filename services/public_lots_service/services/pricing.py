@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import re
 from typing import Literal
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -188,22 +188,26 @@ def _calculate_published_estimate(
         or arrival_at.tzinfo is None
         or tariff.free_stay_minutes < 0
     ):
-        return PriceCalculation("unavailable", None, 0, False, "published tariff evidence is incomplete")
+        return PriceCalculation(
+            "unavailable", None, 0, False, "published tariff evidence is incomplete"
+        )
 
     if tariff.hourly_estimates_by_hour is not None:
         amounts = tariff.hourly_estimates_by_hour
-        if (
-            len(amounts) != 24
-            or any(
-                amount is not None
-                and (not isinstance(amount, int) or isinstance(amount, bool) or amount < 0)
-                for amount in amounts
-            )
+        if len(amounts) != 24 or any(
+            amount is not None
+            and (not isinstance(amount, int) or isinstance(amount, bool) or amount < 0)
+            for amount in amounts
         ):
-            return PriceCalculation("unavailable", None, 0, False, "hourly estimate grid is invalid")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "hourly estimate grid is invalid"
+            )
         if duration_minutes != 60:
             return PriceCalculation(
-                "unavailable", None, 0, False,
+                "unavailable",
+                None,
+                0,
+                False,
                 "hourly estimate grid supports one-hour stays only",
                 limitations=tariff.estimate_limitations,
             )
@@ -212,12 +216,18 @@ def _calculate_published_estimate(
         amount = amounts[arrival_at.astimezone(LOCAL_TZ).hour]
         if amount is None:
             return PriceCalculation(
-                "unavailable", None, 0, False,
+                "unavailable",
+                None,
+                0,
+                False,
                 "hourly estimate is missing for the arrival hour",
                 limitations=tariff.estimate_limitations,
             )
         return PriceCalculation(
-            "estimated", amount, 1, False,
+            "estimated",
+            amount,
+            1,
+            False,
             rule_summary=(
                 f"Estimated one-hour entry price at local hour "
                 f"{arrival_at.astimezone(LOCAL_TZ).hour:02d}:00: {amount} agorot."
@@ -226,10 +236,19 @@ def _calculate_published_estimate(
         )
 
     if tariff.published_free:
-        if tariff.hourly_agorot is not None or tariff.entry_fee_agorot is not None or tariff.pricing_windows:
-            return PriceCalculation("unavailable", None, 0, False, "published free tariff is ambiguous")
+        if (
+            tariff.hourly_agorot is not None
+            or tariff.entry_fee_agorot is not None
+            or tariff.pricing_windows
+        ):
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published free tariff is ambiguous"
+            )
         return PriceCalculation(
-            "estimated", 0, (duration_minutes + 59) // 60, False,
+            "estimated",
+            0,
+            (duration_minutes + 59) // 60,
+            False,
             rule_summary="Published source states parking is free; entrance signage may differ.",
         )
 
@@ -238,7 +257,10 @@ def _calculate_published_estimate(
     if tariff.first_hour_agorot is not None or tariff.entry_fee_agorot is not None:
         if duration_minutes <= tariff.free_stay_minutes:
             return PriceCalculation(
-                "estimated", 0, 0, False,
+                "estimated",
+                0,
+                0,
+                False,
                 rule_summary=f"Published free-stay threshold: up to {tariff.free_stay_minutes} minutes; it is not deducted from longer stays.",
             )
         if tariff.entry_fee_agorot is not None:
@@ -250,10 +272,14 @@ def _calculate_published_estimate(
                 or tariff.entry_valid_minutes <= 0
                 or duration_minutes > tariff.entry_valid_minutes
             ):
-                return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
+                return PriceCalculation(
+                    "unavailable", None, 0, False, "published entry tariff validity is unclear"
+                )
             return PriceCalculation(
-                "estimated", tariff.entry_fee_agorot,
-                (duration_minutes + 59) // 60, False,
+                "estimated",
+                tariff.entry_fee_agorot,
+                (duration_minutes + 59) // 60,
+                False,
                 rule_summary=f"Published fixed entry fee: {tariff.entry_fee_agorot} agorot, valid up to {tariff.entry_valid_minutes} minutes.",
             )
         increment = tariff.billing_increment_minutes
@@ -269,12 +295,19 @@ def _calculate_published_estimate(
             or increment <= 0
             or increment > 60
         ):
-            return PriceCalculation("unavailable", None, 0, False, "published billing increment is unavailable")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published billing increment is unavailable"
+            )
         total = tariff.first_hour_agorot
         if duration_minutes > 60:
-            total += ((duration_minutes - 60 + increment - 1) // increment) * tariff.incremental_agorot
+            total += (
+                (duration_minutes - 60 + increment - 1) // increment
+            ) * tariff.incremental_agorot
         return PriceCalculation(
-            "estimated", total, (duration_minutes + 59) // 60, False,
+            "estimated",
+            total,
+            (duration_minutes + 59) // 60,
+            False,
             rule_summary=(
                 f"Published first-hour rate: {tariff.first_hour_agorot} agorot; "
                 f"each additional started {increment}-minute interval: {tariff.incremental_agorot} agorot."
@@ -282,7 +315,9 @@ def _calculate_published_estimate(
         )
 
     if not tariff.pricing_windows:
-        return PriceCalculation("unavailable", None, 0, False, "published tariff has no supported time window")
+        return PriceCalculation(
+            "unavailable", None, 0, False, "published tariff has no supported time window"
+        )
 
     local_arrival = arrival_at.astimezone(LOCAL_TZ)
     minute = local_arrival.hour * 60 + local_arrival.minute
@@ -306,13 +341,17 @@ def _calculate_published_estimate(
             window = candidate
             break
     if window is None:
-        return PriceCalculation("unavailable", None, 0, False, "published tariff does not cover this calendar window")
+        return PriceCalculation(
+            "unavailable", None, 0, False, "published tariff does not cover this calendar window"
+        )
 
     local_exit = local_arrival + timedelta(minutes=duration_minutes)
 
     def window_end() -> datetime:
         ends_tomorrow = window.overnight and minute >= window.start_minute
-        end_date = local_arrival.date() + timedelta(days=1) if ends_tomorrow else local_arrival.date()
+        end_date = (
+            local_arrival.date() + timedelta(days=1) if ends_tomorrow else local_arrival.date()
+        )
         return datetime.combine(
             end_date,
             datetime.min.time().replace(
@@ -380,41 +419,67 @@ def _calculate_published_estimate(
         increment = window.billing_increment_minutes
         amount = window.incremental_agorot
         if (
-            not isinstance(first, int) or isinstance(first, bool) or first < 0
-            or not isinstance(increment, int) or isinstance(increment, bool)
-            or increment <= 0 or increment > 60
-            or not isinstance(amount, int) or isinstance(amount, bool) or amount < 0
-            or window.hourly_agorot is not None or window.fixed_entry_agorot is not None
+            not isinstance(first, int)
+            or isinstance(first, bool)
+            or first < 0
+            or not isinstance(increment, int)
+            or isinstance(increment, bool)
+            or increment <= 0
+            or increment > 60
+            or not isinstance(amount, int)
+            or isinstance(amount, bool)
+            or amount < 0
+            or window.hourly_agorot is not None
+            or window.fixed_entry_agorot is not None
         ):
-            return PriceCalculation("unavailable", None, 0, False, "published tiered window is invalid")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published tiered window is invalid"
+            )
         limit = window_end()
         limitations = transition_limitations(limit)
         if local_exit > limit and window.stay_valid_until_window_end:
-            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published hourly window ends before exit"
+            )
         if local_exit > limit and not window.continues_after_end and not limitations:
-            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published hourly window ends before exit"
+            )
         total = first
         if duration_minutes > 60:
             total += ((duration_minutes - 60 + increment - 1) // increment) * amount
         return PriceCalculation(
-            "estimated", total, (duration_minutes + 59) // 60, False,
+            "estimated",
+            total,
+            (duration_minutes + 59) // 60,
+            False,
             rule_summary=(
                 f"Published daytime rate: {first} agorot for the first hour or part; "
                 f"each additional started {increment}-minute interval costs {amount} agorot."
-                + (" Entry-time rate is assumed through the day/night boundary." if limitations else "")
+                + (
+                    " Entry-time rate is assumed through the day/night boundary."
+                    if limitations
+                    else ""
+                )
             ),
             limitations=limitations,
         )
 
     if window.hourly_agorot is not None and window.fixed_entry_agorot is None:
         if window.hourly_agorot < 0:
-            return PriceCalculation("unavailable", None, 0, False, "published hourly tariff is invalid")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published hourly tariff is invalid"
+            )
         limit = window_end()
         limitations = transition_limitations(limit)
         if local_exit > limit and window.stay_valid_until_window_end:
-            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published hourly window ends before exit"
+            )
         if local_exit > limit and not window.continues_after_end and not limitations:
-            return PriceCalculation("unavailable", None, 0, False, "published hourly window ends before exit")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published hourly window ends before exit"
+            )
         total = (window.hourly_agorot * duration_minutes + 59) // 60
         return PriceCalculation(
             "estimated",
@@ -424,7 +489,11 @@ def _calculate_published_estimate(
             rule_summary=(
                 f"Published hourly rate: {window.hourly_agorot} agorot per hour, "
                 "billed by actual elapsed minutes from entry time."
-                + (" Entry-time rate is assumed through the day/night boundary." if limitations else "")
+                + (
+                    " Entry-time rate is assumed through the day/night boundary."
+                    if limitations
+                    else ""
+                )
             ),
             limitations=limitations,
         )
@@ -434,10 +503,14 @@ def _calculate_published_estimate(
         limitations = transition_limitations(limit, source_continues=False)
         if (
             window.fixed_entry_agorot < 0
-            or local_exit > limit and window.stay_valid_until_window_end
-            or local_exit > limit and not limitations
+            or local_exit > limit
+            and window.stay_valid_until_window_end
+            or local_exit > limit
+            and not limitations
         ):
-            return PriceCalculation("unavailable", None, 0, False, "published entry tariff validity is unclear")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "published entry tariff validity is unclear"
+            )
         return PriceCalculation(
             "estimated",
             window.fixed_entry_agorot,
@@ -445,7 +518,13 @@ def _calculate_published_estimate(
             False,
             rule_summary=(
                 f"Published fixed evening entry fee: {window.fixed_entry_agorot} agorot; "
-                + ("the estimate is limited to exit by the published validity time." if window.stay_valid_until_window_end else "the entry-time amount is assumed through the day/night boundary." if limitations else "the source gives no separate stay-validity limit.")
+                + (
+                    "the estimate is limited to exit by the published validity time."
+                    if window.stay_valid_until_window_end
+                    else "the entry-time amount is assumed through the day/night boundary."
+                    if limitations
+                    else "the source gives no separate stay-validity limit."
+                )
             ),
             limitations=limitations,
         )
@@ -458,16 +537,10 @@ def _window_matches(window: PricingWindow, moment: datetime) -> bool:
     if not 0 <= window.start_minute < 1440 or not 0 <= window.end_minute < 1440:
         return False
     if window.overnight:
-        return (
-            minute >= window.start_minute and moment.weekday() in window.weekdays
-        ) or (
-            minute < window.end_minute
-            and (moment.weekday() - 1) % 7 in window.weekdays
+        return (minute >= window.start_minute and moment.weekday() in window.weekdays) or (
+            minute < window.end_minute and (moment.weekday() - 1) % 7 in window.weekdays
         )
-    return (
-        moment.weekday() in window.weekdays
-        and window.start_minute <= minute < window.end_minute
-    )
+    return moment.weekday() in window.weekdays and window.start_minute <= minute < window.end_minute
 
 
 def _calculate_policy_estimate(
@@ -508,33 +581,53 @@ def _calculate_policy_estimate(
             or isinstance(increment, bool)
             or increment < 0
         ):
-            return PriceCalculation("unavailable", None, 0, False, "first-hour policy is incomplete")
-        total = first if duration_minutes <= 60 else first + ((duration_minutes - 60 + 14) // 15) * increment
+            return PriceCalculation(
+                "unavailable", None, 0, False, "first-hour policy is incomplete"
+            )
+        total = (
+            first
+            if duration_minutes <= 60
+            else first + ((duration_minutes - 60 + 14) // 15) * increment
+        )
         summary = f"Estimated first hour {first} agorot, then {increment} agorot per 15 minutes."
     elif kind in {"rolling_24h_entry", "fixed_daily_entry"}:
         amount = selected.get("amount_agorot")
         if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
-            return PriceCalculation("unavailable", None, 0, False, "daily entry policy is incomplete")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "daily entry policy is incomplete"
+            )
         total = ((duration_minutes + 1439) // 1440) * amount
         summary = f"Estimated {amount} agorot per 24-hour entry period."
     elif kind in {"flat_until_window_end", "flat_during_open_hours"}:
         amount = selected.get("amount_agorot")
         if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
-            return PriceCalculation("unavailable", None, 0, False, "flat policy amount is unavailable")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "flat policy amount is unavailable"
+            )
         if kind == "flat_during_open_hours" and selected_window is not None:
             end = _clock_minutes(selected_window.get("end"))
             exit_minute = local_exit.hour * 60 + local_exit.minute
-            if end is not None and end < 1440 and (local_exit.date() != local.date() or exit_minute > end):
-                return PriceCalculation("unavailable", None, 0, False, "stay exceeds published opening hours")
+            if (
+                end is not None
+                and end < 1440
+                and (local_exit.date() != local.date() or exit_minute > end)
+            ):
+                return PriceCalculation(
+                    "unavailable", None, 0, False, "stay exceeds published opening hours"
+                )
         total = amount
         summary = f"Estimated flat entry price: {amount} agorot."
     elif kind == "hourly_actual_minutes":
         amount = selected.get("amount_agorot")
         if not isinstance(amount, int) or isinstance(amount, bool) or amount < 0:
-            return PriceCalculation("unavailable", None, 0, False, "hourly policy amount is unavailable")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "hourly policy amount is unavailable"
+            )
         increment = selected.get("billing_increment_minutes", selected.get("increment_minutes", 15))
         if not isinstance(increment, int) or isinstance(increment, bool) or increment <= 0:
-            return PriceCalculation("unavailable", None, 0, False, "hourly billing increment is unavailable")
+            return PriceCalculation(
+                "unavailable", None, 0, False, "hourly billing increment is unavailable"
+            )
         total = ((duration_minutes + increment - 1) // increment) * amount * increment // 60
         cap = selected.get("daily_cap_agorot")
         if isinstance(cap, int) and not isinstance(cap, bool) and cap >= 0:
@@ -550,7 +643,11 @@ def _calculate_policy_estimate(
     else:
         return PriceCalculation("unavailable", None, 0, False, "policy rule is unsupported")
     return PriceCalculation(
-        "estimated", total, billed_hours, False, rule_summary=summary,
+        "estimated",
+        total,
+        billed_hours,
+        False,
+        rule_summary=summary,
         limitations=("Pricing policy v2 is source-backed but not formally verified.",),
     )
 

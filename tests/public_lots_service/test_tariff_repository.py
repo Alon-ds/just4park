@@ -190,7 +190,9 @@ async def test_search_tariff_batch_uses_one_database_read_for_multiple_lots(db_s
 
 
 @pytest.mark.asyncio
-async def test_requested_unverified_gis_version_resolves_as_estimate_without_substitution(db_session) -> None:
+async def test_requested_unverified_gis_version_resolves_as_estimate_without_substitution(
+    db_session,
+) -> None:
     lot = PublicLot(
         id="versioned-estimate-lot",
         source_id="versioned-estimate-source",
@@ -212,12 +214,14 @@ async def test_requested_unverified_gis_version_resolves_as_estimate_without_sub
         effective_until=None,
         verification_status="unverified",
         raw_source_text="tariff_day_text=16 ₪ לשעה ראשונה, then 4 ₪ per quarter hour",
-        rules=[{
-            "type": "first_hour_increment",
-            "first_hour_agorot": 1600,
-            "increment_minutes": 15,
-            "increment_agorot": 400,
-        }],
+        rules=[
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+            }
+        ],
     )
     second = await upsert_tariff(
         db_session,
@@ -228,12 +232,14 @@ async def test_requested_unverified_gis_version_resolves_as_estimate_without_sub
         effective_until=None,
         verification_status="unverified",
         raw_source_text="tariff_day_text=17 ₪ לשעה ראשונה, then 4 ₪ per quarter hour",
-        rules=[{
-            "type": "first_hour_increment",
-            "first_hour_agorot": 1700,
-            "increment_minutes": 15,
-            "increment_agorot": 400,
-        }],
+        rules=[
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1700,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+            }
+        ],
     )
     await db_session.flush()
     assert (first.version, second.version) == (1, 2)
@@ -270,6 +276,7 @@ async def test_requested_unverified_gis_version_resolves_as_estimate_without_sub
     )
     assert selected is None
     assert calculate_price(duration_minutes=120, tariff=nonexistent).status == "unavailable"
+
 
 @pytest.mark.asyncio
 async def test_unverified_source_evidence_can_be_stored_without_inventing_effective_date(

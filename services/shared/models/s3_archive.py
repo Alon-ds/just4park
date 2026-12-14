@@ -50,7 +50,9 @@ class GISArchiveWatermark(Base):
     last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archived_batch_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     archived_record_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    archived_snapshot_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    archived_snapshot_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default="0"
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -125,7 +125,7 @@ def test_six_hour_persistent_series_does_not_claim_one_effective_sample_per_row(
     status: str, available: bool
 ) -> None:
     rows = []
-    for week, day in enumerate((11, 18, 25, 2)):
+    for week, _day in enumerate((11, 18, 25, 2)):
         start = datetime(2026, 11, 11, 8, tzinfo=UTC) + timedelta(weeks=week)
         rows.extend(
             Observation(

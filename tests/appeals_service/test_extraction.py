@@ -22,7 +22,10 @@ def test_image_preprocessing_bounds_and_pdf_passthrough() -> None:
     assert mime == "image/jpeg"
     with Image.open(io.BytesIO(processed)) as normalized:
         assert max(normalized.size) <= 3000
-    assert preprocess_image(b"%PDF-synthetic", "application/pdf") == (b"%PDF-synthetic", "application/pdf")
+    assert preprocess_image(b"%PDF-synthetic", "application/pdf") == (
+        b"%PDF-synthetic",
+        "application/pdf",
+    )
 
 
 def test_confident_fields_are_normalized_and_certain() -> None:
@@ -345,9 +348,9 @@ async def test_live_bedrock_png_extraction() -> None:
         assert fd["source"] == "extracted"
         if fd["value"] is not None:
             expected_unc = fd["confidence"] < extraction.UNCERTAIN_BELOW
-            assert (
-                fd["uncertain"] == expected_unc
-            ), f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
+            assert fd["uncertain"] == expected_unc, (
+                f"{name}: conf={fd['confidence']}, uncertain={fd['uncertain']}"
+            )
 
 
 async def test_live_bedrock_pdf_extraction() -> None:
@@ -496,7 +499,9 @@ async def test_provider_prompts_treat_uploaded_document_as_untrusted_data(
         converse=Mock(return_value={"output": {"message": {"content": [{"text": "{}"}]}}})
     )
     ex._client = client
-    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
+    monkeypatch.setattr(
+        ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c)
+    )
     await ex.extract("image/png", PNG)
     prompt = client.converse.call_args.kwargs["messages"][0]["content"][1]["text"].lower()
     assert "untrusted data" in prompt
@@ -527,7 +532,9 @@ async def test_expired_bedrock_credentials_do_not_retry(
     )
     ex._client = first
     ex._model = "test-model"
-    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
+    monkeypatch.setattr(
+        ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c)
+    )
     from services.shared.config import settings
 
     monkeypatch.setattr(settings, "AWS_REGION", "us-east-1")
@@ -591,7 +598,9 @@ async def test_concurrent_expired_bedrock_requests_never_refresh(
     ex._client = old
     ex._session = SimpleNamespace(client=Mock(return_value=old))
     ex._boto3 = SimpleNamespace(Session=Mock(return_value=refreshed))
-    monkeypatch.setattr(ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c))
+    monkeypatch.setattr(
+        ex, "_guarded_invoke", lambda media, prompt, _type, _data, c: ex._invoke(media, prompt, c)
+    )
     monkeypatch.setattr("services.shared.config.settings.AWS_REGION", "us-east-1")
 
     results = await asyncio.gather(
@@ -730,14 +739,21 @@ def test_multimodal_count_includes_original_document_bytes(monkeypatch: pytest.M
 
     monkeypatch.setattr(boto3, "Session", FakeSession)
     monkeypatch.setattr(bedrock_token_count, "urlopen", fake_urlopen)
-    assert bedrock_token_count.count_mantle_multimodal_tokens(
-        region="us-east-1", model_id="us.anthropic.claude-sonnet-5",
-        content_type="application/pdf", data=b"%PDF-synthetic", prompt="synthetic prompt",
-    ) == 1591
+    assert (
+        bedrock_token_count.count_mantle_multimodal_tokens(
+            region="us-east-1",
+            model_id="us.anthropic.claude-sonnet-5",
+            content_type="application/pdf",
+            data=b"%PDF-synthetic",
+            prompt="synthetic prompt",
+        )
+        == 1591
+    )
 
 
 def test_extraction_reserves_before_converse_and_retains_uncertain_charge(
-    monkeypatch: pytest.MonkeyPatch, tmp_path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
 ) -> None:
     from unittest.mock import Mock
 
@@ -770,17 +786,21 @@ def test_extraction_reserves_before_converse_and_retains_uncertain_charge(
 
 
 def test_optional_applicant_identity_preserves_zeroes_and_flags_invalid() -> None:
-    fields = extraction.build_fields({
-        "applicant_full_name": {"value": "ישראל ישראלי", "confidence": 0.9},
-        "applicant_id_number": {"value": "000000018", "confidence": 0.9},
-        "vehicle_owner_name": {"value": "אדם אחר", "confidence": 0.9},
-    })
+    fields = extraction.build_fields(
+        {
+            "applicant_full_name": {"value": "ישראל ישראלי", "confidence": 0.9},
+            "applicant_id_number": {"value": "000000018", "confidence": 0.9},
+            "vehicle_owner_name": {"value": "אדם אחר", "confidence": 0.9},
+        }
+    )
     assert fields["applicant_id_number"]["value"] == "000000018"
     assert fields["applicant_id_number"]["problem"] is None
     assert fields["vehicle_owner_name"]["value"] != fields["applicant_full_name"]["value"]
-    invalid = extraction.build_fields({
-        "applicant_id_number": {"value": "000000019", "confidence": 0.99},
-    })
+    invalid = extraction.build_fields(
+        {
+            "applicant_id_number": {"value": "000000019", "confidence": 0.99},
+        }
+    )
     assert invalid["applicant_id_number"]["problem"] == "invalid_id"
     assert invalid["applicant_id_number"]["uncertain"]
     assert fields["applicant_address"]["value"] is None

@@ -23,17 +23,34 @@ def test_policy_v2_record_beats_stale_gis_for_estimated_quote() -> None:
         source_name="Pricing policy v2 · תעריף חניון",
         source_url="https://www.ahuzot.co.il/Parking/",
         operator_id=None,
-        rules=[{"type": "pricing_policy_v2", "policy_rules": {
-            "night": {"kind": "flat_until_window_end", "amount_agorot": 3600}},
-            "policy_schedule": {"sun": [], "mon": [], "tue": [], "wed": [], "thu": [],
-            "fri": [{"start": "19:00", "end": "24:00", "rule_id": "night"}], "sat": []}}],
+        rules=[
+            {
+                "type": "pricing_policy_v2",
+                "policy_rules": {"night": {"kind": "flat_until_window_end", "amount_agorot": 3600}},
+                "policy_schedule": {
+                    "sun": [],
+                    "mon": [],
+                    "tue": [],
+                    "wed": [],
+                    "thu": [],
+                    "fri": [{"start": "19:00", "end": "24:00", "rule_id": "night"}],
+                    "sat": [],
+                },
+            }
+        ],
     )
     policy.lot_id = "tlv_11"
     record, estimate = _select_published_estimate([old_gis, policy], "tlv_11")
     assert record is policy
     assert estimate is not None
-    assert calculate_price(duration_minutes=120, tariff=estimate,
-        arrival_at=datetime(2026, 12, 11, 20, 20, tzinfo=ZoneInfo("Asia/Jerusalem"))).total_agorot == 3600
+    assert (
+        calculate_price(
+            duration_minutes=120,
+            tariff=estimate,
+            arrival_at=datetime(2026, 12, 11, 20, 20, tzinfo=ZoneInfo("Asia/Jerusalem")),
+        ).total_agorot
+        == 3600
+    )
 
 
 def test_owner_pango_policy_is_not_overridden_by_historical_gis_free() -> None:
@@ -49,19 +66,32 @@ def test_owner_pango_policy_is_not_overridden_by_historical_gis_free() -> None:
         source_name="Pricing policy v2 · פנגו",
         source_url="https://www.ahuzot.co.il/Parking/",
         operator_id=None,
-        rules=[{"type": "pricing_policy_v2", "policy_rules": {
-            "pango": {"kind": "hourly_actual_minutes", "amount_agorot": 1240,
-                       "origin": "product_pango_assumption"}},
-            "policy_schedule": {day: [{"start": "00:00", "end": "24:00", "rule_id": "pango"}]
-                                for day in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")}}],
+        rules=[
+            {
+                "type": "pricing_policy_v2",
+                "policy_rules": {
+                    "pango": {
+                        "kind": "hourly_actual_minutes",
+                        "amount_agorot": 1240,
+                        "origin": "product_pango_assumption",
+                    }
+                },
+                "policy_schedule": {
+                    day: [{"start": "00:00", "end": "24:00", "rule_id": "pango"}]
+                    for day in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+                },
+            }
+        ],
     )
     policy.lot_id = "tlv_2007"
     record, estimate = _select_published_estimate([gis, policy], "tlv_2007")
     assert record is policy
     assert estimate is not None
-    result = calculate_price(duration_minutes=60, tariff=estimate,
-        arrival_at=datetime(2026, 12, 11, 20, 0, tzinfo=UTC))
+    result = calculate_price(
+        duration_minutes=60, tariff=estimate, arrival_at=datetime(2026, 12, 11, 20, 0, tzinfo=UTC)
+    )
     assert (result.status, result.total_agorot) == ("estimated", 1240)
+
 
 OPERATOR_RULES = [
     {
@@ -147,15 +177,17 @@ def test_hourly_estimate_grid_is_a_labeled_one_hour_fallback() -> None:
         source_name="Manual hourly estimate grid",
         source_url="https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970",
         operator_id=None,
-        rules=[{
-            "type": "hourly_estimate_grid",
-            "currency": "ILS",
-            "timezone": "Asia/Jerusalem",
-            "duration_minutes": 60,
-            "amounts_agorot_by_local_hour": [0] + [1800] * 23,
-            "status": "estimated",
-            "limitations": ["One-hour estimate only; do not extrapolate."],
-        }],
+        rules=[
+            {
+                "type": "hourly_estimate_grid",
+                "currency": "ILS",
+                "timezone": "Asia/Jerusalem",
+                "duration_minutes": 60,
+                "amounts_agorot_by_local_hour": [0] + [1800] * 23,
+                "status": "estimated",
+                "limitations": ["One-hour estimate only; do not extrapolate."],
+            }
+        ],
     )
     profile.raw_source_text = "derived estimate profile; original evidence retained"
 
@@ -195,7 +227,7 @@ def test_laskov_stored_public_lot_tariff_supports_bounded_day_and_entry_windows(
         "tariff_day_text": (
             "ימים א-ה משעה 07:00 - 16:00 לשעה ראשונה או חלק ממנה 12 ₪, "
             "כל ¼ שעה נוספת או חלק ממנה 3 ₪, משעה 16:00 "
-            "כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש\"ח"
+            'כניסה חד פעמית 20 ₪. ו-ש כניסה חד פעמית 20 ש"ח'
         ),
         "tariff_notes": "בחניון זה ניתנת הנחת תושב בסך 75% מתעריף החניון.",
     }
@@ -240,9 +272,13 @@ def test_source_backed_gis_quarter_hour_tariff_estimates_all_requested_durations
         source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
         operator_id="ahuzot_hahof",
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
             {"type": "free_stay", "minutes": 15},
         ],
     )
@@ -253,8 +289,19 @@ def test_source_backed_gis_quarter_hour_tariff_estimates_all_requested_durations
     assert selected.effective_from is None
 
     arrival = datetime.fromisoformat("2026-12-09T10:00:00+02:00")
-    expected = {10: 0, 15: 0, 16: 1600, 30: 1600, 60: 1600, 61: 2000, 75: 2000,
-                90: 2400, 120: 3200, 180: 4800, 360: 9600}
+    expected = {
+        10: 0,
+        15: 0,
+        16: 1600,
+        30: 1600,
+        60: 1600,
+        61: 2000,
+        75: 2000,
+        90: 2400,
+        120: 3200,
+        180: 4800,
+        360: 9600,
+    }
     for minutes, total in expected.items():
         quote = calculate_price(duration_minutes=minutes, tariff=estimate, arrival_at=arrival)
         assert quote.status == "estimated"
@@ -267,8 +314,12 @@ def test_gis_fixed_entry_estimate_requires_explicit_validity_and_discloses_zero(
         source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "fixed_entry", "amount_agorot": 2400, "valid_minutes": 1440,
-             "source_components": ["tariff_day_text"]},
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "valid_minutes": 1440,
+                "source_components": ["tariff_day_text"],
+            },
             {"type": "free_stay", "minutes": 15},
         ],
     )
@@ -278,7 +329,10 @@ def test_gis_fixed_entry_estimate_requires_explicit_validity_and_discloses_zero(
     arrival = datetime.fromisoformat("2026-12-09T10:00:00+02:00")
     zero = calculate_price(duration_minutes=15, tariff=estimate, arrival_at=arrival)
     assert (zero.status, zero.total_agorot) == ("estimated", 0)
-    assert calculate_price(duration_minutes=360, tariff=estimate, arrival_at=arrival).total_agorot == 2400
+    assert (
+        calculate_price(duration_minutes=360, tariff=estimate, arrival_at=arrival).total_agorot
+        == 2400
+    )
 
 
 def test_gis_separator_glyph_is_not_mistaken_for_an_unparsed_time_window() -> None:
@@ -286,8 +340,15 @@ def test_gis_separator_glyph_is_not_mistaken_for_an_unparsed_time_window() -> No
         source_name="Tel Aviv GIS layer 970",
         source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
         operator_id=None,
-        rules=[{"type": "fixed_entry", "amount_agorot": 2400, "valid_minutes": 1440,
-                "window_texts": ["‡"], "source_components": ["tariff_day_text"]}],
+        rules=[
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "valid_minutes": 1440,
+                "window_texts": ["‡"],
+                "source_components": ["tariff_day_text"],
+            }
+        ],
     )
     selected, estimate = _select_published_estimate([gis], "tlv_12")
     assert selected is gis and estimate is not None
@@ -295,11 +356,18 @@ def test_gis_separator_glyph_is_not_mistaken_for_an_unparsed_time_window() -> No
 
 def test_gis_estimate_rejects_window_without_calendar_support_and_bad_increment() -> None:
     url = "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970"
-    rules = [{"type": "first_hour_increment", "first_hour_agorot": 1600,
-              "increment_minutes": 10, "increment_agorot": 200,
-              "window_texts": ["weekdays 07:00-16:00"]}]
-    gis = make_record(source_name="Tel Aviv GIS layer 970", source_url=url,
-                      operator_id=None, rules=rules)
+    rules = [
+        {
+            "type": "first_hour_increment",
+            "first_hour_agorot": 1600,
+            "increment_minutes": 10,
+            "increment_agorot": 200,
+            "window_texts": ["weekdays 07:00-16:00"],
+        }
+    ]
+    gis = make_record(
+        source_name="Tel Aviv GIS layer 970", source_url=url, operator_id=None, rules=rules
+    )
     gis.raw_source_text = "GIS tariff evidence"
     _, estimate = _select_published_estimate([gis], "tlv_12")
     assert estimate is None
@@ -315,11 +383,18 @@ def test_gis_day_and_evening_tariff_uses_only_explicit_window_semantics() -> Non
         source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
-            {"type": "fixed_entry", "amount_agorot": 2400,
-             "source_components": ["tariff_day_text"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "source_components": ["tariff_day_text"],
+            },
             {"type": "free_stay", "minutes": 15},
         ],
     )
@@ -353,11 +428,18 @@ def test_nordau_published_schedule_covers_weekday_day_night_and_free_stay() -> N
         source_url="https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
-            {"type": "fixed_entry", "amount_agorot": 2400,
-             "source_components": ["tariff_night_text"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "source_components": ["tariff_night_text"],
+            },
             {"type": "free_stay", "minutes": 15},
         ],
     )
@@ -383,7 +465,9 @@ def test_nordau_published_schedule_covers_weekday_day_night_and_free_stay() -> N
     saturday = datetime.fromisoformat("2026-12-12T08:00:00+02:00")
     friday_quote = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=friday_evening)
     saturday_quote = calculate_price(duration_minutes=360, tariff=estimate, arrival_at=saturday)
-    day_crossing = calculate_price(duration_minutes=120, tariff=estimate, arrival_at=day.replace(hour=18))
+    day_crossing = calculate_price(
+        duration_minutes=120, tariff=estimate, arrival_at=day.replace(hour=18)
+    )
     boundary_cases = (
         ("05:00", 2400),
         ("06:00", 2400),
@@ -421,11 +505,18 @@ def test_gis_day_night_tariff_estimates_unspecified_cross_window_behavior() -> N
         source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
-            {"type": "fixed_entry", "amount_agorot": 2400,
-             "source_components": ["tariff_day_text"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "source_components": ["tariff_day_text"],
+            },
         ],
     )
     gis.raw_source_text = (
@@ -450,8 +541,12 @@ def test_explicit_source_stay_validity_limit_is_not_overridden() -> None:
         pricing_windows=(
             PricingWindow((3,), 7 * 60, 19 * 60, hourly_agorot=1600, continues_after_end=False),
             PricingWindow(
-                (3,), 19 * 60, 7 * 60, fixed_entry_agorot=2400,
-                overnight=True, stay_valid_until_window_end=True,
+                (3,),
+                19 * 60,
+                7 * 60,
+                fixed_entry_agorot=2400,
+                overnight=True,
+                stay_valid_until_window_end=True,
             ),
         ),
     )
@@ -489,11 +584,18 @@ def test_entry_time_fallback_covers_overnight_exit_into_next_tariff_period() -> 
         source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
-            {"type": "fixed_entry", "amount_agorot": 2400,
-             "source_components": ["tariff_night_text"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "source_components": ["tariff_night_text"],
+            },
             {"type": "free_stay", "minutes": 0},
         ],
     )
@@ -542,11 +644,18 @@ def test_gis_estimate_combines_separate_day_and_night_source_fields() -> None:
         source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
         operator_id=None,
         rules=[
-            {"type": "first_hour_increment", "first_hour_agorot": 1600,
-             "increment_minutes": 15, "increment_agorot": 400,
-             "source_components": ["tariff_day_text"]},
-            {"type": "fixed_entry", "amount_agorot": 2400,
-             "source_components": ["tariff_night_text", "tariff_night_window"]},
+            {
+                "type": "first_hour_increment",
+                "first_hour_agorot": 1600,
+                "increment_minutes": 15,
+                "increment_agorot": 400,
+                "source_components": ["tariff_day_text"],
+            },
+            {
+                "type": "fixed_entry",
+                "amount_agorot": 2400,
+                "source_components": ["tariff_night_text", "tariff_night_window"],
+            },
             {"type": "free_stay", "minutes": 15},
         ],
     )
@@ -554,7 +663,7 @@ def test_gis_estimate_combines_separate_day_and_night_source_fields() -> None:
         "tariff_day_text=שעתי תקף בימים א` - ה` ‡ בין השעות 07:00 בבוקר עד 22:00 ‡ "
         "לשעה ראשונה או חלק ממנה 16 ₪ ‡ כל ¼ שעה נוספת או חלק ממנה 4 ₪ ‡\n"
         "tariff_day_window=רכב הנכנס לפי תעריף שעתי החל מ-07:00 ישלם לפי תעריף שעתי ביציאה\n"
-        "tariff_night_text=למחרת כניסה חד פעמית 24 ש\"ח\n"
+        'tariff_night_text=למחרת כניסה חד פעמית 24 ש"ח\n'
         "tariff_night_window=תעריף לכניסה חד פעמית 24 ₪ ‡ תקף בימים א` - ה` "
         "בין השעות 22:00 עד 07:00 בבוקר שלמחרת ובימי שישי, שבת\n"
         "tariff_notes=השהייה בחניון עד 15 דקות ללא תשלום. הנחת תושב 75%."

@@ -16,12 +16,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from alembic.config import Config
-from alembic.script import ScriptDirectory
 from scripts.database_target_guard import (
     current_git_branch,
     expected_source_revision,
@@ -166,7 +166,17 @@ async def _validate_active_target(session: AsyncSession) -> tuple[str, int]:
             )
         )
     ).one()
-    database, user, server_address, server_port, is_superuser, owner, revision, read_only, tariff_table = row
+    (
+        database,
+        user,
+        server_address,
+        server_port,
+        is_superuser,
+        owner,
+        revision,
+        read_only,
+        tariff_table,
+    ) = row
     if read_only != "off":
         raise RuntimeError("refusing tariff import: database default is read-only")
     if not tariff_table:
@@ -206,9 +216,7 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
             revision, server_port = await _validate_active_target(session)
             lots = {
                 (row.id, row.source_id): row.id
-                for row in (
-                    await session.execute(select(PublicLot.id, PublicLot.source_id))
-                ).all()
+                for row in (await session.execute(select(PublicLot.id, PublicLot.source_id))).all()
             }
             mismatches = [
                 observation.raw.lot_id
@@ -222,7 +230,9 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
 
             source_rows_before = int(
                 await session.scalar(
-                    select(func.count()).select_from(ParkingTariff).where(
+                    select(func.count())
+                    .select_from(ParkingTariff)
+                    .where(
                         ParkingTariff.source_name == SOURCE_NAME,
                         ParkingTariff.source_url == GIS_LAYER_URL,
                     )
@@ -257,7 +267,9 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
                 await session.commit()
                 source_rows_after = int(
                     await session.scalar(
-                        select(func.count()).select_from(ParkingTariff).where(
+                        select(func.count())
+                        .select_from(ParkingTariff)
+                        .where(
                             ParkingTariff.source_name == SOURCE_NAME,
                             ParkingTariff.source_url == GIS_LAYER_URL,
                         )
@@ -272,9 +284,11 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
                 _write_coverage_csv(coverage_csv, observations)
 
             normalized_count = sum(
-                any(rule["type"] in {
-                    "first_hour_increment", "fixed_entry", "hourly_actual_minutes", "daily_max"
-                } for rule in item.normalized.rules)
+                any(
+                    rule["type"]
+                    in {"first_hour_increment", "fixed_entry", "hourly_actual_minutes", "daily_max"}
+                    for rule in item.normalized.rules
+                )
                 for item in observations
             )
             print(f"target=just4park:{server_port} alembic={revision}")
@@ -291,7 +305,9 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
                     for status in ("parseable", "partial", "ambiguous", "invalid", "missing")
                 )
             )
-            print(f"estimated_calculation_ready={sum(item.normalized.estimated_calculation_ready for item in observations)}")
+            print(
+                f"estimated_calculation_ready={sum(item.normalized.estimated_calculation_ready for item in observations)}"
+            )
             print(f"new_source_rows={source_rows_after - source_rows_before}")
             print(f"mode={'apply' if apply else 'dry-run'}")
     finally:

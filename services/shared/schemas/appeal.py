@@ -59,9 +59,11 @@ class FieldsUpdate(BaseModel):
     def validate_id_number(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        checksum = sum((int(digit) * (1 if index % 2 == 0 else 2)) // 10 +
-                       (int(digit) * (1 if index % 2 == 0 else 2)) % 10
-                       for index, digit in enumerate(value))
+        checksum = sum(
+            (int(digit) * (1 if index % 2 == 0 else 2)) // 10
+            + (int(digit) * (1 if index % 2 == 0 else 2)) % 10
+            for index, digit in enumerate(value)
+        )
         if checksum % 10:
             raise ValueError("Invalid Israeli identity number")
         return value

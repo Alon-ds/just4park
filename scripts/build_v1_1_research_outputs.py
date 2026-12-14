@@ -11,7 +11,7 @@ import hashlib
 import io
 import json
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 
 from services.prediction_service.v1 import (
@@ -58,8 +58,14 @@ def s3_write(key: str, body: bytes, content_type: str) -> None:
         raise RuntimeError("cannot verify content-addressed S3 key before write")
     subprocess.run(
         [
-            "aws", "s3", "cp", "-", f"s3://{BUCKET}/{key}", "--no-progress",
-            "--content-type", content_type,
+            "aws",
+            "s3",
+            "cp",
+            "-",
+            f"s3://{BUCKET}/{key}",
+            "--no-progress",
+            "--content-type",
+            content_type,
         ],
         input=body,
         check=True,
@@ -124,16 +130,31 @@ def main() -> None:
     lot_ids = {row["lot_id"] for row in v10_rows}
     if len(v10_rows) != 15552 or len(lot_ids) != 54:
         raise ValueError("V1.0 grid does not match the expected 54 lots × 288 horizons")
-    if any(datetime.fromisoformat(row["issue_at"].replace("Z", "+00:00")) != ISSUE_AT for row in v10_rows):
+    if any(
+        datetime.fromisoformat(row["issue_at"].replace("Z", "+00:00")) != ISSUE_AT
+        for row in v10_rows
+    ):
         raise ValueError("V1.0 grid issue timestamp differs from the approved comparison issue")
 
     model = HistoricalParkingModel.from_artifact(artifact)
     fieldnames = [
-        "lot_id", "lot_name", "issue_at", "target_arrival_at", "exact_horizon_minutes",
-        "v1_0_probability", "v1_0_unavailable_reason", "v1_1_probability",
-        "v1_1_unavailable_reason", "v1_1_sample_count", "v1_1_effective_sample_size",
-        "v1_1_dependence_status", "current_occupancy", "current_source",
-        "current_observed_at", "current_fetched_at", "is_future_prediction",
+        "lot_id",
+        "lot_name",
+        "issue_at",
+        "target_arrival_at",
+        "exact_horizon_minutes",
+        "v1_0_probability",
+        "v1_0_unavailable_reason",
+        "v1_1_probability",
+        "v1_1_unavailable_reason",
+        "v1_1_sample_count",
+        "v1_1_effective_sample_size",
+        "v1_1_dependence_status",
+        "current_occupancy",
+        "current_source",
+        "current_observed_at",
+        "current_fetched_at",
+        "is_future_prediction",
     ]
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=fieldnames, lineterminator="\n")
@@ -146,9 +167,19 @@ def main() -> None:
         exact_horizon = float(row["exact_horizon_minutes"])
         current_status = row["current_occupancy"] or None
         current_source = row["current_source"] or None
-        observed_at = datetime.fromisoformat(row["provider_status_changed_at"]) if row["provider_status_changed_at"] else None
-        fetched_at = datetime.fromisoformat(row["current_fetched_at"]) if row["current_fetched_at"] else None
-        stale = row["current_state_age_seconds"] in {"", None} or float(row["current_state_age_seconds"] or 0) < 0 or float(row["current_state_age_seconds"] or 0) > 600
+        observed_at = (
+            datetime.fromisoformat(row["provider_status_changed_at"])
+            if row["provider_status_changed_at"]
+            else None
+        )
+        fetched_at = (
+            datetime.fromisoformat(row["current_fetched_at"]) if row["current_fetched_at"] else None
+        )
+        stale = (
+            row["current_state_age_seconds"] in {"", None}
+            or float(row["current_state_age_seconds"] or 0) < 0
+            or float(row["current_state_age_seconds"] or 0) > 600
+        )
         prediction = model.predict(
             lot_id=row["lot_id"],
             issue_at=ISSUE_AT,
@@ -164,25 +195,31 @@ def main() -> None:
             future_rows += 1
             v1_supported += bool(row["experimental_probability"])
             v11_supported += prediction.base_probability is not None
-        writer.writerow({
-            "lot_id": row["lot_id"],
-            "lot_name": row["lot_name"],
-            "issue_at": ISSUE_AT.isoformat(),
-            "target_arrival_at": target.isoformat(),
-            "exact_horizon_minutes": exact_horizon,
-            "v1_0_probability": row["experimental_probability"] if is_future else "",
-            "v1_0_unavailable_reason": row["unavailable_reason"] if is_future else "current-only slot excluded",
-            "v1_1_probability": prediction.base_probability if is_future else "",
-            "v1_1_unavailable_reason": prediction.unavailable_reason if is_future else "current-only slot excluded",
-            "v1_1_sample_count": prediction.sample_count,
-            "v1_1_effective_sample_size": prediction.effective_sample_size,
-            "v1_1_dependence_status": prediction.dependence_status,
-            "current_occupancy": current_status,
-            "current_source": current_source,
-            "current_observed_at": row["provider_status_changed_at"],
-            "current_fetched_at": row["current_fetched_at"],
-            "is_future_prediction": str(is_future).lower(),
-        })
+        writer.writerow(
+            {
+                "lot_id": row["lot_id"],
+                "lot_name": row["lot_name"],
+                "issue_at": ISSUE_AT.isoformat(),
+                "target_arrival_at": target.isoformat(),
+                "exact_horizon_minutes": exact_horizon,
+                "v1_0_probability": row["experimental_probability"] if is_future else "",
+                "v1_0_unavailable_reason": row["unavailable_reason"]
+                if is_future
+                else "current-only slot excluded",
+                "v1_1_probability": prediction.base_probability if is_future else "",
+                "v1_1_unavailable_reason": prediction.unavailable_reason
+                if is_future
+                else "current-only slot excluded",
+                "v1_1_sample_count": prediction.sample_count,
+                "v1_1_effective_sample_size": prediction.effective_sample_size,
+                "v1_1_dependence_status": prediction.dependence_status,
+                "current_occupancy": current_status,
+                "current_source": current_source,
+                "current_observed_at": row["provider_status_changed_at"],
+                "current_fetched_at": row["current_fetched_at"],
+                "is_future_prediction": str(is_future).lower(),
+            }
+        )
     grid_bytes = output.getvalue().encode("utf-8")
     grid_key = content_key(grid_bytes, "prediction-v1.0-vs-v1.1-48h-grid-2026-12-11.csv")
     s3_write(grid_key, grid_bytes, "text/csv")
@@ -216,16 +253,23 @@ def main() -> None:
         "production_enabled": False,
     }
     comparison_bytes = json.dumps(comparison, sort_keys=True, indent=2).encode()
-    comparison_key = content_key(comparison_bytes, "prediction-v1.1-comparison-manifest-2026-12-11.json")
+    comparison_key = content_key(
+        comparison_bytes, "prediction-v1.1-comparison-manifest-2026-12-11.json"
+    )
     s3_write(comparison_key, comparison_bytes, "application/json")
-    print(json.dumps({
-        "artifact_uri": f"s3://{BUCKET}/{artifact_key}",
-        "artifact_sha256": hashlib.sha256(artifact_bytes).hexdigest(),
-        "grid_uri": f"s3://{BUCKET}/{grid_key}",
-        "grid_sha256": hashlib.sha256(grid_bytes).hexdigest(),
-        "comparison_uri": f"s3://{BUCKET}/{comparison_key}",
-        "comparison": comparison,
-    }, sort_keys=True))
+    print(
+        json.dumps(
+            {
+                "artifact_uri": f"s3://{BUCKET}/{artifact_key}",
+                "artifact_sha256": hashlib.sha256(artifact_bytes).hexdigest(),
+                "grid_uri": f"s3://{BUCKET}/{grid_key}",
+                "grid_sha256": hashlib.sha256(grid_bytes).hexdigest(),
+                "comparison_uri": f"s3://{BUCKET}/{comparison_key}",
+                "comparison": comparison,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 if __name__ == "__main__":
