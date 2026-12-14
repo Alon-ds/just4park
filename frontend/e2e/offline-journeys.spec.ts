@@ -570,3 +570,18 @@ test("live ETA refreshes after completion but blocks duplicate clicks while pend
   expect(requests[1]).not.toHaveProperty("departure_at");
   await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("2030-01-02T10:16");
 });
+
+test("the host navigation fits the search page at supported viewport widths", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "offline-host", email: "host@example.test", roles: ["driver", "host"] },
+  }));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: he.nav.camera, exact: true })).toBeVisible();
+
+  for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ), { message: `page overflow at ${width}px`, timeout: 2000 }).toBe(0);
+  }
+});
