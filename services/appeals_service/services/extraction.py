@@ -436,7 +436,16 @@ def _clean(raw: Any) -> tuple[str | None, float]:
     # Models sometimes spell an explicitly absent field instead of returning
     # JSON null. Treat only unambiguous absence markers as null; preserve all
     # other text for strict field validation.
-    if isinstance(value, str) and value.casefold() in {"אין", "לא קיים", "לא קיים/ת", "n/a", "na", "none", "null", "לא ידוע"}:
+    if isinstance(value, str) and value.casefold() in {
+        "אין",
+        "לא קיים",
+        "לא קיים/ת",
+        "n/a",
+        "na",
+        "none",
+        "null",
+        "לא ידוע",
+    }:
         value = None
     try:
         conf = float(raw.get("confidence", 0.0))
