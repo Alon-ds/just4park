@@ -545,8 +545,10 @@ export const he = {
       inferred: "נבחר לפי מיקום העבירה",
       user_confirmed: "אושר על ידך",
       unsupported: "רשות זו עדיין אינה נתמכת",
+      not_applicable: "אינו רלוונטי לסוג הדוח",
     },
-    populatedFields: (count: number, total: number) => `${count} מתוך ${total} שדות זוהו`,
+    populatedFields: (count: number, total: number, review = 0) =>
+      `${count} מתוך ${total} שדות רלוונטיים זוהו ותקינים` + (review ? ` · ${review} דורשים אימות` : ""),
     questionnaireOptions: {
       yes: "כן",
       no: "לא",

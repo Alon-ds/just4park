@@ -268,7 +268,18 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
     except IntegrityError as exc:
         await session.rollback()
         if APPEAL_ACTIVE_UNIQUE in str(exc.orig):
-            raise _duplicate(None) from exc
+            race = await session.execute(
+                select(Appeal.id)
+                .where(
+                    Appeal.user_id == appeal.user_id,
+                    Appeal.id != appeal.id,
+                    Appeal.status != AppealStatus.CANCELLED,
+                    Appeal.authority == authority,
+                    Appeal.ticket_number == body.ticket_number,
+                )
+                .limit(1)
+            )
+            raise _duplicate(race.scalar_one_or_none()) from exc
         raise
     await session.refresh(appeal)
     return appeal

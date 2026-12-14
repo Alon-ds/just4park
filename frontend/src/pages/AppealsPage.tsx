@@ -21,6 +21,14 @@ const FIELD_ORDER = [
   "payment_deadline",
 ] as const;
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
+const SCOOTER_OPTIONAL = new Set(["vehicle_plate", "inspector_note"]);
+type FieldLike = { value?: string | null; uncertain?: boolean; validation_status?: string; source?: string } | undefined;
+export function fieldDisplayStatus(key: string, f: FieldLike, value: string, kind?: string | null): string {
+  if (!value) return kind === "scooter_ticket" && SCOOTER_OPTIONAL.has(key) ? "not_applicable" : "missing";
+  if (f?.source === "user") return "user_confirmed";
+  const status = f?.validation_status ?? (f?.uncertain ? "low_confidence" : "valid");
+  return f?.uncertain && status === "valid" ? "low_confidence" : status;
+}
 const APPLICANT_FIELDS = [
   ["applicant_full_name", "שם מלא"],
   ["applicant_id_number", "מספר תעודת זהות"],
@@ -443,6 +451,7 @@ function TicketSummary({ appeal }: { appeal: Appeal }) {
 }
 
 function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
+  const [duplicate, setDuplicate] = useState<Appeal | null>(null);
   const initial = useMemo(
     () => Object.fromEntries([...FIELD_ORDER, ...APPLICANT_FIELDS.map(([key]) => key)].map((k) => [k, appeal.fields[k]?.value ?? ""])) as Record<string, string>,
     [appeal.fields],
@@ -509,6 +518,10 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
             applicant_email: values.applicant_email || null,
             });
           } catch (error) {
+            const existingId = duplicateAppealId(error);
+            if (existingId) {
+              try { setDuplicate(await appealsApi.get(existingId)); } catch { setDuplicate(null); }
+            }
             setValidationErrors(fieldValidationErrors(error));
             throw error;
           }
@@ -516,10 +529,33 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       }}
     >
       <h2>בדקנו את הדוח שלך</h2>
+      {duplicate && (
+        <div className="warning stack" role="alert" data-testid="duplicate-compare">
+          <p>כבר קיימת בקשה פעילה לדוח הזה. הבקשה הקיימת לא תשתנה ולא תימחק, ולא יבוצע חילוץ נוסף.</p>
+          <table className="small">
+            <thead><tr><th>שדה</th><th>בבקשה הקיימת</th><th>בהעלאה הנוכחית</th></tr></thead>
+            <tbody>
+              {(["ticket_number", "authority", "violation_date", "violation_reason", "amount"] as const).map((k) => {
+                const before = String(duplicate.fields?.[k]?.value ?? "—");
+                const now = values[k] || "—";
+                return <tr key={k}><td>{t.fieldLabels[k]}</td><td>{before}</td><td>{before !== now ? <strong>{now}</strong> : now}</td></tr>;
+              })}
+            </tbody>
+          </table>
+          <button type="button" className="secondary" onClick={() => void run(async () => duplicate)}>המשך לבקשה הקיימת</button>
+        </div>
+      )}
       <p className="muted">מילאנו באופן אוטומטי את הפרטים שזוהו בדוח.</p>
       <TicketSummary appeal={appeal} />
       <p className="muted" role="status">
-        {t.populatedFields(FIELD_ORDER.filter((key) => Boolean(values[key])).length, FIELD_ORDER.length)}
+        {(() => {
+          const kind = appeal.classification?.kind;
+          const st = FIELD_ORDER.map((k) => fieldDisplayStatus(k, appeal.fields[k], values[k], kind));
+          const applicable = st.filter((x) => x !== "not_applicable").length;
+          const ok = st.filter((x) => x === "valid" || x === "user_confirmed" || x === "inferred").length;
+          const review = st.filter((x) => x === "low_confidence" || x === "invalid" || x === "conflicting").length;
+          return t.populatedFields(ok, applicable, review);
+        })()}
       </p>
       <details className="appeals-fields" open={expanded} onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary>עריכת פרטי הדוח ופרטי המבקש</summary>
@@ -527,9 +563,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
       {FIELD_ORDER.map((k) => {
         const f = appeal.fields[k];
         const isMissingRequired = REQUIRED.has(k) && !values[k];
-        const validationStatus = f?.validation_status ?? (
-          !f?.value ? "missing" : f.uncertain ? "low_confidence" : "valid"
-        );
+        const validationStatus = fieldDisplayStatus(k, f, values[k], appeal.classification?.kind);
         return (
           <label key={k} data-testid={`field-${k}`}>
             <span className="label">
@@ -540,7 +574,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
               {f?.source === "inferred_location" && (
                 <span className="muted small">{t.inferredLocation}</span>
               )}
-              {f && <span className="muted small">{t.fieldStatus[validationStatus]}</span>}
+              <span className="muted small">{t.fieldStatus[validationStatus as keyof typeof t.fieldStatus] ?? validationStatus}</span>
             </span>
             {k === "authority" ? (
               <select
