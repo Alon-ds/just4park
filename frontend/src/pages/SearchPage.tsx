@@ -896,6 +896,9 @@ export function SearchPage() {
           <button type="submit" className="search-submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
           </button>
+          <button type="button" className="secondary search-reset" onClick={resetFilters}>
+            {he.search.resetFilters}
+          </button>
           {!confirmedDest && !busy && (
             <p className="muted small">{he.search.destinationRequired}</p>
           )}
