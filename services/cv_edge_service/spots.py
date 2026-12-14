@@ -27,6 +27,9 @@ CROP = 15
 MODEL_FILE = "model.p"
 VIDEO_FILE = "video.mp4"
 MASK_FILE = "mask.png"
+MODEL_OVERRIDE = "model.p"  # optional per-lot model, takes precedence over the shared one
+REF_FILE = "ref.png"  # optional: frame the mask was drawn on; enables drift stabilisation
+ALIGN_SCALE = 0.25
 HISTORY = 120
 JPEG_QUALITY = 75
 
@@ -64,6 +67,9 @@ class SpotClassifier:
 
     def __init__(self, model: Any) -> None:
         self.model = model
+        # Models trained here carry their crop size (w, h); the original park vc model is 15x15.
+        cw, ch = getattr(model, "crop_size", (CROP, CROP))
+        self.crop_size = (int(cw), int(ch))
 
     def occupied(self, frame: Any, spots: list[Spot]) -> list[bool]:
         import cv2
@@ -76,22 +82,35 @@ class SpotClassifier:
         for s in spots:
             crop = frame[max(0, s.y) : min(h, s.y + s.h), max(0, s.x) : min(w, s.x + s.w)]
             if crop.size == 0:
-                crop = np.zeros((CROP, CROP, 3), dtype=np.uint8)
+                crop = np.zeros((self.crop_size[1], self.crop_size[0], 3), dtype=np.uint8)
             # INTER_AREA on [0,1] floats matches the skimage resize used in training
             # on >99% of crops (checked on the bundled sample video).
-            small = cv2.resize(crop, (CROP, CROP), interpolation=cv2.INTER_AREA)
+            small = cv2.resize(crop, self.crop_size, interpolation=cv2.INTER_AREA)
             rows.append(small.astype(np.float32).ravel() / 255.0)
         labels = self.model.predict(np.asarray(rows))
         return [int(v) != 0 for v in labels]
 
 
 def annotate(frame: Any, spots: list[Spot], occupied: list[bool]) -> bytes:
+    """Free spots: filled green; occupied: thin red outline; free count in the corner."""
     import cv2
 
     out = frame.copy()
+    fill = out.copy()
     for s, occ in zip(spots, occupied, strict=True):
-        color = (40, 40, 230) if occ else (60, 190, 60)  # BGR: red occupied, green free
-        cv2.rectangle(out, (s.x, s.y), (s.x + s.w, s.y + s.h), color, 2)
+        if not occ:
+            cv2.rectangle(fill, (s.x, s.y), (s.x + s.w, s.y + s.h), (60, 200, 60), -1)
+    out = cv2.addWeighted(fill, 0.45, out, 0.55, 0)
+    thick = max(1, round(out.shape[1] / 960))
+    for s, occ in zip(spots, occupied, strict=True):
+        color = (40, 40, 230) if occ else (40, 230, 40)  # BGR
+        cv2.rectangle(out, (s.x, s.y), (s.x + s.w, s.y + s.h), color, thick if occ else thick + 1)
+    free = len(occupied) - sum(occupied)
+    label = f"FREE {free} / {len(occupied)}"
+    scale = out.shape[1] / 900
+    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2 * thick)
+    cv2.rectangle(out, (8, 8), (24 + tw, 24 + th + 8), (0, 0, 0), -1)
+    cv2.putText(out, label, (16, 16 + th), cv2.FONT_HERSHEY_SIMPLEX, scale, (60, 230, 60), 2 * thick, cv2.LINE_AA)
     ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
     if not ok:
         raise RuntimeError("jpeg encode failed")
@@ -115,6 +134,45 @@ class LotConfig:
     name: str
     video: Path
     mask: Path
+    ref: Path | None = None
+    model: Path | None = None
+
+
+class Stabilizer:
+    """Undo camera drift (e.g. a hovering drone): warp each frame onto the reference frame."""
+
+    def __init__(self, ref_bgr: Any) -> None:
+        self.ref = self._prep(ref_bgr)
+        self.warp: Any = None
+
+    @staticmethod
+    def _prep(img: Any) -> Any:
+        import cv2
+        import numpy as np
+
+        g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        g = cv2.resize(g, None, fx=ALIGN_SCALE, fy=ALIGN_SCALE, interpolation=cv2.INTER_AREA)
+        return cv2.GaussianBlur(g, (5, 5), 0).astype(np.float32)
+
+    def __call__(self, frame: Any) -> Any:
+        import cv2
+        import numpy as np
+
+        warp = np.eye(2, 3, dtype=np.float32) if self.warp is None else self.warp.copy()
+        try:
+            _, warp = cv2.findTransformECC(
+                self.ref, self._prep(frame), warp, cv2.MOTION_AFFINE,
+                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-4), None, 1,
+            )
+        except cv2.error:
+            if self.warp is None:
+                return frame
+            warp = self.warp
+        self.warp = warp
+        full = warp.copy()
+        full[:, 2] /= ALIGN_SCALE
+        h, w = frame.shape[:2]
+        return cv2.warpAffine(frame, full, (w, h), flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP)
 
 
 def discover_lots(root: Path) -> list[LotConfig]:
@@ -124,7 +182,9 @@ def discover_lots(root: Path) -> list[LotConfig]:
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
         if (d / VIDEO_FILE).is_file() and (d / MASK_FILE).is_file():
             name = (d / "name.txt").read_text("utf-8").strip() if (d / "name.txt").is_file() else d.name
-            lots.append(LotConfig(d.name, name, d / VIDEO_FILE, d / MASK_FILE))
+            ref = d / REF_FILE if (d / REF_FILE).is_file() else None
+            model = d / MODEL_OVERRIDE if (d / MODEL_OVERRIDE).is_file() else None
+            lots.append(LotConfig(d.name, name, d / VIDEO_FILE, d / MASK_FILE, ref, model))
     return lots
 
 
@@ -139,6 +199,7 @@ class SpotMonitor:
         self.latest: Snapshot | None = None
         self.history: list[tuple[float, int]] = []
         self.error: str | None = None
+        self.stabilize: Stabilizer | None = None
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
@@ -170,6 +231,12 @@ class SpotMonitor:
         if mask.shape[:2] != (h, w):
             mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
         self.spots = spots_from_mask(mask)
+        if self.lot.ref is not None:
+            ref = cv2.imread(str(self.lot.ref))
+            if ref is not None:
+                if ref.shape[:2] != (h, w):
+                    ref = cv2.resize(ref, (w, h), interpolation=cv2.INTER_AREA)
+                self.stabilize = Stabilizer(ref)
         return cap, fps, frames
 
     def step(self, cap: Any, fps: float, frames: int, video_t: float) -> Snapshot:
@@ -181,6 +248,8 @@ class SpotMonitor:
         ok, frame = cap.read()
         if not ok:
             raise RuntimeError("frame read failed")
+        if self.stabilize is not None:
+            frame = self.stabilize(frame)
         occ = self.classifier.occupied(frame, self.spots)
         n = sum(occ)
         return Snapshot(n, len(occ) - n, len(occ), occ, idx / fps, time.time(), annotate(frame, self.spots, occ))
@@ -219,10 +288,15 @@ class SpotMonitor:
 
 
 def build_monitors(root: Path, *, interval_s: float) -> dict[str, SpotMonitor]:
-    model_path = root / MODEL_FILE
-    lots = discover_lots(root)
-    if not lots or not model_path.is_file():
+    shared_path = root / MODEL_FILE
+    shared = SpotClassifier(load_model(shared_path)) if shared_path.is_file() else None
+    monitors = {}
+    for lot in discover_lots(root):
+        classifier = SpotClassifier(load_model(lot.model)) if lot.model else shared
+        if classifier is None:
+            log.warning("lot %s has no model (neither %s nor a per-lot model.p)", lot.key, shared_path)
+            continue
+        monitors[lot.key] = SpotMonitor(lot, classifier, interval_s=interval_s)
+    if not monitors:
         log.info("no parking-spot lots configured under %s", root)
-        return {}
-    classifier = SpotClassifier(load_model(model_path))
-    return {lot.key: SpotMonitor(lot, classifier, interval_s=interval_s) for lot in lots}
+    return monitors

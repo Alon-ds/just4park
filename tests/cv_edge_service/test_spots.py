@@ -93,3 +93,34 @@ def test_api_marks_old_snapshot_stale(tmp_path: Path) -> None:
     out = _out(m)
     assert out.status == "stale"
     assert out.occupancy_pct == 33.3
+
+
+def test_classifier_uses_model_crop_size() -> None:
+    class Recorder(BrightIsOccupied):
+        crop_size = (12, 24)
+
+        def predict(self, rows):  # type: ignore[no-untyped-def]
+            self.width = np.asarray(rows).shape[1]
+            return super().predict(rows)
+
+    model = Recorder()
+    frame = np.zeros((48, 64, 3), dtype=np.uint8)
+    SpotClassifier(model).occupied(frame, spots_from_mask(_mask()))
+    assert model.width == 12 * 24 * 3
+
+
+def test_stabilizer_undoes_a_shift() -> None:
+    from services.cv_edge_service.spots import Stabilizer
+
+    rng = np.random.default_rng(1)
+    ref = np.full((480, 640, 3), 90, dtype=np.uint8)
+    for _ in range(40):  # big blobs survive the quarter-size alignment
+        x, y = int(rng.integers(0, 600)), int(rng.integers(0, 440))
+        cv2.rectangle(ref, (x, y), (x + 40, y + 30), tuple(int(c) for c in rng.integers(0, 255, 3)), -1)
+    ref = cv2.GaussianBlur(ref, (0, 0), 2)
+    moved = np.roll(ref, (8, -12), axis=(0, 1))
+    fixed = Stabilizer(ref)(moved)
+    inner = (slice(60, 420), slice(60, 580))
+    assert np.abs(fixed[inner].astype(int) - ref[inner].astype(int)).mean() < np.abs(
+        moved[inner].astype(int) - ref[inner].astype(int)
+    ).mean() / 3
