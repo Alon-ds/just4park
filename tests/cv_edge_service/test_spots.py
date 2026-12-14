@@ -124,3 +124,38 @@ def test_stabilizer_undoes_a_shift() -> None:
     assert np.abs(fixed[inner].astype(int) - ref[inner].astype(int)).mean() < np.abs(
         moved[inner].astype(int) - ref[inner].astype(int)
     ).mean() / 3
+
+
+def test_stream_token_is_scoped_and_not_a_login_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    from services.cv_edge_service.routes import spots as routes
+    from services.shared.auth import verify_jwt
+    from services.shared.errors import AppError
+
+    monkeypatch.setattr(routes, "_secret", lambda: "x" * 40)
+    tok = routes.make_stream_token("lot-a")
+    routes.check_stream_token(tok, "lot-a")
+    with pytest.raises(AppError):
+        routes.check_stream_token(tok, "lot-b")
+    with pytest.raises(AppError):
+        routes.check_stream_token("not.a.token", "lot-a")
+    import services.shared.auth as auth
+
+    monkeypatch.setattr(auth, "_secret", lambda: "x" * 40)
+    with pytest.raises(AppError):
+        verify_jwt(tok)  # signed with a derived key: rejected as a bearer token
+
+
+def test_mjpeg_stream_yields_jpeg_parts(tmp_path: Path) -> None:
+    from services.cv_edge_service.spots import mjpeg_frames
+
+    lot = _lot(tmp_path)
+    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"), SpotClassifier(BrightIsOccupied()))
+    m.spots = spots_from_mask(_mask())
+    from services.cv_edge_service.spots import Snapshot
+
+    m.latest = Snapshot(1, 2, 3, [True, False, False], 0.0, 0.0, b"")
+    gen = mjpeg_frames(m, fps=100)
+    part = next(gen)
+    gen.close()
+    assert part.startswith(b"--frame\r\nContent-Type: image/jpeg")
+    assert b"\xff\xd8" in part

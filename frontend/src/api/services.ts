@@ -284,6 +284,11 @@ export const appealsApi = {
 export const spotsApi = {
   listLots: () => http.get<SpotLot[]>(`${API.cv}/v1/cv/spots/lots`).then((r) => r.data),
   /** Latest frame with free (green) and occupied (red) spots drawn on it. */
+  /** Short-lived token for the MJPEG <img> stream (an <img> cannot send the auth header). */
+  streamToken: (key: string) =>
+    http
+      .post<{ token: string; expires_in_s: number }>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/stream-token`)
+      .then((r) => r.data),
   frame: (key: string) =>
     http
       .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })

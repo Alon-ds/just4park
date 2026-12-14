@@ -1,25 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errorMessage } from "../api/client";
+import { useCallback, useEffect, useState } from "react";
+import { API, errorMessage } from "../api/client";
 import { spotsApi } from "../api/services";
-import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import type { SpotLot } from "../types";
 
 const POLL_MS = 2000;
-
-function useObjectUrl(blob: Blob | null): string | null {
-  const [url, setUrl] = useState<string | null>(null);
-  useEffect(() => {
-    if (!blob) {
-      setUrl(null);
-      return;
-    }
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
-  return url;
-}
+const TOKEN_REFRESH_MS = 8 * 60 * 1000; // stream tokens live 10 minutes
 
 /** Occupied-spots history as a tiny inline sparkline. */
 function Sparkline({ points, max }: { points: [number, number][]; max: number }) {
@@ -38,46 +24,63 @@ function Sparkline({ points, max }: { points: [number, number][]; max: number })
   );
 }
 
+/** Live video of the lot (MJPEG) with free spaces in green and occupied ones in red. */
+function LotVideo({ lotKey }: { lotKey: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    async function refresh() {
+      try {
+        const { token } = await spotsApi.streamToken(lotKey);
+        if (alive) {
+          setFailed(false);
+          setSrc(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(lotKey)}/stream?t=${encodeURIComponent(token)}`);
+        }
+      } catch {
+        if (alive) setFailed(true);
+      }
+    }
+    void refresh();
+    const id = window.setInterval(() => void refresh(), TOKEN_REFRESH_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+      setSrc(null); // closes the stream
+    };
+  }, [lotKey]);
+
+  if (failed) return <p className="muted">{he.spots.videoFailed}</p>;
+  if (!src) return <p className="muted">{he.spots.starting}</p>;
+  return (
+    <div className="gate-frame spots-frame">
+      <img src={src} alt={he.spots.frameAlt} onError={() => setFailed(true)} />
+    </div>
+  );
+}
+
 export function ParkingSpotsPage() {
-  const { hasRole } = useAuth();
   const [lots, setLots] = useState<SpotLot[] | null>(null);
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [frame, setFrame] = useState<Blob | null>(null);
-  const timer = useRef<number | null>(null);
-  const frameUrl = useObjectUrl(frame);
-  const isHost = hasRole("host");
 
   const poll = useCallback(async () => {
     try {
       const all = await spotsApi.listLots();
       setLots(all);
       setError(null);
-      const current = key || all[0]?.key || "";
-      if (current !== key) setKey(current);
-      const lot = all.find((l) => l.key === current);
-      if (lot && lot.occupied !== null) setFrame(await spotsApi.frame(current));
+      if (!key && all[0]) setKey(all[0].key);
     } catch (e) {
       setError(errorMessage(e));
     }
   }, [key]);
 
   useEffect(() => {
-    if (!isHost) return;
     void poll();
-    timer.current = window.setInterval(() => void poll(), POLL_MS);
-    return () => {
-      if (timer.current !== null) window.clearInterval(timer.current);
-    };
-  }, [poll, isHost]);
-
-  if (!isHost) {
-    return (
-      <section className="card narrow">
-        <p>{he.host.needHost}</p>
-      </section>
-    );
-  }
+    const id = window.setInterval(() => void poll(), POLL_MS);
+    return () => window.clearInterval(id);
+  }, [poll]);
 
   const lot = lots?.find((l) => l.key === key) ?? null;
 
@@ -104,7 +107,7 @@ export function ParkingSpotsPage() {
         <section className="card">
           <label>
             {he.spots.lot}
-            <select value={key} onChange={(e) => { setFrame(null); setKey(e.target.value); }}>
+            <select value={key} onChange={(e) => setKey(e.target.value)}>
               {lots.map((l) => (
                 <option key={l.key} value={l.key}>
                   {l.name}
@@ -151,15 +154,11 @@ export function ParkingSpotsPage() {
                   {he.spots.staleWarning}
                 </p>
               )}
-              <Sparkline points={lot.history} max={lot.total} />
             </>
           )}
-          {frameUrl && (
-            <div className="gate-frame spots-frame">
-              <img src={frameUrl} alt={he.spots.frameAlt} />
-            </div>
-          )}
+          <LotVideo lotKey={lot.key} />
           <p className="muted small">{he.spots.legend}</p>
+          {lot.occupied !== null && <Sparkline points={lot.history} max={lot.total} />}
         </section>
       )}
     </div>

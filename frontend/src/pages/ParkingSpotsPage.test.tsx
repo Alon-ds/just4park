@@ -18,10 +18,10 @@ vi.mock("../api/client", async (orig) => ({
 }));
 vi.mock("../api/services", () => ({
   usersApi: { me: () => me() },
-  spotsApi: { listLots: () => listLots(), frame: (k: string) => frame(k) },
+  spotsApi: { listLots: () => listLots(), frame: (k: string) => frame(k), streamToken: () => Promise.resolve({ token: "t".repeat(20), expires_in_s: 600 }) },
 }));
 
-const host: User = { id: "u1", email: "h@x.com", roles: ["driver", "host"] };
+const driver: User = { id: "u1", email: "d@x.com", roles: ["driver"] };
 
 function lot(over: Partial<SpotLot> = {}): SpotLot {
   return {
@@ -44,7 +44,7 @@ function renderPage() {
 describe("ParkingSpotsPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    me.mockResolvedValue(host);
+    me.mockResolvedValue(driver);
     frame.mockResolvedValue(new Blob(["x"], { type: "image/jpeg" }));
   });
 
@@ -60,6 +60,13 @@ describe("ParkingSpotsPage", () => {
     listLots.mockResolvedValue([lot({ status: "stale", age_s: 99 })]);
     renderPage();
     expect(await screen.findByText(he.spots.staleWarning)).toBeInTheDocument();
+  });
+
+  it("streams the lot video for a regular (non-host) user", async () => {
+    listLots.mockResolvedValue([lot()]);
+    renderPage();
+    const img = await screen.findByAltText(he.spots.frameAlt);
+    expect(img.getAttribute("src")).toContain("/v1/cv/spots/lots/demo-small/stream?t=");
   });
 
   it("explains when no lot is configured", async () => {

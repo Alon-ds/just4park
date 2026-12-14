@@ -45,7 +45,8 @@ export function App() {
           <Route path="/host" element={<HostPage />} />
           {import.meta.env.DEV && <Route path="/demo-listings" element={<DemoListingsPage />} />}
           <Route path="/host/camera" element={<GateCameraPage />} />
-          <Route path="/host/spots" element={<ParkingSpotsPage />} />
+          <Route path="/lot-demo" element={<ParkingSpotsPage />} />
+          <Route path="/host/spots" element={<Navigate to="/lot-demo" replace />} />
           <Route path="/chat" element={<Navigate to="/" replace />} />
           <Route path="/appeals" element={<AppealsPage />} />
           <Route path="/profile" element={<ProfilePage />} />

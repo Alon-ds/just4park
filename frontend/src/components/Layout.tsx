@@ -37,13 +37,13 @@ export function Layout() {
         <nav aria-label={"ראשי"}>
           <NavLink to="/">{he.nav.search}</NavLink>
           <NavLink to="/bookings">{he.nav.bookings}</NavLink>
+          <NavLink to="/lot-demo">{he.nav.spots}</NavLink>
           {hasRole("host") && (
             <NavLink to="/host" end>
               {he.nav.host}
             </NavLink>
           )}
           {hasRole("host") && <NavLink to="/host/camera">{he.nav.camera}</NavLink>}
-          {hasRole("host") && <NavLink to="/host/spots">{he.nav.spots}</NavLink>}
           <NavLink to="/appeals">{he.nav.appeals}</NavLink>
         </nav>
         {user && (
@@ -62,6 +62,7 @@ export function Layout() {
         <NavLink to="/" end>
           {he.nav.search}
         </NavLink>
+        <NavLink to="/lot-demo">{he.nav.spotsShort}</NavLink>
         <NavLink to="/appeals">{he.nav.appeals}</NavLink>
         <NavLink to="/profile">פרופיל</NavLink>
       </nav>

@@ -17,6 +17,7 @@ import asyncio
 import logging
 import pickle
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -91,26 +92,45 @@ class SpotClassifier:
         return [int(v) != 0 for v in labels]
 
 
-def annotate(frame: Any, spots: list[Spot], occupied: list[bool]) -> bytes:
-    """Free spots: filled green; occupied: thin red outline; free count in the corner."""
+def draw_overlay(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any = None) -> Any:
+    """Free spots: filled green; occupied: red outline; free count in the corner.
+
+    ``warp`` (2x3, reference -> frame coordinates) places the reference-frame boxes on a
+    frame from a drifting camera without resampling the frame itself.
+    """
     import cv2
+    import numpy as np
 
     out = frame.copy()
+    corners = np.array(
+        [[[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w, s.y + s.h], [s.x, s.y + s.h]] for s in spots],
+        dtype=np.float32,
+    ).reshape(-1, 1, 2)
+    if warp is not None and len(spots):
+        corners = cv2.transform(corners, warp)
+    polys = [p.reshape(4, 2).round().astype(np.int32) for p in corners.reshape(-1, 4, 1, 2)]
     fill = out.copy()
-    for s, occ in zip(spots, occupied, strict=True):
-        if not occ:
-            cv2.rectangle(fill, (s.x, s.y), (s.x + s.w, s.y + s.h), (60, 200, 60), -1)
+    free_polys = [p for p, occ in zip(polys, occupied, strict=True) if not occ]
+    if free_polys:
+        cv2.fillPoly(fill, free_polys, (60, 200, 60))
     out = cv2.addWeighted(fill, 0.45, out, 0.55, 0)
     thick = max(1, round(out.shape[1] / 960))
-    for s, occ in zip(spots, occupied, strict=True):
+    for p, occ in zip(polys, occupied, strict=True):
         color = (40, 40, 230) if occ else (40, 230, 40)  # BGR
-        cv2.rectangle(out, (s.x, s.y), (s.x + s.w, s.y + s.h), color, thick if occ else thick + 1)
+        cv2.polylines(out, [p], True, color, thick if occ else thick + 1, cv2.LINE_AA)
     free = len(occupied) - sum(occupied)
     label = f"FREE {free} / {len(occupied)}"
     scale = out.shape[1] / 900
     (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2 * thick)
     cv2.rectangle(out, (8, 8), (24 + tw, 24 + th + 8), (0, 0, 0), -1)
     cv2.putText(out, label, (16, 16 + th), cv2.FONT_HERSHEY_SIMPLEX, scale, (60, 230, 60), 2 * thick, cv2.LINE_AA)
+    return out
+
+
+def annotate(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any = None) -> bytes:
+    import cv2
+
+    out = draw_overlay(frame, spots, occupied, warp)
     ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
     if not ok:
         raise RuntimeError("jpeg encode failed")
@@ -153,6 +173,14 @@ class Stabilizer:
         g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         g = cv2.resize(g, None, fx=ALIGN_SCALE, fy=ALIGN_SCALE, interpolation=cv2.INTER_AREA)
         return cv2.GaussianBlur(g, (5, 5), 0).astype(np.float32)
+
+    def full_warp(self) -> Any:
+        """The latest reference -> frame affine at full resolution (None before the first fit)."""
+        if self.warp is None:
+            return None
+        full = self.warp.copy()
+        full[:, 2] /= ALIGN_SCALE
+        return full
 
     def __call__(self, frame: Any) -> Any:
         import cv2
@@ -200,6 +228,7 @@ class SpotMonitor:
         self.history: list[tuple[float, int]] = []
         self.error: str | None = None
         self.stabilize: Stabilizer | None = None
+        self.started: float | None = None  # time.monotonic() at video time 0
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
@@ -260,6 +289,7 @@ class SpotMonitor:
         try:
             cap, fps, frames = await asyncio.to_thread(self._open)
             started = time.monotonic()
+            self.started = started
             while True:
                 try:
                     pending = asyncio.ensure_future(
@@ -300,3 +330,48 @@ def build_monitors(root: Path, *, interval_s: float) -> dict[str, SpotMonitor]:
     if not monitors:
         log.info("no parking-spot lots configured under %s", root)
     return monitors
+
+
+STREAM_FPS = 10.0
+STREAM_WIDTH = 1280
+
+
+def mjpeg_frames(monitor: SpotMonitor, *, fps: float = STREAM_FPS, width: int = STREAM_WIDTH) -> Iterator[bytes]:
+    """Endless multipart/x-mixed-replace parts: the lot video playing in sync with the
+    monitor's clock, with its latest per-spot result drawn on every frame. Blocking;
+    serve it from a thread (StreamingResponse does that for sync iterators)."""
+    import cv2
+
+    cap = cv2.VideoCapture(str(monitor.lot.video))
+    try:
+        vfps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+        frames = max(int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), 1)
+        pos = -1
+        while True:
+            tick = time.monotonic()
+            started = monitor.started if monitor.started is not None else tick
+            target = int((tick - started) * vfps) % frames
+            if target <= pos or target - pos > 15:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, target)
+            else:
+                for _ in range(target - pos - 1):
+                    cap.grab()
+            ok, frame = cap.read()
+            pos = target
+            if not ok:
+                pos = -1
+                time.sleep(0.05)
+                continue
+            snap = monitor.latest
+            if snap is not None and len(snap.spots) == len(monitor.spots):
+                warp = monitor.stabilize.full_warp() if monitor.stabilize is not None else None
+                frame = draw_overlay(frame, monitor.spots, snap.spots, warp)
+            if frame.shape[1] > width:
+                frame = cv2.resize(frame, (width, round(frame.shape[0] * width / frame.shape[1])), interpolation=cv2.INTER_AREA)
+            ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+            if ok:
+                data = buf.tobytes()
+                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
+            time.sleep(max(0.0, 1.0 / fps - (time.monotonic() - tick)))
+    finally:
+        cap.release()

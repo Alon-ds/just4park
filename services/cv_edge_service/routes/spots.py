@@ -1,17 +1,51 @@
-"""Host-only API: live per-spot occupancy for lots watched by a whole-lot camera."""
+"""Signed-in users: live per-spot occupancy for lots watched by a whole-lot camera.
 
+The video stream is an ``<img>`` (MJPEG) which cannot send an Authorization header, so
+the page first asks for a short-lived stream token scoped to one lot and passes it in
+the query string. The token is useless for any other API.
+"""
+
+import hashlib
+import hmac
 import time
+from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from services.cv_edge_service.spots import SpotMonitor
-from services.shared.auth import require_role
-from services.shared.errors import NOT_FOUND, AppError
+from services.cv_edge_service.spots import SpotMonitor, mjpeg_frames
+from jose import JWTError, jwt
+
+from services.shared.auth import ALGORITHM, _secret, get_current_user
+from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import User
 
 router = APIRouter(prefix="/v1/cv/spots", tags=["cv-spots"])
-require_host = require_role("host")
+require_host = get_current_user  # any signed-in user (kept under this name for test overrides)
+STREAM_TOKEN_TTL = timedelta(minutes=10)
+STREAM_AUDIENCE = "spots-stream"
+
+
+def _stream_key() -> str:
+    # Derived key: a stream token never verifies as a login token (and vice versa).
+    return hmac.new(_secret().encode(), b"just4park-spots-stream-v1", hashlib.sha256).hexdigest()
+
+
+def make_stream_token(lot_key: str) -> str:
+    now = datetime.now(UTC)
+    claims = {"aud": STREAM_AUDIENCE, "lot": lot_key, "iat": now, "exp": now + STREAM_TOKEN_TTL}
+    return jwt.encode(claims, _stream_key(), algorithm=ALGORITHM)
+
+
+def check_stream_token(token: str, lot_key: str) -> None:
+    try:
+        claims = jwt.decode(token, _stream_key(), algorithms=[ALGORITHM], audience=STREAM_AUDIENCE,
+                            options={"require_exp": True})
+    except JWTError as exc:
+        raise AppError(FORBIDDEN, "Stream token is invalid or expired", 403) from exc
+    if claims.get("lot") != lot_key:
+        raise AppError(FORBIDDEN, "Stream token is not valid for this lot", 403)
 
 STALE_AFTER_S = 15.0
 
@@ -93,3 +127,31 @@ async def lot_frame(
     if snap is None:
         raise AppError(NOT_FOUND, "No frame yet", 404)
     return Response(snap.jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+class StreamTokenOut(BaseModel):
+    token: str
+    expires_in_s: int
+
+
+@router.post("/lots/{key}/stream-token", response_model=StreamTokenOut)
+async def stream_token(
+    key: str, _user: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
+) -> StreamTokenOut:
+    _monitor(key, monitors)
+    return StreamTokenOut(token=make_stream_token(key), expires_in_s=int(STREAM_TOKEN_TTL.total_seconds()))
+
+
+@router.get("/lots/{key}/stream")
+async def lot_stream(
+    key: str,
+    t: str = Query(min_length=10, max_length=2048),
+    monitors: dict[str, SpotMonitor] = Depends(get_monitors),
+) -> StreamingResponse:
+    check_stream_token(t, key)
+    monitor = _monitor(key, monitors)
+    return StreamingResponse(
+        mjpeg_frames(monitor),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
