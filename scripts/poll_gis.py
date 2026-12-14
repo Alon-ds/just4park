@@ -25,9 +25,9 @@ async def poll_once(client: httpx.AsyncClient, url: str, key: str) -> dict[str, 
 async def main() -> None:
     url = _required("GIS_INGEST_URL")
     key = _required("INTERNAL_API_KEY")
-    interval = int(os.environ.get("GIS_POLL_INTERVAL_SECONDS", "120"))
-    if interval < 30:
-        raise RuntimeError("GIS_POLL_INTERVAL_SECONDS must be at least 30")
+    interval = int(os.environ.get("GIS_POLL_INTERVAL_SECONDS", "600"))
+    if interval != 600:
+        raise RuntimeError("GIS_POLL_INTERVAL_SECONDS must be 600 (ten minutes)")
     async with httpx.AsyncClient(timeout=30) as client:
         while True:
             try:
