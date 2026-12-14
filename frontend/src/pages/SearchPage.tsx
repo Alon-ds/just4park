@@ -203,6 +203,9 @@ export function SearchPage() {
 
   function invalidatePendingSearch() {
     searchSerialRef.current++;
+    // Abandoned requests must stop deduping: without this an identical resubmit is dropped and
+    // the driver is left with no results and no error while the stale response is discarded.
+    activeSearchKeysRef.current.clear();
     setBusy(false);
     setResults(null);
     setSelected(null);
@@ -895,6 +898,9 @@ export function SearchPage() {
           </div>
           <button type="submit" className="search-submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
+          </button>
+          <button type="button" className="secondary search-reset" onClick={resetFilters}>
+            {he.search.resetFilters}
           </button>
           {!confirmedDest && !busy && (
             <p className="muted small">{he.search.destinationRequired}</p>

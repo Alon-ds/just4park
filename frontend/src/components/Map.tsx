@@ -106,6 +106,10 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   const markerRefs = useRef<maplibregl.Marker[]>([]);
   const userInteractedRef = useRef(false);
   const initialCenter = center;
+  // The map instance is created once, so the click handler must read the latest callback
+  // instead of the one captured at mount; otherwise map pin selection never sees pin mode.
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
 
   useEffect(() => {
     if (!containerRef.current || !MAPLIBRE_STYLE) return;
@@ -168,10 +172,11 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
     const resizeObserver = new ResizeObserver(() => map.resize());
     resizeObserver.observe(container);
     mapRef.current = map;
-    const handleMapClick = (event: maplibregl.MapMouseEvent) => onMapClick?.(event.lngLat.lat, event.lngLat.lng);
-    if (onMapClick) map.on("click", handleMapClick);
+    const handleMapClick = (event: maplibregl.MapMouseEvent) =>
+      onMapClickRef.current?.(event.lngLat.lat, event.lngLat.lng);
+    map.on("click", handleMapClick);
     return () => {
-      if (onMapClick) map.off("click", handleMapClick);
+      map.off("click", handleMapClick);
       map.off("error", markError);
       map.off("idle", markReady);
       resizeObserver.disconnect();

@@ -200,9 +200,6 @@ test("renders Search V2 status-shaped occupancy and incomplete optional fields s
 });
 
 test("reset filters restores default search criteria and searches again while preserving destination", async ({ page }) => {
-  // On mobile the radius filter is hidden and reset lives in the mobile filter sheet, so this flow
-  // verifies the reset on the mobile layout where the control exists.
-  await page.setViewportSize({ width: 390, height: 844 });
   const searchBodies: Record<string, unknown>[] = [];
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
@@ -216,27 +213,22 @@ test("reset filters restores default search criteria and searches again while pr
   });
   await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
   await page.goto("/");
-  // The mobile layout opens the destination field from a trigger; the input itself is hidden until then.
-  await page.locator(".mobile-destination-trigger").click();
-  const destination = page.locator(".search-form input").first();
+  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
   await destination.fill("איכילוב");
-  await expect(page.getByRole("option").first()).toBeVisible();
   await page.getByRole("option").first().click();
-  await expect(page.locator(".mobile-driver-actions button").nth(1)).toBeEnabled();
-  await page.locator(".mobile-driver-actions button").nth(1).click();
-  await expect.poll(() => searchBodies.length).toBe(1);
+  await page.getByLabel(he.search.radius).fill("1500");
+  await page.locator("form button[type='submit']").click();
   await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
-  expect(searchBodies[0].max_total_agorot).toBeNull();
-  expect(searchBodies[0].max_walking_distance_m).toBeNull();
+  expect(searchBodies[0].radius_m).toBe(1500);
 
-  await page.locator("summary", { hasText: "סינון מתקדם" }).click();
   await page.getByRole("button", { name: he.search.resetFilters }).click();
   await expect.poll(() => searchBodies.length).toBe(2);
   await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
   expect(searchBodies[1].max_total_agorot).toBeNull();
   expect(searchBodies[1].max_walking_distance_m).toBeNull();
   expect(searchBodies[1].radius_m).toBe(800);
-  expect(destination).toHaveValue(/איכילוב/);
+  await expect(destination).toHaveValue(/איכילוב/);
+  await expect(page.getByLabel(he.search.radius)).toHaveValue("800");
 });
 
 test("walking route action renders the provider geometry on the map", async ({ page }) => {

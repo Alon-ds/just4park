@@ -53,15 +53,75 @@ def validate_upload(content_type: str, data: bytes) -> None:
         raise AppError(VALIDATION, "File too large", 413, {"max_bytes": MAX_BYTES})
     matches_content_type = data.startswith(_MAGIC[content_type])
     if content_type == "image/webp":
-        # WebP uses a RIFF container with its own format identifier and declared size.
-        matches_content_type = (
-            matches_content_type
-            and len(data) >= 20
-            and data[8:12] == b"WEBP"
-            and int.from_bytes(data[4:8], "little") == len(data) - 8
-        )
+        matches_content_type = _is_webp(data)
     if not matches_content_type:
         raise AppError(VALIDATION, "File content does not match its type", 415)
+
+
+def _is_webp(data: bytes) -> bool:
+    """Check RIFF chunk bounds and require a minimally valid still/frame bitstream."""
+    if (
+        len(data) < 20
+        or not data.startswith(b"RIFF")
+        or data[8:12] != b"WEBP"
+        or int.from_bytes(data[4:8], "little") != len(data) - 8
+    ):
+        return False
+
+    def has_image_chunk(start: int, end: int, *, allow_frames: bool) -> tuple[bool, bool]:
+        offset = start
+        has_image = False
+        while offset < end:
+            if end - offset < 8:
+                return False, False
+            fourcc = data[offset : offset + 4]
+            chunk_size = int.from_bytes(data[offset + 4 : offset + 8], "little")
+            payload_start = offset + 8
+            payload_end = payload_start + chunk_size
+            padded_end = payload_end + (chunk_size & 1)
+            if payload_end > end or padded_end > end:
+                return False, False
+
+            if fourcc == b"VP8 ":
+                width = (
+                    int.from_bytes(data[payload_start + 6 : payload_start + 8], "little") & 0x3FFF
+                )
+                height = (
+                    int.from_bytes(data[payload_start + 8 : payload_start + 10], "little") & 0x3FFF
+                )
+                if (
+                    chunk_size < 10
+                    or data[payload_start + 3 : payload_start + 6] != b"\x9d\x01\x2a"
+                    or width == 0
+                    or height == 0
+                ):
+                    return False, False
+                has_image = True
+            elif fourcc == b"VP8L":
+                if (
+                    chunk_size < 5
+                    or data[payload_start] != 0x2F
+                    or int.from_bytes(data[payload_start + 1 : payload_start + 5], "little") >> 29
+                ):
+                    return False, False
+                has_image = True
+            elif fourcc == b"VP8X" and chunk_size != 10:
+                return False, False
+            elif fourcc == b"ANMF":
+                if not allow_frames or chunk_size < 16:
+                    return False, False
+                valid, frame_has_image = has_image_chunk(
+                    payload_start + 16, payload_end, allow_frames=False
+                )
+                if not valid or not frame_has_image:
+                    return False, False
+                has_image = True
+
+            offset = padded_end
+        return offset == end, has_image
+
+    valid, has_image = has_image_chunk(12, len(data), allow_frames=True)
+    return valid and has_image
 
 
 def encrypt(data: bytes) -> bytes:
