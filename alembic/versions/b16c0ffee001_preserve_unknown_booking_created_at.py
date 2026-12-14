@@ -8,8 +8,10 @@ valid for zero, one, or both rows to exist. Existing rows are never overwritten
 and an already-created rollback record is never duplicated.
 """
 
-import sqlalchemy as sa
 import uuid
+
+import sqlalchemy as sa
+
 from alembic import op
 
 revision = "b16c0ffee001"
@@ -46,12 +48,11 @@ def upgrade() -> None:
                 "INSERT INTO _b16_booking_created_at_rollback (booking_id, previous_created_at) "
                 "VALUES (:booking_id, :previous_created_at) ON CONFLICT (booking_id) DO NOTHING"
             ),
-            [
-                {"booking_id": row.id, "previous_created_at": row.created_at}
-                for row in rows
-            ],
+            [{"booking_id": row.id, "previous_created_at": row.created_at} for row in rows],
         )
-    op.alter_column("bookings", "created_at", existing_type=sa.DateTime(timezone=True), nullable=True)
+    op.alter_column(
+        "bookings", "created_at", existing_type=sa.DateTime(timezone=True), nullable=True
+    )
     if rows:
         bind.execute(
             sa.text(
@@ -96,5 +97,7 @@ def downgrade() -> None:
     ).scalar_one()
     if remaining_nulls:
         raise RuntimeError("Cannot downgrade: unrelated bookings have NULL created_at")
-    op.alter_column("bookings", "created_at", existing_type=sa.DateTime(timezone=True), nullable=False)
+    op.alter_column(
+        "bookings", "created_at", existing_type=sa.DateTime(timezone=True), nullable=False
+    )
     op.drop_table("_b16_booking_created_at_rollback")

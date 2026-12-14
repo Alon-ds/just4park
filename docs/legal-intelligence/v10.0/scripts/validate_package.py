@@ -102,7 +102,7 @@ required = {
 source_id_set = set(source_ids)
 for x in entries:
     if not required.issubset(x):
-        fail(f"argument {x.get('id')} missing fields {sorted(required-set(x))}")
+        fail(f"argument {x.get('id')} missing fields {sorted(required - set(x))}")
     for sid in x.get("source_ids", []):
         if sid not in source_id_set:
             fail(f"argument {x.get('id')} has unresolved source ID {sid}")
@@ -122,7 +122,7 @@ for item in acq.get("source_files", []):
             fail(f"byte length mismatch: {p.name}")
         if sha != item.get("sha256"):
             fail(f"SHA-256 mismatch: {p.name}")
-check(f"{len(acq.get('source_files',[]))} retained PDF byte lengths and hashes verified")
+check(f"{len(acq.get('source_files', []))} retained PDF byte lengths and hashes verified")
 # Evaluation fixture preservation/split and held-out count.
 old = load_jsonl(ROOT / "docs/legal-intelligence/v9/synthetic-evaluation.jsonl")
 dev = load_jsonl(PKG / "evaluation/development.jsonl")
@@ -327,7 +327,7 @@ if release:
     }
     if expected_paths != actual_paths:
         fail(
-            f"release artifact list mismatch (missing {expected_paths-actual_paths}; unlisted {actual_paths-expected_paths})"
+            f"release artifact list mismatch (missing {expected_paths - actual_paths}; unlisted {actual_paths - expected_paths})"
         )
     for x in entries:
         p = ROOT / x["path"]
@@ -340,7 +340,7 @@ if release:
     if release.get("branch") != "devloper":
         fail("release manifest branch mismatch")
 check(
-    f"{len(release.get('artifact_checksums_excludes_this_manifest',[])) if release else 0} release artifact hashes verified"
+    f"{len(release.get('artifact_checksums_excludes_this_manifest', [])) if release else 0} release artifact hashes verified"
 )
 # Record status summary.
 if errors:

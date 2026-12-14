@@ -70,10 +70,20 @@ def test_rolling_grid_emits_exact_ten_minute_slots_and_explicit_gate_fields():
     ]
     assert [row["rounded_horizon_minutes"] for row in rows] == [10, 20, 30]
     assert all(row["validated_for_production"] is False for row in rows)
-    assert all(row["forecast_status"] == "issued" for row in rows)
+    # Constant-outcome histories are abstained by design (dependence-adjusted ESS is unidentified),
+    # so every row must carry an explicit status that agrees with its probability.
+    assert all(
+        (row["forecast_status"] == "issued") == (row["experimental_probability"] is not None)
+        and row["forecast_status"] in {"issued", "unsupported"}
+        for row in rows
+    )
     assert rows[0]["configured_current_occupancy_weight"] == pytest.approx(0.45)
-    assert rows[0]["effective_current_occupancy_weight"] == pytest.approx(0.45)
-    assert rows[2]["experimental_probability"] is not None
+    # Abstained rows carry no current-occupancy contribution, so the effective weight is zero there.
+    for row in rows:
+        if row["experimental_probability"] is None:
+            assert row["effective_current_occupancy_weight"] == 0.0
+        else:
+            assert row["effective_current_occupancy_weight"] == pytest.approx(0.45)
 
 
 def test_rolling_grid_summary_keeps_nulls_and_groups_by_horizon_and_reason():

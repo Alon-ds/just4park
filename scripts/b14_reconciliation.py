@@ -20,6 +20,7 @@ def b14_target_validator(target_url: str, repository_root: str | Path) -> Any:
     """Return a validator for the exact B14 loopback databases; reject RDS up front."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
+
     from scripts.database_target_guard import (
         RDS_B14_INTEGRATION_TEST,
         RDS_B14_MIGRATION_REHEARSAL,

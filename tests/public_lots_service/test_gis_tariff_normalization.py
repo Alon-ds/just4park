@@ -47,7 +47,7 @@ def test_normalizes_actual_minute_hourly_rate_and_daily_maximum() -> None:
     parsed = normalize_gis_tariff(
         {
             "tariff_day_text": (
-                "שעתי, 20 ₪ לשעה, החיוב לפי משך החניה בדקות בפועל, " "מקסימום ליום 52 ₪"
+                "שעתי, 20 ₪ לשעה, החיוב לפי משך החניה בדקות בפועל, מקסימום ליום 52 ₪"
             ),
             "tariff_day_window": "בין השעות 07:00 בבוקר ועד 07:00 למחרת",
         }
@@ -87,7 +87,7 @@ def test_time_independent_quarter_hour_tariff_is_estimate_ready_without_effectiv
     parsed = normalize_gis_tariff(
         {
             "tariff_day_text": (
-                "ימים א`-ו`/שבת לשעה ראשונה או חלק ממנה 16 ₪, " "כל ¼ שעה נוספת או חלק ממנה 4 ₪"
+                "ימים א`-ו`/שבת לשעה ראשונה או חלק ממנה 16 ₪, כל ¼ שעה נוספת או חלק ממנה 4 ₪"
             ),
             "tariff_notes": "השהייה בחניון עד 15 דקות ללא תשלום",
         }
@@ -136,7 +136,7 @@ def test_duplicate_fixed_entry_text_merges_without_losing_source_windows() -> No
         {
             "tariff_night_text": 'למחרת כניסה חד פעמית 24 ש"ח',
             "tariff_night_window": (
-                "תעריף לכניסה חד פעמית 24 ₪, תקף בימים א`- ה` " "בין השעות 22:00 עד 07:00 למחרת"
+                "תעריף לכניסה חד פעמית 24 ₪, תקף בימים א`- ה` בין השעות 22:00 עד 07:00 למחרת"
             ),
         }
     )

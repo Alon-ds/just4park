@@ -82,9 +82,7 @@ def object_keys(
         if isinstance(scheduled_at, datetime)
         else _scheduled_at({"scheduled_at": scheduled_at})
     ).astimezone(UTC)
-    partition = (
-        f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/" f"collection_cycle_id={cycle_id}"
-    )
+    partition = f"year={moment:%Y}/month={moment:%m}/day={moment:%d}/collection_cycle_id={cycle_id}"
     root = f"{archive_prefix}/" if archive_prefix else ""
     return {
         "raw": f"{root}raw/gis/{partition}.json.gz",

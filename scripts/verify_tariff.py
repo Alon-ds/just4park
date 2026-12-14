@@ -52,7 +52,7 @@ async def verify_lot_tariffs(lot_ids: list[str]) -> None:
                     .where(ParkingTariff.id == latest.id)
                     .values(verification_status="verified", verified_at=now)
                 )
-                print(f"  {lot_id}: v{latest.version} verified " f"(source: {latest.source_name})")
+                print(f"  {lot_id}: v{latest.version} verified (source: {latest.source_name})")
 
     await engine.dispose()
     print(f"\nVerified {len(lot_ids)} lot tariffs at {now.isoformat()}")

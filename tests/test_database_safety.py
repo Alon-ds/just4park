@@ -13,8 +13,7 @@ def test_local_test_url_accepts_only_approved_loopback_database() -> None:
 
 def test_b14_rehearsal_test_url_requires_its_exact_isolated_profile() -> None:
     url = make_url(
-        "postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55483/"
-        "j4p_rds_rehearsal_test_b14"
+        "postgresql+asyncpg://j4p_rds_rehearsal_runner@127.0.0.1:55483/j4p_rds_rehearsal_test_b14"
     )
     validate_test_database_url(
         url,

@@ -3,7 +3,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PGUUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -13,6 +13,14 @@ from services.shared.database import Base
 
 class TariffImportBatch(Base):
     __tablename__ = "tariff_import_batches"
+    __table_args__ = (
+        UniqueConstraint(
+            "source_bucket",
+            "source_key",
+            "source_version_id",
+            name="uq_tariff_import_source_version",
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     source_bucket: Mapped[str] = mapped_column(String(255), nullable=False)

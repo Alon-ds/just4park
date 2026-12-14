@@ -8,11 +8,8 @@ unchanged. Pairs requiring manual review are intentionally absent.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from typing import TypeVar
 
 from services.shared.config import settings
-
-LotRow = TypeVar("LotRow")
 
 # alias lot ID -> active canonical lot ID. See
 # reports/audits/search_v3_1_canonical_identity_audit_2026-12-10.csv.
@@ -108,7 +105,7 @@ def canonical_lot_id(lot_id: str, aliases: dict[str, str] | None = None) -> str:
     return current
 
 
-def collapse_candidate_rows(
+def collapse_candidate_rows[LotRow](
     rows: Sequence[tuple[LotRow, float]],
     *,
     lot_id: Callable[[LotRow], str],

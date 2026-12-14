@@ -75,11 +75,7 @@ def build_aggregate(rows: Iterable[dict[str, object]], *, cutoff: datetime) -> d
     for row in dedup.values():
         observed = datetime.fromisoformat(str(row["observed_at"]))
         bucket = (observed.minute // 10) * 10
-        bucket_key: tuple[str, int, int] = (
-            str(row["lot_id"]),
-            observed.weekday(),
-            bucket + observed.hour * 60,
-        )
+        bucket_key = (str(row["lot_id"]), observed.weekday(), bucket + observed.hour * 60)
         status = str(row["status"])
         buckets[bucket_key][status].add(f"{observed.date()}:{observed.isoformat()}")
         latest[bucket_key] = max(latest.get(bucket_key, observed), observed)

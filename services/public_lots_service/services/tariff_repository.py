@@ -797,7 +797,7 @@ def _select_published_estimate(
         and item.raw_source_text.strip()
     ]
     if grid_candidates:
-        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
+        latest_by_source = {}
         for item in grid_candidates:
             key = (item.source_name, item.source_url)
             previous = latest_by_source.get(key)
@@ -1128,14 +1128,15 @@ def _build_gis_day_night_estimate(
     free_minutes = 0
     if free_rules:
         free = free_rules[0]
-        free_minutes = cast(int, free.get("minutes"))
+        free_minutes_value = free.get("minutes")
         if (
             set(free) != {"type", "minutes"}
-            or not isinstance(free_minutes, int)
-            or isinstance(free_minutes, bool)
-            or free_minutes < 0
+            or not isinstance(free_minutes_value, int)
+            or isinstance(free_minutes_value, bool)
+            or free_minutes_value < 0
         ):
             return None
+        free_minutes = free_minutes_value
 
     fields = {
         key: value

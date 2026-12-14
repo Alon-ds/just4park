@@ -230,11 +230,13 @@ def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, o
                 continue
             if not isinstance(probability, int | float) or not 0 <= probability <= 1:
                 continue
-            pairs.append((float(probability), int(bool(outcome))))
-            if isinstance(row.get("persistence_probability"), int | float):
-                persistence.append(float(cast(int | float, row["persistence_probability"])))
-            if isinstance(row.get("historical_probability"), int | float):
-                historical.append(float(cast(int | float, row["historical_probability"])))
+            pairs.append((float(probability), int(cast(bool, outcome))))
+            persistence_probability = row.get("persistence_probability")
+            if isinstance(persistence_probability, int | float):
+                persistence.append(float(persistence_probability))
+            historical_probability = row.get("historical_probability")
+            if isinstance(historical_probability, int | float):
+                historical.append(float(historical_probability))
         metrics = _cohort_metrics(
             pairs,
             persistence=persistence if len(persistence) == len(pairs) else None,
@@ -310,11 +312,13 @@ def evaluate_breakdowns(
                         or not 0 <= probability <= 1
                     ):
                         continue
-                    pairs.append((float(probability), int(bool(outcome))))
-                    if isinstance(row.get("persistence_probability"), int | float):
-                        persistence.append(float(cast(int | float, row["persistence_probability"])))
-                    if isinstance(row.get("historical_probability"), int | float):
-                        historical.append(float(cast(int | float, row["historical_probability"])))
+                    pairs.append((float(probability), int(cast(bool, outcome))))
+                    persistence_probability = row.get("persistence_probability")
+                    if isinstance(persistence_probability, int | float):
+                        persistence.append(float(persistence_probability))
+                    historical_probability = row.get("historical_probability")
+                    if isinstance(historical_probability, int | float):
+                        historical.append(float(historical_probability))
                 metrics = _cohort_metrics(
                     pairs,
                     persistence=persistence if len(persistence) == len(pairs) else None,

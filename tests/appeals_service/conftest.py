@@ -217,6 +217,36 @@ async def _verify_appeals_test_identity(connection, database_url: str) -> None:
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession]:
     """Override the shared fixture with a fresh test-only tmpfs database, never the dev DB."""
+    if os.environ.get("CI", "").lower() == "true" and not os.environ.get(
+        "APPEALS_ISOLATED_TEST_DATABASE_URL"
+    ):
+        # GitHub CI has no owner Docker profile: use the CI disposable database under the
+        # same identity and approval guards as the shared test fixture.
+        from tests.conftest import (
+            TEST_DATABASE_URL,
+            _test_database_connect_args,
+            _validate_test_url_configuration,
+            assert_disposable_test_database,
+        )
+
+        _validate_test_url_configuration()
+        ci_engine = create_async_engine(
+            TEST_DATABASE_URL, connect_args=_test_database_connect_args()
+        )
+        try:
+            async with ci_engine.begin() as connection:
+                await assert_disposable_test_database(connection)
+                await connection.run_sync(Base.metadata.drop_all)
+                await connection.run_sync(Base.metadata.create_all)
+            ci_factory = async_sessionmaker(ci_engine, expire_on_commit=False)
+            async with ci_factory() as session:
+                yield session
+            async with ci_engine.begin() as connection:
+                await assert_disposable_test_database(connection)
+                await connection.run_sync(Base.metadata.drop_all)
+        finally:
+            await ci_engine.dispose()
+        return
     database_url = os.environ.get("APPEALS_ISOLATED_TEST_DATABASE_URL")
     if not database_url:
         raise RuntimeError("Set APPEALS_ISOLATED_TEST_DATABASE_URL to the disposable test database")

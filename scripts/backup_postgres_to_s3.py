@@ -27,7 +27,7 @@ PART_SIZE = 8 * 1024 * 1024
 
 
 def _docker_psql_command(container: str) -> list[str]:
-    sql = "psql -X -qAt -v ON_ERROR_STOP=1 " '-U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    sql = 'psql -X -qAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     return ["docker", "exec", "-i", container, "sh", "-lc", sql]
 
 
@@ -260,7 +260,7 @@ def run_backup(
 
     started = datetime.now(UTC)
     object_key = (
-        "postgresql/just4park_" f"{started.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:12]}.dump"
+        f"postgresql/just4park_{started.strftime('%Y%m%dT%H%M%SZ')}_{uuid.uuid4().hex[:12]}.dump"
     )
     psql, snapshot_id, db_metadata = _start_exported_snapshot(container)
     dump = subprocess.Popen(

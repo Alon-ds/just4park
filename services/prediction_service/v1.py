@@ -343,8 +343,8 @@ def estimate_history(
             len(cohort) >= min_rows
             and len(days) >= min_days
             and (
-                (ess := _dependence_adjusted_ess(cohort)[0]) is None
-                or ess >= min_rows
+                (cohort_ess := _dependence_adjusted_ess(cohort)[0]) is None
+                or cohort_ess >= min_rows
                 or len(cohort) == 1
             )
         ):

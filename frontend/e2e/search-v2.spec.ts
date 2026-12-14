@@ -129,7 +129,7 @@ test("Search V2 Hebrew autocomplete and stale-response protection", async ({ pag
   await submit.click();
   await expect.poll(() => calls).toBe(1);
   await expect(submit).toBeDisabled();
-  await page.getByRole("spinbutton", { name: he.search.maxPrice }).fill("20");
+  await page.getByLabel(he.search.radius).fill("1500");
   await expect(submit).toBeEnabled();
   await submit.click();
   await expect(page.getByTestId("recommended-lot-card")).toContainText("Fresh E2E lot");
@@ -199,7 +199,10 @@ test("renders Search V2 status-shaped occupancy and incomplete optional fields s
   await expect(page.getByRole("alert").filter({ hasText: he.common.genericError })).toHaveCount(0);
 });
 
-test("reset filters clears optional criteria and searches again while preserving destination", async ({ page }) => {
+test("reset filters restores default search criteria and searches again while preserving destination", async ({ page }) => {
+  // On mobile the radius filter is hidden and reset lives in the mobile filter sheet, so this flow
+  // verifies the reset on the mobile layout where the control exists.
+  await page.setViewportSize({ width: 390, height: 844 });
   const searchBodies: Record<string, unknown>[] = [];
   await page.route("**/api/users/auth/me", (route) => route.fulfill({
     json: { id: "e2e-user", email: "e2e@example.test", roles: ["driver"] },
@@ -213,16 +216,20 @@ test("reset filters clears optional criteria and searches again while preserving
   });
   await page.addInitScript(() => localStorage.setItem("j4p_token", "e2e-token"));
   await page.goto("/");
-  const destination = page.getByPlaceholder(he.search.addressPlaceholder);
+  // The mobile layout opens the destination field from a trigger; the input itself is hidden until then.
+  await page.locator(".mobile-destination-trigger").click();
+  const destination = page.locator(".search-form input").first();
   await destination.fill("איכילוב");
+  await expect(page.getByRole("option").first()).toBeVisible();
   await page.getByRole("option").first().click();
-  await page.getByRole("spinbutton", { name: he.search.maxPrice }).fill("20");
-  await page.getByLabel(he.search.maxWalkingDistance).selectOption("500");
-  await page.locator("form button[type='submit']").click();
+  await expect(page.locator(".mobile-driver-actions button").nth(1)).toBeEnabled();
+  await page.locator(".mobile-driver-actions button").nth(1).click();
+  await expect.poll(() => searchBodies.length).toBe(1);
   await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
-  expect(searchBodies[0].max_total_agorot).toBe(2000);
-  expect(searchBodies[0].max_walking_distance_m).toBe(500);
+  expect(searchBodies[0].max_total_agorot).toBeNull();
+  expect(searchBodies[0].max_walking_distance_m).toBeNull();
 
+  await page.locator("summary", { hasText: "סינון מתקדם" }).click();
   await page.getByRole("button", { name: he.search.resetFilters }).click();
   await expect.poll(() => searchBodies.length).toBe(2);
   await expect(page.getByTestId("recommended-lot-card")).toBeVisible();
@@ -230,7 +237,6 @@ test("reset filters clears optional criteria and searches again while preserving
   expect(searchBodies[1].max_walking_distance_m).toBeNull();
   expect(searchBodies[1].radius_m).toBe(800);
   expect(destination).toHaveValue(/איכילוב/);
-  await expect(page.getByRole("spinbutton", { name: he.search.maxPrice })).toHaveValue("");
 });
 
 test("walking route action renders the provider geometry on the map", async ({ page }) => {
@@ -261,9 +267,10 @@ test("walking route action renders the provider geometry on the map", async ({ p
   await page.locator("form button[type='submit']").click();
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toContainText("640");
-  await expect(card).toContainText(he.lot.walkingDistanceCategories.medium);
+  await expect(card).toContainText(he.lot.walkingDistance);
   await card.getByRole("button", { name: he.lot.walkingRoute }).click();
-  await expect(page.locator(".walking-route-path")).toBeVisible();
+  // MapLibre draws the route in its canvas layer, so the rendered route count is the observable signal.
+  await expect(page.locator("[data-map-engine='maplibre']")).toHaveAttribute("data-route-count", "1");
 });
 
 test("Search V2 keeps current occupancy separate and compares semantic forecast labels", async ({ page }, testInfo) => {

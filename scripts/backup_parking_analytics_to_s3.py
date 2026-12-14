@@ -129,7 +129,7 @@ async def _export() -> tuple[bytes, dict[str, Any]]:
                             continue
                         query = text(
                             f"SELECT {', '.join(chr(34) + name + chr(34) for name in fields)} "
-                            f"FROM public.\"{table}\" ORDER BY 1"
+                            f'FROM public."{table}" ORDER BY 1'
                         )
                         result = await connection.execute(query)
                         rows = [dict(zip(fields, row, strict=True)) for row in result]
