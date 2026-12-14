@@ -554,13 +554,17 @@ async def _change_batch_status(
             await engine.dispose()
 
 
-async def retire_batch(batch_id: str, *, session_factory=None, target: str = _default_test_target()) -> int:
+async def retire_batch(
+    batch_id: str, *, session_factory=None, target: str = _default_test_target()
+) -> int:
     return await _change_batch_status(
         batch_id, "unverified", "retired", session_factory=session_factory, target=target
     )
 
 
-async def restore_batch(batch_id: str, *, session_factory=None, target: str = _default_test_target()) -> int:
+async def restore_batch(
+    batch_id: str, *, session_factory=None, target: str = _default_test_target()
+) -> int:
     return await _change_batch_status(
         batch_id, "retired", "unverified", session_factory=session_factory, target=target
     )
