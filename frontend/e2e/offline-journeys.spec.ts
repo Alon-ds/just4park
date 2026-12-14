@@ -316,18 +316,24 @@ test("html element has dir=rtl and lang=he", async ({ page }) => {
 test("all visible buttons have accessible names", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("h1").first()).toBeVisible({ timeout: 5000 });
-  const unlabeled = await page.evaluate(() => {
-    const buttons = document.querySelectorAll("button");
-    return Array.from(buttons)
-      .filter((b) => getComputedStyle(b).display !== "none")
-      .filter(
-        (b) =>
-          !b.textContent?.trim() &&
-          !b.getAttribute("aria-label") &&
-          !b.getAttribute("title"),
-      ).length;
-  });
-  expect(unlabeled, "buttons without accessible names").toBe(0);
+  // Map controls are added asynchronously, so poll instead of sampling one frame.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const buttons = document.querySelectorAll("button");
+          return Array.from(buttons)
+            .filter((b) => getComputedStyle(b).display !== "none")
+            .filter(
+              (b) =>
+                !b.textContent?.trim() &&
+                !b.getAttribute("aria-label") &&
+                !b.getAttribute("title"),
+            ).length;
+        }),
+      { message: "buttons without accessible names" },
+    )
+    .toBe(0);
 });
 
 test("focus is visible on interactive elements", async ({ page }) => {
