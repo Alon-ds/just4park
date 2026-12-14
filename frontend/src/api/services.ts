@@ -25,6 +25,7 @@ import type {
   SavedLocation,
   SavedLocationCreate,
   SearchRequestV2,
+  SpotLot,
   TokenResponse,
   User,
   VehicleType,
@@ -278,4 +279,13 @@ export const appealsApi = {
     http.get<Blob>(`${appealsBase}/${id}/document`, { responseType: "blob" }).then((r) => r.data),
   deleteDocument: (id: string) =>
     http.delete(`${appealsBase}/${id}/document`).then(() => undefined),
+};
+
+export const spotsApi = {
+  listLots: () => http.get<SpotLot[]>(`${API.cv}/v1/cv/spots/lots`).then((r) => r.data),
+  /** Latest frame with free (green) and occupied (red) spots drawn on it. */
+  frame: (key: string) =>
+    http
+      .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })
+      .then((r) => r.data),
 };

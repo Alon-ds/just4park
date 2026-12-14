@@ -203,6 +203,7 @@ services:
       - "127.0.0.1:8006:8006"
     volumes:
       - cv_videos:/app/data/cv_videos  # uploaded demo videos survive restarts
+      - ./data/parking_spots:/app/data/parking_spots:ro  # per-spot model + lots (scripts/import_parking_spots.py)
     depends_on:
       postgres:
         condition: service_healthy

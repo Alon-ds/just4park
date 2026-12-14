@@ -43,6 +43,7 @@ export function Layout() {
             </NavLink>
           )}
           {hasRole("host") && <NavLink to="/host/camera">{he.nav.camera}</NavLink>}
+          {hasRole("host") && <NavLink to="/host/spots">{he.nav.spots}</NavLink>}
           <NavLink to="/appeals">{he.nav.appeals}</NavLink>
         </nav>
         {user && (

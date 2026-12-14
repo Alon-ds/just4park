@@ -603,3 +603,22 @@ export interface SearchFormState {
   maxWalkingDistanceM: number | null;
   parkingKind: ParkingKind;
 }
+
+export type SpotLotStatus = "live" | "stale" | "starting" | "error";
+
+/** Per-spot occupancy of a lot watched by a whole-lot camera (cv-edge-service /v1/cv/spots). */
+export interface SpotLot {
+  key: string;
+  name: string;
+  status: SpotLotStatus;
+  total: number;
+  occupied: number | null;
+  free: number | null;
+  occupancy_pct: number | null;
+  updated_at: number | null;
+  age_s: number | null;
+  video_time_s: number | null;
+  spots: boolean[];
+  history: [number, number][];
+  error: string | null;
+}

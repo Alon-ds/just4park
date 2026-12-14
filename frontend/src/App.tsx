@@ -10,6 +10,7 @@ import { SearchPage } from "./pages/SearchPage";
 const AppealsPage = lazy(() => import("./pages/AppealsPage").then((m) => ({ default: m.AppealsPage })));
 const AuthCallbackPage = lazy(() => import("./pages/AuthCallbackPage").then((m) => ({ default: m.AuthCallbackPage })));
 const BookingPage = lazy(() => import("./pages/BookingPage").then((m) => ({ default: m.BookingPage })));
+const ParkingSpotsPage = lazy(() => import("./pages/ParkingSpotsPage").then((m) => ({ default: m.ParkingSpotsPage })));
 const GateCameraPage = lazy(() => import("./pages/GateCameraPage").then((m) => ({ default: m.GateCameraPage })));
 const HostPage = lazy(() => import("./pages/HostPage").then((m) => ({ default: m.HostPage })));
 const ListingDetailPage = lazy(() => import("./pages/ListingDetailPage").then((m) => ({ default: m.ListingDetailPage })));
@@ -44,6 +45,7 @@ export function App() {
           <Route path="/host" element={<HostPage />} />
           {import.meta.env.DEV && <Route path="/demo-listings" element={<DemoListingsPage />} />}
           <Route path="/host/camera" element={<GateCameraPage />} />
+          <Route path="/host/spots" element={<ParkingSpotsPage />} />
           <Route path="/chat" element={<Navigate to="/" replace />} />
           <Route path="/appeals" element={<AppealsPage />} />
           <Route path="/profile" element={<ProfilePage />} />

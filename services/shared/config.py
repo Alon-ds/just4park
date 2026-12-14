@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     CV_VIDEO_DIR: str = "data/cv_videos"
     CV_SAMPLE_VIDEO: str = "data/cv_sample/gate-demo.mp4"
     CV_MAX_UPLOAD_MB: int = 100
+    # Per-spot occupancy (whole-lot camera): model.p + one dir per lot (video.mp4, mask.png)
+    CV_SPOTS_DIR: str = "data/parking_spots"
+    CV_SPOTS_INTERVAL_S: float = Field(default=2.0, gt=0.1, le=60, allow_inf_nan=False)
     LANGFUSE_HOST: str = "https://cloud.langfuse.com"
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"

@@ -1,0 +1,95 @@
+"""Per-spot occupancy: mask parsing, classification wiring, live monitor and API status."""
+
+import asyncio
+from pathlib import Path
+
+import pytest
+
+from services.cv_edge_service.spots import (
+    LotConfig,
+    SpotClassifier,
+    SpotMonitor,
+    discover_lots,
+    spots_from_mask,
+)
+
+cv2 = pytest.importorskip("cv2")
+np = pytest.importorskip("numpy")
+
+
+class BrightIsOccupied:
+    """Stands in for the SVM: a crop is 'occupied' (label 1) when it is mostly bright."""
+
+    def predict(self, rows):  # type: ignore[no-untyped-def]
+        return (np.asarray(rows).mean(axis=1) > 0.5).astype(int)
+
+
+def _mask() -> "np.ndarray":
+    m = np.zeros((48, 64), dtype=np.uint8)
+    m[4:20, 4:28] = 255  # spot A (top-left)
+    m[4:20, 36:60] = 255  # spot B (top-right)
+    m[28:44, 4:28] = 255  # spot C
+    return m
+
+
+def _lot(tmp_path: Path) -> Path:
+    lot = tmp_path / "lot-a"
+    lot.mkdir()
+    cv2.imwrite(str(lot / "mask.png"), _mask())
+    writer = cv2.VideoWriter(str(lot / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 48))
+    for _ in range(10):
+        img = np.zeros((48, 64, 3), dtype=np.uint8)
+        img[4:20, 4:28] = 255  # only spot A has a "car"
+        writer.write(img)
+    writer.release()
+    return lot
+
+
+def test_spots_from_mask_orders_top_left_first() -> None:
+    spots = spots_from_mask(_mask())
+    assert [(s.x, s.y) for s in spots] == [(4, 4), (36, 4), (4, 28)]
+
+
+def test_classifier_reports_each_spot() -> None:
+    frame = np.zeros((48, 64, 3), dtype=np.uint8)
+    frame[4:20, 4:28] = 255
+    occ = SpotClassifier(BrightIsOccupied()).occupied(frame, spots_from_mask(_mask()))
+    assert occ == [True, False, False]
+
+
+def test_discover_lots_needs_video_and_mask(tmp_path: Path) -> None:
+    _lot(tmp_path)
+    (tmp_path / "incomplete").mkdir()
+    assert [lot.key for lot in discover_lots(tmp_path)] == ["lot-a"]
+
+
+async def test_monitor_produces_live_snapshot(tmp_path: Path) -> None:
+    lot = _lot(tmp_path)
+    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"),
+                    SpotClassifier(BrightIsOccupied()), interval_s=0.05)
+    m.start()
+    for _ in range(100):
+        if m.latest is not None:
+            break
+        await asyncio.sleep(0.05)
+    await m.stop()
+    assert m.error is None
+    snap = m.latest
+    assert snap is not None
+    assert (snap.occupied, snap.free, snap.total) == (1, 2, 3)
+    assert snap.jpeg[:2] == b"\xff\xd8"
+
+
+def test_api_marks_old_snapshot_stale(tmp_path: Path) -> None:
+    from services.cv_edge_service.routes.spots import STALE_AFTER_S, _out
+    from services.cv_edge_service.spots import Snapshot
+
+    lot = _lot(tmp_path)
+    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"), SpotClassifier(BrightIsOccupied()))
+    assert _out(m).status == "starting"
+    import time
+
+    m.latest = Snapshot(1, 2, 3, [True, False, False], 0.0, time.time() - STALE_AFTER_S - 1, b"")
+    out = _out(m)
+    assert out.status == "stale"
+    assert out.occupancy_pct == 33.3
