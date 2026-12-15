@@ -57,7 +57,57 @@ def spots_from_mask(mask: Any) -> list[Spot]:
     return sorted(spots, key=lambda s: (s.y, s.x))
 
 
+class NumpyRbfSvc:
+    """An RBF SVC exported to plain arrays (model.npz), so serving needs only numpy.
+
+    decision(x) = sum_i dual_coef_i * exp(-gamma * |sv_i - x|^2) + intercept; class 1 when > 0.
+    """
+
+    def __init__(self, sv: Any, dual_coef: Any, intercept: float, gamma: float, crop_size: tuple[int, int]) -> None:
+        import numpy as np
+
+        self.sv = np.asarray(sv, dtype=np.float32)
+        self.sv_sq = (self.sv**2).sum(axis=1)
+        self.dual_coef = np.asarray(dual_coef, dtype=np.float32).ravel()
+        self.intercept = float(intercept)
+        self.gamma = float(gamma)
+        self.crop_size = crop_size
+
+    def predict(self, rows: Any) -> Any:
+        import numpy as np
+
+        x = np.asarray(rows, dtype=np.float32)
+        d2 = (x**2).sum(axis=1)[:, None] + self.sv_sq[None, :] - 2.0 * x @ self.sv.T
+        k = np.exp(-self.gamma * np.maximum(d2, 0.0))
+        return (k @ self.dual_coef + self.intercept > 0).astype(int)
+
+    @classmethod
+    def load(cls, path: Path) -> "NumpyRbfSvc":
+        import numpy as np
+
+        with np.load(path, allow_pickle=False) as z:
+            cw, ch = (int(v) for v in z["crop_size"])
+            return cls(z["sv"], z["dual_coef"], float(z["intercept"]), float(z["gamma"]), (cw, ch))
+
+
+def export_svc(model: Any, path: Path) -> None:
+    """Write a fitted binary sklearn SVC(kernel="rbf") as model.npz for NumpyRbfSvc."""
+    import numpy as np
+
+    gamma = model._gamma if hasattr(model, "_gamma") else model.gamma
+    np.savez_compressed(
+        path,
+        sv=model.support_vectors_.astype(np.float32),
+        dual_coef=model.dual_coef_[0].astype(np.float32),
+        intercept=np.float64(model.intercept_[0]),
+        gamma=np.float64(gamma),
+        crop_size=np.asarray(getattr(model, "crop_size", (CROP, CROP)), dtype=np.int64),
+    )
+
+
 def load_model(path: Path) -> Any:
+    if path.suffix == ".npz":
+        return NumpyRbfSvc.load(path)  # no code execution, no scikit-learn needed
     # The pickle is a project-owned artifact (never user-uploaded): unpickling runs code.
     with path.open("rb") as fh:
         return pickle.load(fh)  # noqa: S301
@@ -211,7 +261,7 @@ def discover_lots(root: Path) -> list[LotConfig]:
         if (d / VIDEO_FILE).is_file() and (d / MASK_FILE).is_file():
             name = (d / "name.txt").read_text("utf-8").strip() if (d / "name.txt").is_file() else d.name
             ref = d / REF_FILE if (d / REF_FILE).is_file() else None
-            model = d / MODEL_OVERRIDE if (d / MODEL_OVERRIDE).is_file() else None
+            model = next((d / f for f in ("model.npz", MODEL_OVERRIDE) if (d / f).is_file()), None)
             lots.append(LotConfig(d.name, name, d / VIDEO_FILE, d / MASK_FILE, ref, model))
     return lots
 

@@ -159,3 +159,19 @@ def test_mjpeg_stream_yields_jpeg_parts(tmp_path: Path) -> None:
     gen.close()
     assert part.startswith(b"--frame\r\nContent-Type: image/jpeg")
     assert b"\xff\xd8" in part
+
+
+def test_numpy_svc_export_matches_sklearn(tmp_path: Path) -> None:
+    svm = pytest.importorskip("sklearn.svm")
+    from services.cv_edge_service.spots import NumpyRbfSvc, export_svc, load_model
+
+    rng = np.random.default_rng(0)
+    x = rng.random((200, 12)).astype(np.float32)
+    y = (x[:, 0] + x[:, 1] > 1).astype(int)
+    model = svm.SVC(C=10, gamma="scale").fit(x, y)
+    model.crop_size = (2, 2)
+    export_svc(model, tmp_path / "model.npz")
+    loaded = load_model(tmp_path / "model.npz")
+    assert isinstance(loaded, NumpyRbfSvc) and loaded.crop_size == (2, 2)
+    probe = rng.random((500, 12)).astype(np.float32)
+    assert (loaded.predict(probe) == model.predict(probe)).all()
