@@ -1,12 +1,29 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { errorMessage } from "../api/client";
+import { errorMessage, errorStatus } from "../api/client";
 import { marketplaceApi } from "../api/services";
+import { BookingCalendar, type DateRangeValue } from "../components/BookingCalendar";
 import { ListingGallery } from "../components/ListingGallery";
 import { he } from "../i18n/he";
 import { listingPhoto } from "../lib/listingMedia";
+import { addIsoDays, daysBetween, rangeTotal } from "../lib/slotRange";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
-import type { Listing, ListingImage, Quote } from "../types";
+import type { Listing, ListingCalendar, ListingImage, Quote, Slot } from "../types";
+
+const CALENDAR_DAYS = 365;
+
+function countLabel(slot: Slot, count: number): string {
+  if (slot === "day") return count === 1 ? "יום אחד" : `${count} ימים`;
+  return count === 1 ? "לילה אחד" : `${count} לילות`;
+}
+
+function newIdempotencyKey(): string {
+  return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function isWideScreen(): boolean {
+  return typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 768px)").matches : true;
+}
 
 function initialInterval(): [string, string] {
   const start = new Date(Date.now() + 60 * 60_000);
@@ -30,6 +47,43 @@ export function ListingDetailPage() {
   const [busy, setBusy] = useState(true);
   const [quoting, setQuoting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [calendar, setCalendar] = useState<ListingCalendar | null>(null);
+  const [slot, setSlot] = useState<Slot>("day");
+  const [range, setRange] = useState<DateRangeValue>({ start: null, end: null });
+  const [booking, setBooking] = useState(false);
+  const [booked, setBooked] = useState<{ count: number; total: string } | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [wide] = useState(isWideScreen);
+  const today = toLocalInput(new Date()).slice(0, 10);
+  const loadCalendar = useCallback(async () => {
+    try { setCalendar(await marketplaceApi.listingCalendar(listingId, today, addIsoDays(today, CALENDAR_DAYS - 1))); }
+    catch (reason) { setBookingError(errorMessage(reason)); }
+  }, [listingId, today]);
+  useEffect(() => { void loadCalendar(); }, [loadCalendar]);
+  const rangeCount = range.start && range.end ? daysBetween(range.start, range.end) + 1 : 0;
+  const rangeSum = calendar && range.start && range.end
+    ? rangeTotal(calendar.days, slot, range.start, range.end, calendar.monthly_price === null ? null : Number(calendar.monthly_price))
+    : 0;
+  async function bookRange() {
+    if (!range.start || !range.end) return;
+    setBooking(true); setBookingError(null);
+    try {
+      const result = await marketplaceApi.bookSlotRange({ listing_id: listingId, slot, start_date: range.start, end_date: range.end, idempotency_key: newIdempotencyKey() });
+      setBooked({ count: result.nights_or_days, total: result.total });
+      setRange({ start: null, end: null });
+      void loadCalendar();
+    } catch (reason) {
+      const status = errorStatus(reason);
+      const message = (reason as { response?: { data?: { error?: { message?: string } } } }).response?.data?.error?.message ?? "";
+      const date = message.match(/\d{4}-\d{2}-\d{2}/)?.[0];
+      if (status === 409 && date) setBookingError(`התאריך ${date} נתפס בינתיים. בחר טווח אחר.`);
+      else if (status === 409) setBookingError("חלק מהתאריכים נתפסו בינתיים. בחר טווח אחר.");
+      else if (status === 422 && date) setBookingError(`התאריך ${date} סגור להזמנה. בחר טווח אחר.`);
+      else setBookingError(errorMessage(reason));
+      setRange({ start: null, end: null });
+      void loadCalendar();
+    } finally { setBooking(false); }
+  }
   useEffect(() => {
     let active = true;
     setBusy(true);
@@ -71,15 +125,30 @@ export function ListingDetailPage() {
         <section className="detail-section"><h2>אזור החניה</h2><p>{meta?.coordinates_approximate === false ? "מיקום מדויק יוצג לפי הרשאות ההזמנה." : "המפה מציגה אזור מקורב בלבד. כתובת מדויקת אינה מוצגת לפני הזמנה."}</p><p className="muted">{listing.city.replaceAll("_", " ")}</p></section>
         <section className="detail-section host-summary"><span className="host-avatar" aria-hidden="true">מ</span><div><strong>מארח החניה</strong><p className="muted">פרטי קשר יוצגו בהתאם לתהליך ההזמנה.</p></div></section>
         <section className="detail-section"><h2>מחירון</h2>{Object.keys(liveRates).length ? <ul className="plain">{(Object.entries(liveRates) as Array<[keyof typeof he.listing.package, number[]]>).map(([pkg, prices]) => <li key={pkg}>{he.listing.package[pkg]} · {prices.length === 1 ? `₪${prices[0]}` : `₪${prices[0]}–₪${prices.at(-1)}`}</li>)}</ul> : meta?.price_ils ? <ul className="plain">{Object.entries(meta.price_ils).map(([pkg, price]) => <li key={pkg}>{he.listing.package[pkg as keyof typeof he.listing.package]} · ₪{price}</li>)}</ul> : <p className="muted">המחיר נקבע לפי התאריכים שבחרת ומחושב בשרת.</p>}<p className="muted small">המחיר הסופי יחושב מחדש לפי התאריכים שבחרת.</p></section>
+        <section className="detail-section" id="availability"><h2>זמינות</h2>
+  {calendar ? <BookingCalendar calendar={calendar} slot={slot} onSlotChange={(next) => { setSlot(next); setRange({ start: null, end: null }); setBooked(null); }} value={range} onChange={(next) => { setRange(next); setBooked(null); setBookingError(null); }} months={wide ? 2 : 1} /> : !bookingError && <p className="muted" role="status">טוען יומן…</p>}
+        </section>
       </article>
       <aside className="booking-panel card">
-        <h2>בחירת זמן</h2>
+        <h2>{rangeCount > 0 ? "סיכום הזמנה" : "בחירת תאריכים"}</h2>
+        {!range.start && !booked && <p className="muted">בחר ביומן יום או לילה ותאריך התחלה.</p>}
+        {range.start && !range.end && <p className="muted">בחר תאריך סיום ביומן.</p>}
+        {rangeCount > 0 && <div className="range-summary" role="status">
+          <div className="row"><span>{countLabel(slot, rangeCount)}</span><strong>₪{rangeSum.toFixed(2)}</strong></div>
+          <small className="muted">{range.start} – {range.end} · {slot === "day" ? "07:00–19:00" : "19:00–07:00"} · הסכום הסופי מחושב בשרת</small>
+          <button type="button" disabled={booking} onClick={() => void bookRange()}>{booking ? "מזמין…" : "להזמנה"}</button>
+        </div>}
+        {bookingError && <p className="error" role="alert">{bookingError}</p>}
+        {booked && <div className="quote-result" role="status"><strong>ההזמנה נקלטה · {countLabel(slot, booked.count)} · ₪{Number(booked.total).toFixed(2)}</strong><Link className="btn" to="/bookings">להזמנות שלי</Link></div>}
+        {listing.availability_windows.some((window) => window.package_type === "hourly") && <details className="hourly-booking">
+          <summary>הזמנה לפי שעות</summary>
         <label>כניסה<input type="datetime-local" value={interval[0]} onChange={(event) => { setInterval([event.target.value, interval[1]]); setQuote(null); }} /></label>
         <label>יציאה<input type="datetime-local" value={interval[1]} onChange={(event) => { setInterval([interval[0], event.target.value]); setQuote(null); }} /></label>
         <button type="button" disabled={quoting || !interval[0] || !interval[1]} onClick={() => void requestQuote()}>{quoting ? "בודק מחיר…" : "חישוב מחיר וזמינות"}</button>
         {error && <p className="error" role="alert">{error}</p>}
         {quote && <div className="quote-result" role="status"><strong>סה״כ ₪{Number(quote.total).toFixed(2)}</strong><p>הצעת מחיר מחושבת מהזמינות והתעריף שבשרת.</p><Link className="btn" to={`/book?quote=${quote.id}`}>המשך להזמנה</Link></div>}
         <small className="muted">שליחת בקשה אינה מאשרת הזמנה. האישור כפוף לזרימת ההזמנה הקיימת.</small>
+        </details>}
       </aside>
     </div>
   </main>;

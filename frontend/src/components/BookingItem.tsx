@@ -12,15 +12,17 @@ interface Props {
   busy?: boolean;
   listing?: Listing;
   cover?: ListingImage;
+  /** Calendar range bookings: replaces the date-time heading, e.g. "3 ימים · 10/01–12/01". */
+  groupLabel?: string | null;
 }
 
-export function BookingItem({ booking, testId, onCancel, busy, listing, cover }: Props) {
+export function BookingItem({ booking, testId, onCancel, busy, listing, cover, groupLabel }: Props) {
   return (
     <article className="card" data-testid={testId}>
       {listing && <><ListingCover image={cover} metadata={listing.listing_metadata} fallbackUrl={listing.listing_metadata?.gallery_image_urls?.[0] ?? listing.listing_metadata?.image_url} title={listing.listing_metadata?.title ?? "חניה"} requiresAuth={listing.state !== "active"} className="booking-cover"/><h4 className="booking-listing-title">{listing.listing_metadata?.title ?? "חניה"}</h4></>}
       <header className="card-head">
         <h3>
-          {formatDateTime(booking.start_at)} - {formatDateTime(booking.end_at)}
+          {groupLabel ?? `${formatDateTime(booking.start_at)} - ${formatDateTime(booking.end_at)}`}
         </h3>
         <span className={`badge ${
           booking.status === "confirmed" || booking.status === "in_use" ? "status-AVAILABLE" :

@@ -6,6 +6,7 @@ import { BookingItem } from "../components/BookingItem";
 import { he } from "../i18n/he";
 import type { Booking, Listing, ListingImage } from "../types";
 import { listingCover } from "../lib/listingMedia";
+import { groupBookings } from "../lib/bookingGroups";
 
 type BookingFilter = "all" | "active" | "past" | "cancelled";
 
@@ -67,7 +68,7 @@ export function MyBookingsPage() {
   }, [load]);
 
   const filtered = useMemo(
-    () => (bookings ? filterBookings(bookings, filter) : null),
+    () => (bookings ? groupBookings(filterBookings(bookings, filter)) : null),
     [bookings, filter],
   );
 
@@ -75,13 +76,15 @@ export function MyBookingsPage() {
     setConfirmCancelId(b.id);
   }
 
-  async function doCancel(b: Booking) {
+  async function doCancel(b: Booking, members: Booking[]) {
     setConfirmCancelId(null);
     setBusyId(b.id);
     setError(null);
     try {
-      const updated = await marketplaceApi.cancelBooking(b.id);
-      setBookings((list) => (list ?? []).map((x) => (x.id === updated.id ? updated : x)));
+      for (const member of members) {
+        const updated = await marketplaceApi.cancelBooking(member.id);
+        setBookings((list) => (list ?? []).map((x) => (x.id === updated.id ? updated : x)));
+      }
     } catch (e) {
       setError(`${he.bookings.cancelFailed} ${errorMessage(e)}`);
     } finally {
@@ -118,13 +121,13 @@ export function MyBookingsPage() {
         </p>
       )}
       <div className="cards">
-        {(filtered ?? []).map((b) => (
+        {(filtered ?? []).map(({ booking: b, members, groupLabel }) => (
           <div key={b.id}>
-            <BookingItem booking={b} testId="booking-item" onCancel={requestCancel} busy={busyId === b.id} listing={listingMedia[b.listing_id]?.listing} cover={listingCover(listingMedia[b.listing_id]?.images ?? [])} />
+            <BookingItem booking={b} testId="booking-item" onCancel={requestCancel} busy={busyId === b.id} listing={listingMedia[b.listing_id]?.listing} cover={listingCover(listingMedia[b.listing_id]?.images ?? [])} groupLabel={groupLabel} />
             {confirmCancelId === b.id && (
               <div className="warning row" role="alertdialog" aria-label={he.bookings.cancelConfirm} style={{ marginTop: "0.5rem" }}>
                 <span>{he.bookings.cancelConfirm}</span>
-                <button type="button" className="danger" disabled={busyId === b.id} onClick={() => void doCancel(b)}>
+                <button type="button" className="danger" disabled={busyId === b.id} onClick={() => void doCancel(b, members)}>
                   {he.common.yes}
                 </button>
                 <button type="button" className="secondary" onClick={() => setConfirmCancelId(null)}>

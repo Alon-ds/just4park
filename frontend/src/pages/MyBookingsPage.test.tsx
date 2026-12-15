@@ -95,4 +95,21 @@ describe("MyBookingsPage", () => {
     expect(await screen.findAllByRole("img", { name: /חניה מקורה עם שער/ })).toHaveLength(2);
     expect(screen.getAllByText("נוצר ב־AI · להמחשה")).toHaveLength(2);
   });
+
+  it("shows a calendar range booking as one row with its day count and summed total", async () => {
+    const group = (i: number): Booking => ({
+      ...confirmed,
+      id: `g-${i}`,
+      start_at: `2027-01-1${i}T05:00:00Z`, // 07:00 in Jerusalem: day slots
+      end_at: `2027-01-1${i}T17:00:00Z`,
+      total: "40.00",
+      booking_group_id: "group-1",
+    });
+    myBookings.mockResolvedValue([group(2), group(0), group(1)]);
+    render(<MemoryRouter><MyBookingsPage /></MemoryRouter>);
+    const items = await screen.findAllByTestId("booking-item");
+    expect(items).toHaveLength(1);
+    expect(within(items[0]).getByText(/3 ימים/)).toBeVisible();
+    expect(within(items[0]).getByText(/120\.00/)).toBeVisible();
+  });
 });
