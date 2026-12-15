@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import (
 from services.shared.models import SavedLocation, User
 from services.shared.schemas.user import SavedLocationCreate
 from services.user_service.services import saved_locations as svc
-from tests.conftest import TEST_DATABASE_URL
+from tests.conftest import TEST_DATABASE_URL, _test_database_connect_args
 
 PAYLOAD = {
     "slot": "home",
@@ -171,7 +171,7 @@ async def test_saved_locations_require_auth(
 
 
 async def _independent_sessions() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
-    engine = create_async_engine(TEST_DATABASE_URL)
+    engine = create_async_engine(TEST_DATABASE_URL, connect_args=_test_database_connect_args())
     return engine, async_sessionmaker(engine, expire_on_commit=False)
 
 

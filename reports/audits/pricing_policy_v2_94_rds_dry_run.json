@@ -1,0 +1,11 @@
+{
+  "batch_id": "490258a863880ec50cc78fe19f9c0a1e",
+  "records_provided": 94,
+  "records_to_insert": 94,
+  "records_to_update": 0,
+  "missing_lot_ids": [],
+  "existing_policy_records_preserved": 0,
+  "pango_records": 31,
+  "apply_allowed": false,
+  "write_attempted": false
+}

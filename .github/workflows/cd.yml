@@ -1,10 +1,6 @@
 name: CD
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,25 +16,10 @@ jobs:
     name: Deploy to EC2
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: >-
-      vars.EC2_DEPLOY_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push'))
+    if: vars.EC2_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main-1'
     env:
-      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+      DEPLOY_SHA: ${{ github.sha }}
     steps:
-      - name: Reject stale workflow runs
-        if: github.event_name == 'workflow_run'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          if [ "$DEPLOY_SHA" != "$main_sha" ]; then
-            echo "::error::DEPLOY_SHA ($DEPLOY_SHA) is not the current main tip ($main_sha). Skipping stale deploy."
-            exit 1
-          fi
-
       - name: Checkout tested commit
         uses: actions/checkout@v4
         with:
@@ -53,25 +34,25 @@ jobs:
           EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: bash scripts/check_deploy_inputs.sh
 
-      - name: Verify successful CI for exact main commit
+      - name: Verify successful CI for exact main-1 commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           verified="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch=main -f head_sha="$DEPLOY_SHA" -f event=push -f status=success \
+            -f branch=main-1 -f head_sha="$DEPLOY_SHA" -f event=push -f status=success \
             --jq '.workflow_runs | any(.conclusion == "success" and .event == "push")')"
           if [ "$verified" != true ]; then
-            echo "::error::No successful main CI run for commit $DEPLOY_SHA."
+            echo "::error::No successful main-1 CI run for commit $DEPLOY_SHA."
             exit 1
           fi
 
-      - name: Verify DEPLOY_SHA is current main tip
+      - name: Verify DEPLOY_SHA is current main-1 tip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
-          if [ "$DEPLOY_SHA" != "$main_sha" ]; then
-            echo "::error::main has advanced ($main_sha) since this deploy started ($DEPLOY_SHA). Aborting."
+          release_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main-1" --jq '.object.sha')"
+          if [ "$DEPLOY_SHA" != "$release_sha" ]; then
+            echo "::error::main-1 has advanced ($release_sha) since this deploy started ($DEPLOY_SHA). Aborting."
             exit 1
           fi
 

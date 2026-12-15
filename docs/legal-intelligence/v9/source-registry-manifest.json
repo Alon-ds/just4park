@@ -1,0 +1,134 @@
+{
+  "manifest_version": "v9.0-research-1",
+  "snapshot_date": "2026-12-12",
+  "scope": ["Israel", "Tel Aviv-Yafo", "ordinary municipal motor-vehicle parking notices"],
+  "activation_policy": "Research records are not runtime rules. Only counsel-approved, exact-version sources with applicable date/category/jurisdiction may be activated.",
+  "sources": [
+    {
+      "source_id": "TA-BYLAW-VEHICLE-STANDING-1983-CONSOLIDATED",
+      "title_official": "Tel Aviv-Yafo By-Law (Standing and Parking of Vehicles), 1983",
+      "source_type": "municipal_bylaw_consolidation",
+      "canonical_url": "https://www.tel-aviv.gov.il/Bylaws/%D7%97%D7%95%D7%A7%20%D7%A2%D7%96%D7%A8%20%D7%9C%D7%AA%D7%9C-%D7%90%D7%91%D7%99%D7%91-%D7%99%D7%A4%D7%95%20%28%D7%94%D7%A2%D7%9E%D7%93%D7%AA%20%D7%A8%D7%9B%D7%91%20%D7%95%D7%97%D7%A0%D7%99%D7%99%D7%AA%D7%95%29.pdf",
+      "jurisdiction": ["Israel", "Tel Aviv-Yafo"], "provisions_reviewed": ["2", "3", "4", "6", "6A", "7", "10", "12", "16"],
+      "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "municipality", "review_status": "verified_content_pending_legal_review", "supersedes": [], "superseded_by": [],
+      "limitations": "Convenience consolidation; completeness, exact consolidation date and gazette amendment lineage unresolved. Gazette controls. Not runtime approved."
+    },
+    {
+      "source_id": "TA-BYLAWS-INDEX",
+      "title_official": "Tel Aviv-Yafo municipal bylaws index",
+      "source_type": "official_index",
+      "canonical_url": "https://www.tel-aviv.gov.il/About/pages/bylaws.aspx",
+      "jurisdiction": ["Israel", "Tel Aviv-Yafo"], "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "text/html", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "municipality", "review_status": "verified_content_pending_legal_review", "supersedes": [], "superseded_by": [],
+      "limitations": "Dynamic index; states official gazette prevails in discrepancy; not a complete amendment table."
+    },
+    {
+      "source_id": "TA-PARKING-PROCEDURE-LIVE",
+      "title_official": "Cancellation and challenge procedures for Tel Aviv municipal reports",
+      "source_type": "municipal_procedure_page",
+      "canonical_url": "https://www.tel-aviv.gov.il/About/Pages/CancelReports.aspx",
+      "jurisdiction": ["Israel", "Tel Aviv-Yafo"], "provisions_reviewed": [],
+      "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "text/html", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "municipality_procedure", "review_status": "verified_live_page_pending_legal_review", "supersedes": [], "superseded_by": [],
+      "limitations": "Live operational instructions, not legislation; recheck and preserve a dated snapshot before use. Category-specific routes must be confirmed from the actual notice."
+    },
+    {
+      "source_id": "IL-CRIMINAL-PROCEDURE-LAW-1982-ORIGINAL",
+      "title_official": "Criminal Procedure Law (Consolidated Version), 1982",
+      "source_type": "statute_original_publication",
+      "canonical_url": "https://fs.knesset.gov.il/10/law/10_lsr_311020.PDF",
+      "jurisdiction": ["Israel"], "provisions_reviewed": ["228", "229", "230"],
+      "publication_date": "1982", "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "official_gazette_original", "review_status": "retrieved_historical_pending_current_text_review", "supersedes": [], "superseded_by": [],
+      "limitations": "Original publication only; amendment 98 and later changes unresolved. Not a current consolidated text and not runtime approved."
+    },
+    {
+      "source_id": "IL-ADMIN-TRAFFIC-VIOLATIONS-LAW-2024",
+      "title_official": "Administrative Traffic Violations Law, 2024",
+      "source_type": "statute_record",
+      "canonical_url": "https://main.knesset.gov.il/activity/legislation/laws/pages/LawPrimary.aspx?lawitemid=2221731&st=lawlaws",
+      "jurisdiction": ["Israel"], "provisions_reviewed": [],
+      "publication_date": "2024-08-07", "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "text/html", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "legislature_record", "review_status": "metadata_verified_text_and_commencement_pending", "supersedes": [], "superseded_by": [],
+      "limitations": "Knesset seed PDF in prior registry resolves to unrelated Penal Code amendment. Retrieve the correct enacted publication, schedules, postponements and commencement instruments before applying."
+    },
+    {
+      "source_id": "IL-TRAFFIC-ORDINANCE",
+      "title_official": "Road Traffic Ordinance [New Version]",
+      "source_type": "statute_record",
+      "canonical_url": "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000933&st=lawlawsvalidity&t=lawlaws",
+      "jurisdiction": ["Israel"], "provisions_reviewed": [],
+      "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "text/html", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "legislature_record", "review_status": "metadata_verified_current_text_pending", "supersedes": [], "superseded_by": [],
+      "limitations": "Dynamic record reports multiple recent amendments; current consolidated provisions and historical versions unresolved."
+    },
+    {
+      "source_id": "IL-TRAFFIC-REGULATIONS-1961",
+      "title_official": "Traffic Regulations, 1961",
+      "source_type": "government_landing_page",
+      "canonical_url": "https://www.gov.il/he/pages/traffic_regulations-10-2023",
+      "jurisdiction": ["Israel"], "provisions_reviewed": [],
+      "publication_date": "1961", "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "text/html", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "government_landing_page", "review_status": "discovered_text_pending", "supersedes": [], "superseded_by": [],
+      "limitations": "Readable current consolidated provisions were not obtained. Do not use as text evidence for a regulation number."
+    },
+    {
+      "source_id": "IL-DISABLED-PARKING-ACT-1993-ORIGINAL",
+      "title_official": "Disabled Parking Law, 1993",
+      "source_type": "statute_record_and_original_publication",
+      "canonical_url": "https://main.knesset.gov.il/Activity/Legislation/Laws/Pages/LawPrimary.aspx?lawitemid=2000666&st=lawlawsvalidity",
+      "original_publication_url": "https://fs.knesset.gov.il/13/law/13_lsr_210969.PDF",
+      "jurisdiction": ["Israel"], "provisions_reviewed": [],
+      "publication_date": "1993-12-02", "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "legislature_record_and_official_gazette", "review_status": "original_verified_current_text_pending", "supersedes": [], "superseded_by": [],
+      "limitations": "Current consolidation and application with local bylaw must be reviewed. A badge is not blanket authorization."
+    },
+    {
+      "source_id": "IL-AG-GUIDELINE-4-3040",
+      "title_official": "Attorney General Guideline 4.3040, handling requests to cancel a fine",
+      "source_type": "executive_guidance",
+      "canonical_url": "https://www.gov.il/BlobFolder/generalpage/adm-dep-stock-3/he/4.3040.pdf",
+      "jurisdiction": ["Israel"], "provisions_reviewed": [],
+      "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "attorney_general_guidance", "review_status": "retrieved_metadata_pending_currentness_review", "supersedes": [], "superseded_by": [],
+      "limitations": "Document history indicates 2011 update; post-reform applicability and any superseding guidance require counsel review."
+    },
+    {
+      "source_id": "IL-PARKING-JUDGMENT-HERZELIA-52855-01-23",
+      "title_official": "Joined Herzelia Magistrates Court verdict, files 52855-01-23 et al., 2023-12-31",
+      "source_type": "judgment",
+      "canonical_url": "https://www.gov.il/BlobFolder/dynamiccollectorresultitem/decision52855-01-23/he/52855-01-23.pdf",
+      "jurisdiction": ["Israel", "Herzelia", "Kfar Shmaryahu"], "provisions_reviewed": ["Traffic Regulations 72(a)(2)", "Road Traffic Ordinance 27B as cited"],
+      "publication_date": "2023-12-31", "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "court_decision", "review_status": "full_text_reviewed_pending_legal_review", "supersedes": [], "superseded_by": [],
+      "limitations": "One fact-specific lower-court case outside Tel Aviv; mixed result; not binding. Full history/later treatment not checked. See case-law-research-notes.md."
+    },
+    {
+      "source_id": "IL-MUNICIPAL-ORDINANCE-250-251",
+      "title_official": "Municipalities Ordinance, relevant local bylaw powers",
+      "source_type": "secondary_government_guidance_reference",
+      "canonical_url": "https://www.gov.il/BlobFolder/guide/financial-bylaw-1/he/home_main_local-government_bylaw_file_financial-bylaw-051.pdf",
+      "jurisdiction": ["Israel"], "provisions_reviewed": ["250", "251"],
+      "publication_date": null, "effective_from": null, "effective_to": null,
+      "retrieved_at": "2026-12-12", "mime_type": "application/pdf", "byte_length": null, "sha256": null, "integrity_status": "not_computed_in_this_pass",
+      "source_authority": "government_guidance", "review_status": "secondary_reference_pending_primary_text", "supersedes": [], "superseded_by": [],
+      "limitations": "The bylaw preamble cites these provisions; current consolidated ordinance and required publication/approval chain were not verified."
+    }
+  ],
+  "notices": [
+    "Null effective dates mean unknown, never unbounded or automatically applicable.",
+    "The manifest intentionally contains null byte lengths and hashes where original bytes were not retained and hashed in this pass.",
+    "Do not promote a source to approved or active based on this manifest alone. Preserve original bytes and reviewer identity/hash in a subsequent controlled acquisition."
+  ]
+}

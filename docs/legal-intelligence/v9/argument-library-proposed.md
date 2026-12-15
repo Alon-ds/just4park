@@ -1,0 +1,46 @@
+# Proposed issue and argument library
+
+**Status:** Candidate issue-spotting catalog, not approved legal advice. Existing selectable grounds were extracted from `services/appeals_service/services/rules.py`; inclusion means a user can describe the issue, not that it is legally meritorious. Use the current notice wording and only applicable, approved sources.
+
+## Cross-cutting rules
+
+- First identify the notice category and procedural route from the notice and approved current sources. No deadline from the violation date alone.
+- Distinguish the allegation printed on the notice from user testimony, documents and verified facts.
+- Do not claim a successful defense, invalid notice, entitlement, or legal burden unless an approved source supports that exact proposition.
+- Rank no more than three issues for relevance and evidence. This is triage, not a probability of success.
+- An administrative reconsideration request may present a factual explanation, but that does not itself establish a legal right to cancellation.
+
+## Grounds
+
+| Key | Candidate issue | Facts to establish / questions | Evidence to request | Likely counterargument / caution | Safe framing when law is not approved |
+|---|---|---|---|---|---|
+| `signage_unclear` | Sign absent, obscured or unclear | What restriction applied, where was sign/marking, event date, approach direction, visibility, did another sign govern? | Dated wide and close photos, municipal sign/placement record if obtainable, map, dashcam | A sign may not be required for the charged restriction; a sign elsewhere may govern; photos after event may not show event condition. For sidewalk cases, verified Herzelia ruling rejected a broad claim that sidewalk must be signed. | “אבקש לבדוק את התמונות ואת מצב התמרור/הסימון במקום במועד הדוח; מצורפות התמונות שברשותי.” |
+| `paid` | Parking payment was active | Exact start/end, zone, plate, app/account, payment instruction and any grace condition on notice date | App receipt/session export, bank receipt, plate/zone and timestamp | Payment may be for wrong vehicle, zone, time or product; payment may have started after event. | State only the documented payment details and request reconciliation with the cited event. |
+| `permit` | Resident or disability permit | Which permit, vehicle, validity, zone, location and restriction; does permit cover this exact kind of parking? | Permit and effective dates, registered plate, zone map, contemporaneous location/sign photos | Permit may not cover location, time, vehicle or prohibited conduct. Disability badge is not universal permission. | Ask for review of permit applicability; do not say it authorizes otherwise prohibited parking. |
+| `not_driver` | Registered owner did not have possession/use | Who had actual possession/use, when and why; whether sold, transferred, rented or stolen | Transfer/lease/theft records, contemporaneous communications, testimony and consistent use evidence | Bare assertion may be insufficient; owner liability presumptions and procedural requirements must be verified for the notice type. One lower-court case accepted substantial corroborating possession/use proof but is not binding. | Describe transfer/possession facts and attach documents; avoid categorical burden statements. |
+| `details_error` | Notice detail may be wrong | Which exact field is disputed; what is correct; does the alleged error identify a different event/offense? | Registration, map, schedule, time record, notice copy | Typo may be immaterial; user's correction itself requires evidence. | Quote the notice field and state the documented correction, asking the authority to check it. |
+| `emergency` | Urgent circumstances | What happened, exact times, alternatives available, duration and relation to parking | Medical/emergency record, call log, witness, receipt | An emergency explanation may not negate offense elements or excuse all conduct; sensitive records should be minimized. | State only necessary circumstance and ask for discretionary review without promising legal effect. |
+| `not_committed` | Factual account differs from allegation | Identify the specific alleged act/element disputed; what happened instead? | Photos/video, location evidence, contemporaneous records, witnesses | A general denial does not address the notice evidence; image may support the allegation. | Identify the exact factual disagreement and supporting item. |
+| `breakdown` | Vehicle defect required stopping | Failure, location/time, warning steps, duration, whether moved/repaired promptly | Tow/service records, timestamped photos, mechanic record, calls | The bylaw may impose conditions; the car's presence and duration may remain disputed. Check the event-date text. | Explain timeline and steps taken, attach records, request review. |
+| `officer_instruction` | User followed instruction | Who instructed, authority, exact words, time/place; was it relied on? | Message/recording if lawful, witness, incident number, contemporaneous notes | Source may not have authority; instruction may be misremembered or not cover event. | Attribute the statement to the named person and request verification; don't allege invalidity automatically. |
+| `markings_conflict` | Sign and road marking appeared inconsistent | Exact sign/marking combination, direction, location and date; which controlled area? | Multiple dated photos, map, approved traffic arrangement/order if obtained | They may regulate different sections or be consistent when read together; photo angle can mislead. | Describe the apparent discrepancy and ask the authority to verify the applicable arrangement. |
+| `app_failure` | Attempted payment failed | App, attempt time, exact error, whether session was eventually active and instructions shown | Screenshot, app/provider ticket, device log, payment history | Attempt may not equal completed payment; may be wrong plate/zone or after enforcement. | State the attempted transaction separately from completed payment; ask to review logs. |
+| `replacement_vehicle` | Rental/loaner/temporary vehicle context | Vehicle relation, dates, who was registered, permit/payment association | Rental/garage/insurer agreement, substitute-car letter, permit/app record | Temporary vehicle may not inherit permit or payment; rental contract doesn't prove parking compliance. | Explain the documented vehicle arrangement without asserting automatic permit transfer. |
+| `special_entitlement` | Other eligibility may be relevant | Exact legal/program entitlement, eligible person/vehicle, validity and restrictions | Official entitlement certificate and registration/approval dates | Entitlement may be limited or unrelated to alleged restriction; privacy minimization. | Name the entitlement and ask whether it applies; do not infer its scope. |
+| `inspector_conduct` | Request to review officer conduct | What was observed, exact words/actions, time/place, witness; separate from factual defense | Video/photo, witness, contemporaneous complaint number | Conduct complaint may not affect offense proof; avoid motive or dishonesty allegations without evidence. | Describe behavior neutrally and request separate review; keep merits argument distinct. |
+| `media_evidence` | Photo/video may clarify event | Creator, date/time, camera angle, continuity, what it shows and doesn't show | Original file/metadata, unedited copy, scene map | Cropped/late/ambiguous media can be incomplete; municipality's photo may contradict it. | Describe only observable contents and request comparison with enforcement material. |
+| `exceptional` | Exceptional personal circumstances | What circumstance, duration, causal link, alternatives, why it matters | Minimal necessary official record or witness evidence | Hardship may support discretion but not necessarily negate an offense; do not over-share sensitive data. | Briefly state the circumstance and request discretionary consideration. |
+| `other` | Other relevant matter | Ask open but focused questions; connect each fact to notice or requested review | Any relevant contemporaneous document | Unconnected narrative can distract; exclude unsupported legal conclusions. | Present the additional fact with its source and explain why the user asks it be reviewed. |
+
+## Review checklist for each selected issue
+
+1. Is the issue tied to the actual offense wording and notice category?
+2. Are fact sources labeled accurately, including adverse/contradictory evidence?
+3. Is the proposed legal rule approved for the exact jurisdiction and event date?
+4. Is there evidence for the key fact, or does the draft clearly mark it as a statement/request?
+5. Is the strongest counterargument addressed without inventing a rebuttal?
+6. Does the draft ask for a remedy that belongs to the verified procedure?
+
+## Cases
+
+The only verified full decision in this pass is the fact-specific Herzelia joined verdict in case 52855-01-23, discussed in [case-law-research-notes.md](case-law-research-notes.md). It may inform issue spotting about actual possession and sidewalk signage; it is not a binding Tel Aviv rule. All other citations there are leads and must remain excluded from user-facing legal citations until full-text review.

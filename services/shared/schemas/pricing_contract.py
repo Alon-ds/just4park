@@ -1,14 +1,25 @@
+from __future__ import annotations
+
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, field_validator
+from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_validator
 
 
 class CalculationStatus(StrEnum):
     exact = "exact"
     estimated = "estimated"
     unavailable = "unavailable"
+
+
+class TariffConfidence(StrEnum):
+    """Evidence quality for a tariff, separate from the calculation result."""
+
+    verified = "verified"
+    published_estimate = "published_estimate"
+    partial = "partial"
+    unknown = "unknown"
 
 
 class PriceLineItemSchema(BaseModel):
@@ -44,6 +55,7 @@ class PriceQuoteSchema(BaseModel):
     spans_midnight: bool
     spans_weekend: bool
     calculation_status: CalculationStatus
+    tariff_confidence: TariffConfidence = TariffConfidence.unknown
     valid_until: datetime
     unavailable_reason: str | None = None
     duration_minutes: int | None = None
@@ -52,6 +64,17 @@ class PriceQuoteSchema(BaseModel):
     tariff_effective_from: date | None = None
     tariff_effective_until: date | None = None
     tariff_verified_at: datetime | None = None
+    tariff_observed_at: datetime | None = None
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     calculated_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _price_requires_supported_evidence(self) -> PriceQuoteSchema:
+        if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
+            if self.total_agorot is not None or self.line_items:
+                raise ValueError("partial or unknown tariff evidence cannot include a price")
+        if self.calculation_status == CalculationStatus.unavailable:
+            if self.total_agorot is not None or self.line_items:
+                raise ValueError("unavailable calculations cannot include a price")
+        return self

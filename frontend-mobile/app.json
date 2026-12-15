@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "just4park",
+    "slug": "just4park",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "just4park",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.just4park.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות אליך.",
+        "NSCameraUsageDescription": "האפליקציה משתמשת במצלמה כדי לצלם דוחות חניה לערעור.",
+        "NSPhotoLibraryUsageDescription": "האפליקציה משתמשת בגלריה כדי להעלות תמונות של דוחות חניה."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
+      "package": "com.just4park.app",
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      ["expo-location", { "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות." }]
+    ],
+    "experiments": { "typedRoutes": true },
+    "extra": {
+      "apiBaseUrl": "http://10.100.102.14:5443"
+    }
+  }
+}

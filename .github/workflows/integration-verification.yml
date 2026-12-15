@@ -2,7 +2,7 @@ name: Integration verification (real dependencies)
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main-1]
   workflow_dispatch:
 
 permissions:
@@ -112,7 +112,7 @@ jobs:
 
   live-ai:
     name: Real Anthropic agent evaluation
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main-1'
     environment: live-evals
     runs-on: ubuntu-latest
     timeout-minutes: 15

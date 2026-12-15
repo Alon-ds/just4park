@@ -1,0 +1,81 @@
+# just4park — Mobile App (Expo / React Native)
+
+אפליקציית מובייל טבעית ל-iOS ו-Android, בנפרד מה-web הקיים.
+הפרויקט עצמאי ב-`frontend-mobile/` ולא נוגע ב-`frontend/`.
+
+## מה יש עכשיו
+
+```
+frontend-mobile/
+├─ app/                         # Expo Router (file-based)
+│  ├─ _layout.tsx               # Root (RTL, navigation, safe area)
+│  ├─ (tabs)/
+│  │  ├─ _layout.tsx            # 4 טאבים: חיפוש / הזמנות / ערעורים / פרופיל
+│  │  ├─ index.tsx              # HOME — מפה חכמה + bottom sheet
+│  │  ├─ bookings.tsx
+│  │  ├─ appeals.tsx
+│  │  └─ profile.tsx
+│  ├─ search.tsx                # מודל חיפוש יעד במסך מלא
+│  └─ lot/[id].tsx              # פרטי חניה
+├─ src/
+│  ├─ theme/tokens.ts           # מערכת עיצוב (8pt grid, 4 גדלי טקסט, פלטה)
+│  ├─ components/               # Button, LotCard, MapPin
+│  ├─ api/client.ts             # לקוח API (SecureStore לטוקן)
+│  └─ i18n/he.ts                # מחרוזות עברית, RTL
+├─ app.json / package.json / tsconfig.json / babel.config.js
+```
+
+## התקנה והרצה
+
+```bash
+cd ~/just4park/frontend-mobile
+npm install
+npx expo start
+```
+
+סרוק את ה-QR עם **Expo Go** באייפון/אנדרואיד. האפליקציה תתחבר ל-backend ב-`http://10.100.102.14:5443`
+(ניתן לשנות ב-`app.json` → `extra.apiBaseUrl`).
+
+### חשוב — הטלפון והמחשב באותה רשת
+
+ה-IP `10.100.102.14` הוא LAN. ודא שהטלפון מחובר לאותו ראוטר. אם ה-backend משתמש ב-HTTPS עם תעודה חתומה עצמית, Expo Go עלול לדחות — באייפון זה דורש "trust" ידני בהגדרות.
+
+## מה דורש עוד עבודה (לפי המפרט)
+
+מימוש מוכן: מערכת עיצוב, ניווט, home+map+sheet, חיפוש יעד, פרטי חניה, פרופיל בסיסי, API client.
+
+עדיין לא מומש (יש skeleton):
+- **Marketplace** (`app/marketplace/...`) — Airbnb-style listings
+- **Host interface** (`app/host/...`) — ניהול הכרזות
+- **Appeals flow מלא** — צילום → OCR → בדיקה → שליחה
+- **Auth flow** — email + verification code (יש API client, אין מסך)
+- **Lot comparison** (`app/compare.tsx`)
+- **Map style מותאם Apple** — כרגע משתמש בברירת המחדל של react-native-maps; כדי לקבל צבעים מדויקים מהמפרט (`#F5F4F0` land, `#C6DFED` water) צריך JSON customMapStyle לאנדרואיד ו-`PROVIDER_GOOGLE` + מפתח, או לעבור ל-MapLibre עבור שליטה מלאה
+- **Traffic-aware driving time** — צריך אינטגרציית routing שרת-צד
+- **Push notifications** — expo-notifications
+- **Tests** — אין
+
+## בדיקות שלא יכולתי להריץ
+
+אין לך Xcode או Android SDK במחשב. בדיקות שצריך להריץ ידנית:
+1. `npm install` ו-`npx expo start`
+2. פתיחה ב-Expo Go: ודא שהמסך נטען RTL, שהמפה מופיעה, שהכפתור הצף של החיפוש עובד
+3. הקלדה במסך החיפוש — אוטוקומפליט על רשימת היעדים הפופולריים בת״א
+4. פתיחת bottom sheet, גלילה בין snap points (14% / 48% / 92%)
+5. הרשאת מיקום → המפה אמורה להתמקד אוטומטית
+
+## למה הארכיטקטורה הזו
+
+- **Expo Router (v4)**: ניווט לפי קבצים; קבוצת `(tabs)` ל-shell התחתון, קבוצת `(auth)` אופציונלית; מסך `search.tsx` הוא מודל מלמטה, `lot/[id]` הוא stack push
+- **@gorhom/bottom-sheet**: תקן דה-פאקטו לגיליונות אינטראקטיביים ב-RN, עם snap-points ו-gesture handling טבעי
+- **react-native-maps**: הכי קרוב ל-"מפה טבעית"; ב-iOS → Apple Maps, ב-Android → Google Maps. אם רוצים UI אחיד + שליטה מלאה בסטיילינג → MapLibre (אותו אחד שה-web משתמש בו)
+- **expo-secure-store**: שמירת טוקן באוטנטיקציה ב-Keychain/Keystore
+- **טוקנים כקוד** (`src/theme/tokens.ts`): פלטה אחת, 8pt grid, 4 גדלי טקסט, 2 משקלים — תואם לסקיל `mobile-app-ui-design`
+
+## סטייל והחלטות
+
+- **לבן נקי**, כפתורים ראשיים שחורים (Uber), גבולות hairline, צללים רכים
+- **אין טקסט בסמני מפה** — צורת טיפה עם נקודה לבנה, צבע לפי זמינות בלבד (לפי המפרט)
+- **בלי "אחוזי חיזוי" או סרגלי confidence** בממשק (לפי המפרט)
+- **מחירים משוערים מסומנים במפורש** (`isEstimated`) כדי לא להטעות
+- **טיפוגרפיה**: System font (SF Pro ב-iOS / Roboto ב-Android) — 4 גדלים בלבד

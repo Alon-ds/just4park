@@ -69,6 +69,19 @@ def test_tournament_filters_degenerate_lots() -> None:
     assert result["eligible_lots"] < 12
 
 
+def test_tournament_does_not_use_test_labels_to_select_lots() -> None:
+    from services.prediction_service.research import generate, tournament
+
+    frame = generate(seed=43, days=120)
+    lot_zero = frame["lot"] == 0
+    frame.loc[lot_zero & (frame["day"] < 80), "available"] = 1
+    frame.loc[lot_zero & (frame["day"] == 100), "available"] = 0
+
+    result = tournament(frame)
+
+    assert result["eligible_lots"] == 11
+
+
 def test_tournament_returns_synthetic_only_true() -> None:
     """M4: result must carry synthetic_only=True to prevent release gate bypass."""
     from services.prediction_service.research import generate, tournament

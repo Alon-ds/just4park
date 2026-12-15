@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String, text
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, Numeric, String, Table, func, text
 from sqlalchemy.dialects.postgresql import UUID, ExcludeConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -33,6 +33,15 @@ class PaymentStatus(enum.StrEnum):
 
 BOOKING_NO_OVERLAP = "bookings_no_overlap"
 BOOKING_DRIVER_NO_OVERLAP = "bookings_driver_no_overlap"
+
+# Migration-managed provenance table: keep it represented in metadata so
+# schema comparison cannot mistake its contents for an obsolete table.
+booking_created_at_rollback = Table(
+    "_b16_booking_created_at_rollback",
+    Base.metadata,
+    Column("booking_id", UUID(as_uuid=True), primary_key=True),
+    Column("previous_created_at", DateTime(timezone=True), nullable=False),
+)
 
 
 class Quote(Base):
@@ -82,6 +91,13 @@ class Booking(Base):
     idempotency_key: Mapped[str] = mapped_column(String, unique=True)
     quote_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("quotes.id"), index=True, default=None
+    )
+    created_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=True
+    )
+    # Shared by the per-slot bookings of one driver-calendar range booking; None otherwise.
+    booking_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), index=True, nullable=True, default=None
     )
 
 

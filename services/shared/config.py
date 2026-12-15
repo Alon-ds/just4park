@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/just4park"
+    DATABASE_PASSWORD_FILE: str = ""
+    DATABASE_SSL_CA: str = ""
+    DATABASE_POOL_SIZE: int = Field(default=5, ge=1, le=20)
+    DATABASE_MAX_OVERFLOW: int = Field(default=10, ge=0, le=20)
     ENV: str = "prod"  # fail closed: local development sets ENV=dev in .env
     JWT_SECRET: str = DEV_JWT_SECRET
     GOOGLE_CLIENT_ID: str = ""
@@ -30,23 +34,65 @@ class Settings(BaseSettings):
     CV_VIDEO_DIR: str = "data/cv_videos"
     CV_SAMPLE_VIDEO: str = "data/cv_sample/gate-demo.mp4"
     CV_MAX_UPLOAD_MB: int = 100
+    # Per-spot occupancy (whole-lot camera): model.p + one dir per lot (video.mp4, mask.png)
+    CV_SPOTS_DIR: str = "data/parking_spots"
+    CV_SPOTS_INTERVAL_S: float = Field(default=2.0, gt=0.1, le=60, allow_inf_nan=False)
     LANGFUSE_HOST: str = "https://cloud.langfuse.com"
     VOYAGE_API_KEY: str = ""
     ANTHROPIC_MODEL: str = "claude-sonnet-5-5"
     AWS_REGION: str = "us-east-1"
+    # Optional S3 archive and model storage. Both remain disabled by default.
+    S3_DATA_BUCKET: str = ""
+    S3_BACKUP_BUCKET: str = ""
+    S3_ARCHIVE_ENABLED: bool = False
+    GIS_S3_LATEST_ENABLED: bool = False
+    GIS_S3_LATEST_MANIFEST_KEY: str = "manifests/gis/latest.json"
+    GIS_S3_LATEST_CACHE_SECONDS: int = Field(default=30, ge=0, le=300)
+    HISTORICAL_S3_AGGREGATE_ENABLED: bool = False
+    HISTORICAL_S3_AGGREGATE_MANIFEST_KEY: str = (
+        "manifests/prediction/historical-availability-aggregate.json"
+    )
+    HISTORICAL_S3_AGGREGATE_CACHE_SECONDS: int = Field(default=300, ge=0, le=3600)
+    GIS_LOCAL_INGEST_ENABLED: bool = True
+    S3_MODEL_STORAGE_ENABLED: bool = False
+    S3_MODEL_KEY: str = ""
+    S3_MODEL_VERSION_ID: str = ""
+    S3_MODEL_CACHE_DIR: str = "/var/cache/just4park/models"
+    AWS_S3_CREDENTIAL_PROFILE: str = "default"
+    AWS_S3_CONFIG_FILE: str = "/run/j4p-aws/routing-config"
+    AWS_S3_CREDENTIALS_FILE: str = "/dev/null"
+    AWS_S3_EXPECTED_ROLE_NAME: str = ""
     # Path to a file containing an Amazon Location API key.  When set the routing
     # provider uses key-based auth (unsigned requests) instead of IAM/STS credentials.
     # The key is never logged, committed or exposed to the frontend.
     AWS_LOCATION_API_KEY_FILE: str = ""
     # Provider calls are fail-closed until explicitly enabled by server policy.
     SEARCH_V2_ROUTING_ENABLED: bool = False
+    SEARCH_V2_CANONICAL_ALIASES_ENABLED: bool = False
+    SEARCH_V2_REPLAY_TTL_SECONDS: float = Field(default=8.0, gt=0, le=30)
+    SEARCH_V2_REPLAY_MAX_ENTRIES: int = Field(default=512, ge=1, le=10000)
     SEARCH_V2_ROUTE_CONCURRENCY: int = Field(default=4, ge=1, le=16)
     SEARCH_V2_ROUTE_TIMEOUT_SECONDS: float = Field(default=8.0, gt=0, le=30)
     # Per process, not shared between replicas. One search uses up to 20 calls.
     SEARCH_V2_ROUTE_CALLS_PER_USER_PER_MINUTE: int = Field(default=100, ge=1)
     SEARCH_V2_ROUTE_CALLS_PER_DAY: int = Field(default=2000, ge=0)
     BEDROCK_MODEL: str = "us.anthropic.claude-sonnet-5-5"
+    APPEALS_EXTRACTION_MODEL: str = ""
+    APPEALS_DRAFTING_MODEL: str = ""
+    APPEALS_REVISION_MODEL: str = ""
     APPEALS_EXTRACTION_PROVIDER: str = "disabled"
+    # Drafting has an independent explicit opt-in. Extraction provider settings do not enable it.
+    APPEALS_DRAFTING_PROVIDER: str = "deterministic"
+    APPEALS_BEDROCK_DRAFTING_ENABLED: bool = False
+    # Disabled by default. The absolute ledger path must be on persistent shared storage.
+    APPEALS_BEDROCK_BUDGET_LEDGER_PATH: str = ""
+    APPEALS_BEDROCK_MAX_REQUESTS: int = Field(default=0, ge=0, le=1000)
+    APPEALS_BEDROCK_MAX_REQUESTS_PER_DAY: int = Field(default=0, ge=0, le=1000)
+    APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD: float = Field(default=0.0, ge=0.0, le=100.0)
+    APPEALS_BEDROCK_MAX_INPUT_TOKENS: int = Field(default=20000, ge=1, le=100000)
+    APPEALS_BEDROCK_MAX_OUTPUT_TOKENS: int = Field(default=2500, ge=1, le=10000)
+    APPEALS_BEDROCK_INPUT_PRICE_PER_MILLION: float = Field(default=2.2, ge=0.0, le=1000.0)
+    APPEALS_BEDROCK_OUTPUT_PRICE_PER_MILLION: float = Field(default=11.0, ge=0.0, le=1000.0)
     # Fernet key (urlsafe base64, 32 bytes) for ticket files at rest. Required when ENV != 'dev'.
     # Generate with:
     #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -60,6 +106,11 @@ class Settings(BaseSettings):
     PREDICTION_RELEASE_GATE_PASSED: bool = False
     PREDICTION_SHADOW_LEDGER_ENABLED: bool = False
     PREDICTION_MODEL_VERSION: str = ""
+    # Experimental V1 is opt-in and guarded by ENV=dev in serving.py.
+    PREDICTION_V1_PREVIEW_ENABLED: bool = False
+    PREDICTION_V1_ARTIFACT_PATH: str = ""
+    PREDICTION_V1_ARTIFACT_ROOT: str = ""
+    PREDICTION_V1_ARTIFACT_SHA256: str = ""
     GIS_LAYER_970_URL: str = (
         "https://gisn.tel-aviv.gov.il/arcgis/rest/services/IView2/MapServer/970/query"
     )

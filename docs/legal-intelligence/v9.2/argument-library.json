@@ -1,0 +1,1334 @@
+{
+  "schema_version": "v9.2-research-catalog-1",
+  "status": "issue_spotting_only_pending_counsel_review",
+  "jurisdiction_scope": [
+    "Israel",
+    "Tel Aviv-Yafo"
+  ],
+  "source_ids": [
+    "TA-BYLAW-VEHICLE-STANDING-1983-CONSOLIDATED",
+    "IL-AG-GUIDELINE-4-3040",
+    "IL-DISABLED-PARKING-ACT-1993-ORIGINAL",
+    "IL-PARKING-JUDGMENT-HERZELIA-52855-01-23",
+    "IL-PARKING-DECISION-SAFER-PLACE-12825-12-24",
+    "TA-CITY-AUDIT-PARKING-CANCELLATIONS-2016",
+    "IL-OMBUDSMAN-256-24",
+    "IL-OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50"
+  ],
+  "issues": [
+    {
+      "id": "payment_completed",
+      "title_he": "תשלום שהושלם",
+      "applies_to": "regulated parking/payment allegations",
+      "conditions": [
+        "completed session overlaps event",
+        "correct vehicle and zone",
+        "applicable period and method"
+      ],
+      "evidence": [
+        "provider transaction record",
+        "plate, zone, time",
+        "notice time and location"
+      ],
+      "law_sources": [
+        "TA-BYLAW-VEHICLE-STANDING-1983-CONSOLIDATED §3, §12"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "session after event",
+        "wrong zone/plate",
+        "non-authorized means",
+        "time exceeded"
+      ],
+      "questions": [
+        "מה הייתה שעת תחילת וסיום החניה?",
+        "איזה מספר רכב ואזור מופיעים באישור?"
+      ],
+      "avoid": [
+        "claiming an attempt proves payment"
+      ],
+      "safe_example": "לפי אישור התשלום המצורף, הופעלה חניה לרכב ולאזור המפורטים בו בשעות __. אבקש להשוות את הנתונים למועד ולמיקום הרשומים בדוח.",
+      "factual_fallback": "אבקש לבדוק את רישומי התשלום המצורפים ביחס לדוח."
+    },
+    {
+      "id": "wrong_vehicle_payment",
+      "title_he": "תשלום הופעל על רכב אחר",
+      "applies_to": "payment not matched to cited plate",
+      "conditions": [
+        "same account contains multiple vehicles",
+        "record matches event place/time",
+        "evidence identifies paid plate"
+      ],
+      "evidence": [
+        "original app history",
+        "account vehicle list",
+        "transaction and notice identifiers"
+      ],
+      "law_sources": [
+        "AG 4.3040 §3(c)(3) only if counsel confirms current applicability"
+      ],
+      "judgments": [
+        "IL-OMBUDSMAN-256-24"
+      ],
+      "counterarguments": [
+        "no event/time linkage",
+        "wrong zone",
+        "no completed session"
+      ],
+      "questions": [
+        "האם בדוח האפליקציה מופיעים המקום, התאריך והשעה?",
+        "איזה רכב חויב בפועל?"
+      ],
+      "avoid": [
+        "calling wrong-plate payment a completed payment for the ticketed vehicle"
+      ],
+      "safe_example": "לפי רישום האפליקציה המצורף, החיוב באותו מועד נרשם עבור רכב אחר בחשבון. אבקש לבדוק את ההתאמה בין נתוני העסקה, הרכב ומיקום הדוח.",
+      "factual_fallback": "להציג את הרשומה ולבקש עיון מחדש בלי לטעון שהדבר מחייב ביטול."
+    },
+    {
+      "id": "payment_attempt_only",
+      "title_he": "ניסיון תשלום שלא הושלם",
+      "applies_to": "app/payment failure",
+      "conditions": [
+        "user attempted payment",
+        "system error or no session"
+      ],
+      "evidence": [
+        "error screenshot",
+        "provider incident number",
+        "device/provider logs"
+      ],
+      "law_sources": [],
+      "judgments": [],
+      "counterarguments": [
+        "attempt does not establish fee paid"
+      ],
+      "questions": [
+        "האם התקבל אישור להפעלה?",
+        "מתי הופיעה השגיאה?"
+      ],
+      "avoid": [
+        "saying fee was paid absent receipt"
+      ],
+      "safe_example": "ניסיתי להפעיל חניה בשעה __, אך לפי צילום המסך לא התקבל אישור להפעלה. אבקש לבדוק אם קיימים אצל ספק השירות נתוני ניסיון רלוונטיים.",
+      "factual_fallback": "request factual review; explain attempt distinctly from completed transaction"
+    },
+    {
+      "id": "wrong_zone_or_area",
+      "title_he": "אזור או מקטע חניה שגוי",
+      "applies_to": "regulated parking",
+      "conditions": [
+        "ticket or payment assigns a particular zone/segment",
+        "user disputes location or zone"
+      ],
+      "evidence": [
+        "date-specific zone map",
+        "sign photos",
+        "geolocation provenance",
+        "city GIS record"
+      ],
+      "law_sources": [
+        "Bylaw §§1–3"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "map pin is user-created",
+        "zone sign governs local segment"
+      ],
+      "questions": [
+        "מהו הרחוב/מספר הבית המדויק?",
+        "האם יש צילום של התמרור והסימון?"
+      ],
+      "avoid": [
+        "treating GPS alone as authoritative"
+      ],
+      "safe_example": "אבקש לבדוק את שיוך המקטע לאזור החניה לפי מיקום הרכב והתמרור שהיה מוצב במקום במועד הדוח.",
+      "factual_fallback": "state location evidence with provenance"
+    },
+    {
+      "id": "resident_permit_valid",
+      "title_he": "תו אזורי תקף",
+      "applies_to": "resident permit restrictions",
+      "conditions": [
+        "permit valid on event date",
+        "plate and zone match",
+        "sign does not restrict this class/time"
+      ],
+      "evidence": [
+        "permit record",
+        "effective dates",
+        "plate and zone",
+        "sign image"
+      ],
+      "law_sources": [
+        "Bylaw §4"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "out-of-zone",
+        "expired or unregistered vehicle",
+        "sign-specific exclusion"
+      ],
+      "questions": [
+        "לאיזה רכב ואזור הונפק התו?",
+        "מה תאריך התוקף?"
+      ],
+      "avoid": [
+        "equating residence with permit"
+      ],
+      "safe_example": "מצורף תיעוד של תו החניה שהיה משויך לרכב ביום __. אבקש לבדוק אם אזור התו תואם למיקום המופיע בדוח.",
+      "factual_fallback": "ask authority to verify actual permit records"
+    },
+    {
+      "id": "permit_boundary_or_sign",
+      "title_he": "גבול אזור/הגבלת תו בשלט",
+      "applies_to": "resident zone sign dispute",
+      "conditions": [
+        "permit and sign appear inconsistent or boundary unclear"
+      ],
+      "evidence": [
+        "approach and departure photos",
+        "official zone map/version",
+        "sign inventory"
+      ],
+      "law_sources": [
+        "Bylaw §§3–4, §10"
+      ],
+      "judgments": [
+        "CrimA 40434-07-12 lead only"
+      ],
+      "counterarguments": [
+        "entry sign was visible from lawful approach",
+        "blue-white marking does not override restriction"
+      ],
+      "questions": [
+        "מאיזה כיוון נכנסת למקטע?",
+        "מה מופיע בשלט בכניסה?"
+      ],
+      "avoid": [
+        "assuming paid parking designation defeats a resident-only sign"
+      ],
+      "safe_example": "אבקש לבדוק את תחולת התמרור שהוצב בכניסה למקטע ואת גבול אזור התו ביחס למקום שבו עמד הרכב.",
+      "factual_fallback": "describe exact point and attach scene sequence"
+    },
+    {
+      "id": "sign_missing",
+      "title_he": "חשד להעדר תמרור",
+      "applies_to": "sign-dependent restriction",
+      "conditions": [
+        "restriction requires sign/marking and evidence suggests none at event time"
+      ],
+      "evidence": [
+        "event-time photos/video",
+        "municipal sign plan/order",
+        "dated maintenance records"
+      ],
+      "law_sources": [
+        "Bylaw §§6,10; national sign instrument pending"
+      ],
+      "judgments": [
+        "Herzelia 52855-01-23 adverse for generic sidewalk-sign argument"
+      ],
+      "counterarguments": [
+        "no sign needed for some restrictions",
+        "sign may be outside frame"
+      ],
+      "questions": [
+        "איזה סוג איסור צוין בדוח?",
+        "האם הצילום כולל את כל הכיוונים?"
+      ],
+      "avoid": [
+        "claiming all parking offenses require a sign"
+      ],
+      "safe_example": "אבקש לבדוק את התמרור והסדר התנועה שחלו במקום ובמועד הדוח; התמונות המצורפות צולמו מכיוון הגישה לרכב.",
+      "factual_fallback": "request site-specific record review"
+    },
+    {
+      "id": "sign_obscured",
+      "title_he": "תמרור מוסתר או לא קריא",
+      "applies_to": "restriction notice where sign communication material",
+      "conditions": [
+        "obstruction visible at event time",
+        "driver approach/distance relevant"
+      ],
+      "evidence": [
+        "dated wide/close photos",
+        "tree maintenance or work order",
+        "sign face angle"
+      ],
+      "law_sources": [
+        "Bylaw §§6,10; current sign rules pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "sign visible from alternate approach",
+        "obstruction post-dates event"
+      ],
+      "questions": [
+        "מה הסתיר את השלט ובאיזה כיוון?",
+        "מתי צולמה התמונה?"
+      ],
+      "avoid": [
+        "assuming current photo proves event condition"
+      ],
+      "safe_example": "בתמונה שצולמה ביום __ נראה __ מול השלט, מכיוון הגישה __. אבקש להשוותה לתיעוד העירוני ממועד הדוח.",
+      "factual_fallback": "describe obstruction as observation, not legal conclusion"
+    },
+    {
+      "id": "sign_ambiguous_or_conflicting",
+      "title_he": "מסרים סותרים או דו־משמעיים בשילוט",
+      "applies_to": "sign and curb markings appear to communicate different conditions",
+      "conditions": [
+        "same space/time covered by apparently inconsistent instructions"
+      ],
+      "evidence": [
+        "sequence of scene photos",
+        "sign schedules/installation orders",
+        "date-specific traffic arrangement"
+      ],
+      "law_sources": [
+        "Bylaw §§3,6,10; sign board pending"
+      ],
+      "judgments": [
+        "CrimA 40434-07-12 lead; 80022-08 incomplete transcript"
+      ],
+      "counterarguments": [
+        "marking and sign cover different hours/segments",
+        "sign controls class restriction"
+      ],
+      "questions": [
+        "האם השלט חל על כל הרחוב או על מקום מסוים?",
+        "באיזה צד/כיוון חנית?"
+      ],
+      "avoid": [
+        "quoting snippets of cases as holding"
+      ],
+      "safe_example": "השילוט במקום כולל __ וכן __. אבקש לבדוק את תחולת כל אחד מהם על המקטע והשעה הרשומים בדוח.",
+      "factual_fallback": "neutral request for interpretation/review"
+    },
+    {
+      "id": "faded_or_missing_marking",
+      "title_he": "סימון דרך שחוק או חסר",
+      "applies_to": "marking-dependent condition",
+      "conditions": [
+        "marking is material to offense",
+        "condition existed at event time"
+      ],
+      "evidence": [
+        "dated site images",
+        "maintenance logs",
+        "approved marking plan"
+      ],
+      "law_sources": [
+        "Bylaw §§3,6,10; national sign board pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "sign establishes restriction independently",
+        "later wear not event condition"
+      ],
+      "questions": [
+        "מה היה מצב הצבע ביום הדוח?",
+        "האם יש תמונה מאותו יום?"
+      ],
+      "avoid": [
+        "claiming worn paint automatically voids ticket"
+      ],
+      "safe_example": "בתיעוד המצורף נראים סימוני שפה שחוקים באזור __. אבקש לבדוק את מצב הסימון ואת תכנית הסדר התנועה לתאריך הרלוונטי.",
+      "factual_fallback": "request contemporaneous city records"
+    },
+    {
+      "id": "unauthorized_or_wrong_sign_placement",
+      "title_he": "מיקום/אישור תמרור לבדיקה",
+      "applies_to": "site-specific sign validity or placement concern",
+      "conditions": [
+        "concrete location/authorization discrepancy identified"
+      ],
+      "evidence": [
+        "sign inventory",
+        "traffic authority order",
+        "meeting/approval records",
+        "site photos"
+      ],
+      "law_sources": [
+        "Bylaw §§2,10; national sign instrument pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "administrative approval exists",
+        "sign is legally placed despite complaint"
+      ],
+      "questions": [
+        "מהו הפגם הקונקרטי במיקום או באישור?",
+        "איזו ראיה יש?"
+      ],
+      "avoid": [
+        "asserting sign is unlawful based only on user belief"
+      ],
+      "safe_example": "אבקש לבדוק את רישום התמרור ואת החלטת רשות התמרור החלה על המיקום __.",
+      "factual_fallback": "ask for records; do not assert nullity"
+    },
+    {
+      "id": "sidewalk_or_place_identity",
+      "title_he": "סיווג המקום ומיקום הרכב",
+      "applies_to": "sidewalk, roadway, path, crossing, junction or reserved area allegations",
+      "conditions": [
+        "actual vehicle position or exact place is disputed"
+      ],
+      "evidence": [
+        "full-scene photos",
+        "measurements/map",
+        "curb and sidewalk geometry"
+      ],
+      "law_sources": [
+        "Bylaw §6(d)(2), §6A; Traffic Reg.72 text pending"
+      ],
+      "judgments": [
+        "Herzelia 52855-01-23; adverse on general sidewalk-sign claim"
+      ],
+      "counterarguments": [
+        "even partial vehicle overlap may be charged",
+        "location may be marked designated sidewalk parking"
+      ],
+      "questions": [
+        "איזה חלק מהרכב חפף למדרכה/מעבר?",
+        "האם המקום סומן כחניה על המדרכה?"
+      ],
+      "avoid": [
+        "claiming obstruction must be proven if charged offense is simply sidewalk parking"
+      ],
+      "safe_example": "אבקש לעיין בתמונות המלאות ולבדוק את מיקום הרכב ביחס לגבול הכביש, המדרכה והסימון במקום.",
+      "factual_fallback": "describe vehicle position with photo references"
+    },
+    {
+      "id": "sidewalk_designation",
+      "title_he": "האם המדרכה הוסדרה לחניה",
+      "applies_to": "sidewalk parking allegations",
+      "conditions": [
+        "location may be designated under local bylaw §6A"
+      ],
+      "evidence": [
+        "Council designation",
+        "sign/marking",
+        "pedestrian clearance measurements"
+      ],
+      "law_sources": [
+        "Bylaw §6A"
+      ],
+      "judgments": [
+        "Herzelia 52855-01-23; generic sign claim rejected"
+      ],
+      "counterarguments": [
+        "no designation and sidewalk ban applies"
+      ],
+      "questions": [
+        "האם היה תמרור המתיר חניה בחלק זה?",
+        "מהו רוחב המעבר שנותר?"
+      ],
+      "avoid": [
+        "assuming a wheelchair-accessible curb cut itself means designated parking"
+      ],
+      "safe_example": "אבקש לבדוק אם החלק שבו עמד הרכב נכלל בהסדר חניה על המדרכה לפי §6A ובתחום התמרור המצורף.",
+      "factual_fallback": "request designated-area confirmation"
+    },
+    {
+      "id": "accessible_parking_exception",
+      "title_he": "תחולת חריג תג נכה",
+      "applies_to": "disabled parking in otherwise prohibited place",
+      "conditions": [
+        "valid associated badge",
+        "no nearby accessible/legal place",
+        "no danger/obstruction",
+        "location not in statutory exclusion"
+      ],
+      "evidence": [
+        "badge association",
+        "scene measurements",
+        "availability and exclusion location",
+        "timestamped photos"
+      ],
+      "law_sources": [
+        "Disabled Parking Law §§2–3 original text; Bylaw §6(g)"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "specific exclusion",
+        "obstructed passage/substantial traffic interference",
+        "nearby place available"
+      ],
+      "questions": [
+        "האם התג היה משויך לרכב?",
+        "איזה מקום פנוי נגיש היה בסביבה?",
+        "האם הרכב חסם מעבר?"
+      ],
+      "avoid": [
+        "claiming badge authorizes all prohibited parking"
+      ],
+      "safe_example": "היה ברשותי תג נכה בתוקף, ומצורף תיעודו. אבקש לבדוק את תנאי המיקום והמעבר המתוארים בתמונות ביחס להוראות החלות.",
+      "factual_fallback": "state badge and ask review; no categorical legality claim"
+    },
+    {
+      "id": "disabled_bay_marking_or_access",
+      "title_he": "סימון חניית נכים/גישה לרכב",
+      "applies_to": "ticket involving disabled space or access obstruction",
+      "conditions": [
+        "exact marked space and access path disputed"
+      ],
+      "evidence": [
+        "official bay plan",
+        "markings/signs",
+        "vehicle position and clearance"
+      ],
+      "law_sources": [
+        "Disabled Parking Law §3; Bylaw §6(d), §6(g)"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "clear marked location and vehicle blocking access"
+      ],
+      "questions": [
+        "מה בדיוק נחסם?",
+        "האם הרכב עמד בתחום המסומן?"
+      ],
+      "avoid": [
+        "assuming badge or medical status overrides the specific obstruction"
+      ],
+      "safe_example": "אבקש לבדוק את תחום החניה המסומן ואת המעבר שנשאר לרכב/לאדם עם מוגבלות לפי התמונות המצורפות.",
+      "factual_fallback": "document precise position"
+    },
+    {
+      "id": "obstruction_or_driveway",
+      "title_he": "מחלוקת על חסימה או הפרעה",
+      "applies_to": "driveway, passage, traffic interference allegation",
+      "conditions": [
+        "blocking/extent/materiality is an offense element or factual issue"
+      ],
+      "evidence": [
+        "scene photos with scale",
+        "width/clearance measurements",
+        "access statement from affected user"
+      ],
+      "law_sources": [
+        "Bylaw §6(c), §6(d), §6(g) where applicable"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "vehicle occupied entrance even if short duration",
+        "photos show passage blocked"
+      ],
+      "questions": [
+        "איזה מעבר נחסם ובאיזו מידה?",
+        "מי ניסה לעבור?"
+      ],
+      "avoid": [
+        "converting no complaint into proof of no obstruction"
+      ],
+      "safe_example": "בתמונה __ נראה מרווח של __ בין הרכב לכניסה. אבקש לבדוק את מלוא התיעוד ואת טענת החסימה ביחס למצב במקום.",
+      "factual_fallback": "state observable clearance only"
+    },
+    {
+      "id": "loading_unloading",
+      "title_he": "פריקה או טעינה",
+      "applies_to": "short stop/loading facts where relevant under exact sign or rule",
+      "conditions": [
+        "actual loading activity, time and location established",
+        "sign/rule does not prohibit it or exception may apply"
+      ],
+      "evidence": [
+        "delivery/work order",
+        "timestamps",
+        "photos",
+        "recipient record"
+      ],
+      "law_sources": [
+        "Exact offense-specific source required; not yet approved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "parking rather than active loading",
+        "duration exceeded",
+        "location ban includes stopping"
+      ],
+      "questions": [
+        "מה נטען/נפרק, מתי וכמה זמן?",
+        "האם הפעולה מתועדת?"
+      ],
+      "avoid": [
+        "claiming a general loading exemption"
+      ],
+      "safe_example": "במועד __ ביצעתי פריקה של __, לפי המסמך המצורף; אבקש לבדוק אם התיעוד תואם את פרטי הדוח.",
+      "factual_fallback": "explain action and timing without asserting exemption"
+    },
+    {
+      "id": "breakdown",
+      "title_he": "תקלה ברכב",
+      "applies_to": "vehicle breakdown resulting in stop/parking",
+      "conditions": [
+        "actual defect caused stop",
+        "vehicle removed within reasonable time",
+        "legal parking precautions followed",
+        "support from garage/tow/other body"
+      ],
+      "evidence": [
+        "tow invoice",
+        "garage record",
+        "call/roadside log",
+        "timeline and scene photo"
+      ],
+      "law_sources": [
+        "Bylaw §7; AG Guideline 4.3040 §3(c)(2), pending currentness review"
+      ],
+      "judgments": [
+        "IL-OMBUDSMAN-TIBERIAS-BREAKDOWN-NTZ50"
+      ],
+      "counterarguments": [
+        "vehicle not removed promptly",
+        "evidence shows tow only but not breakdown",
+        "serious obstruction or unsafe placement"
+      ],
+      "questions": [
+        "מתי אירעה התקלה ומתי פונה הרכב?",
+        "מה מסביר אישור הגרירה?"
+      ],
+      "avoid": [
+        "calling any mechanical issue a defense",
+        "assuming workshop invoice is always required"
+      ],
+      "safe_example": "הרכב הועמד בעקבות תקלה ביום __ ופונה באמצעות גרר ביום __. מצורפת חשבונית הגרירה; אבקש לבחון אותה ואת פרק הזמן עד הפינוי.",
+      "factual_fallback": "request factual reconsideration, marking legal source pending counsel"
+    },
+    {
+      "id": "emergency_medical",
+      "title_he": "הובלת חולה או צורך רפואי דחוף",
+      "applies_to": "medical urgent stop / passenger access",
+      "conditions": [
+        "specific urgent event and causal connection",
+        "parking enabled access",
+        "supporting medical facility evidence where relevant"
+      ],
+      "evidence": [
+        "minimal medical confirmation",
+        "hospital visit record",
+        "timeline/witness"
+      ],
+      "law_sources": [
+        "AG Guideline 4.3040 §3(c)(4),(8), pending scope/currentness"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "parking caused serious obstruction",
+        "urgency and timing unsupported"
+      ],
+      "questions": [
+        "מה היה הצורך הדחוף ובאיזו שעה?",
+        "איזה אישור מינימלי ניתן לצרף?"
+      ],
+      "avoid": [
+        "oversharing health data",
+        "claiming emergency automatically negates offense"
+      ],
+      "safe_example": "באותו מועד נדרשתי להביא אדם חולה למתקן רפואי. מצורף אישור מצומצם המאמת את מועד הביקור; אבקש לשקול את נסיבות האירוע.",
+      "factual_fallback": "discretion request with minimum evidence"
+    },
+    {
+      "id": "wrong_plate_or_vehicle",
+      "title_he": "טעות במספר רכב או זיהוי רכב",
+      "applies_to": "notice identity fields",
+      "conditions": [
+        "specific mismatch between notice and vehicle",
+        "error may identify different vehicle/event"
+      ],
+      "evidence": [
+        "clear notice copy",
+        "vehicle registration",
+        "municipal image"
+      ],
+      "law_sources": [
+        "AG 4.3040 §3(b) example, pending applicability"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "clerical error may be immaterial",
+        "OCR may be wrong"
+      ],
+      "questions": [
+        "מה כתוב בדוח המקורי?",
+        "מה מופיע בלוחית בתמונה?"
+      ],
+      "avoid": [
+        "claiming material legal consequence without review"
+      ],
+      "safe_example": "בדוח מופיע מספר __, בעוד שברישיון הרכב המצורף מופיע __. אבקש לבדוק את צילום האכיפה ואת הנתון שהוזן.",
+      "factual_fallback": "request clerical verification"
+    },
+    {
+      "id": "wrong_location_or_time",
+      "title_he": "מיקום או שעה שגויים",
+      "applies_to": "ticket event fields",
+      "conditions": [
+        "particular date/time/location disputed",
+        "alternative record identifies correct value"
+      ],
+      "evidence": [
+        "original notice",
+        "original image metadata",
+        "calendar/receipt/GPS provenance"
+      ],
+      "law_sources": [
+        "AG Guideline 4.3040 §3(b)(1) as factual-error example; pending review"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "user-entered map pin not authoritative",
+        "clock drift or timezone"
+      ],
+      "questions": [
+        "מהו המקור למיקום החלופי?",
+        "האם יש מטא־דאטה מקורית?"
+      ],
+      "avoid": [
+        "treating user pin or recollection as verified"
+      ],
+      "safe_example": "הדוח מציין __; ברישום המקורי המצורף מופיע __ בשעה __. אבקש להשוות את הפרטים לצילום ולרישומי האכיפה.",
+      "factual_fallback": "identify exact field and evidence source"
+    },
+    {
+      "id": "vehicle_not_in_possession",
+      "title_he": "הרכב לא היה בחזקת מקבל הדוח",
+      "applies_to": "owner/holder identity",
+      "conditions": [
+        "actual use/possession transferred, sold, rented, stolen, or company assignment documented"
+      ],
+      "evidence": [
+        "sale/lease/transfer records",
+        "signed statement from user",
+        "registration report",
+        "consistent possession timeline"
+      ],
+      "law_sources": [
+        "Traffic Ordinance §27B current text needed; AG 4.3040 §3(b)"
+      ],
+      "judgments": [
+        "Herzelia 52855-01-23 narrow, nonbinding"
+      ],
+      "counterarguments": [
+        "bare claim insufficient",
+        "owner presumption/route-specific procedure",
+        "new notice may be issued to actual user"
+      ],
+      "questions": [
+        "מי החזיק ברכב ומתי?",
+        "מהו המסמך שמראה העברת החזקה?"
+      ],
+      "avoid": [
+        "saying registered owner has no liability by default"
+      ],
+      "safe_example": "לפי הסכם השכירות מיום __, הרכב הועמד לשימושו של __ בתקופה הכוללת את מועד הדוח. מצורפים ההסכם ואישור המחזיק.",
+      "factual_fallback": "present chronology, ask for review/transfer according to notice procedure"
+    },
+    {
+      "id": "replacement_or_rental_car",
+      "title_he": "רכב חלופי או שכור",
+      "applies_to": "substitute vehicle context and ticket transfer",
+      "conditions": [
+        "vehicle was provided for a defined period",
+        "driver/holder is identified",
+        "parking entitlement/payment is separately checked"
+      ],
+      "evidence": [
+        "rental/garage agreement",
+        "substitution dates",
+        "app or permit registration"
+      ],
+      "law_sources": [
+        "Tel Aviv procedure page specifically requests rental/substitute proof in some cases; exact route still notice-dependent"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "substitute car not covered by resident permit",
+        "agreement does not establish parking compliance"
+      ],
+      "questions": [
+        "מה תאריכי הרכב החלופי?",
+        "האם הרכב עודכן באפליקציה/תו?"
+      ],
+      "avoid": [
+        "assuming transfer of permit"
+      ],
+      "safe_example": "הרכב החלופי נמסר לי בתקופה __ עד __, כפי שמופיע באישור המצורף. אבקש לבדוק את שיוך הדוח לתקופת השימוש.",
+      "factual_fallback": "explain possession and ask appropriate re-assignment"
+    },
+    {
+      "id": "duplicate_notice",
+      "title_he": "כפל הודעות בגין אותו אירוע",
+      "applies_to": "same alleged event charged more than once",
+      "conditions": [
+        "same act/time/location/vehicle and overlapping offense basis"
+      ],
+      "evidence": [
+        "all ticket copies",
+        "timestamped enforcement record",
+        "charge codes"
+      ],
+      "law_sources": [
+        "AG 4.3040 §3(c)(9) addresses some repeated notices, scope pending counsel"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "distinct violations, times, or legal interests"
+      ],
+      "questions": [
+        "מה מספר כל דוח ומה השעה/עילה?",
+        "האם מדובר בתיעוד של אותו אירוע?"
+      ],
+      "avoid": [
+        "calling two nearby tickets duplicates without comparison"
+      ],
+      "safe_example": "מצורפים שני הדוחות שנרשמו לרכב באותו מיקום ובשעות __ ו-__. אבקש לבדוק אם הם מתייחסים לאותה עבירה או לאירועים נפרדים.",
+      "factual_fallback": "request side-by-side record review"
+    },
+    {
+      "id": "delivery_or_service",
+      "title_he": "מסירה, מען או מועד קבלה",
+      "applies_to": "procedural challenge and deadline trigger",
+      "conditions": [
+        "receipt/service is disputed or notice may have been returned/misaddressed"
+      ],
+      "evidence": [
+        "envelope",
+        "tracking",
+        "address history",
+        "delivery records"
+      ],
+      "law_sources": [
+        "Current Crim Proc/traffic administrative procedure needed; AG 4.3040 currentness limited"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "statutory deemed service",
+        "change-of-address duty or avoidance"
+      ],
+      "questions": [
+        "מתי וכיצד התקבלה ההודעה?",
+        "האם המעטפה נשמרה?"
+      ],
+      "avoid": [
+        "calculating a deadline from offense date alone"
+      ],
+      "safe_example": "ההודעה התקבלה בפועל ביום __, לפי __. מצורף תיעוד המסירה; אבקש לבדוק את מניין המועדים לפי המסלול החל.",
+      "factual_fallback": "route and deadline remain unknown until service rules confirmed"
+    },
+    {
+      "id": "wrong_notice_route",
+      "title_he": "סוג הודעה/מסלול לא תואם",
+      "applies_to": "ordinary parking vs administrative traffic decision vs other city fine",
+      "conditions": [
+        "notice title, code, amount, vehicle category or issuing authority conflict"
+      ],
+      "evidence": [
+        "complete notice front/back",
+        "code schedule",
+        "current start/transition instrument"
+      ],
+      "law_sources": [
+        "Administrative Traffic Violations Law 2024; live Tel Aviv procedures; precise schedule pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "category may be legally defined despite colloquial label"
+      ],
+      "questions": [
+        "מה הכותרת המלאה והקוד?",
+        "מה סכום הקנס ומועד ההודעה?"
+      ],
+      "avoid": [
+        "choosing route by vehicle type/date alone"
+      ],
+      "safe_example": "המסמך כולל את הכותרת __, קוד __ וסכום __. לפני ניסוח בקשה דיונית יש לאמת את סוג ההודעה וההליך לפי הפרטים האלה.",
+      "factual_fallback": "pause and request legible notice"
+    },
+    {
+      "id": "video_photo_mismatch",
+      "title_he": "מחלוקת בתמונות או בסרטון",
+      "applies_to": "visual enforcement evidence",
+      "conditions": [
+        "evidence is available and material time/location identifiable"
+      ],
+      "evidence": [
+        "original unedited city media",
+        "metadata",
+        "multiple frames and scene map"
+      ],
+      "law_sources": [
+        "City procedure page provides separate request path; no tolling"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "frame may show only part of episode",
+        "time/angle may support city account"
+      ],
+      "questions": [
+        "האם המדיה מתעדת את הרגע המדויק?",
+        "מה ניתן ומה לא ניתן לראות?"
+      ],
+      "avoid": [
+        "claiming video request suspends deadlines"
+      ],
+      "safe_example": "בתמונה/בסרטון שנמסרו לי ניתן לראות __; לא ניתן לראות בו __. אבקש להשוות לתיעוד המלא של האירוע.",
+      "factual_fallback": "describe visible content only"
+    },
+    {
+      "id": "lpr_evidence_method",
+      "title_he": "בדיקת שימוש במערכת LPR",
+      "applies_to": "only if evidence/method indicates plate-recognition camera",
+      "conditions": [
+        "notice evidence identifies LPR or systematic automatic plate scan",
+        "date and offense type established"
+      ],
+      "evidence": [
+        "camera identifier and method",
+        "retained image/log",
+        "municipal records and lawful authority"
+      ],
+      "law_sources": [
+        "Admin Petition 12825-12-24 court copy; Privacy Authority clarification 2026-04-26; counsel review required"
+      ],
+      "judgments": [
+        "Safer Place 12825-12-24, principle-level, procurement cancelled, para.7 reservation"
+      ],
+      "counterarguments": [
+        "ordinary officer video is distinct",
+        "case did not decide merits of cancelled procurement",
+        "law/authorization may change"
+      ],
+      "questions": [
+        "האם ההודעה/התמונה מציינת LPR או מצלמה אחרת?",
+        "איזה גוף צילם ומה שמר?"
+      ],
+      "avoid": [
+        "asserting any camera ticket is unlawful",
+        "assuming Tel Aviv used LPR"
+      ],
+      "safe_example": "אבקש לברר מהו אמצעי הצילום ששימש לתיעוד הדוח ולבקש את התיעוד המלא והפרטים הרלוונטיים להפעלתו.",
+      "factual_fallback": "request identification of capture method; no legal conclusion absent verified facts"
+    },
+    {
+      "id": "inspector_authority_or_record",
+      "title_he": "סמכות פקח/רישום האירוע",
+      "applies_to": "concrete concern with appointment, jurisdiction, or record",
+      "conditions": [
+        "specific factual discrepancy or authority question identified"
+      ],
+      "evidence": [
+        "ticket officer fields",
+        "appointment/authorization record where lawfully obtainable",
+        "camera/photo log"
+      ],
+      "law_sources": [
+        "Bylaw §14; local/national appointment law incomplete"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "authority is presumed/appointment exists",
+        "minor form error not material"
+      ],
+      "questions": [
+        "איזה פרט בדוח או בהסמכה חסר?",
+        "האם קיימת סתירה בצילום?"
+      ],
+      "avoid": [
+        "alleging improper conduct or no authority without evidence"
+      ],
+      "safe_example": "בדוח מופיע __, ואילו בתיעוד המצורף מופיע __. אבקש לוודא את זהות רושם הדוח ופרטי האירוע.",
+      "factual_fallback": "make factual inquiry, not conclusion"
+    },
+    {
+      "id": "inspector_conduct",
+      "title_he": "התנהלות פקח",
+      "applies_to": "separate conduct complaint",
+      "conditions": [
+        "specific observable action/words/time/location described"
+      ],
+      "evidence": [
+        "video/audio if lawfully held",
+        "witness",
+        "contemporaneous contact record"
+      ],
+      "law_sources": [],
+      "judgments": [],
+      "counterarguments": [
+        "conduct does not itself negate the parking allegation"
+      ],
+      "questions": [
+        "מה נאמר או נעשה, ומתי?",
+        "האם יש עד/תיעוד?"
+      ],
+      "avoid": [
+        "claiming rudeness/motive automatically voids fine"
+      ],
+      "safe_example": "אבקש לבדוק בנפרד את האירוע מיום __: לפי תיאורִי, __. הבקשה הנוגעת להתנהלות נפרדת מהמחלוקת בפרטי הדוח.",
+      "factual_fallback": "route complaint separately"
+    },
+    {
+      "id": "selective_or_inconsistent_enforcement",
+      "title_he": "טענה לאכיפה לא עקבית",
+      "applies_to": "exceptional equality/administrative fairness question",
+      "conditions": [
+        "identified comparable situations and materially similar circumstances",
+        "evidence of pattern beyond anecdote"
+      ],
+      "evidence": [
+        "official records for comparable locations/times",
+        "consistent enforcement policy",
+        "specific evidence of differential treatment"
+      ],
+      "law_sources": [
+        "Requires counsel-selected administrative/equality law; none approved here"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "different conditions, discretion, sample bias",
+        "no individual immunity from documented offense"
+      ],
+      "questions": [
+        "מהן הדוגמאות הקונקרטיות להשוואה?",
+        "איך אומתה השוואת התנאים?"
+      ],
+      "avoid": [
+        "asserting selective enforcement from one un-ticketed car"
+      ],
+      "safe_example": "אבקש לבדוק את מדיניות האכיפה במקטע __ ביחס למקרים המתועדים המצורפים; איני מסיק מסקנה על בסיס רכב יחיד.",
+      "factual_fallback": "request records; do not frame as proven legal defense"
+    },
+    {
+      "id": "discretion_hardship",
+      "title_he": "בקשת התחשבות בנסיבות חריגות",
+      "applies_to": "discretionary cancellation or warning",
+      "conditions": [
+        "specific, time-bounded hardship",
+        "requested discretion is available for this route"
+      ],
+      "evidence": [
+        "minimal relevant document",
+        "chronology",
+        "mitigation evidence"
+      ],
+      "law_sources": [
+        "AG 4.3040 possible guidance, old/current scope pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "hardship does not negate offense",
+        "repeat history or public interference"
+      ],
+      "questions": [
+        "מהי הנסיבה החריגה ואיך השפיעה על האירוע?",
+        "מהו האישור המינימלי?"
+      ],
+      "avoid": [
+        "presenting discretion as entitlement"
+      ],
+      "safe_example": "בשל __, שאירע ביום __, אבקש לשקול את נסיבות המקרה ואת המסמך המצורף.",
+      "factual_fallback": "explicitly request discretionary consideration"
+    },
+    {
+      "id": "municipal_error_or_record_mismatch",
+      "title_he": "אי־התאמה ברישום העירוני",
+      "applies_to": "different system records, canceled ticket repeated, wrong data",
+      "conditions": [
+        "specific system inconsistency identified"
+      ],
+      "evidence": [
+        "previous cancellation letter",
+        "payment receipt",
+        "case IDs",
+        "city transaction record"
+      ],
+      "law_sources": [
+        "AG 4.3040 technical cancellation guidance, currentness pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "records refer to separate notice or amount"
+      ],
+      "questions": [
+        "האם הדוח בוטל בעבר?",
+        "מהם כל מזהי ההודעות?"
+      ],
+      "avoid": [
+        "claiming duplicate based only on same plate"
+      ],
+      "safe_example": "מצורפת הודעת הביטול/התשלום הקודמת שמספרה __; ההודעה הנוכחית מספרה __. אבקש לבדוק אם מדובר ברישום חוזר.",
+      "factual_fallback": "request system reconciliation"
+    },
+    {
+      "id": "late_fee_or_collection_separate",
+      "title_he": "תוספות פיגור או גבייה (נושא נפרד)",
+      "applies_to": "late charges, service dispute, collection",
+      "conditions": [
+        "underlying notice, payment and service dates available",
+        "request addressed to proper collecting/issuing authority"
+      ],
+      "evidence": [
+        "notice, delivery and payment records",
+        "collection demands",
+        "filing timestamps"
+      ],
+      "law_sources": [
+        "Crim Proc §229 current text unresolved; AG 4.3040 §4"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "notice deemed served",
+        "delay attributable to recipient"
+      ],
+      "questions": [
+        "מתי נמסרו ההודעה ודרישות התשלום?",
+        "איזה סכום הוא קרן ואיזה תוספת?"
+      ],
+      "avoid": [
+        "assuming main fine and late additions share same remedy"
+      ],
+      "safe_example": "אבקש להפריד בין בירור הדוח לבין תוספת הפיגור ולבדוק את מועד ההמצאה והפניות המצורפות.",
+      "factual_fallback": "identify exact debt component and request review"
+    },
+    {
+      "id": "late_response_by_authority",
+      "title_he": "עיכוב בטיפול בבקשה",
+      "applies_to": "authority took unusually long to decide",
+      "conditions": [
+        "dated submission receipt and response date",
+        "delay material to fairness or further procedure"
+      ],
+      "evidence": [
+        "submission confirmation",
+        "follow-up logs",
+        "decision date and service"
+      ],
+      "law_sources": [
+        "Ombudsman 256/24 recommendation; not binding",
+        "current statutory timing rules unresolved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "delay alone may not cancel fine",
+        "staffing explanation"
+      ],
+      "questions": [
+        "מתי נשלחה הבקשה ומתי התקבלה תשובה?",
+        "האם היו פניות השלמה?"
+      ],
+      "avoid": [
+        "claiming a fixed statutory decision deadline without source"
+      ],
+      "safe_example": "הבקשה הוגשה ביום __ והתגובה התקבלה ביום __. אבקש להתייחס גם למשך הטיפול ולשאלה כיצד הוא משפיע על המשך ההליך.",
+      "factual_fallback": "raise delay neutrally, no automatic cancellation claim"
+    },
+    {
+      "id": "inadequate_specific_response",
+      "title_he": "תשובה שאינה מתייחסת לטענה/ראיה",
+      "applies_to": "administrative complaint review",
+      "conditions": [
+        "submitted material is identifiable and response omits it"
+      ],
+      "evidence": [
+        "original request and attachments",
+        "decision letter",
+        "submission receipt"
+      ],
+      "law_sources": [
+        "Ombudsman complaint 256/24; recommendation, not court precedent"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "authority reviewed evidence but summarized briefly",
+        "complaint body lacks clear attachment linkage"
+      ],
+      "questions": [
+        "איזו טענה ומסמך לא נענו?",
+        "האם ההגשה מוכיחה שנמסרו?"
+      ],
+      "avoid": [
+        "claiming legal duty to explain every item without approved source"
+      ],
+      "safe_example": "בפנייתי מיום __ צורף __; בתשובה מיום __ לא מצאתי התייחסות אליו. אבקש עיון מחדש והתייחסות למסמך.",
+      "factual_fallback": "specific request for reconsideration"
+    },
+    {
+      "id": "evidence_integrity_or_timestamp",
+      "title_he": "אמינות/מועד הראיה",
+      "applies_to": "image, video, app log or OCR authenticity issue",
+      "conditions": [
+        "timestamp, original file, continuity, location or OCR is materially uncertain"
+      ],
+      "evidence": [
+        "original file metadata",
+        "hash/source chain",
+        "camera clock/records",
+        "OCR confidence"
+      ],
+      "law_sources": [
+        "Evidence law and administrative procedure require counsel; none approved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "notice time may be manually recorded",
+        "metadata may be absent without defeating evidence"
+      ],
+      "questions": [
+        "האם הקובץ מקורי או צילום מסך?",
+        "מה מקור השעה והמיקום?"
+      ],
+      "avoid": [
+        "claiming manipulation without proof"
+      ],
+      "safe_example": "הקובץ שהתקבל אינו מציג __; אבקש לקבל את התיעוד המקורי או את פרטי המועד והמקור כדי להשוותו לפרטי ההודעה.",
+      "factual_fallback": "state limitation, request original evidence"
+    },
+    {
+      "id": "temporary_or_historical_rule",
+      "title_he": "תחולה של תיקון/הוראת שעה",
+      "applies_to": "resident permits, time-window, transition or temporary provision",
+      "conditions": [
+        "event falls near amendment/effective/expiry date"
+      ],
+      "evidence": [
+        "Gazette publication",
+        "approval/consent",
+        "commencement/expiry order",
+        "event date"
+      ],
+      "law_sources": [
+        "City bylaw amendments; full publication lineage unresolved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "later amendment not yet effective at event date",
+        "temporary clause expired"
+      ],
+      "questions": [
+        "מה תאריך האירוע?",
+        "איזה נוסח ופרסום מצוטטים?"
+      ],
+      "avoid": [
+        "using present consolidation for historical date automatically"
+      ],
+      "safe_example": "האירוע חל ביום __, בסמוך לשינוי נטען. יש לאמת את פרסום התיקון ומועד תחילתו לפני ציטוט ההוראה.",
+      "factual_fallback": "do not assert law until version resolved"
+    },
+    {
+      "id": "fine_amount_or_code_mismatch",
+      "title_he": "קוד/סכום עבירה לבדיקה",
+      "applies_to": "wrong or unclear offense code/amount",
+      "conditions": [
+        "notice code and amount can be compared to enacted schedule"
+      ],
+      "evidence": [
+        "notice original",
+        "valid municipal/national order version",
+        "amendment history"
+      ],
+      "law_sources": [
+        "Municipal fine order/codes not yet retrieved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "amount may reflect later amendment, multiplier or surcharge"
+      ],
+      "questions": [
+        "מה הקוד והסכום המקורי לפני תוספות?",
+        "האם מופיעה דרגת קנס?"
+      ],
+      "avoid": [
+        "inferring code/amount from generic description or old web table"
+      ],
+      "safe_example": "אבקש לבדוק שהקוד __ והסכום המקורי __ תואמים לצו ולנוסח שהיו בתוקף ביום האירוע.",
+      "factual_fallback": "flag unverified, no amount/legal conclusion"
+    },
+    {
+      "id": "wrong_issuer_or_jurisdiction",
+      "title_he": "זהות הרשות/תחום שיפוט",
+      "applies_to": "issuer authority or municipal boundary disputed",
+      "conditions": [
+        "notice issuer and location create a concrete mismatch"
+      ],
+      "evidence": [
+        "notice issuer",
+        "authoritative map/address",
+        "traffic authority records"
+      ],
+      "law_sources": [
+        "Municipalities Ordinance current text unresolved"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "location can lie on boundary or be delegated"
+      ],
+      "questions": [
+        "איזו רשות מופיעה כמנפיקה?",
+        "מה הכתובת המלאה?"
+      ],
+      "avoid": [
+        "assuming city jurisdiction from street name or account address"
+      ],
+      "safe_example": "בהודעה מופיעה רשות __ והמיקום מצוין כ-__. אבקש לבדוק את התאמת מקום האירוע לתחום הסמכות.",
+      "factual_fallback": "request confirmation; no jurisdiction conclusion"
+    },
+    {
+      "id": "accessibility_or_language_comprehension",
+      "title_he": "נגישות המידע/השלט",
+      "applies_to": "concrete issue with sign/language/accessibility comprehension",
+      "conditions": [
+        "specific required information absent/inaccessible to user and legally material"
+      ],
+      "evidence": [
+        "photo, sign wording/language, location, need/access context"
+      ],
+      "law_sources": [
+        "No approved source in this package; requires counsel"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "sign legally standard or language duty may not apply to this location"
+      ],
+      "questions": [
+        "מה בדיוק לא היה נגיש או קריא?",
+        "האם יש צילום בזמן האירוע?"
+      ],
+      "avoid": [
+        "claiming a particular language or accommodation entitlement without authority"
+      ],
+      "safe_example": "אבקש לבדוק אם המידע בתמרור במקום היה קריא ונגיש מכיוון הגישה המתואר בתמונות.",
+      "factual_fallback": "describe the observed obstacle"
+    },
+    {
+      "id": "relief_requested",
+      "title_he": "התאמת הסעד למסלול",
+      "applies_to": "all requests",
+      "conditions": [
+        "notice route and authority identified",
+        "specific relief selected"
+      ],
+      "evidence": [
+        "notice and relevant procedure page"
+      ],
+      "law_sources": [
+        "Current Tel Aviv procedure page; applicable statute pending"
+      ],
+      "judgments": [],
+      "counterarguments": [
+        "cancellation, warning, transfer, trial request and fee refund are different remedies"
+      ],
+      "questions": [
+        "האם מבוקש ביטול, הסבה, בקשה להישפט או החזר?"
+      ],
+      "avoid": [
+        "asking the wrong authority for an unavailable remedy"
+      ],
+      "safe_example": "בהתאם למסלול שאומת בהודעה, אבקש __. אם נדרש הליך אחר, אין להשתמש בטיוטה לפני אימות עם הרשות.",
+      "factual_fallback": "leave route unknown and ask user for notice"
+    }
+  ],
+  "count": 42,
+  "note": "Forty-two issue areas are included as a research taxonomy, not legally validated defenses. Legal source list is unapproved. Cases or policy documents are used only in their labeled weight/category."
+}

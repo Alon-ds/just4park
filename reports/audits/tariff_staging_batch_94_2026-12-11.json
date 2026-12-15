@@ -1,0 +1,1101 @@
+{
+  "schema": "tariff_import_staging_batch_v1",
+  "batch_id": "0db00a32a61e644d8b565f607b0c3cfd",
+  "source_path": "/Users/alon/Downloads/just4park_tariff_review_94(2).json",
+  "source_sha256": "d896e997bb78d903bb95becf7c23b0323832d8c1c0967ef8fff70037b6931958",
+  "record_count": 44,
+  "apply_allowed": false,
+  "target": "staging only; no database writes",
+  "records": [
+    {
+      "lot_id": "tlv_2000",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2000\",\"name\":\"שלונסקי\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "a05f4c64a3c229cfde4bd193f2a0fea36742c17889b8b2782b17742331377663"
+    },
+    {
+      "lot_id": "tlv_2002",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.\",\"lot_id\":\"tlv_2002\",\"name\":\"רפידים\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.",
+      "source_fingerprint": "fe567ddd6e7e10bad863432a46a1f649f2ddf012ecc8de64f3ca1aece085f2be"
+    },
+    {
+      "lot_id": "tlv_2003",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2003\",\"name\":\"צבי נישרי\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "cea8aa02e73c91fe257e5e7792efd10cbb116f1b82276474945fc9442af69139"
+    },
+    {
+      "lot_id": "tlv_2004",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2004\",\"name\":\"פליטי הספר\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "50b35aa19cd5a5335300ee35be8506b46fc38e0a104ddbbe615cd1cef434a925"
+    },
+    {
+      "lot_id": "tlv_2005",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2005\",\"name\":\"עיר שמש\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "1a79f15624762da8cfe738105fee6fbe2db8ece75535f99180c80b5494f01772"
+    },
+    {
+      "lot_id": "tlv_2007",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2007\",\"name\":\"ספיר\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "7fee85345c6b3897b7ad7dc0414cdc90faaaee951d3c7fb0c829fe86f5243935"
+    },
+    {
+      "lot_id": "tlv_2008",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2008\",\"name\":\"סלודור\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "cf03d6e1920309d8e7dc3b1c4e9cc443f321ea55a7450be7b1eb9c574eeb4738"
+    },
+    {
+      "lot_id": "tlv_2010",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2010\",\"name\":\"מכללת יפו\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "1c21fdb2ae92e04ab1a0a10f21923459b636ef1825df752af0e3091a8e674b45"
+    },
+    {
+      "lot_id": "tlv_2011",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.\",\"lot_id\":\"tlv_2011\",\"name\":\"מכללה למינהל ומכללת לוינסקי 1\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.",
+      "source_fingerprint": "41a18cbdeeb3fc96c7a5111b6c7b287742265c09aacf00c67d241b325d4970ed"
+    },
+    {
+      "lot_id": "tlv_2012",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2012\",\"name\":\"מי ומי\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "99171398dd9012a2ce595379c3704debd48b8a228cd0523539c270e2094136e2"
+    },
+    {
+      "lot_id": "tlv_2013",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2013\",\"name\":\"מטודלה\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "5f86124b147343281e5366fbc87cd66b5a22eb2a0fcba5d043c243466b96ae9e"
+    },
+    {
+      "lot_id": "tlv_2014",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2014\",\"name\":\"מבצע קדש\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "559b2fa4e404cb61ca4866c263517026821bcd76e0da31f38d19a0e31c01f800"
+    },
+    {
+      "lot_id": "tlv_2016",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2016\",\"name\":\"יד אבנר\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "37e943360c376bb6088c45e00c39b7815ef539432940cd0ea3313e4d2ecd3ad2"
+    },
+    {
+      "lot_id": "tlv_2017",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2017\",\"name\":\"טירת צבי\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "d1bcc4c0215ca7805a81d46e80b2a88a015fcb6392b83dbc0eca9c5c498f07fc"
+    },
+    {
+      "lot_id": "tlv_2018",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2018\",\"name\":\"טאגור\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "cf37a13bfbc8f0181905e2a6fbac5b25b9a23bb5cca4b42661b4cf136d19b4c2"
+    },
+    {
+      "lot_id": "tlv_202",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_202\",\"name\":\"אחימאיר\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "43dfff64ccb9e925310e6b85eeb515d0120bc6faa297614414618c8c9d0268e8"
+    },
+    {
+      "lot_id": "tlv_2020",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2020\",\"name\":\"וולפסון 2\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "ff8d191cb156ce041fc0af76217b3909a9b69f4caf23d9869dfe8372c7c1ceb7"
+    },
+    {
+      "lot_id": "tlv_2021",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2021\",\"name\":\"הרב קוק\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "2b0ff1e444b3f712cb91ca76cc55b99c58cb66cdfc52b284e4e71ca8559c3dba"
+    },
+    {
+      "lot_id": "tlv_2022",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2022\",\"name\":\"המערכה\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "5372317430bd293849e6074572abc099956f771d3047312c2b5a41d7ee305234"
+    },
+    {
+      "lot_id": "tlv_2024",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2024\",\"name\":\"הבעש״ט\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "7d7f0271f5af45f319b684452ac7d835293685682a56193d7a746a0582f23e81"
+    },
+    {
+      "lot_id": "tlv_2025",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2025\",\"name\":\"גלי צה״ל\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "3ba58ad1aa0d0010b81b4f66bee2bea6ff102ec38f6a05fef3424e450db5c3ff"
+    },
+    {
+      "lot_id": "tlv_2026",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2026\",\"name\":\"ברזני\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "dc23de11e79bf5095fb2967d2e00b3a91b9c0e13dd0cb26b6b4abb5ffda32522"
+    },
+    {
+      "lot_id": "tlv_2028",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.\",\"lot_id\":\"tlv_2028\",\"name\":\"בן יוסף 2\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.",
+      "source_fingerprint": "030f0617e99f441abf2ad0bbd222710a4466e90542052ea5506bf52ef17d2f47"
+    },
+    {
+      "lot_id": "tlv_2029",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2029\",\"name\":\"בית צורי\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "2bdeecb3fb13a2f41a3665cf4300d9625b70f6f49763557398210e34771a9ac9"
+    },
+    {
+      "lot_id": "tlv_2030",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2030\",\"name\":\"בית החייל\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "f0370b1dca456eed655fadb1894b44967a5897560a36cca7194e13164c7a99eb"
+    },
+    {
+      "lot_id": "tlv_2033",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.\",\"lot_id\":\"tlv_2033\",\"name\":\"אבולעפיה\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.",
+      "source_fingerprint": "f4a9b430d2f9eb97fbef20e5b97268fd986c22ba0eee07703e674528ed8a8be4"
+    },
+    {
+      "lot_id": "tlv_2034",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2034\",\"name\":\"מכללה למינהל ומכללת לוינסקי 2\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "97f8156605837fd5ecd3a6db8521b305e3531a43dedeae3ae18068ca0f1d1599"
+    },
+    {
+      "lot_id": "tlv_2035",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.\",\"lot_id\":\"tlv_2035\",\"name\":\"מכללה למינהל ומכללת לוינסקי 3\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7.",
+      "source_fingerprint": "6b79bf36a8622bb885f170c62eb5ea34fdd80190aad11f4986d44cc91d369756"
+    },
+    {
+      "lot_id": "tlv_2036",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"explicit_free\",\"billing_window\":null,\"cohort\":\"gis_free_29\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"0 ₪ (כפוף לשילוט)\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":0,\"friday_tariff\":null,\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"ללא תשלום; ייתכנו שינויים לפי השילוט\",\"grace_minutes\":null,\"limitations\":\" מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.\",\"lot_id\":\"tlv_2036\",\"name\":\"אלוף\",\"night_flat_agorot\":null,\"night_tariff\":null,\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"stage_free_rule_with_signage_limitation\",\"resident_discount_percent\":null,\"review_status\":\"GIS_EXPLICIT_FREE\",\"saturday_tariff\":null,\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "free_parking",
+          "source_components": [
+            "tariff_day_text"
+          ]
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "gis_free_29",
+      "review_status": "GIS_EXPLICIT_FREE",
+      "limitations": " מקור עירוני מציין במפורש ללא תשלום; שילוט בפועל קובע. שעות וזכאות לא פורסמו. אין להניח זמינות 24/7. קיימת גם אי-ודאות בזיהוי alias; לא למזג.",
+      "source_fingerprint": "6514c56d28e3ad141566b8b107c9c44c93b45a7e0b94a866cc1f9b93ade7dbc9"
+    },
+    {
+      "lot_id": "tlv_1110",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.namal.co.il/wp-content/uploads/2025/12/%D7%AA%D7%A2%D7%A8%D7%99%D7%A4%D7%95%D7%9F-%D7%A0%D7%9E%D7%9C-1.12.25-716x1024.jpg",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_duration\",\"billing_window\":\"יום 05:00–20:00; לילה 20:00–05:00\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":6000,\"day_hourly_agorot\":1600,\"day_tariff\":\"16 ₪/שעה בימי חול; 05:00–20:00\",\"eligible_tariff\":null,\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"סיווג סוף שבוע לפי שילוט\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS: 15 ₪ חד פעמי ללא תוקף\",\"grace_minutes\":15,\"limitations\":\"שלט מפעיל החל 1.12.2025; כניסה בשעתי מחויבת בשעתי ביציאה. תקנון אוסר חניית לילה כהגדרתה: נוכחות ב-05:00 לאחר יותר מ-4 שעות; מעל 24 שעות אסור. יש לאמת התאמת ID לשלט ולוודא ימי סוף שבוע.\",\"lot_id\":\"tlv_1110\",\"name\":\"נמל תל אביב\",\"night_flat_agorot\":3000,\"night_tariff\":\"30 ₪ כניסה, 20:00–05:00\",\"observed_date\":\"2026-12-11\",\"operator\":\"אוצר מפעלי ים\",\"proposed_action\":\"hold_until_identity_and_rule_validation\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_IDENTITY_REVIEW\",\"saturday_tariff\":\"20 ₪/שעה בסוף שבוע/חג; 05:00–20:00\",\"source_url\":\"https://www.namal.co.il/wp-content/uploads/2025/12/%D7%AA%D7%A2%D7%A8%D7%99%D7%A4%D7%95%D7%9F-%D7%A0%D7%9E%D7%9C-1.12.25-716x1024.jpg\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":7500,\"weekend_hourly_agorot\":2000}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 1600,
+          "window_text": "יום 05:00–20:00; לילה 20:00–05:00"
+        },
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3000,
+          "valid_minutes": 1440,
+          "window_text": "30 ₪ כניסה, 20:00–05:00"
+        },
+        {
+          "type": "daily_maximum",
+          "amount_agorot": 6000,
+          "window_text": "יום 05:00–20:00; לילה 20:00–05:00"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_IDENTITY_REVIEW",
+      "limitations": "שלט מפעיל החל 1.12.2025; כניסה בשעתי מחויבת בשעתי ביציאה. תקנון אוסר חניית לילה כהגדרתה: נוכחות ב-05:00 לאחר יותר מ-4 שעות; מעל 24 שעות אסור. יש לאמת התאמת ID לשלט ולוודא ימי סוף שבוע.",
+      "source_fingerprint": "70cfd65ecafb859fadc044bb60a051da3613d6b1ea3911e25dc1accf7e5f983f"
+    },
+    {
+      "lot_id": "tlv_17",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=2",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_minutes\",\"billing_window\":\"24/7\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":2400,\"day_tariff\":\"24 ₪/שעה\",\"eligible_tariff\":\"12 ₪/שעה לתושב זכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"24 ₪/שעה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS: נסגר לבניית חניון חדש\",\"grace_minutes\":15,\"limitations\":\"GIS מכיל הערת סגירה מ-2019; דף המפעיל מתאר חניון פתוח בכתובת בוגרשוב 14. לאמת מזהה ומצב לפני הפעלה.\",\"lot_id\":\"tlv_17\",\"name\":\"בוגרשוב\",\"night_flat_agorot\":null,\"night_tariff\":\"24 ₪/שעה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"stage_tariff_verify_identity_and_open_status\",\"resident_discount_percent\":50,\"review_status\":\"OPERATOR_STATUS_CONFLICT\",\"saturday_tariff\":\"24 ₪/שעה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=2\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 2400,
+          "window_text": "24/7"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_STATUS_CONFLICT",
+      "limitations": "GIS מכיל הערת סגירה מ-2019; דף המפעיל מתאר חניון פתוח בכתובת בוגרשוב 14. לאמת מזהה ומצב לפני הפעלה.",
+      "source_fingerprint": "2ec992e67440578d66d17d15eab1d5d1598733c409a9d05ff6e410b6a7ba3e91"
+    },
+    {
+      "lot_id": "tlv_171",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"fixed_window_entry\",\"billing_window\":\"07:00–07:00 למחרת א–ש\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"30 ₪ חד פעמי\",\"eligible_tariff\":\"15 ₪ לתושב זכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":3000,\"friday_tariff\":\"30 ₪\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"30 ₪ חד פעמי, 50% הנחת תושב\",\"grace_minutes\":15,\"limitations\":\"מקור GIS בלבד; לא אותר דף מפעיל תואם עדכני. סכום ותוקף מועמדים בלבד.\",\"lot_id\":\"tlv_171\",\"name\":\"הנדסה\",\"night_flat_agorot\":null,\"night_tariff\":\"30 ₪ בחלון יומי\",\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"hold_operator_confirmation\",\"resident_discount_percent\":50,\"review_status\":\"GIS_ONLY\",\"saturday_tariff\":\"30 ₪\",\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3000,
+          "valid_minutes": 1440,
+          "window_text": "07:00–07:00 למחרת א–ש"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "GIS_ONLY",
+      "limitations": "מקור GIS בלבד; לא אותר דף מפעיל תואם עדכני. סכום ותוקף מועמדים בלבד.",
+      "source_fingerprint": "0299ce7a46e361964fc59be33e85525a44e95a7a4a4b5162b0f44b98af69f8e0"
+    },
+    {
+      "lot_id": "tlv_18",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=48",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_minutes\",\"billing_window\":\"07:00–07:00 למחרת; פעילות 24/7\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":5200,\"day_hourly_agorot\":2000,\"day_tariff\":\"20 ₪/שעה\",\"eligible_tariff\":\"6.5 ₪/שעה לסטודנט/תושב בעל תו אזורי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"20 ₪/שעה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"20 ₪/שעה; תקרה 52 ₪\",\"grace_minutes\":null,\"limitations\":\"הנחת זכאי עד 96 שעות רצופות; אחר כך מחיר מלא. אין להחיל תקרת זכאי שלא פורסמה בנפרד.\",\"lot_id\":\"tlv_18\",\"name\":\"מירשם\",\"night_flat_agorot\":null,\"night_tariff\":\"20 ₪/שעה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"20 ₪/שעה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=48\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 2000,
+          "window_text": "07:00–07:00 למחרת; פעילות 24/7"
+        },
+        {
+          "type": "daily_maximum",
+          "amount_agorot": 5200,
+          "window_text": "07:00–07:00 למחרת; פעילות 24/7"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "הנחת זכאי עד 96 שעות רצופות; אחר כך מחיר מלא. אין להחיל תקרת זכאי שלא פורסמה בנפרד.",
+      "source_fingerprint": "8c0718d9b8da9640602ecfcfb8e4fedd79627378b87021489e627ab501a01040"
+    },
+    {
+      "lot_id": "tlv_19",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=140",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_minutes_and_flat\",\"billing_window\":\"א–ה 07:00–21:00; ו/ערב חג 07:00–16:00\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":2400,\"day_tariff\":\"24 ₪/שעה א–ה 07:00–21:00\",\"eligible_tariff\":\"75% הנחה לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"24 ₪/שעה 07:00–16:00; 36 ₪ מ-16:00\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS ישן: 20 ₪/שעה, 30 ₪ לילה, מעבר 19:00\",\"grace_minutes\":15,\"limitations\":\"כניסה בשעתי מחויבת בשעתי ביציאה; תעריף לילה אינו תקרה יומית. שבת וחג 07:00–07:00.\",\"lot_id\":\"tlv_19\",\"name\":\"סוללים\",\"night_flat_agorot\":3600,\"night_tariff\":\"36 ₪ חד פעמי א–ה 21:00–07:00\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":75,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"36 ₪ 07:00–07:00 למחרת\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=140\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 2400,
+          "window_text": "א–ה 07:00–21:00; ו/ערב חג 07:00–16:00"
+        },
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "36 ₪ חד פעמי א–ה 21:00–07:00"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "כניסה בשעתי מחויבת בשעתי ביציאה; תעריף לילה אינו תקרה יומית. שבת וחג 07:00–07:00.",
+      "source_fingerprint": "650fd20d7346fc598c300d3403beccfc6be6b93f9091922be8f6d341af30a84f"
+    },
+    {
+      "lot_id": "tlv_196",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=129",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"fixed_window_entry\",\"billing_window\":\"06:00–06:00 למחרת\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"36 ₪ חד פעמי\",\"eligible_tariff\":\"9 ₪ לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":3600,\"friday_tariff\":\"36 ₪ מחוץ להגבלת גישה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS ישן: 20 ₪ חד פעמי\",\"grace_minutes\":15,\"limitations\":\"שישי 07:00–15:00 החניון כולו למתפללים בלבד; מועדים ואירועים עשויים לשנות פעילות.\",\"lot_id\":\"tlv_196\",\"name\":\"גן הכובשים 2 – מערב\",\"night_flat_agorot\":null,\"night_tariff\":\"36 ₪ בחלון יומי\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":75,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"36 ₪ בחלון יומי\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=129\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "06:00–06:00 למחרת"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "שישי 07:00–15:00 החניון כולו למתפללים בלבד; מועדים ואירועים עשויים לשנות פעילות.",
+      "source_fingerprint": "e73dbe286b23c3456199e1e90c705af35b059edb036b38a349d558e9c428d7d0"
+    },
+    {
+      "lot_id": "tlv_20",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=50",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_minutes\",\"billing_window\":\"07:00–07:00 למחרת; פעילות 24/7\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":4400,\"day_hourly_agorot\":2000,\"day_tariff\":\"20 ₪/שעה\",\"eligible_tariff\":\"6.5 ₪/שעה לסטודנט/תושב בעל תו אזורי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"20 ₪/שעה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"20 ₪/שעה; תקרה 44 ₪\",\"grace_minutes\":null,\"limitations\":\"הנחת זכאי עד 96 שעות רצופות; אחר כך מחיר מלא. אין להמציא תקרת זכאי.\",\"lot_id\":\"tlv_20\",\"name\":\"מדעי החברה\",\"night_flat_agorot\":null,\"night_tariff\":\"20 ₪/שעה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"20 ₪/שעה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=50\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 2000,
+          "window_text": "07:00–07:00 למחרת; פעילות 24/7"
+        },
+        {
+          "type": "daily_maximum",
+          "amount_agorot": 4400,
+          "window_text": "07:00–07:00 למחרת; פעילות 24/7"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "הנחת זכאי עד 96 שעות רצופות; אחר כך מחיר מלא. אין להמציא תקרת זכאי.",
+      "source_fingerprint": "4411e98e31ee720f316acb20a227f82b6e63a342740db437b889a312f9bc6c8e"
+    },
+    {
+      "lot_id": "tlv_2006",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":300,\"billing_unit\":\"first_hour_then_15min_and_flat\",\"billing_window\":\"שעת התחלת יום ותוקף לילה לא פורסמו\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"12 ₪ לשעה ראשונה, 3 ₪ לכל רבע שעה נוסף\",\"eligible_tariff\":\"75% הנחה לזכאי\",\"first_hour_agorot\":1200,\"flat_entry_agorot\":null,\"friday_tariff\":\"20 ₪ חד פעמי\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"12 ₪ שעה ראשונה, 3 ₪/15 דקות נוספות, 20 ₪ מ-16:00 ובו–ש\",\"grace_minutes\":null,\"limitations\":\"אין דף מפעיל תואם שאומת. לא להניח סוף חלון או להפעיל fallback על חלון חסר.\",\"lot_id\":\"tlv_2006\",\"name\":\"עין יעקב\",\"night_flat_agorot\":2000,\"night_tariff\":\"20 ₪ חד פעמי מ-16:00\",\"observed_date\":\"2026-12-11\",\"operator\":null,\"proposed_action\":\"hold_missing_windows\",\"resident_discount_percent\":75,\"review_status\":\"GIS_INCOMPLETE\",\"saturday_tariff\":\"20 ₪ חד פעמי\",\"source_url\":\"https://gisn.tel-aviv.gov.il/GisOpenData/service.asmx/GetLayer?layerCode=970&layerWhere=&projection=&xmax=&xmin=&ymax=&ymin=\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "first_hour_increment",
+          "first_hour_agorot": 1200,
+          "increment_minutes": 15,
+          "increment_agorot": 300,
+          "window_text": "שעת התחלת יום ותוקף לילה לא פורסמו"
+        },
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 2000,
+          "valid_minutes": 1440,
+          "window_text": "20 ₪ חד פעמי מ-16:00"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "GIS_INCOMPLETE",
+      "limitations": "אין דף מפעיל תואם שאומת. לא להניח סוף חלון או להפעיל fallback על חלון חסר.",
+      "source_fingerprint": "64a45eb6e27c62189e31a0c23c020e27f20e96ae8b4bb6457e28123d64b51eae"
+    },
+    {
+      "lot_id": "tlv_25",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=37",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"rolling_24h_entry\",\"billing_window\":\"24 שעות מרגע כניסה\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"36 ₪ כניסה\",\"eligible_tariff\":\"9 ₪ לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":3600,\"friday_tariff\":\"36 ₪ כניסה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS ישן: 24 ₪ בחלון 07:00–07:00\",\"grace_minutes\":15,\"limitations\":\"מחיר כניסה ל-24 שעות, לא תקרה יומית כללית.\",\"lot_id\":\"tlv_25\",\"name\":\"סינרמה\",\"night_flat_agorot\":null,\"night_tariff\":\"36 ₪ כניסה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":75,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"36 ₪ כניסה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=37\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "24 שעות מרגע כניסה"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "מחיר כניסה ל-24 שעות, לא תקרה יומית כללית.",
+      "source_fingerprint": "361f6d4d8fb4314345c48981fa4eb6ea67a39e5c2dadf09e8d92a8516ecb0685"
+    },
+    {
+      "lot_id": "tlv_39",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=53",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"fixed_window_entry\",\"billing_window\":\"07:00–07:00 למחרת\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"44 ₪ חד פעמי\",\"eligible_tariff\":\"19 ₪ לסטודנט/תושב בעל תו אזורי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":4400,\"friday_tariff\":\"44 ₪\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"44 ₪; זכאי 19 ₪\",\"grace_minutes\":null,\"limitations\":\"הנחת זכאי עד 96 שעות; אין להניח חיוב עבור חציית חלון ללא מקור.\",\"lot_id\":\"tlv_39\",\"name\":\"רפואת שיניים\",\"night_flat_agorot\":null,\"night_tariff\":\"44 ₪ בחלון יומי\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"44 ₪\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=53\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 4400,
+          "valid_minutes": 1440,
+          "window_text": "07:00–07:00 למחרת"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "הנחת זכאי עד 96 שעות; אין להניח חיוב עבור חציית חלון ללא מקור.",
+      "source_fingerprint": "72867d1639a045fedbe2276d12d0ea4876be64929c85d54b0322326eaca2675a"
+    },
+    {
+      "lot_id": "tlv_44",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=12",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"rolling_24h_entry\",\"billing_window\":\"24 שעות מרגע כניסה\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"36 ₪ כניסה\",\"eligible_tariff\":\"9 ₪ לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":3600,\"friday_tariff\":\"36 ₪ כניסה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS: נסגר לטובת עבודות רכבת קלה\",\"grace_minutes\":15,\"limitations\":\"GIS מכיל הערת סגירה עקב רכבת קלה, אך דף מפעיל תואם כתובת 2370 מס׳ 3 מציין פעילות 24/7. לא לשנות סטטוס אוטומטית.\",\"lot_id\":\"tlv_44\",\"name\":\"גלי גיל\",\"night_flat_agorot\":null,\"night_tariff\":\"36 ₪ כניסה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"stage_tariff_verify_open_status\",\"resident_discount_percent\":75,\"review_status\":\"OPERATOR_STATUS_CONFLICT\",\"saturday_tariff\":\"36 ₪ כניסה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=12\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "24 שעות מרגע כניסה"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_STATUS_CONFLICT",
+      "limitations": "GIS מכיל הערת סגירה עקב רכבת קלה, אך דף מפעיל תואם כתובת 2370 מס׳ 3 מציין פעילות 24/7. לא לשנות סטטוס אוטומטית.",
+      "source_fingerprint": "4fc13ad4ea5e67ee273503636e7cb98b461da81420485c2851b56368778e2ec8"
+    },
+    {
+      "lot_id": "tlv_47",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=32",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"rolling_24h_entry\",\"billing_window\":\"24 שעות מרגע כניסה\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"36 ₪ כניסה\",\"eligible_tariff\":\"9 ₪ לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":3600,\"friday_tariff\":\"36 ₪ כניסה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"GIS ישן: 24 ₪ חד פעמי\",\"grace_minutes\":15,\"limitations\":\"מחיר ל-24 שעות מרגע כניסה.\",\"lot_id\":\"tlv_47\",\"name\":\"מרכזים\",\"night_flat_agorot\":null,\"night_tariff\":\"36 ₪ כניסה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":75,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"36 ₪ כניסה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=32\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "24 שעות מרגע כניסה"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "מחיר ל-24 שעות מרגע כניסה.",
+      "source_fingerprint": "b145af6b27b955071dab41613da8e76f0f67e01212c4cc6577274a940b61f4e9"
+    },
+    {
+      "lot_id": "tlv_67",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=96",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"rolling_24h_entry\",\"billing_window\":\"24 שעות מרגע כניסה\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"49 ₪ כניסה\",\"eligible_tariff\":\"22 ₪ לסטודנט/תושב בעל תו אזורי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":4900,\"friday_tariff\":\"49 ₪ כניסה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"49 ₪; זכאי 22 ₪\",\"grace_minutes\":null,\"limitations\":\"הנחת זכאי עד 96 שעות.\",\"lot_id\":\"tlv_67\",\"name\":\"כלכלה\",\"night_flat_agorot\":null,\"night_tariff\":\"49 ₪ כניסה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"49 ₪ כניסה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=96\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 4900,
+          "valid_minutes": 1440,
+          "window_text": "24 שעות מרגע כניסה"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "הנחת זכאי עד 96 שעות.",
+      "source_fingerprint": "d07848cadd5ccfda69d91212fa5bd4e92199908bfac248bd7c7b3faac5851e4f"
+    },
+    {
+      "lot_id": "tlv_72",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=108",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"rolling_24h_entry\",\"billing_window\":\"24 שעות מרגע כניסה\",\"cohort\":\"missing_19\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":null,\"day_tariff\":\"49 ₪ כניסה\",\"eligible_tariff\":\"22 ₪ לסטודנט/תושב בעל תו אזורי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":4900,\"friday_tariff\":\"49 ₪ כניסה\",\"gemini_reference\":\"https://share.gemini.google/jfH4KYgpYkcL\",\"gis_tariff_summary\":\"49 ₪; זכאי 22 ₪\",\"grace_minutes\":null,\"limitations\":\"הנחת זכאי עד 96 שעות.\",\"lot_id\":\"tlv_72\",\"name\":\"סוציאלית (מעונות)\",\"night_flat_agorot\":null,\"night_tariff\":\"49 ₪ כניסה\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"review_in_isolated_database\",\"resident_discount_percent\":null,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"49 ₪ כניסה\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=108\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 4900,
+          "valid_minutes": 1440,
+          "window_text": "24 שעות מרגע כניסה"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "missing_19",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "הנחת זכאי עד 96 שעות.",
+      "source_fingerprint": "ef384462ec5ff7a12d12f09b7377e94fe427bbe3d62c5482f0bdf5696b9711b7"
+    },
+    {
+      "lot_id": "tlv_11",
+      "operator_id": null,
+      "source_name": "GIS tariff review candidate",
+      "source_url": "https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=45",
+      "effective_from": null,
+      "effective_until": null,
+      "verification_status": "unverified",
+      "verified_at": null,
+      "raw_source_text": "{\"additional_15_min_agorot\":null,\"billing_unit\":\"actual_minutes_and_flat\",\"billing_window\":\"א–ו 07:00–19:00; שבת/חג חלון 07:00–07:00\",\"cohort\":\"existing_priority_update\",\"daily_cap_agorot\":null,\"day_hourly_agorot\":2400,\"day_tariff\":\"24 ₪/שעה א–ו 07:00–19:00\",\"eligible_tariff\":\"50% הנחה לזכאי\",\"first_hour_agorot\":null,\"flat_entry_agorot\":null,\"friday_tariff\":\"כמו יום חול: 24 ₪/שעה עד 19:00; לילה 36 ₪\",\"gemini_reference\":null,\"gis_tariff_summary\":\"GIS ישן: 16 ₪ שעה ראשונה, 4 ₪/רבע שעה, לילה 24 ₪; 75% הנחה\",\"grace_minutes\":15,\"limitations\":\"כלל מפורש: כניסה בשעתי מחויבת בשעתי ביציאה. לשמור רגרסיות 16/24 ₪ כ-fixture היסטורי בלבד. לא להחיל את ההנחה על מי שאינו זכאי.\",\"lot_id\":\"tlv_11\",\"name\":\"תל-נורדאו\",\"night_flat_agorot\":3600,\"night_tariff\":\"36 ₪ חד פעמי א–ו 19:00–07:00\",\"observed_date\":\"2026-12-11\",\"operator\":\"אחוזות החוף\",\"proposed_action\":\"stage_new_version_preserve_historical_regressions\",\"resident_discount_percent\":50,\"review_status\":\"OPERATOR_RULE\",\"saturday_tariff\":\"36 ₪ 07:00–07:00 למחרת\",\"source_url\":\"https://www.ahuzot.co.il/Parking/ParkingDetails/?ID=45\",\"verification_status\":\"unverified\",\"weekend_cap_agorot\":null,\"weekend_hourly_agorot\":null}",
+      "rules": [
+        {
+          "type": "hourly_actual_minutes",
+          "hourly_agorot": 2400,
+          "window_text": "א–ו 07:00–19:00; שבת/חג חלון 07:00–07:00"
+        },
+        {
+          "type": "fixed_entry",
+          "amount_agorot": 3600,
+          "valid_minutes": 1440,
+          "window_text": "36 ₪ חד פעמי א–ו 19:00–07:00"
+        }
+      ],
+      "discount_conditions": [],
+      "review_cohort": "existing_priority_update",
+      "review_status": "OPERATOR_RULE",
+      "limitations": "כלל מפורש: כניסה בשעתי מחויבת בשעתי ביציאה. לשמור רגרסיות 16/24 ₪ כ-fixture היסטורי בלבד. לא להחיל את ההנחה על מי שאינו זכאי.",
+      "source_fingerprint": "df8c9131c364c04f367621ca71848389ae674513c41032e2c42a2db40022dcde"
+    }
+  ]
+}

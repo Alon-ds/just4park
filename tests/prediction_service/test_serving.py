@@ -23,6 +23,56 @@ def test_disabled_mode_returns_no_probability(monkeypatch) -> None:
     assert result.model_version is None
 
 
+def test_experimental_v1_preview_abstains_when_temporal_dependence_is_unidentified(
+    monkeypatch,
+) -> None:
+    from services.prediction_service.v1 import HistoricalParkingModel, Observation
+
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    observations = tuple(
+        Observation(
+            "lot",
+            datetime(2026, 11, day, 8, 10, tzinfo=UTC),
+            datetime(2026, 11, day, 8, 10, tzinfo=UTC),
+            "AVAILABLE",
+            True,
+        )
+        for day in (28, 4, 11, 18, 25)
+    )
+    model = HistoricalParkingModel(observations, "a" * 64, "1.0.0")
+    request = PredictionRequest(
+        "lot",
+        issue,
+        issue + timedelta(minutes=27),
+        current_status="FULL",
+        current_source="live",
+        current_observed_at=issue - timedelta(days=1),
+        current_fetched_at=issue - timedelta(minutes=2),
+    )
+    result = predict_availability_batch([request], experimental_v1_model=model)["lot"]
+    assert result.status == "experimental_unavailable"
+    assert result.model_horizon_minutes == 30
+    assert result.target_arrival_time == issue + timedelta(minutes=27)
+    assert result.probability_available is None
+    assert "dependence" in (result.unavailable_reason or "")
+    assert result.validated_for_production is False
+
+
+def test_experimental_v1_fails_closed_outside_dev(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "ENV", "prod")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+    result = predict_availability_batch(
+        [PredictionRequest("lot", issue, issue + timedelta(minutes=30))]
+    )["lot"]
+    assert result.status == "disabled"
+    assert result.probability_available is None
+
+
 def test_synthetic_demo_is_labeled_and_never_validated(monkeypatch) -> None:
     monkeypatch.setattr(settings, "ENV", "dev")
     monkeypatch.setattr(settings, "PREDICTION_MODE", "synthetic_demo")
@@ -143,6 +193,27 @@ def test_validated_model_is_served_only_after_release_gate(monkeypatch) -> None:
     assert served.model_version == "calibrated-v1"
 
 
+def test_identical_model_inputs_are_inferred_once_per_batch(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "validated_real")
+    monkeypatch.setattr(settings, "PREDICTION_RELEASE_GATE_PASSED", True)
+    issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
+    request = PredictionRequest("lot", issue, issue + timedelta(minutes=60))
+    calls = 0
+
+    def predict(_request: PredictionRequest) -> float:
+        nonlocal calls
+        calls += 1
+        return 0.73
+
+    result = predict_availability_batch(
+        [request, request], validated_models={60: ("calibrated-v1", predict)}
+    )
+
+    assert calls == 1
+    assert result["lot"].status == "validated_real"
+    assert result["lot"].probability_available == 0.73
+
+
 @pytest.mark.parametrize(
     "invalid_probability", [True, None, "0.8", float("nan"), float("inf"), -0.01, 1.01]
 )
@@ -173,7 +244,7 @@ def test_shadow_mode_never_returns_user_facing_probability(monkeypatch) -> None:
     assert result.probability_available is None
 
 
-def test_shadow_persistence_uses_real_occupancy_but_not_synthetic(monkeypatch) -> None:
+def test_shadow_persistence_baseline_does_not_emit_future_probability(monkeypatch) -> None:
     monkeypatch.setattr(settings, "PREDICTION_MODE", "shadow")
     issue = datetime(2026, 12, 6, 12, tzinfo=UTC)
     real = PredictionRequest(
@@ -196,11 +267,12 @@ def test_shadow_persistence_uses_real_occupancy_but_not_synthetic(monkeypatch) -
 
     results = predict_availability_batch([real, sample])
 
-    assert results["real-lot"].probability_available == 1.0
+    assert results["real-lot"].probability_available is None
+    assert results["real-lot"].status == "shadow_unavailable"
     assert results["real-lot"].model_version == "persistence-baseline-v1"
-    assert results["real-lot"].source == "real_occupancy_persistence"
+    assert results["real-lot"].source == "shadow"
     assert results["sample-lot"].probability_available is None
-    assert results["sample-lot"].model_version is None
+    assert results["sample-lot"].model_version == "persistence-baseline-v1"
 
 
 def test_readiness_diagnostics_are_sanitized_and_fail_closed() -> None:
@@ -239,11 +311,12 @@ def test_per_horizon_metrics_ignore_synthetic_and_compute_proper_scores() -> Non
 
     results = evaluate_horizon_rows(rows)
 
-    first = results[0]
+    first = next(item for item in results if item["model_horizon_minutes"] == 15)
     assert first["sample_count"] == 2
     assert first["brier_score"] == pytest.approx(0.1)
     assert first["log_loss"] is not None
     assert first["pr_auc"] == 1.0
     assert first["false_availability_rate"] == 0.0
-    assert results[1]["sample_count"] == 0
-    assert results[1]["brier_score"] is None
+    thirty_minute = next(item for item in results if item["model_horizon_minutes"] == 30)
+    assert thirty_minute["sample_count"] == 0
+    assert thirty_minute["brier_score"] is None

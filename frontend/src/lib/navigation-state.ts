@@ -30,7 +30,18 @@ interface BackendErrorBody {
 
 export function classifyNavigationError(err: unknown): NavigationStatus {
   const axErr = err as AxiosError<BackendErrorBody> | undefined;
-  const code = axErr?.response?.data?.error?.code;
+  const error = axErr?.response?.data?.error;
+  const code = error?.code;
+  const details = error?.details && typeof error.details === "object"
+    ? error.details as Record<string, unknown>
+    : null;
+  const diagnostic = details?.diagnostic_code;
+  if (
+    diagnostic === "AWS_CREDENTIALS_MISSING" || diagnostic === "AWS_CREDENTIALS_EXPIRED"
+    || diagnostic === "AWS_CREDENTIALS_INVALID" || diagnostic === "AWS_ACCESS_DENIED"
+  ) return "authentication_failure";
+  if (diagnostic === "AWS_PROVIDER_TIMEOUT") return "provider_timeout";
+  if (diagnostic === "AWS_INVALID_REQUEST" || diagnostic === "AWS_INVALID_RESPONSE") return "invalid_input";
   if (code === "ROUTES_BUDGET_EXHAUSTED") return "budget_exhausted";
   if (code === "ROUTES_RATE_LIMITED") return "rate_limited";
   if (code === "ROUTES_DISABLED") return "provider_unavailable";
@@ -68,7 +79,11 @@ export function etaRequestKey(
   return `${origin.lat},${origin.lon}|${dest.lat},${dest.lon}|${departureLocal}`;
 }
 
-type InflightEntry = { promise: Promise<NavigationResult>; aborted: boolean };
+export type InflightEntry = {
+  promise: Promise<NavigationResult>;
+  controller: AbortController;
+  aborted: boolean;
+};
 
 const inflight = new Map<string, InflightEntry>();
 
@@ -78,6 +93,14 @@ export function getInflight(key: string): InflightEntry | undefined {
 
 export function setInflight(key: string, entry: InflightEntry): void {
   inflight.set(key, entry);
+}
+
+export function abortInflight(key: string): void {
+  const entry = inflight.get(key);
+  if (!entry) return;
+  entry.aborted = true;
+  entry.controller.abort();
+  if (inflight.get(key) === entry) inflight.delete(key);
 }
 
 export function removeInflight(key: string, entry: InflightEntry): void {

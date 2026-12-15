@@ -1,0 +1,92 @@
+"""Read-only bounded loader for the compact historical availability aggregate."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import time
+from typing import Any
+
+from services.public_lots_service.services.historical_aggregate import (
+    HistoricalEvidence,
+    lookup_profile,
+)
+from services.shared.aws_s3_session import create_s3_client
+from services.shared.config import settings
+
+logger = logging.getLogger(__name__)
+MAX_ARTIFACT_BYTES = 5 * 1024 * 1024
+_LOCK = asyncio.Lock()
+_CACHE: tuple[float, dict[str, object]] | None = None
+_CLIENT: Any | None = None
+
+
+def _body(response: dict[str, Any]) -> bytes:
+    body = response["Body"]
+    try:
+        return body.read(MAX_ARTIFACT_BYTES + 1)
+    finally:
+        body.close()
+
+
+def _load() -> dict[str, object]:
+    if not settings.S3_DATA_BUCKET:
+        raise RuntimeError("S3_DATA_BUCKET is required for historical aggregate reader")
+    client = _CLIENT or create_s3_client(region=settings.AWS_REGION)
+    manifest_response = client.get_object(
+        Bucket=settings.S3_DATA_BUCKET, Key=settings.HISTORICAL_S3_AGGREGATE_MANIFEST_KEY
+    )
+    manifest_data = _body(manifest_response)
+    manifest = json.loads(manifest_data)
+    key = str(manifest.get("artifact_key", ""))
+    expected = str(manifest.get("sha256", ""))
+    if not key or not expected:
+        raise RuntimeError("historical aggregate manifest is incomplete")
+    response = client.get_object(
+        Bucket=settings.S3_DATA_BUCKET, Key=key, VersionId=manifest.get("version_id") or None
+    )
+    data = _body(response)
+    if len(data) > MAX_ARTIFACT_BYTES or hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError("historical aggregate checksum failed")
+    artifact = json.loads(data)
+    if artifact.get("schema") != "historical_availability_aggregate_v1":
+        raise RuntimeError("unsupported historical aggregate schema")
+    return artifact
+
+
+async def _get_artifact() -> dict[str, object] | None:
+    global _CACHE
+    if not settings.HISTORICAL_S3_AGGREGATE_ENABLED:
+        return None
+    now = time.monotonic()
+    async with _LOCK:
+        if _CACHE and now - _CACHE[0] <= settings.HISTORICAL_S3_AGGREGATE_CACHE_SECONDS:
+            return _CACHE[1]
+        try:
+            artifact = await asyncio.wait_for(asyncio.to_thread(_load), timeout=5.0)
+        except Exception as exc:
+            logger.warning("historical aggregate unavailable (%s)", type(exc).__name__)
+            return None
+        _CACHE = (now, artifact)
+        return artifact
+
+
+async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
+    artifact = await _get_artifact()
+    return lookup_profile(artifact, lot_id=lot_id, target_at=target_at) if artifact else None
+
+
+def diagnostics() -> dict[str, object]:
+    return {
+        "enabled": settings.HISTORICAL_S3_AGGREGATE_ENABLED,
+        "cached": _CACHE is not None,
+        "max_artifact_bytes": MAX_ARTIFACT_BYTES,
+    }
+
+
+def reset_cache() -> None:
+    global _CACHE, _CLIENT
+    _CACHE = None
+    _CLIENT = None

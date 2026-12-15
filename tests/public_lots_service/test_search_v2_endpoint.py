@@ -1,5 +1,8 @@
 """Hard constraints of Search V2 through the real endpoint. The route provider is mocked."""
 
+import asyncio
+import hashlib
+import json
 from collections.abc import Awaitable, Callable
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -11,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.prediction_service import serving as prediction_serving
 from services.public_lots_service.routes import lots as lots_routes
 from services.public_lots_service.services.routing_policy import routing_policy
-from services.public_lots_service.services.tariff_repository import upsert_tariff
+from services.public_lots_service.services.tariff_repository import upsert_operator, upsert_tariff
 from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot
 from tests.public_lots_service.conftest import CENTER, add_lot
@@ -40,6 +43,7 @@ def verified_tariffs() -> Callable[[AsyncSession, int], Awaitable[None]]:
             effective_from=date(2030, 1, 1),
             effective_until=date(2030, 12, 31),
             verification_status="verified",
+            collected_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
             verified_at=datetime(2026, 12, 7, tzinfo=UTC),
             raw_source_text=f"Synthetic verified hourly rate: {hourly_agorot} agorot",
             rules=[
@@ -57,6 +61,15 @@ def verified_tariffs() -> Callable[[AsyncSession, int], Awaitable[None]]:
 async def lot(session: AsyncSession, tariff_day: float | None) -> None:
     await add_lot(session, "a", CENTER[0], CENTER[1], tariff_day=tariff_day)
     await session.commit()
+
+
+@pytest.mark.parametrize("city", ["tel_aviv", "Tel Aviv", "תל אביב", "תל אביב-יפו"])
+async def test_city_aliases_match_canonical_public_lot_city(
+    search: Search, db_session: AsyncSession, city: str
+) -> None:
+    await lot(db_session, 20.0)
+    body = (await search(**stay(), city=city)).json()
+    assert body["total_candidates"] == 1
 
 
 def stay(minutes: int = 120) -> dict[str, object]:
@@ -79,6 +92,8 @@ async def test_without_a_budget_an_unknown_price_stays_unknown(
     await lot(db_session, None)
     (found,) = (await search(**stay())).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("unavailable", None)
+    assert found["price"]["tariff_confidence"] == "unknown"
+    assert found["price"]["tariff_observed_at"] is None
     assert found["availability"]["tier"] == "UNKNOWN"
 
 
@@ -91,6 +106,95 @@ async def test_verified_free_parking_satisfies_a_zero_budget(
     await verified_tariffs(db_session, 0)
     (found,) = (await search(**stay(), max_total_agorot=0)).json()["recommendations"]
     assert (found["price"]["status"], found["price"]["total_agorot"]) == ("exact", 0)
+    assert found["price"]["tariff_confidence"] == "verified"
+    assert found["price"]["tariff_observed_at"] == "2026-12-06T12:00:00Z"
+
+
+async def test_unsupported_verified_tariff_is_partial_and_never_passes_budget(
+    search: Search, db_session: AsyncSession
+) -> None:
+    await lot(db_session, None)
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Verified but unsupported rate sheet",
+        source_url="https://example.com/unsupported-rates",
+        effective_from=date(2030, 1, 1),
+        effective_until=date(2030, 12, 31),
+        verification_status="verified",
+        verified_at=datetime(2026, 12, 7, tzinfo=UTC),
+        collected_at=datetime(2026, 12, 6, 12, tzinfo=UTC),
+        raw_source_text="Verified terms that the calculator cannot represent",
+        rules=[{"type": "weekend_only", "amount_agorot": 1000}],
+    )
+    body = (
+        await search(
+            **stay(),
+            max_total_agorot=100_000,
+            include_unknown_price_alternatives=True,
+        )
+    ).json()
+    assert body["recommendations"] == []
+    (candidate,) = body["unknown_price_alternatives"]
+    assert candidate["price"]["status"] == "unavailable"
+    assert candidate["price"]["tariff_confidence"] == "partial"
+    assert candidate["price"]["total_agorot"] is None
+
+
+async def test_local_v1_preview_uses_candidate_eta_without_opening_production_gate(
+    search: Search, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from services.prediction_service.v1 import HistoricalParkingModel, Observation
+
+    issue = datetime(2026, 12, 9, 8, tzinfo=UTC)
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return issue if tz else issue.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "ENV", "dev")
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "experimental_preview")
+    monkeypatch.setattr(settings, "PREDICTION_V1_PREVIEW_ENABLED", True)
+    monkeypatch.setattr(settings, "PREDICTION_RELEASE_GATE_PASSED", False)
+    history_dates = [datetime(2026, 11, day, 8, 27, tzinfo=UTC) for day in (4, 11, 18, 25)] + [
+        datetime(2026, 12, 2, 8, 27, tzinfo=UTC)
+    ]
+    observations = tuple(
+        Observation(
+            "a",
+            at,
+            at,
+            "AVAILABLE",
+            True,
+        )
+        for at in history_dates
+    )
+    artifact = HistoricalParkingModel.create_artifact(list(observations), "a" * 64)
+    artifact_path = tmp_path / "v1.json"
+    artifact_path.write_text(json.dumps(artifact))
+    monkeypatch.setattr(settings, "PREDICTION_V1_ARTIFACT_PATH", str(artifact_path))
+    monkeypatch.setattr(settings, "PREDICTION_V1_ARTIFACT_ROOT", str(tmp_path))
+    monkeypatch.setattr(
+        settings,
+        "PREDICTION_V1_ARTIFACT_SHA256",
+        hashlib.sha256(artifact_path.read_bytes()).hexdigest(),
+    )
+    await lot(db_session, None)
+
+    body = (
+        await search(arrival_at=(issue + timedelta(minutes=27)).isoformat(), duration_minutes=60)
+    ).json()
+    (found,) = body["recommendations"]
+
+    assert datetime.fromisoformat(found["parking_arrival_at"]) == issue + timedelta(minutes=27)
+    assert found["arrival_prediction"]["model_horizon_minutes"] == 30
+    assert found["arrival_prediction"]["availability_probability"] is None
+    assert found["arrival_prediction"]["validated_for_production"] is False
+    assert found["arrival_prediction"]["unavailable_reason"] is not None
+    assert found["arrival_prediction"]["serving_mode"] == "experimental"
+    assert found["arrival_prediction"]["validated_for_production"] is False
 
 
 @pytest.mark.parametrize(("budget", "count"), [(3999, 0), (4000, 1)])
@@ -238,7 +342,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         return 900
 
     async def walk(_user_id, _origin, _destination):
-        return 300
+        return (300, 450.0)
 
     monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
     monkeypatch.setattr(routing_policy, "drive", drive)
@@ -256,6 +360,12 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         price_windows.extend(windows.values())
         if failure == "pricing":
             raise RuntimeError("tariff database unavailable")
+        tariff_record = SimpleNamespace(
+            source_name="Synthetic test rate sheet",
+            source_url="https://example.com/test-rates",
+            verified_at=ARRIVAL,
+            collected_at=ARRIVAL,
+        )
         return {
             lot_id: (
                 Tariff(
@@ -266,7 +376,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
                     billing_unit="hour",
                     billing_increment_minutes=60,
                 ),
-                None,
+                tariff_record,
             )
             for lot_id in windows
         }
@@ -292,6 +402,7 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
     assert price_windows == [(ARRIVAL + timedelta(minutes=15), ARRIVAL + timedelta(minutes=75))]
     assert found.current_occupancy.status.value == "AVAILABLE"
     assert found.price.total_agorot == (None if failure == "pricing" else 1000)
+    assert found.price.tariff_confidence == ("unknown" if failure == "pricing" else "verified")
     assert found.arrival_prediction.availability_probability == (
         None if failure in {"prediction", "shadow"} else 0.56
     )
@@ -303,6 +414,170 @@ async def test_candidate_eta_prediction_and_price_failures_are_isolated(
         if failure == "prediction"
         else "synthetic"
     )
+
+
+@pytest.mark.parametrize("canonical_row_in_radius", [True, False])
+@pytest.mark.parametrize("explicit_request_id", [False, True])
+@pytest.mark.parametrize(
+    ("alias_id", "canonical_id", "lot_name"),
+    [("tlv_249", "tlv_2000", "שלונסקי"), ("tlv_241", "tlv_2007", "ספיר")],
+)
+async def test_search_coalesces_identical_requests_and_canonicalizes_before_providers(
+    monkeypatch: pytest.MonkeyPatch,
+    canonical_row_in_radius: bool,
+    explicit_request_id: bool,
+    alias_id: str,
+    canonical_id: str,
+    lot_name: str,
+) -> None:
+    from types import SimpleNamespace
+
+    from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.public_lots_service.services.pricing import Tariff
+    from services.public_lots_service.services.search_metrics import search_metrics
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return ARRIVAL.astimezone(tz) if tz else ARRIVAL.replace(tzinfo=None)
+
+    monkeypatch.setattr(lots_routes, "datetime", FrozenDateTime)
+    monkeypatch.setattr(settings, "SEARCH_V2_CANONICAL_ALIASES_ENABLED", True)
+    monkeypatch.setattr(settings, "SEARCH_V2_ROUTING_ENABLED", True)
+    monkeypatch.setattr(settings, "PREDICTION_MODE", "disabled")
+    canonical = SimpleNamespace(
+        id=canonical_id, name=lot_name, lat=CENTER[0], lon=CENTER[1], address="Test address"
+    )
+    alias = SimpleNamespace(
+        id=alias_id, name=lot_name, lat=CENTER[0], lon=CENTER[1], address="Test address"
+    )
+
+    class Result:
+        def all(self):
+            rows = [(alias, 20.0)]
+            if canonical_row_in_radius:
+                rows.append((canonical, 25.0))
+            return rows
+
+    class FakeSession:
+        def __init__(self) -> None:
+            self.execute_calls = 0
+
+        async def execute(self, _query):
+            self.execute_calls += 1
+            return Result()
+
+    session = FakeSession()
+    occupancy_started = asyncio.Event()
+    finish_occupancy = asyncio.Event()
+    calls = {"occupancy": 0, "drive": 0, "walk": 0, "prediction": 0, "pricing": 0}
+
+    async def current_occupancies(_session, lot_ids, _at, now=None):
+        calls["occupancy"] += 1
+        assert lot_ids == [canonical_id]
+        occupancy_started.set()
+        await finish_occupancy.wait()
+        return {
+            canonical_id: OccupancyReading(
+                status=LotStatus.AVAILABLE,
+                confidence=1.0,
+                source="live",
+                is_stale=False,
+                freshness_minutes=2,
+                observed_at=ARRIVAL - timedelta(minutes=2),
+                fetched_at=ARRIVAL - timedelta(minutes=2),
+            )
+        }
+
+    async def drive(_user_id, _origin, _destination, _departure):
+        calls["drive"] += 1
+        return 600
+
+    async def walk(_user_id, _origin, _destination):
+        calls["walk"] += 1
+        return (300, 400.0)
+
+    def predict(requests):
+        calls["prediction"] += 1
+        assert [request.lot_id for request in requests] == [canonical_id]
+        return prediction_serving.predict_availability_batch(requests)
+
+    async def resolve(_session, windows):
+        calls["pricing"] += 1
+        assert list(windows) == [canonical_id]
+        return {
+            "tlv_2000": (
+                Tariff(
+                    hourly_agorot=1000,
+                    verified=True,
+                    source="synthetic-test-source",
+                    currency="ILS",
+                    billing_unit="hour",
+                    billing_increment_minutes=60,
+                ),
+                SimpleNamespace(
+                    source_name="Synthetic test rate sheet",
+                    source_url="https://example.com/test-rates",
+                    verified_at=ARRIVAL,
+                    collected_at=ARRIVAL,
+                ),
+            )
+        }
+
+    monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
+    monkeypatch.setattr(routing_policy, "drive", drive)
+    monkeypatch.setattr(routing_policy, "walk", walk)
+    monkeypatch.setattr(lots_routes, "predict_availability_batch", predict)
+    monkeypatch.setattr(lots_routes, "resolve_tariffs_for_stays", resolve)
+    body = SearchRequestV2(
+        destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+        origin=CoordV2(lat=CENTER[0] - 0.01, lon=CENTER[1]),
+        arrival_at=ARRIVAL,
+        duration_minutes=60,
+    )
+    user = SimpleNamespace(
+        id=(
+            f"search-singleflight-canonical-test-{alias_id}-{canonical_row_in_radius}-"
+            f"{explicit_request_id}"
+        )
+    )
+    logical_request_id = (
+        f"canonical-{alias_id}-{canonical_row_in_radius}-{explicit_request_id}"
+        if explicit_request_id
+        else None
+    )
+    metrics_before = search_metrics.snapshot()
+
+    first = asyncio.create_task(
+        lots_routes.search_v2(
+            body, user=user, session=session, x_search_request_id=logical_request_id
+        )
+    )
+    await occupancy_started.wait()
+    second = asyncio.create_task(
+        lots_routes.search_v2(
+            body, user=user, session=session, x_search_request_id=logical_request_id
+        )
+    )
+    await asyncio.sleep(0)
+    finish_occupancy.set()
+    first_result, second_result = await asyncio.gather(first, second)
+    retry_result = await lots_routes.search_v2(
+        body, user=user, session=session, x_search_request_id=logical_request_id
+    )
+
+    assert session.execute_calls == 1
+    assert calls == {"occupancy": 1, "drive": 1, "walk": 1, "prediction": 1, "pricing": 1}
+    assert retry_result.total_candidates == first_result.total_candidates
+    assert first_result.total_candidates == 1
+    assert first_result.shortlisted == 1
+    assert [item.lot_id for item in first_result.recommendations] == [canonical_id]
+    assert [item.lot_id for item in second_result.recommendations] == [canonical_id]
+    metrics_after = search_metrics.snapshot()
+    assert metrics_after["backend_executions"] - metrics_before.get("backend_executions", 0) == 1
+    assert metrics_after["prediction_batches"] - metrics_before.get("prediction_batches", 0) == 1
+    assert metrics_after["pricing_batches"] - metrics_before.get("pricing_batches", 0) == 1
 
 
 async def test_synthetic_0200_forecast_zero_is_preserved_without_current_override(
@@ -542,6 +817,145 @@ async def test_price_quote_treats_placeholder_tariffs_as_unavailable(
     assert quote.json()["calculation_status"] == "unavailable"
     assert quote.json()["total_agorot"] is None
     assert quote.json()["billing_policy"] is None
+
+
+async def test_haarad_published_estimate_matches_quote_and_search_v2(
+    authed_client: httpx.AsyncClient,
+    search: Search,
+    db_session: AsyncSession,
+) -> None:
+    await lot(db_session, None)
+    await upsert_operator(
+        db_session,
+        operator_id="ahuzot_hahof",
+        name="Ahuzot HaHof",
+        website_url="https://www.ahuzot.co.il",
+    )
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        operator_id="ahuzot_hahof",
+        source_name="Ahuzot HaHof operator page",
+        source_url="https://www.ahuzot.co.il/parking/parkingdetails/?id=16",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 9, 12, tzinfo=UTC),
+        raw_source_text="HaArad: ILS 24/hour by actual minutes; entry tariff continues after 18:00; evening entry ILS 36; 15 minutes free. Entrance signage controls.",
+        rules=[
+            {
+                "type": "hourly_window",
+                "amount_agorot": 2400,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "07:00",
+                "end_local": "18:00",
+                "billing": "actual_minutes",
+                "continues_after_end": True,
+            },
+            {
+                "type": "fixed_entry_window",
+                "amount_agorot": 3600,
+                "weekdays": [6, 0, 1, 2, 3],
+                "start_local": "18:00",
+                "end_local": "07:00",
+                "overnight": True,
+                "valid_until_local": "07:00",
+            },
+            {"type": "free_stay", "minutes": 15},
+        ],
+        discount_conditions=[
+            {"type": "resident_discount", "percent": 75, "eligibility": "Tel Aviv-Yafo residents"}
+        ],
+    )
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Tel Aviv GIS layer 970",
+        source_url="https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer/970",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 9, 12, tzinfo=UTC),
+        raw_source_text="Undated GIS text: first hour ILS 16, quarter hours ILS 4, evening entry ILS 24.",
+        rules=[{"type": "gis_legacy_tariff", "amount_agorot": 1600}],
+    )
+    await db_session.commit()
+
+    arrival = datetime(2030, 1, 2, 10, tzinfo=ZoneInfo("Asia/Jerusalem"))
+    exit_at = arrival + timedelta(hours=2)
+    quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={
+            "lot_or_listing_id": "a",
+            "arrival_at": arrival.isoformat(),
+            "exit_at": exit_at.isoformat(),
+        },
+    )
+    search_result = await search(arrival_at=arrival.isoformat(), exit_at=exit_at.isoformat())
+
+    assert quote.status_code == search_result.status_code == 200
+    quote_body = quote.json()
+    assert quote_body["total_agorot"] == 4800
+    assert quote_body["calculation_status"] == "estimated"
+    assert quote_body["tariff_confidence"] == "published_estimate"
+    assert quote_body["tariff_effective_from"] is None
+    assert quote_body["tariff_verified_at"] is None
+    assert quote_body["tariff_observed_at"] == "2026-12-09T12:00:00Z"
+    assert any("GIS" in limitation for limitation in quote_body["limitations"])
+    (recommendation,) = search_result.json()["recommendations"]
+    assert recommendation["price"]["total_agorot"] == quote_body["total_agorot"]
+    assert recommendation["price"]["status"] == quote_body["calculation_status"]
+    assert recommendation["price"]["tariff_confidence"] == quote_body["tariff_confidence"]
+
+
+async def test_hourly_estimate_grid_is_labeled_in_quote_and_search_v2(
+    search: Search, db_session: AsyncSession, authed_client: httpx.AsyncClient
+) -> None:
+    await lot(db_session, None)
+    await upsert_tariff(
+        db_session,
+        lot_id="a",
+        source_name="Manual hourly estimate grid",
+        source_url="https://example.org/hourly-estimate",
+        effective_from=None,
+        effective_until=None,
+        verification_status="unverified",
+        collected_at=datetime(2026, 12, 11, 12, tzinfo=UTC),
+        raw_source_text="Derived one-hour estimates; not a verified tariff.",
+        rules=[
+            {
+                "type": "hourly_estimate_grid",
+                "currency": "ILS",
+                "timezone": "Asia/Jerusalem",
+                "duration_minutes": 60,
+                "amounts_agorot_by_local_hour": [0] + [1500] * 23,
+                "status": "estimated",
+                "limitations": ["One-hour estimate only; longer stays are unavailable."],
+            }
+        ],
+    )
+    await db_session.commit()
+    arrival = datetime(2030, 1, 2, 10, 0, tzinfo=ZoneInfo("Asia/Jerusalem"))
+
+    quote = await authed_client.post(
+        "/v1/pricing/quote",
+        json={
+            "lot_or_listing_id": "a",
+            "arrival_at": arrival.isoformat(),
+            "exit_at": (arrival + timedelta(hours=1)).isoformat(),
+        },
+    )
+    search_result = await search(arrival_at=arrival.isoformat(), duration_minutes=60)
+
+    assert quote.status_code == search_result.status_code == 200
+    quote_body = quote.json()
+    assert quote_body["calculation_status"] == "estimated"
+    assert quote_body["tariff_confidence"] == "published_estimate"
+    assert quote_body["total_agorot"] == 1500
+    (recommendation,) = search_result.json()["recommendations"]
+    assert recommendation["price"]["status"] == "estimated"
+    assert recommendation["price"]["tariff_confidence"] == "published_estimate"
+    assert recommendation["price"]["total_agorot"] == 1500
 
 
 async def test_unknown_price_alternatives_require_opt_in_and_do_not_include_over_budget(

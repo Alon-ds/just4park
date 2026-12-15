@@ -10,6 +10,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, model_validator
 
 from services.shared.models.user import DEFAULT_CITY
+from services.shared.schemas.pricing_contract import TariffConfidence
 
 
 class ParkingKind(StrEnum):
@@ -40,6 +41,7 @@ class RouteStatus(StrEnum):
 
 class PriceStatus(StrEnum):
     exact = "exact"
+    estimated = "estimated"
     unavailable = "unavailable"
 
 
@@ -74,6 +76,7 @@ class SearchRequestV2(BaseModel):
 
     # Spatial
     radius_m: int = Field(default=1000, ge=50, le=5000)
+    max_walking_distance_m: int | None = Field(default=None, ge=1, le=10000)
     city: str = DEFAULT_CITY
 
     # Constraints
@@ -129,19 +132,33 @@ class JourneyLegSchema(BaseModel):
     duration_seconds: int | None = None
     status: RouteStatus
     provider: str | None = None
+    distance_meters: float | None = Field(default=None, ge=0)
+    calculated_at: datetime | None = None
+    geometry: list[CoordV2] | None = None
 
 
 class PriceEstimateSchema(BaseModel):
     total_agorot: int | None = None
     status: PriceStatus
+    tariff_confidence: TariffConfidence = TariffConfidence.unknown
     billed_hours: int | None = None
     capped_by_daily_maximum: bool = False
     unavailable_reason: str | None = None
     tariff_source: str | None = None
     tariff_source_url: str | None = None
     tariff_verified_at: datetime | None = None
+    tariff_observed_at: datetime | None = None
     applied_tariff_rules: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _price_requires_supported_evidence(self) -> PriceEstimateSchema:
+        if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
+            if self.total_agorot is not None:
+                raise ValueError("partial or unknown tariff evidence cannot include a price")
+        if self.status == PriceStatus.unavailable and self.total_agorot is not None:
+            raise ValueError("unavailable calculations cannot include a price")
+        return self
 
 
 class AvailabilityEvidenceSchema(BaseModel):
@@ -173,6 +190,18 @@ class ArrivalPredictionSchema(BaseModel):
     limitations: list[str] = Field(default_factory=list)
     unavailable_reason: str | None = None
     validated_for_production: bool = False
+    estimate_source: Literal[
+        "model",
+        "current_persistence",
+        "lot_history",
+        "broad_lot_history",
+        "regional_history",
+        "last_known",
+        "no_evidence",
+    ] = "no_evidence"
+    evidence_timestamp: datetime | None = None
+    estimate_type: str = "none"
+    research_only: bool = True
 
 
 class CurrentOccupancySchema(BaseModel):

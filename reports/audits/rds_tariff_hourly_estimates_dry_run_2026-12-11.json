@@ -1,0 +1,498 @@
+{
+  "batch_id": "e37a090229253d599c9b30237faccb6c",
+  "source_sha256": "08e77b195adae0e56e598686ee573dc37e321f9dd17cb10a96ff92088ad3db94",
+  "input_path": "/Users/alon/just4park/reports/audits/tariff_hourly_estimates_94_2026-12-11.json",
+  "target": "rds",
+  "database_identity": {
+    "database": "just4park",
+    "user": "j4p_admin",
+    "server_address": "10.24.2.15/32",
+    "port": 5432,
+    "schema_revision": "f5a601b2c3d4"
+  },
+  "records_provided": 94,
+  "records_to_insert": 94,
+  "records_to_update": 0,
+  "records_to_skip_existing_fingerprint": 0,
+  "records_with_missing_lot_id": [],
+  "existing_verified_records_preserved": 0,
+  "existing_tariff_records_by_status": {
+    "unverified": 148
+  },
+  "lots_with_other_unverified_evidence": [
+    "tlv_10",
+    "tlv_11",
+    "tlv_1110",
+    "tlv_1120",
+    "tlv_12",
+    "tlv_13",
+    "tlv_14",
+    "tlv_15",
+    "tlv_16",
+    "tlv_167",
+    "tlv_17",
+    "tlv_170",
+    "tlv_171",
+    "tlv_173",
+    "tlv_18",
+    "tlv_19",
+    "tlv_196",
+    "tlv_20",
+    "tlv_2000",
+    "tlv_2002",
+    "tlv_2003",
+    "tlv_2004",
+    "tlv_2005",
+    "tlv_2006",
+    "tlv_2007",
+    "tlv_2008",
+    "tlv_2010",
+    "tlv_2011",
+    "tlv_2012",
+    "tlv_2013",
+    "tlv_2014",
+    "tlv_2016",
+    "tlv_2017",
+    "tlv_2018",
+    "tlv_202",
+    "tlv_2020",
+    "tlv_2021",
+    "tlv_2022",
+    "tlv_2024",
+    "tlv_2025",
+    "tlv_2026",
+    "tlv_2028",
+    "tlv_2029",
+    "tlv_2030",
+    "tlv_2033",
+    "tlv_2034",
+    "tlv_2035",
+    "tlv_2036",
+    "tlv_2037",
+    "tlv_21",
+    "tlv_22",
+    "tlv_23",
+    "tlv_24",
+    "tlv_25",
+    "tlv_26",
+    "tlv_28",
+    "tlv_30",
+    "tlv_31",
+    "tlv_32",
+    "tlv_33",
+    "tlv_39",
+    "tlv_41",
+    "tlv_42",
+    "tlv_43",
+    "tlv_44",
+    "tlv_47",
+    "tlv_48",
+    "tlv_49",
+    "tlv_50",
+    "tlv_51",
+    "tlv_52",
+    "tlv_53",
+    "tlv_54",
+    "tlv_57",
+    "tlv_58",
+    "tlv_60",
+    "tlv_61",
+    "tlv_62",
+    "tlv_63",
+    "tlv_64",
+    "tlv_65",
+    "tlv_66",
+    "tlv_67",
+    "tlv_72",
+    "tlv_75",
+    "tlv_76",
+    "tlv_77",
+    "tlv_78",
+    "tlv_80",
+    "tlv_81",
+    "tlv_83",
+    "tlv_833",
+    "tlv_86",
+    "tlv_88"
+  ],
+  "conflicts": [
+    {
+      "lot_id": "tlv_10",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_11",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_1110",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_1120",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_12",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_13",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_14",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_15",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_16",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_167",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_17",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_170",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_171",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_173",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_18",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_19",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_196",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_20",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2000",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2002",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2003",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2004",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2005",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2006",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2007",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2008",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2010",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2011",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2012",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2013",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2014",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2016",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2017",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2018",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_202",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2020",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2021",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2022",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2024",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2025",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2026",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2028",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2029",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2030",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2033",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2034",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2035",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2036",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_2037",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_21",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_22",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_23",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_24",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_25",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_26",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_28",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_30",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_31",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_32",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_33",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_39",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_41",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_42",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_43",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_44",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_47",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_48",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_49",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_50",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_51",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_52",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_53",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_54",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_57",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_58",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_60",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_61",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_62",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_63",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_64",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_65",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_66",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_67",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_72",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_75",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_76",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_77",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_78",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_80",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_81",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_83",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_833",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_86",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    },
+    {
+      "lot_id": "tlv_88",
+      "reason": "existing unverified tariff evidence retained; estimate grid is fallback only"
+    }
+  ],
+  "apply_allowed": false,
+  "write_attempted": false
+}

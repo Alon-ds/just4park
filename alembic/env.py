@@ -1,13 +1,30 @@
 import asyncio
+import os
 from logging.config import fileConfig
+from pathlib import Path
 
-from sqlalchemy import pool
-from sqlalchemy.engine import Connection
+from sqlalchemy import pool, text
+from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
+from scripts.database_target_guard import (
+    APPEALS_MIGRATION_TEST,
+    APPEALS_MIGRATION_TEST_V2,
+    APPEALS_RUNTIME_MIGRATION_REHEARSAL,
+    APPEALS_SPRINT05B_TEST,
+    MIGRATION_DATABASE_ENVIRONMENTS,
+    PUBLIC_PARKING_SPRINT11_REHEARSAL,
+    RDS_B14_MIGRATION_REHEARSAL,
+    RDS_B16_TIMESTAMP_REHEARSAL,
+    current_git_branch,
+    expected_source_revision,
+    inspect_compose_postgres,
+    migration_target_from_row,
+    validate_migration_target,
+)
 from services.shared.config import settings
-from services.shared.database import Base
+from services.shared.database import Base, database_connect_args
 from services.shared.models import *  # noqa: F403
 
 # this is the Alembic Config object, which provides
@@ -44,23 +61,105 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    url = config.get_main_option("sqlalchemy.url")
-    context.configure(
-        url=url,
-        target_metadata=target_metadata,
-        literal_binds=True,
-        dialect_opts={"paramstyle": "named"},
+    raise RuntimeError(
+        "Offline Alembic migrations are disabled: database identity cannot be verified"
     )
-
-    with context.begin_transaction():
-        context.run_migrations()
 
 
 def do_run_migrations(connection: Connection) -> None:
+    validate_migration_connection(connection)
     context.configure(connection=connection, target_metadata=target_metadata)
 
     with context.begin_transaction():
         context.run_migrations()
+
+
+def validate_migration_connection(connection: Connection) -> None:
+    """Verify full database and checkout identity before Alembic mutates it."""
+    environment = os.environ.get("JUST4PARK_DATABASE_CLASS", "")
+    ci = os.environ.get("CI", "").lower() == "true"
+    if environment not in MIGRATION_DATABASE_ENVIRONMENTS:
+        raise RuntimeError("Refusing migration: set an approved database class")
+    if environment in {"ci", "appeals_test"} and not ci and environment == "ci":
+        raise RuntimeError("Refusing CI migration outside CI")
+    if environment == "development" and ci:
+        raise RuntimeError("Refusing development migration inside CI")
+
+    has_version = connection.dialect.has_table(connection, "alembic_version")
+    revision_expression = (
+        "(SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version)"
+        if has_version
+        else "NULL"
+    )
+    identity = connection.execute(
+        text(
+            f"""SELECT current_database(), current_user, inet_server_addr()::text,
+                      inet_server_port(), role.rolsuper,
+                      pg_get_userbyid(database.datdba),
+                      {revision_expression}
+               FROM pg_database AS database
+               JOIN pg_roles AS role ON role.rolname = current_user
+               WHERE database.datname = current_database()"""
+        )
+    ).one()
+    if environment == "rds_cutover":
+        ssl_enabled = connection.execute(
+            text("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
+        ).scalar_one()
+        if not ssl_enabled or not settings.DATABASE_SSL_CA or not settings.DATABASE_PASSWORD_FILE:
+            raise RuntimeError("RDS cutover requires verified TLS and protected credentials")
+    root = Path(__file__).resolve().parent.parent
+    expected_revision = expected_source_revision(root)
+    script = context.script
+    known_revisions = frozenset(revision.revision for revision in script.walk_revisions())
+    configured_url = make_url(settings.DATABASE_URL)
+    target = migration_target_from_row(
+        environment=environment,
+        url_host=configured_url.host or "",
+        url_port=configured_url.port,
+        url_database=configured_url.database or "",
+        url_username=configured_url.username or "",
+        row=identity,
+        known_schema_revisions=known_revisions,
+        compose=(
+            None
+            if ci or environment == "rds_cutover"
+            else inspect_compose_postgres(
+                next(
+                    (
+                        profile[3]
+                        for profile in (
+                            APPEALS_MIGRATION_TEST,
+                            APPEALS_MIGRATION_TEST_V2,
+                            APPEALS_RUNTIME_MIGRATION_REHEARSAL,
+                            APPEALS_SPRINT05B_TEST,
+                            RDS_B14_MIGRATION_REHEARSAL,
+                            RDS_B16_TIMESTAMP_REHEARSAL,
+                        )
+                        if environment == "appeals_test" and configured_url.database == profile[1]
+                    ),
+                    PUBLIC_PARKING_SPRINT11_REHEARSAL[3]
+                    if environment == "migration_rehearsal"
+                    else RDS_B16_TIMESTAMP_REHEARSAL[3]
+                    if environment == "rds_migration_rehearsal"
+                    and configured_url.database == RDS_B16_TIMESTAMP_REHEARSAL[1]
+                    else RDS_B14_MIGRATION_REHEARSAL[3]
+                    if environment == "rds_migration_rehearsal"
+                    else "appeals-sprint02-test-postgres-1"
+                    if environment == "appeals_test"
+                    else "just4park-postgres-1",
+                )
+            )
+        ),
+        git_revision=expected_revision,
+        git_branch=current_git_branch(root),
+    )
+    validate_migration_target(
+        target,
+        repository_root=root,
+        expected_revision=expected_revision,
+        ci=ci,
+    )
 
 
 async def run_async_migrations() -> None:
@@ -73,9 +172,15 @@ async def run_async_migrations() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        connect_args=database_connect_args(),
     )
 
-    async with connectable.connect() as connection:
+    # Start the transaction at the engine boundary. The identity checks below
+    # execute SQL before Alembic configures its context, which autobegins a
+    # SQLAlchemy transaction. If that transaction is only owned by `connect()`
+    # it is rolled back when the connection closes, even though Alembic logs a
+    # successful upgrade. `engine.begin()` owns and commits the full migration.
+    async with connectable.begin() as connection:
         await connection.run_sync(do_run_migrations)
 
     await connectable.dispose()

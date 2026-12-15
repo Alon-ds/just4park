@@ -1,23 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
-import { lotsApi, marketplaceApi, routinesApi, savedLocationsApi } from "../api/services";
+import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
+import { ListingCover } from "../components/ListingCover";
 import { Map, MARKER_COLORS } from "../components/Map";
-import type { MapMarker } from "../components/Map";
+import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
 import type { OriginCoords } from "../components/OriginSelector";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
+import { forecastLabel } from "../lib/forecastLabel";
+import { currentOccupancyLabel } from "../lib/currentOccupancy";
+import { formatParkingPrice } from "../lib/parkingPresentation";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
-import { shekelsToAgorot } from "../lib/money";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
+  abortInflight,
   classifyNavigationError,
   etaRequestKey,
   getNavigationDiagnostic,
@@ -26,9 +30,8 @@ import {
   setInflight,
 } from "../lib/navigation-state";
 import { TEL_AVIV_CENTER } from "../lib/places";
-import { todaySuggestion } from "../lib/suggestion";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
-import type { ListingSearchItem, ParkingKind, Routine, SavedLocation, SearchFormState } from "../types";
+import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
 interface Results {
   recommendations: RecommendedLot[] | null;
@@ -37,6 +40,8 @@ interface Results {
   listings: ListingSearchItem[] | null;
   startAt: string;
   endAt: string;
+  durationMinutes: number;
+  fixedExitAt: string | null;
   parkingKind: ParkingKind;
   lotsFailed: boolean;
   listingsFailed: boolean;
@@ -67,8 +72,7 @@ function initialFormState(): SearchFormState {
     exitAt,
     durationMinutes: DEFAULT_DURATION_MINUTES,
     radiusM: 800,
-    maxPrice: "",
-    includeUnknownPriceAlternatives: false,
+    maxWalkingDistanceM: null,
     parkingKind: "both",
   };
 }
@@ -95,36 +99,52 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "price" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
-  const sorted = [...lots];
-  sorted.sort((a, b) => {
+  const sorted = lots.map((lot, index) => ({ lot, index }));
+  sorted.sort(({ lot: a, index: ai }, { lot: b, index: bi }) => {
     if (key === "availability") {
-      const ap = a.arrival_prediction?.validated_for_production
-        ? a.arrival_prediction.availability_probability ?? -1
-        : -1;
-      const bp = b.arrival_prediction?.validated_for_production
-        ? b.arrival_prediction.availability_probability ?? -1
-        : -1;
+      const tier = (lot: RecommendedLot): number => {
+        const p = lot.arrival_prediction?.validated_for_production
+          ? lot.arrival_prediction.availability_probability : null;
+        if (p !== null && p !== undefined && Number.isFinite(p)) return p > 0.5 ? 0 : p < 0.5 ? 5 : 3;
+        const current = lot.current_occupancy ?? lot.availability;
+        const freshLive = current.source === "live"
+          && !current.is_stale
+          && current.confidence > 0
+          && current.freshness_minutes !== null
+          && Number.isFinite(current.freshness_minutes)
+          && current.freshness_minutes >= 0
+          && current.freshness_minutes <= 10;
+        if (freshLive && current.tier === "AVAILABLE") return 1;
+        if (freshLive && current.tier === "LIMITED") return 2;
+        if (freshLive && current.tier === "FULL") return 6;
+        if (current.tier === "CLOSED") return 7;
+        return 4;
+      };
+      const tierDifference = tier(a) - tier(b);
+      if (tierDifference !== 0) return tierDifference;
+      const ap = a.arrival_prediction?.validated_for_production ? a.arrival_prediction.availability_probability ?? -1 : -1;
+      const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
       return bp - ap;
-    }
-    if (key === "price") {
-      const ap = a.price.total_agorot ?? Infinity;
-      const bp = b.price.total_agorot ?? Infinity;
-      return ap - bp;
     }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
       const bw = b.walking.duration_seconds ?? Infinity;
       return aw - bw;
     }
+    if (key === "walkDistance") {
+      const ad = a.walking.distance_meters ?? Infinity;
+      const bd = b.walking.distance_meters ?? Infinity;
+      return ad - bd || ai - bi;
+    }
     const ad = a.driving.duration_seconds ?? Infinity;
     const bd = b.driving.duration_seconds ?? Infinity;
-    return ad - bd;
+    return ad - bd || ai - bi;
   });
-  return sorted;
+  return sorted.map(({ lot }) => lot);
 }
 
 export function SearchPage() {
@@ -143,21 +163,23 @@ export function SearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Results | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [walkingRouteId, setWalkingRouteId] = useState<string | null>(null);
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [showAllLots, setShowAllLots] = useState(false);
   const [sortBy, setSortBy] = useState<LotSortKey>("recommended");
-  const [routines, setRoutines] = useState<Routine[]>([]);
   const [savedLocations, setSavedLocations] = useState<SavedLocation[]>([]);
-  const [dismissedSuggestionId, setDismissedSuggestionId] = useState<string | null>(null);
   const [routeBusy, setRouteBusy] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
   const [routeDiagnostic, setRouteDiagnostic] = useState<string | null>(null);
   // Stale-request guard: only the most recent search can update state.
   const searchSerialRef = useRef(0);
+  // Closes the gap before React commits `busy` after a submit event.
+  const activeSearchKeysRef = useRef(new Set<string>());
   // Stale-request guard for ETA calculations.
   const etaSerialRef = useRef(0);
   // Stale-request guard for GPS acquisition.
   const gpsSerialRef = useRef(0);
+  const activeEtaKeyRef = useRef<string | null>(null);
   const [eta, setEta] = useState<NavigationResult | null>(null);
   const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
   const mountedRef = useRef(true);
@@ -169,24 +191,32 @@ export function SearchPage() {
     const searchSerial = searchSerialRef;
     const etaSerial = etaSerialRef;
     const gpsSerial = gpsSerialRef;
+    const activeEtaKey = activeEtaKeyRef;
     return () => {
       mountedRef.current = false;
       searchSerial.current++;
       etaSerial.current++;
       gpsSerial.current++;
+      if (activeEtaKey.current) abortInflight(activeEtaKey.current);
     };
   }, []);
 
   function invalidatePendingSearch() {
     searchSerialRef.current++;
+    // Abandoned requests must stop deduping: without this an identical resubmit is dropped and
+    // the driver is left with no results and no error while the stale response is discarded.
+    activeSearchKeysRef.current.clear();
     setBusy(false);
     setResults(null);
     setSelected(null);
+    setWalkingRouteId(null);
     setCompareIds([]);
     setError(null);
   }
 
   function invalidatePendingRoute() {
+    if (activeEtaKeyRef.current) abortInflight(activeEtaKeyRef.current);
+    activeEtaKeyRef.current = null;
     etaSerialRef.current++;
     gpsSerialRef.current++;
     setRouteBusy(false);
@@ -197,31 +227,20 @@ export function SearchPage() {
   }
 
   useEffect(() => {
-    let cancelled = false;
-    routinesApi
-      .list()
-      .then((r) => !cancelled && setRoutines(r))
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
-  useEffect(() => {
+    setSavedLocations([]);
     if (!user) return;
     let cancelled = false;
     savedLocationsApi
       .list()
-      .then((r) => !cancelled && setSavedLocations(r))
-      .catch(() => {});
+      .then((r) => {
+        if (!cancelled) {
+          setSavedLocations(r);
+        }
+      })
+      .catch(() => {
+      });
     return () => { cancelled = true; };
   }, [user]);
-
-  // Use server-side enabled flag; filter disabled routines
-  const suggestion = useMemo(() => {
-    const enabled = routines.filter((r) => r.enabled);
-    const s = todaySuggestion(enabled);
-    if (!s || s.routine.id === dismissedSuggestionId) return null;
-    return s;
-  }, [routines, dismissedSuggestionId]);
 
   // Destination is confirmed only when coords are set
   const confirmedDest = useMemo(() => {
@@ -287,6 +306,7 @@ export function SearchPage() {
     // In-flight deduplication: if we already have a pending request for the same key, join it
     const existing = getInflight(key);
     if (existing && !existing.aborted) {
+      activeEtaKeyRef.current = key;
       setRouteBusy(true);
       setRouteError(null);
       setRouteDiagnostic(null);
@@ -300,6 +320,9 @@ export function SearchPage() {
         if (isStale()) return;
         handleEtaError(err);
       } finally {
+        if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
+          activeEtaKeyRef.current = null;
+        }
         if (etaSerialRef.current === serial) setRouteBusy(false);
       }
       return;
@@ -312,7 +335,14 @@ export function SearchPage() {
 
     const requestedNow = departureLocal === "now";
     const requestStartedAt = new Date();
-    const promise = lotsApi.drivingEta(loc, dest, requestedNow ? undefined : localInputToUtcIso(departureLocal)).then(
+    const controller = new AbortController();
+    activeEtaKeyRef.current = key;
+    const promise = lotsApi.drivingEta(
+      loc,
+      dest,
+      requestedNow ? undefined : localInputToUtcIso(departureLocal),
+      controller.signal,
+    ).then(
       (route): NavigationResult => ({
         status: "success",
         key,
@@ -324,7 +354,7 @@ export function SearchPage() {
         trafficAvailable: (route as Record<string, unknown>).traffic_data_available as boolean ?? false,
       }),
     );
-    const entry = { promise, aborted: false };
+    const entry = { promise, controller, aborted: false };
     setInflight(key, entry);
 
     try {
@@ -336,6 +366,9 @@ export function SearchPage() {
       handleEtaError(err);
     } finally {
       removeInflight(key, entry);
+      if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
+        activeEtaKeyRef.current = null;
+      }
       if (etaSerialRef.current === serial) setRouteBusy(false);
     }
   }
@@ -479,6 +512,57 @@ export function SearchPage() {
     );
   }
 
+  function resetFilters() {
+    invalidatePendingSearch();
+    setSortBy("recommended");
+    setShowAllLots(false);
+    const resetForm: SearchFormState = {
+      ...form,
+      radiusM: 800,
+      maxWalkingDistanceM: null,
+      parkingKind: "both",
+    };
+    setForm(() => resetForm);
+    if (confirmedDest) {
+      void runSearch(
+        confirmedDest,
+        resetForm.departureAt,
+        resetForm.arrivalAt,
+        resetForm.exitAt,
+        resetForm.parkingKind,
+        origin,
+        resetForm.exitTimeFixed,
+        arrivalConfirmed,
+        resetForm.arrivalIsManual,
+        resetForm,
+      );
+    }
+  }
+
+  function updatePricingDuration(minutes: number) {
+    const nextMinutes = Math.min(1440, Math.max(15, Math.round(minutes / 15) * 15));
+    const nextExitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, nextMinutes);
+    setForm((current) => ({
+      ...current,
+      durationMinutes: nextMinutes,
+      exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(current.arrivalAt, nextMinutes),
+    }));
+    if (confirmedDest && results) {
+      void runSearch(
+        confirmedDest,
+        form.departureAt,
+        form.arrivalAt,
+        nextExitAt,
+        form.parkingKind,
+        origin,
+        form.exitTimeFixed,
+        arrivalConfirmed,
+        form.arrivalIsManual,
+        { ...form, durationMinutes: nextMinutes, exitAt: nextExitAt },
+      );
+    }
+  }
+
   // The driver declares they arrive when they leave: apply it and search right away.
   function searchWithDepartureAsArrival() {
     if (!confirmedDest || mapPinTarget !== null) {
@@ -503,58 +587,6 @@ export function SearchPage() {
     );
   }
 
-  // Populate origin + destination from suggestion; preserve parking duration
-  function applySuggestion() {
-    if (!suggestion || busy) return;
-    invalidatePendingRoute();
-    invalidatePendingSearch();
-    const suggDest = { lat: suggestion.routine.destination_lat, lon: suggestion.routine.destination_lon };
-    cancelMapSelection();
-
-    // Use routine's duration_minutes if present; otherwise keep the current form duration
-    let durationMs: number;
-    if (suggestion.routine.duration_minutes) {
-      durationMs = suggestion.routine.duration_minutes * 60_000;
-    } else {
-      const currentArrivalMs = new Date(localInputToUtcIso(form.arrivalAt)).getTime();
-      const currentExitMs = new Date(localInputToUtcIso(form.exitAt)).getTime();
-      durationMs = Math.max(currentExitMs - currentArrivalMs, 60 * 60_000);
-    }
-
-    setDepartNow(false); // An explicitly chosen routine is a scheduled trip.
-    const departureWhen = suggestion.when;
-    const arrivalWhen = departureWhen; // placeholder until ETA is resolved
-    const exitAt = toLocalInput(new Date(new Date(localInputToUtcIso(arrivalWhen)).getTime() + durationMs));
-
-    if (suggestion.routine.origin_lat !== null && suggestion.routine.origin_lon !== null) {
-      setOrigin({
-        lat: suggestion.routine.origin_lat,
-        lon: suggestion.routine.origin_lon,
-        label: suggestion.routine.label || he.origin.notGps,
-      });
-    }
-
-    const durationMins = suggestion.routine.duration_minutes ?? Math.round(durationMs / 60_000);
-    setForm((f) => ({
-      ...f,
-      destinationLabel: suggestion.destinationName,
-      destinationLat: suggDest.lat,
-      destinationLon: suggDest.lon,
-      departureAt: departureWhen,
-      arrivalAt: arrivalWhen,
-      arrivalIsManual: false,
-      exitTimeFixed: false,
-      durationMinutes: durationMins,
-      exitAt,
-      ...(suggestion.routine.radius_m ? { radiusM: suggestion.routine.radius_m } : {}),
-      ...(suggestion.routine.parking_kind ? { parkingKind: suggestion.routine.parking_kind as ParkingKind } : {}),
-      // Fix: use != null to preserve explicit zero budget (truthy check would drop 0)
-      ...(suggestion.routine.max_budget_agorot != null
-        ? { maxPrice: (suggestion.routine.max_budget_agorot / 100).toFixed(2) }
-        : {}),
-    }));
-  }
-
   async function runSearch(
     target: { lat: number; lon: number },
     departureLocal: string,
@@ -565,6 +597,7 @@ export function SearchPage() {
     exitTimeFixed: boolean,
     confirmedArrival: boolean,
     manualArrival: boolean = form.arrivalIsManual,
+      searchOptions: SearchFormState = form,
   ) {
     if (!arrivalLocal || !exitLocal) {
       setError(he.search.invalidRange);
@@ -577,6 +610,22 @@ export function SearchPage() {
       return;
     }
 
+    const requestKey = JSON.stringify({
+      userId: user?.id ?? null,
+      target,
+      departureLocal,
+      arrivalLocal,
+      exitLocal,
+      parkingKind,
+      originAtSearch,
+      exitTimeFixed,
+      confirmedArrival,
+      manualArrival,
+      options: searchOptions,
+    });
+    if (activeSearchKeysRef.current.has(requestKey)) return;
+    activeSearchKeysRef.current.add(requestKey);
+
     const serial = ++searchSerialRef.current;
 
     setBusy(true);
@@ -584,6 +633,8 @@ export function SearchPage() {
     setSelected(null);
     setResults(null);
     setCompareIds([]);
+    setSortBy("recommended");
+    setShowAllLots(false);
 
     const startAt = localInputToUtcIso(arrivalLocal);
     const endAt = localInputToUtcIso(exitLocal);
@@ -596,7 +647,7 @@ export function SearchPage() {
     const shouldSearchListings = wantsListings && confirmedArrival;
 
     const durationMinutes = Math.ceil((exitMs - arrivalMs) / 60_000);
-    const maxTotalAgorot = shekelsToAgorot(form.maxPrice);
+    const maxTotalAgorot = null;
 
     const [lotsRes, listingsRes] = await Promise.allSettled([
       shouldSearchLots
@@ -607,25 +658,26 @@ export function SearchPage() {
             arrival_at: manualArrival ? startAt : undefined,
             exit_at: exitTimeFixed ? endAt : undefined,
             duration_minutes: exitTimeFixed ? undefined : durationMinutes,
-            radius_m: form.radiusM,
+            radius_m: searchOptions.radiusM,
+            max_walking_distance_m: searchOptions.maxWalkingDistanceM,
             max_total_agorot: maxTotalAgorot,
-            include_unknown_price_alternatives: maxTotalAgorot !== null && form.includeUnknownPriceAlternatives,
+            include_unknown_price_alternatives: false,
             parking_kind: parkingKind === "both" ? "public" : parkingKind,
-            routing_enabled: originAtSearch !== null,
+            routing_enabled: originAtSearch !== null || searchOptions.maxWalkingDistanceM !== null,
           })
         : Promise.resolve(null),
       shouldSearchListings
         ? marketplaceApi.searchListings({
             lat: target.lat,
             lon: target.lon,
-            radius_m: form.radiusM,
+            radius_m: searchOptions.radiusM,
             vehicle_type: "car" as const,
             start_at: startAt,
             end_at: endAt,
-            ...(form.maxPrice !== "" ? { max_price: Number(form.maxPrice) } : {}),
           })
         : Promise.resolve(null as ListingSearchItem[] | null),
     ]);
+    activeSearchKeysRef.current.delete(requestKey);
 
     // Discard stale responses.
     if (!mountedRef.current || searchSerialRef.current !== serial) return;
@@ -654,6 +706,8 @@ export function SearchPage() {
       listings: listingsRes.status === "fulfilled" ? listingsRes.value : null,
       startAt,
       endAt,
+      durationMinutes,
+      fixedExitAt: exitTimeFixed ? endAt : null,
       parkingKind,
       lotsFailed,
       listingsFailed,
@@ -666,39 +720,44 @@ export function SearchPage() {
       id: `lot:${r.lot_id}`,
       lat: r.lat,
       lon: r.lon,
-      kind: r.availability.tier,
-      label: r.name,
+      price: formatParkingPrice(r),
+      kind: r.arrival_prediction?.validated_for_production
+        ? r.arrival_prediction.predicted_status
+        : (r.current_occupancy ?? r.availability).tier,
+      label: (
+        <div>
+          <strong>{r.name}</strong>
+          <p><strong>{he.lot.futureAvailability}</strong>: {r.arrival_prediction?.validated_for_production
+            || r.arrival_prediction?.serving_mode === "experimental"
+            ? forecastLabel(r.arrival_prediction.availability_probability)
+            : he.lot.predictionUnavailable}</p>
+          <p><strong>{he.lot.currentOccupancy}</strong>: {currentOccupancyLabel(
+            (r.current_occupancy ?? r.availability).tier,
+            (r.current_occupancy ?? r.availability).source,
+            (r.current_occupancy ?? r.availability).is_stale,
+          )}</p>
+          <p><strong>{he.lot.totalCost}</strong>: {formatParkingPrice(r)}</p>
+        </div>
+      ),
     })),
     ...(results?.listings ?? []).map((l) => ({
       id: `listing:${l.id}`,
       lat: l.lat,
       lon: l.lon,
       kind: "PRIVATE" as const,
-      label: he.listing.title,
+      label: <div className="private-map-popover"><ListingCover image={l.images.find((image) => image.is_cover) ?? l.images[0]} metadata={l.listing_metadata} fallbackUrl={l.listing_metadata?.gallery_image_urls?.[0] ?? l.listing_metadata?.image_url} title={l.listing_metadata?.title ?? he.listing.title}/><strong>{l.listing_metadata?.title ?? he.listing.title}</strong>{l.listing_metadata?.approved_demo_media?.ai_generated && <small className="demo-ai-label">תמונת הדגמה שנוצרה בבינה מלאכותית</small>}<p>{l.listing_metadata?.area}</p><p>₪{Number(l.total).toFixed(2)}</p></div>,
     })),
   ];
+  const walkingRoutes: MapPolyline[] = (results?.recommendations ?? [])
+    .filter((lot) => lot.lot_id === walkingRouteId && (lot.walking.geometry?.length ?? 0) > 1)
+    .map((lot) => ({
+      id: `walking:${lot.lot_id}`,
+      positions: lot.walking.geometry!.map(({ lat, lon }) => [lat, lon] as [number, number]),
+    }));
 
   return (
     <div className="search-layout">
       <div className="stack">
-        {suggestion && (
-          <div className="card suggestion" data-testid="suggestion">
-            <p>{he.search.suggestion.leavingToday(suggestion.time, suggestion.destinationName)}</p>
-            <div className="booking-actions">
-              <button type="button" onClick={applySuggestion} disabled={busy}>
-                {he.search.suggestion.action}
-              </button>
-              <button
-                type="button"
-                className="link small"
-                onClick={() => setDismissedSuggestionId(suggestion.routine.id)}
-                aria-label={he.search.suggestion.dismiss}
-              >
-                {he.search.suggestion.dismiss}
-              </button>
-            </div>
-          </div>
-        )}
         <form className="card stack search-form" onSubmit={onSubmit}>
           <h1>{he.search.title}</h1>
           {/* Origin */}
@@ -731,25 +790,19 @@ export function SearchPage() {
               placeholder={he.search.addressPlaceholder}
             />
           </label>
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => startMapSelection("destination")}>
+          <div className="dest-tools">
+            <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
               {he.search.chooseDestinationOnMap}
             </button>
             <button
               type="button"
-              className="secondary"
+              className="tool-btn"
               onClick={swapOriginDest}
               disabled={!confirmedDest}
               aria-label={he.search.swapOriginDest}
               title={he.search.swapOriginDest}
             >
               &#x21C5;
-            </button>
-          </div>
-          {/* ETA calculation */}
-          <div className="row">
-            <button type="button" className="secondary" onClick={() => void calculateArrival()} disabled={routeBusy}>
-              {routeBusy ? he.common.loading : he.search.calculateArrival}
             </button>
           </div>
           {routeError && <p className="error" role="status">{routeError}</p>}
@@ -818,25 +871,12 @@ export function SearchPage() {
               }));
             }}
           />
-          {/* Parking type */}
-          <fieldset>
-            <legend>{he.search.parkingKind}</legend>
-            {(["public", "private", "both"] as ParkingKind[]).map((kind) => (
-              <label key={kind} className="inline">
-                <input
-                  type="radio"
-                  name="parkingKind"
-                  value={kind}
-                  checked={form.parkingKind === kind}
-                  onChange={() => {
-                    invalidatePendingSearch();
-                    setForm((f) => ({ ...f, parkingKind: kind }));
-                  }}
-                />
-                {he.parkingKind[kind]}
-              </label>
-            ))}
-          </fieldset>
+          {/* Arrival is recalculated automatically; this is a manual refresh. */}
+          <div className="dest-tools">
+            <button type="button" className="tool-btn" onClick={() => void calculateArrival()} disabled={routeBusy}>
+              {routeBusy ? he.common.loading : he.search.calculateArrival}
+            </button>
+          </div>
           {/* Radius */}
           <div className="radius-field">
             <div className="radius-header">
@@ -856,36 +896,11 @@ export function SearchPage() {
               }}
             />
           </div>
-          {/* Budget */}
-          <label>
-            {he.search.maxPrice}
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={form.maxPrice}
-              placeholder={he.search.noLimit}
-              onChange={(e) => {
-                invalidatePendingSearch();
-                setForm((f) => ({ ...f, maxPrice: e.target.value }));
-              }}
-            />
-          </label>
-          {form.parkingKind !== "private" && shekelsToAgorot(form.maxPrice) !== null && (
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={form.includeUnknownPriceAlternatives}
-                onChange={(e) => {
-                  invalidatePendingSearch();
-                  setForm((f) => ({ ...f, includeUnknownPriceAlternatives: e.target.checked }));
-                }}
-              />
-              {he.search.showUnknownPrices}
-            </label>
-          )}
-          <button type="submit" disabled={busy || !confirmedDest}>
+          <button type="submit" className="search-submit" disabled={busy || !confirmedDest}>
             {busy ? he.search.searching : he.search.submit}
+          </button>
+          <button type="button" className="secondary search-reset" onClick={resetFilters}>
+            {he.search.resetFilters}
           </button>
           {!confirmedDest && !busy && (
             <p className="muted small">{he.search.destinationRequired}</p>
@@ -900,6 +915,24 @@ export function SearchPage() {
       </div>
 
       <div className="map-col" role="region" aria-label={he.search.mapRegionLabel}>
+        <form className="mobile-driver-search" onSubmit={onSubmit}>
+          <button type="button" className="mobile-destination-trigger" onClick={() => {
+            document.querySelector<HTMLInputElement>(".search-form input")?.focus();
+          }}>
+            {form.destinationLabel || he.search.addressPlaceholder}
+          </button>
+          <div className="mobile-driver-actions">
+            <button type="button" className="secondary" onClick={() => startMapSelection("origin")}>מוצא</button>
+            <button type="button" disabled={busy || !confirmedDest} onClick={() => document.querySelector<HTMLFormElement>(".search-form")?.requestSubmit()}>{busy ? he.search.searching : "התחל"}</button>
+          </div>
+          <details className="mobile-filter-sheet">
+            <summary>סינון מתקדם</summary>
+            <div className="mobile-filter-content">
+              <span>רדיוס חיפוש: {form.radiusM} מטר</span>
+              <button type="button" className="secondary" onClick={resetFilters}>{he.search.resetFilters}</button>
+            </div>
+          </details>
+        </form>
         {mapPinTarget && (
           <div className="card stack">
             <p role="status">{mapPinTarget === "origin" ? he.search.selectOriginPin : he.search.selectDestinationPin}</p>
@@ -912,6 +945,7 @@ export function SearchPage() {
         <Map
           center={mapCenter}
           markers={markers}
+          polylines={walkingRoutes}
           pin={confirmedDest}
           originPin={origin}
           pendingPin={pendingPin}
@@ -921,13 +955,14 @@ export function SearchPage() {
             if (mapPinTarget) setPendingPin({ lat, lon });
           }}
         />
-        <ul className="legend" aria-label={he.search.mapRegionLabel}>
+        <ul className="legend map-legend" aria-label={he.search.legendLabel}>
           {(
             [
               ["AVAILABLE", he.search.legend.available],
               ["LIMITED", he.search.legend.limited],
               ["FULL", he.search.legend.full],
               ["UNKNOWN", he.search.legend.unknown],
+              ["CLOSED", he.search.legend.closed],
               ["PRIVATE", he.search.legend.private],
             ] as const
           ).map(([k, label]) => (
@@ -945,18 +980,11 @@ export function SearchPage() {
               {results.lotsFailed ? he.search.v2Failed : he.search.partialListings}
             </p>
           )}
-          {results.v2Degradations.length > 0 && (
-            <ul className="degradations muted small" aria-label={he.search.searchNotes}>
-              {results.v2Degradations.map((msg, i) => (
-                <li key={i}>{msg}</li>
-              ))}
-            </ul>
-          )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
-              <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <div className="row results-head" style={{ justifyContent: "space-between", alignItems: "center" }}>
                 <h2>{he.search.topLotsHeading}</h2>
-                {results.recommendations.length > 3 && (
+                {results.recommendations.length > 1 && (
                   <div className="row" style={{ gap: ".4rem" }}>
                     <label className="inline small">
                       {he.search.sortBy}
@@ -967,14 +995,16 @@ export function SearchPage() {
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
                         <option value="availability">{he.search.sortAvailability}</option>
-                        <option value="price">{he.search.sortPrice}</option>
+                        <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
                       </select>
                     </label>
-                    <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
-                      {showAllLots ? he.search.showTopLots : he.search.showAllLots}
-                    </button>
+                    {results.recommendations.length > 3 && (
+                      <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
+                        {showAllLots ? he.search.showTopLots : he.search.showAllLots}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -986,6 +1016,9 @@ export function SearchPage() {
                   <RecommendedLotCard
                     key={r.lot_id}
                     lot={r}
+                    durationMinutes={results.durationMinutes}
+                    onDurationChange={updatePricingDuration}
+                    fixedExitAt={results.fixedExitAt}
                     rank={i + 1}
                     selected={selected === `lot:${r.lot_id}`}
                     onSelect={() => setSelected(`lot:${r.lot_id}`)}
@@ -998,6 +1031,11 @@ export function SearchPage() {
                           : ids.length < 3 ? [...ids, r.lot_id] : ids,
                       )
                     }
+                    walkingDestination={confirmedDest}
+                    onShowWalkingRoute={() => {
+                      setSelected(`lot:${r.lot_id}`);
+                      setWalkingRouteId(r.lot_id);
+                    }}
                   />
                 ))}
               </div>
@@ -1017,6 +1055,9 @@ export function SearchPage() {
                   <RecommendedLotCard
                     key={lot.lot_id}
                     lot={lot}
+                    durationMinutes={results.durationMinutes}
+                    onDurationChange={updatePricingDuration}
+                    fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}
                   />
@@ -1040,6 +1081,7 @@ export function SearchPage() {
           {results.parkingKind !== "public" && results.listings !== null && (
             <section>
               <h2>{he.search.listingsHeading}</h2>
+              {import.meta.env.DEV && <a className="btn secondary" href="/demo-listings">כל שמונה חניות ההדגמה</a>}
               {results.listings.length === 0 && <p className="muted">{he.search.noListings}</p>}
               <div className="cards">
                 {results.listings.map((l) => (

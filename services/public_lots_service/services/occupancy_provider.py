@@ -1,3 +1,4 @@
+import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -20,6 +21,7 @@ FORECAST_MAX_CONFIDENCE = 0.75
 FORECAST_CONFIDENCE_SCALE = 20
 FULL_THRESHOLD = 0.9
 LIMITED_THRESHOLD = 0.6
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -50,11 +52,21 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
     age = now - snapshot.observed_at
     if not timedelta(0) <= age <= SNAPSHOT_MAX_AGE:
         return None
+    if age > STALE_AFTER:
+        return OccupancyReading(
+            status=LotStatus.UNKNOWN,
+            confidence=0.0,
+            source="none",
+            is_stale=True,
+            freshness_minutes=age.total_seconds() / 60,
+            observed_at=snapshot.observed_at,
+            fetched_at=snapshot.fetched_at,
+        )
     return OccupancyReading(
         status=snapshot.status,
         confidence=snapshot.confidence,
         source="sample" if snapshot.source == "sample" else "live",
-        is_stale=age > STALE_AFTER,
+        is_stale=False,
         freshness_minutes=age.total_seconds() / 60,
         free_spots=snapshot.free_spots,
         observed_at=snapshot.observed_at,
@@ -101,22 +113,52 @@ async def get_occupancies(
     readings: dict[str, OccupancyReading] = {}
 
     if at - now <= FORECAST_AFTER:
-        snapshots = (
-            await session.scalars(
-                select(OccupancySnapshot)
-                .where(OccupancySnapshot.lot_id.in_(lot_ids))
-                .ext(distinct_on(OccupancySnapshot.lot_id))
-                .order_by(
-                    OccupancySnapshot.lot_id,
-                    OccupancySnapshot.fetched_at.desc(),
-                    OccupancySnapshot.id.desc(),
-                )
+        if settings.GIS_S3_LATEST_ENABLED:
+            from services.public_lots_service.services.s3_occupancy_reader import (
+                get_latest_occupancies,
             )
-        ).all()
-        for snapshot in snapshots:
-            reading = _snapshot_reading(snapshot, now)
-            if reading is not None:
-                readings[snapshot.lot_id] = reading
+
+            try:
+                states = await get_latest_occupancies(lot_ids, now=now)
+            except Exception as exc:
+                logger.warning("latest GIS S3 occupancy unavailable (%s)", type(exc).__name__)
+                states = {}
+            for lot_id, state in states.items():
+                fetched_age = now - state.fetched_at
+                if not timedelta(0) <= fetched_age <= SNAPSHOT_MAX_AGE:
+                    continue
+                observed_age = now - state.observed_at if state.observed_at else fetched_age
+                if state.status != LotStatus.UNKNOWN and not (
+                    timedelta(0) <= observed_age <= SNAPSHOT_MAX_AGE
+                ):
+                    continue
+                stale = observed_age > STALE_AFTER
+                readings[lot_id] = OccupancyReading(
+                    status=LotStatus.UNKNOWN if stale else state.status,
+                    confidence=0.0 if stale or state.status == LotStatus.UNKNOWN else 1.0,
+                    source="none" if stale else "live",
+                    is_stale=stale,
+                    freshness_minutes=max(0.0, observed_age.total_seconds() / 60),
+                    observed_at=state.observed_at,
+                    fetched_at=state.fetched_at,
+                )
+        else:
+            snapshots = (
+                await session.scalars(
+                    select(OccupancySnapshot)
+                    .where(OccupancySnapshot.lot_id.in_(lot_ids))
+                    .ext(distinct_on(OccupancySnapshot.lot_id))
+                    .order_by(
+                        OccupancySnapshot.lot_id,
+                        OccupancySnapshot.fetched_at.desc(),
+                        OccupancySnapshot.id.desc(),
+                    )
+                )
+            ).all()
+            for snapshot in snapshots:
+                reading = _snapshot_reading(snapshot, now)
+                if reading is not None:
+                    readings[snapshot.lot_id] = reading
 
     missing = [lot_id for lot_id in lot_ids if lot_id not in readings]
     if missing and settings.PUBLIC_LOT_FORECASTS_ENABLED:

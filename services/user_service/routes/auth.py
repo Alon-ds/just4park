@@ -102,12 +102,19 @@ async def dev_login(body: DevLogin, session: AsyncSession = Depends(get_session)
     roles = sorted(set(body.roles))
     if not set(roles) <= ALLOWED_DEV_ROLES:
         raise AppError("VALIDATION", "roles must be a subset of driver, host", 422)
+    email = body.email.strip().lower()
+    demo_roles = {
+        **{f"host{i:02d}@just4park.test": ["host"] for i in range(1, 5)},
+        **{f"driver{i:02d}@just4park.test": ["driver"] for i in range(1, 4)},
+    }
+    if email in demo_roles and roles != demo_roles[email]:
+        raise AppError("VALIDATION", "roles do not match this demo account", 422)
     stmt = (
         insert(User)
         .values(
             id=uuid.uuid4(),
-            google_sub=f"dev:{body.email}",
-            email=body.email,
+            google_sub=f"dev:{email}",
+            email=email,
             roles=roles,
             routine_consent=False,
         )

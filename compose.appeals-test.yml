@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: appeals_sprint02_test
+      POSTGRES_USER: appeals_sprint02_admin
+      POSTGRES_PASSWORD: ${APPEALS_SPRINT02_ADMIN_PASSWORD:?set a temporary test-only password}
+    ports:
+      - "127.0.0.1:55463:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    labels:
+      org.opencontainers.image.revision: ${APPEALS_SPRINT02_SOURCE_REVISION:?set current checkout revision}

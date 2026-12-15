@@ -1,7 +1,11 @@
 FROM python:3.12-slim
 ARG SOURCE_REVISION=unknown
+ARG SOURCE_BRANCH=unknown
 LABEL org.opencontainers.image.source="https://github.com/Alon-ds/just4park" \
-      org.opencontainers.image.revision="${SOURCE_REVISION}"
+      org.opencontainers.image.revision="${SOURCE_REVISION}" \
+      org.opencontainers.image.ref.name="${SOURCE_BRANCH}"
+ENV JUST4PARK_SOURCE_REVISION=${SOURCE_REVISION} \
+    JUST4PARK_SOURCE_BRANCH=${SOURCE_BRANCH}
 WORKDIR /app
 COPY pyproject.toml ./
 COPY services ./services

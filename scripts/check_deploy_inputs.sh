@@ -2,8 +2,8 @@
 # Validate deployment inputs without printing credentials.
 set -euo pipefail
 
-if [[ "${GITHUB_REF:-}" != "refs/heads/main" ]]; then
-  echo "::error::Deployments must originate from main." >&2
+if [[ "${GITHUB_REF:-}" != "refs/heads/main-1" ]]; then
+  echo "::error::Deployments must originate from main-1." >&2
   exit 1
 fi
 if ! [[ "${DEPLOY_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then

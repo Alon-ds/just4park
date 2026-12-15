@@ -2,14 +2,13 @@
 authority). Every rule the draft cites comes from these files, never from a model."""
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from functools import cache
 from pathlib import Path
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
-DEADLINE_DAYS = 90
-DEADLINE_SOON_DAYS = 14
 
 
 @dataclass(frozen=True)
@@ -144,6 +143,94 @@ GROUNDS: dict[str, Ground] = {
             "\u05de\u05e1\u05de\u05da \u05e9\u05de\u05ea\u05e2\u05d3 \u05d0\u05ea \u05d4\u05d0\u05d9\u05e8\u05d5\u05e2",
             (),
         ),
+        Ground(
+            "not_committed",
+            "לפי הבנתי, העבירה המתוארת לא בוצעה",
+            "gen-cancel-grounds",
+            "מה בפרטי הדוח או בתיאור האירוע אינו נכון?",
+            "מסמך או צילום רלוונטי",
+            (),
+        ),
+        Ground(
+            "breakdown",
+            "הרכב התקלקל ונוצר צורך לעצור",
+            "gen-cancel-grounds",
+            "מתי אירעה התקלה ומה היה מיקומה?",
+            "תיעוד מוסך, גרר או האירוע",
+            (),
+        ),
+        Ground(
+            "officer_instruction",
+            "פעלתי לפי הנחיה שקיבלתי מגורם מוסמך",
+            "gen-cancel-grounds",
+            "מה נאמר, על ידי מי ומתי?",
+            "תיעוד ההנחיה או פרטי עד",
+            (),
+        ),
+        Ground(
+            "markings_conflict",
+            "היה פער בין התמרור לסימון הדרך",
+            "gen-cancel-grounds",
+            "מה היה מנוגד בין התמרור לסימון הדרך?",
+            "צילום המקום",
+            (),
+        ),
+        Ground(
+            "app_failure",
+            "ניסיתי לשלם אך נתקלתי בתקלה באפליקציה",
+            "gen-cancel-grounds",
+            "באיזו אפליקציה השתמשת ואיזו תקלה הופיעה?",
+            "צילום מסך או פרטי ניסיון תשלום",
+            (),
+        ),
+        Ground(
+            "replacement_vehicle",
+            "השתמשתי ברכב חלופי או שכור",
+            "gen-cancel-grounds",
+            "מדוע השתמשת ברכב חלופי ומה הקשר שלך אליו?",
+            "הסכם שכירות או אישור רכב חלופי",
+            (),
+        ),
+        Ground(
+            "special_entitlement",
+            "ייתכן שחלה עליי זכאות חניה מיוחדת",
+            "gen-cancel-grounds",
+            "איזו זכאות מיוחדת רלוונטית?",
+            "מסמך המאשר את הזכאות",
+            (),
+        ),
+        Ground(
+            "inspector_conduct",
+            "ברצוני לבקש בדיקה של התנהלות הפקח",
+            "gen-cancel-grounds",
+            "תאר/י מה ראית או חווית, בלי להסיק מסקנות.",
+            "תיעוד או פרטי עדים",
+            (),
+        ),
+        Ground(
+            "media_evidence",
+            "יש תיעוד חזותי שעשוי לסייע בבדיקת האירוע",
+            "gen-cancel-grounds",
+            "מה ניתן לראות או לשמוע בתיעוד?",
+            "צילום או סרטון",
+            (),
+        ),
+        Ground(
+            "exceptional",
+            "היו נסיבות אישיות חריגות בזמן האירוע",
+            "gen-cancel-grounds",
+            "מהן הנסיבות המיוחדות ומתי התרחשו?",
+            "תיעוד תומך, אם קיים",
+            (),
+        ),
+        Ground(
+            "other",
+            "נסיבות נוספות שאבקש להציג",
+            "gen-cancel-grounds",
+            "מה חשוב שנדע על נסיבות הדוח?",
+            "כל מסמך או צילום רלוונטי",
+            (),
+        ),
     )
 }
 
@@ -183,24 +270,41 @@ def normalize_authority(raw: str | None) -> str | None:
     return None
 
 
+_TEL_AVIV_CITY = re.compile(
+    r"(?<![\w\u0590-\u05ff])(?:"
+    r"תל\s*[-־–—]?\s*אביב(?:\s*[-־–—]?\s*יפו)?|"
+    r"ת[\"׳״']?א|"
+    r"tel\s*[-‐‑‒–—]?\s*aviv(?:\s*[-‐‑‒–—]?\s*yafo)?"
+    r")(?![\w\u0590-\u05ff])",
+    re.IGNORECASE,
+)
+
+
+def location_identifies_tel_aviv(location: str | None) -> bool:
+    """Recognize explicit city names in an address, never street names alone."""
+    if not location:
+        return False
+    normalized = unicodedata.normalize("NFKC", location).replace("׳", "'").replace("״", '"')
+    normalized = re.sub(r"\s+", " ", normalized).strip()
+    return bool(_TEL_AVIV_CITY.search(normalized))
+
+
 @dataclass(frozen=True)
 class DeadlineCheck:
-    deadline: date
-    days_left: int
-    status: str  # "ok" | "soon" | "passed"
-    rule_id: str = "gen-deadline"
+    deadline: date | None
+    days_left: int | None
+    status: str  # "ok" | "soon" | "passed" | "unknown"
+    rule_id: str | None = None
 
 
-def check_deadline(violation_date: date, today: date) -> DeadlineCheck:
-    deadline = violation_date + timedelta(days=DEADLINE_DAYS)
-    days_left = (deadline - today).days
-    if days_left < 0:
-        status = "passed"
-    elif days_left <= DEADLINE_SOON_DAYS:
-        status = "soon"
-    else:
-        status = "ok"
-    return DeadlineCheck(deadline, days_left, status)
+def check_deadline(violation_date: date, today: date) -> DeadlineCheck | None:
+    """No verified, effective legal deadline rule is currently configured.
+
+    Keep the nullable API contract while failing closed. The dates are accepted to retain the
+    call signature for existing integrations, but must never be used to infer a deadline.
+    """
+    del violation_date, today
+    return None
 
 
 def relevant_rules(authority: str | None, reason: str | None, ground: str | None) -> list[Rule]:
@@ -210,7 +314,7 @@ def relevant_rules(authority: str | None, reason: str | None, ground: str | None
     ids: list[str] = []
     if authority in AUTHORITIES:
         ids.append(AUTHORITIES[authority].route_rule)
-    ids += ["gen-deadline", "gen-cancel-grounds"]
+    ids += ["gen-cancel-grounds"]
     if ground in GROUNDS:
         ids.append(GROUNDS[ground].rule_id)
     text = (reason or "").lower()
