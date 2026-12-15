@@ -1,27 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider } from "../auth/AuthProvider";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
-import type { SpotLot, User } from "../types";
+import type { SpotLot } from "../types";
 import { ParkingSpotsPage } from "./ParkingSpotsPage";
 
-const me = vi.fn();
-const listLots = vi.fn();
-const frame = vi.fn();
-
+let token: string | null = "tok";
 vi.mock("../api/client", async (orig) => ({
   ...(await orig<typeof import("../api/client")>()),
-  getToken: () => "tok",
-  setToken: vi.fn(),
-  setUnauthorizedHandler: vi.fn(),
+  getToken: () => token,
 }));
-vi.mock("../api/services", () => ({
-  usersApi: { me: () => me() },
-  spotsApi: { listLots: () => listLots(), frame: (k: string) => frame(k), streamToken: () => Promise.resolve({ token: "t".repeat(20), expires_in_s: 600 }) },
-}));
-
-const driver: User = { id: "u1", email: "d@x.com", roles: ["driver"] };
 
 function lot(over: Partial<SpotLot> = {}): SpotLot {
   return {
@@ -31,47 +19,58 @@ function lot(over: Partial<SpotLot> = {}): SpotLot {
   };
 }
 
+function respond(routes: Record<string, unknown>) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const hit = Object.keys(routes).find((k) => String(url).includes(k));
+      if (!hit) return new Response("", { status: 404 });
+      const body = routes[hit];
+      return body instanceof Response ? body : new Response(JSON.stringify(body), { status: 200 });
+    }),
+  );
+}
+
 function renderPage() {
   return render(
     <MemoryRouter>
-      <AuthProvider>
-        <ParkingSpotsPage />
-      </AuthProvider>
+      <ParkingSpotsPage />
     </MemoryRouter>,
   );
 }
 
 describe("ParkingSpotsPage", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
-    me.mockResolvedValue(driver);
-    frame.mockResolvedValue(new Blob(["x"], { type: "image/jpeg" }));
+    token = "tok";
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("shows free and occupied counts for the lot", async () => {
-    listLots.mockResolvedValue([lot()]);
+  it("shows live counts and streams the lot video", async () => {
+    respond({ "/spots/lots/demo-small/stream-token": { token: "t".repeat(20) }, "/spots/lots": [lot()] });
     renderPage();
-    await waitFor(() => expect(screen.getByTestId("spots-free")).toHaveTextContent("1"));
+    expect(await screen.findByTestId("spots-free")).toHaveTextContent("1");
     expect(screen.getByTestId("spots-occupied")).toHaveTextContent("13");
-    expect(screen.getByText(he.spots.status.live)).toBeInTheDocument();
-  });
-
-  it("warns when the data is stale", async () => {
-    listLots.mockResolvedValue([lot({ status: "stale", age_s: 99 })]);
-    renderPage();
-    expect(await screen.findByText(he.spots.staleWarning)).toBeInTheDocument();
-  });
-
-  it("streams the lot video for a regular (non-host) user", async () => {
-    listLots.mockResolvedValue([lot()]);
-    renderPage();
     const img = await screen.findByAltText(he.spots.frameAlt);
     expect(img.getAttribute("src")).toContain("/v1/cv/spots/lots/demo-small/stream?t=");
   });
 
-  it("explains when no lot is configured", async () => {
-    listLots.mockResolvedValue([]);
+  it("warns when the live data is stale", async () => {
+    respond({ "/spots/lots/demo-small/stream-token": { token: "t".repeat(20) }, "/spots/lots": [lot({ status: "stale", age_s: 99 })] });
     renderPage();
-    expect(await screen.findByText(he.spots.noLots)).toBeInTheDocument();
+    expect(await screen.findByText(he.spots.staleWarning)).toBeInTheDocument();
+  });
+
+  it("falls back to the recorded clip when the live service fails", async () => {
+    respond({ "/spots/lots": new Response("", { status: 500 }), "/lot-demo/lot-demo.json": { total: 513, timeline: [[0, 190, 323]] } });
+    renderPage();
+    expect(await screen.findByText(he.spots.recordedNote, { exact: false })).toBeInTheDocument();
+    expect(await screen.findByTestId("spots-free")).toHaveTextContent("190");
+  });
+
+  it("uses the recorded clip when nobody is signed in", async () => {
+    token = null;
+    respond({ "/lot-demo/lot-demo.json": { total: 513, timeline: [[0, 190, 323]] } });
+    renderPage();
+    expect(await screen.findByText(he.spots.recordedBadge)).toBeInTheDocument();
   });
 });

@@ -817,7 +817,7 @@ progress { width: 100%; accent-color: var(--text); }
 .spots-stats > div { display: flex; flex-direction: column; align-items: center; padding: 12px; border-radius: 10px; background: rgba(127, 127, 127, 0.08); }
 .spots-stats strong { font-size: 1.8rem; line-height: 1.1; }
 .spots-stats span { font-size: 0.85rem; opacity: 0.75; }
-.spots-frame img { max-height: 70vh; width: auto; max-width: 100%; }
+.spots-frame img, .spots-frame video { display: block; max-height: 70vh; width: 100%; height: auto; object-fit: contain; border-radius: 10px; background: #000; }
 .spots-spark { width: 100%; max-width: 760px; height: 48px; color: #d64545; }
 .badge.spots-live { background: #1f9d55; color: #fff; }
 .badge.spots-stale, .badge.spots-error { background: #d64545; color: #fff; }

@@ -457,6 +457,9 @@ export const he = {
     history: "תפוסה לאורך זמן",
     frameAlt: "תמונת המגרש: חניות פנויות מסומנות בירוק, תפוסות באדום",
     legend: "ירוק = פנויה · אדום = תפוסה",
+    recordedName: "חניון שכונתי – צילום רחפן",
+    recordedBadge: "הקלטה",
+    recordedNote: "שירות הניתוח החי לא זמין כרגע, לכן מוצגת הקלטה של אותו חניון עם תוצאות המודל.",
   },
   camera: {
     title: "\u05de\u05e6\u05dc\u05de\u05ea \u05e9\u05e2\u05e8: \u05e1\u05e4\u05d9\u05e8\u05ea \u05e8\u05db\u05d1\u05d9\u05dd (\u05d4\u05d3\u05d2\u05de\u05d4)",

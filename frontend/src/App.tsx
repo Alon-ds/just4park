@@ -30,6 +30,10 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        {/* Public: the neighbourhood-lot demo works signed out and while auth is down. */}
+        <Route element={<Layout />}>
+          <Route path="/lot-demo" element={<ParkingSpotsPage />} />
+        </Route>
         <Route
           element={
             <ProtectedRoute>
@@ -45,7 +49,6 @@ export function App() {
           <Route path="/host" element={<HostPage />} />
           {import.meta.env.DEV && <Route path="/demo-listings" element={<DemoListingsPage />} />}
           <Route path="/host/camera" element={<GateCameraPage />} />
-          <Route path="/lot-demo" element={<ParkingSpotsPage />} />
           <Route path="/host/spots" element={<Navigate to="/lot-demo" replace />} />
           <Route path="/chat" element={<Navigate to="/" replace />} />
           <Route path="/appeals" element={<AppealsPage />} />
