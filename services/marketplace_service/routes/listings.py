@@ -1,4 +1,5 @@
 import uuid
+from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -7,6 +8,7 @@ from pydantic import AwareDatetime, BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import bookings as booking_svc
+from services.marketplace_service.services import calendar as calendar_svc
 from services.marketplace_service.services import listing_images as images_svc
 from services.marketplace_service.services import listings as svc
 from services.marketplace_service.services import media_storage
@@ -18,6 +20,7 @@ from services.shared.models import BookingStatus, Listing, ListingState, User
 from services.shared.models.user import DEFAULT_CITY
 from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.listing import (
+    ListingCalendarOut,
     ListingCreate,
     ListingHostDetailsOut,
     ListingImageOut,
@@ -199,6 +202,18 @@ async def get_listing(
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
     return await svc.get_listing(session, listing_id, user.id)
+
+
+@router.get("/{listing_id}/calendar", response_model=ListingCalendarOut)
+async def listing_calendar(
+    listing_id: uuid.UUID,
+    start: date = Query(alias="from"),
+    end: date = Query(alias="to"),
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> ListingCalendarOut:
+    """Day/night slot states for drivers: free, booked or closed. No booking details."""
+    return await calendar_svc.listing_calendar(session, listing_id, start, end)
 
 
 @router.get("/{listing_id}/bookings", response_model=list[BookingOut])

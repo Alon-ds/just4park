@@ -1,6 +1,7 @@
+import datetime
 import uuid
 from decimal import Decimal
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -104,3 +105,22 @@ class ListingSearchItem(BaseModel):
     total: Decimal
     listing_metadata: dict[str, Any] | None = None
     images: list[ListingImageOut] = Field(default_factory=list)
+
+
+SlotState = Literal["free", "booked", "closed"]
+
+
+class CalendarDayOut(BaseModel):
+    """One local date of a listing's driver calendar. Carries no booking or personal data."""
+
+    date: datetime.date
+    day: SlotState
+    night: SlotState
+    day_price: Decimal | None = None
+    night_price: Decimal | None = None
+
+
+class ListingCalendarOut(BaseModel):
+    listing_id: uuid.UUID
+    monthly_price: Decimal | None = None
+    days: list[CalendarDayOut]
