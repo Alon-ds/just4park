@@ -281,6 +281,36 @@ export interface Booking {
   nav_lon: number;
   total: string;
   created_at?: string | null;
+  booking_group_id?: string | null;
+}
+
+export type Slot = "day" | "night";
+export type SlotState = "free" | "booked" | "closed";
+
+/** One date of a listing's driver calendar: slot states only, never booking details. */
+export interface CalendarDay {
+  date: string;
+  day: SlotState;
+  night: SlotState;
+  day_price: string | null;
+  night_price: string | null;
+}
+
+export interface ListingCalendar {
+  listing_id: string;
+  monthly_price: string | null;
+  days: CalendarDay[];
+}
+
+export interface SlotRangeBooking {
+  booking_group_id: string;
+  listing_id: string;
+  slot: Slot;
+  start_date: string;
+  end_date: string;
+  nights_or_days: number;
+  total: string;
+  bookings: Booking[];
 }
 
 export interface Routine {

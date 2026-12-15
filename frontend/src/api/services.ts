@@ -1,4 +1,7 @@
 import type {
+  ListingCalendar,
+  Slot,
+  SlotRangeBooking,
   Appeal,
   AppealFieldsUpdate,
   AppealsMeta,
@@ -166,6 +169,12 @@ export const marketplaceApi = {
     http
       .post<Quote>(`${API.marketplace}/v1/quotes`, { listing_id, start_at, end_at })
       .then((r) => r.data),
+  listingCalendar: (id: string, from: string, to: string) =>
+    http
+      .get<ListingCalendar>(`${API.marketplace}/v1/listings/${id}/calendar`, { params: { from, to } })
+      .then((r) => r.data),
+  bookSlotRange: (body: { listing_id: string; slot: Slot; start_date: string; end_date: string; idempotency_key: string }) =>
+    http.post<SlotRangeBooking>(`${API.marketplace}/v1/bookings/slot-range`, body).then((r) => r.data),
   listingImages: (id: string) =>
     http.get<ListingImage[]>(`${API.marketplace}/v1/listings/${id}/images`).then((r) => r.data),
   uploadListingImage: (id: string, file: File) => {
