@@ -36,7 +36,9 @@ def _lot(tmp_path: Path) -> Path:
     lot = tmp_path / "lot-a"
     lot.mkdir()
     cv2.imwrite(str(lot / "mask.png"), _mask())
-    writer = cv2.VideoWriter(str(lot / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 48))
+    writer = cv2.VideoWriter(
+        str(lot / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), 10.0, (64, 48)
+    )
     for _ in range(10):
         img = np.zeros((48, 64, 3), dtype=np.uint8)
         img[4:20, 4:28] = 255  # only spot A has a "car"
@@ -65,8 +67,11 @@ def test_discover_lots_needs_video_and_mask(tmp_path: Path) -> None:
 
 async def test_monitor_produces_live_snapshot(tmp_path: Path) -> None:
     lot = _lot(tmp_path)
-    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"),
-                    SpotClassifier(BrightIsOccupied()), interval_s=0.05)
+    m = SpotMonitor(
+        LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"),
+        SpotClassifier(BrightIsOccupied()),
+        interval_s=0.05,
+    )
     m.start()
     for _ in range(100):
         if m.latest is not None:
@@ -85,7 +90,10 @@ def test_api_marks_old_snapshot_stale(tmp_path: Path) -> None:
     from services.cv_edge_service.spots import Snapshot
 
     lot = _lot(tmp_path)
-    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"), SpotClassifier(BrightIsOccupied()))
+    m = SpotMonitor(
+        LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"),
+        SpotClassifier(BrightIsOccupied()),
+    )
     assert _out(m).status == "starting"
     import time
 
@@ -116,14 +124,17 @@ def test_stabilizer_undoes_a_shift() -> None:
     ref = np.full((480, 640, 3), 90, dtype=np.uint8)
     for _ in range(40):  # big blobs survive the quarter-size alignment
         x, y = int(rng.integers(0, 600)), int(rng.integers(0, 440))
-        cv2.rectangle(ref, (x, y), (x + 40, y + 30), tuple(int(c) for c in rng.integers(0, 255, 3)), -1)
+        cv2.rectangle(
+            ref, (x, y), (x + 40, y + 30), tuple(int(c) for c in rng.integers(0, 255, 3)), -1
+        )
     ref = cv2.GaussianBlur(ref, (0, 0), 2)
     moved = np.roll(ref, (8, -12), axis=(0, 1))
     fixed = Stabilizer(ref)(moved)
     inner = (slice(60, 420), slice(60, 580))
-    assert np.abs(fixed[inner].astype(int) - ref[inner].astype(int)).mean() < np.abs(
-        moved[inner].astype(int) - ref[inner].astype(int)
-    ).mean() / 3
+    assert (
+        np.abs(fixed[inner].astype(int) - ref[inner].astype(int)).mean()
+        < np.abs(moved[inner].astype(int) - ref[inner].astype(int)).mean() / 3
+    )
 
 
 def test_stream_token_is_scoped_and_not_a_login_token(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -149,7 +160,10 @@ def test_mjpeg_stream_yields_jpeg_parts(tmp_path: Path) -> None:
     from services.cv_edge_service.spots import mjpeg_frames
 
     lot = _lot(tmp_path)
-    m = SpotMonitor(LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"), SpotClassifier(BrightIsOccupied()))
+    m = SpotMonitor(
+        LotConfig("lot-a", "A", lot / "video.mp4", lot / "mask.png"),
+        SpotClassifier(BrightIsOccupied()),
+    )
     m.spots = spots_from_mask(_mask())
     from services.cv_edge_service.spots import Snapshot
 

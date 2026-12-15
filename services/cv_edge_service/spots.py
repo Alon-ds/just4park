@@ -48,7 +48,7 @@ def spots_from_mask(mask: Any) -> list[Spot]:
     import cv2
 
     _, binary = cv2.threshold(mask, 127, 255, cv2.THRESH_BINARY)
-    n, _, stats, _ = cv2.connectedComponentsWithStats(binary, 4, cv2.CV_32S)
+    n, _, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=4, ltype=cv2.CV_32S)
     spots = [
         Spot(int(stats[i, 0]), int(stats[i, 1]), int(stats[i, 2]), int(stats[i, 3]))
         for i in range(1, n)
@@ -156,9 +156,10 @@ def draw_overlay(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any 
         [[[s.x, s.y], [s.x + s.w, s.y], [s.x + s.w, s.y + s.h], [s.x, s.y + s.h]] for s in spots],
         dtype=np.float32,
     ).reshape(-1, 1, 2)
+    warped: Any = corners
     if warp is not None and len(spots):
-        corners = cv2.transform(corners, warp)
-    polys = [p.reshape(4, 2).round().astype(np.int32) for p in corners.reshape(-1, 4, 1, 2)]
+        warped = cv2.transform(corners, warp)
+    polys = [p.reshape(4, 2).round().astype(np.int32) for p in warped.reshape(-1, 4, 1, 2)]
     fill = out.copy()
     free_polys = [p for p, occ in zip(polys, occupied, strict=True) if not occ]
     if free_polys:
@@ -173,7 +174,16 @@ def draw_overlay(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any 
     scale = out.shape[1] / 900
     (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, scale, 2 * thick)
     cv2.rectangle(out, (8, 8), (24 + tw, 24 + th + 8), (0, 0, 0), -1)
-    cv2.putText(out, label, (16, 16 + th), cv2.FONT_HERSHEY_SIMPLEX, scale, (60, 230, 60), 2 * thick, cv2.LINE_AA)
+    cv2.putText(
+        out,
+        label,
+        (16, 16 + th),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        scale,
+        (60, 230, 60),
+        2 * thick,
+        cv2.LINE_AA,
+    )
     return out
 
 
@@ -238,9 +248,16 @@ class Stabilizer:
 
         warp = np.eye(2, 3, dtype=np.float32) if self.warp is None else self.warp.copy()
         try:
-            _, warp = cv2.findTransformECC(
-                self.ref, self._prep(frame), warp, cv2.MOTION_AFFINE,
-                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-4), None, 1,
+            # The stubs have no overload with both an optional mask and gaussFiltSize,
+            # though OpenCV accepts None there to mean "no mask".
+            _, warp = cv2.findTransformECC(  # type: ignore[call-overload]
+                self.ref,
+                self._prep(frame),
+                warp,
+                cv2.MOTION_AFFINE,
+                (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 50, 1e-4),
+                None,
+                1,
             )
         except cv2.error:
             if self.warp is None:
@@ -259,7 +276,11 @@ def discover_lots(root: Path) -> list[LotConfig]:
     lots = []
     for d in sorted(p for p in root.iterdir() if p.is_dir()):
         if (d / VIDEO_FILE).is_file() and (d / MASK_FILE).is_file():
-            name = (d / "name.txt").read_text("utf-8").strip() if (d / "name.txt").is_file() else d.name
+            name = (
+                (d / "name.txt").read_text("utf-8").strip()
+                if (d / "name.txt").is_file()
+                else d.name
+            )
             ref = d / REF_FILE if (d / REF_FILE).is_file() else None
             model = next((d / f for f in ("model.npz", MODEL_OVERRIDE) if (d / f).is_file()), None)
             lots.append(LotConfig(d.name, name, d / VIDEO_FILE, d / MASK_FILE, ref, model))
@@ -269,7 +290,9 @@ def discover_lots(root: Path) -> list[LotConfig]:
 class SpotMonitor:
     """Loops one lot's video and keeps the latest classification in memory."""
 
-    def __init__(self, lot: LotConfig, classifier: SpotClassifier, *, interval_s: float = 2.0) -> None:
+    def __init__(
+        self, lot: LotConfig, classifier: SpotClassifier, *, interval_s: float = 2.0
+    ) -> None:
         self.lot = lot
         self.classifier = classifier
         self.interval_s = interval_s
@@ -331,7 +354,9 @@ class SpotMonitor:
             frame = self.stabilize(frame)
         occ = self.classifier.occupied(frame, self.spots)
         n = sum(occ)
-        return Snapshot(n, len(occ) - n, len(occ), occ, idx / fps, time.time(), annotate(frame, self.spots, occ))
+        return Snapshot(
+            n, len(occ) - n, len(occ), occ, idx / fps, time.time(), annotate(frame, self.spots, occ)
+        )
 
     async def _loop(self) -> None:
         cap = None
@@ -382,7 +407,9 @@ def build_monitors(root: Path, *, interval_s: float) -> dict[str, SpotMonitor]:
     for lot in discover_lots(root):
         classifier = safe_load(lot.model) if lot.model else shared
         if classifier is None:
-            log.warning("lot %s has no model (neither %s nor a per-lot model.p)", lot.key, shared_path)
+            log.warning(
+                "lot %s has no model (neither %s nor a per-lot model.p)", lot.key, shared_path
+            )
             continue
         monitors[lot.key] = SpotMonitor(lot, classifier, interval_s=interval_s)
     if not monitors:
@@ -394,7 +421,9 @@ STREAM_FPS = 10.0
 STREAM_WIDTH = 1280
 
 
-def mjpeg_frames(monitor: SpotMonitor, *, fps: float = STREAM_FPS, width: int = STREAM_WIDTH) -> Iterator[bytes]:
+def mjpeg_frames(
+    monitor: SpotMonitor, *, fps: float = STREAM_FPS, width: int = STREAM_WIDTH
+) -> Iterator[bytes]:
     """Endless multipart/x-mixed-replace parts: the lot video playing in sync with the
     monitor's clock, with its latest per-spot result drawn on every frame. Blocking;
     serve it from a thread (StreamingResponse does that for sync iterators)."""
@@ -425,11 +454,21 @@ def mjpeg_frames(monitor: SpotMonitor, *, fps: float = STREAM_FPS, width: int = 
                 warp = monitor.stabilize.full_warp() if monitor.stabilize is not None else None
                 frame = draw_overlay(frame, monitor.spots, snap.spots, warp)
             if frame.shape[1] > width:
-                frame = cv2.resize(frame, (width, round(frame.shape[0] * width / frame.shape[1])), interpolation=cv2.INTER_AREA)
+                frame = cv2.resize(
+                    frame,
+                    (width, round(frame.shape[0] * width / frame.shape[1])),
+                    interpolation=cv2.INTER_AREA,
+                )
             ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
             if ok:
                 data = buf.tobytes()
-                yield b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: " + str(len(data)).encode() + b"\r\n\r\n" + data + b"\r\n"
+                yield (
+                    b"--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+                    + str(len(data)).encode()
+                    + b"\r\n\r\n"
+                    + data
+                    + b"\r\n"
+                )
             time.sleep(max(0.0, 1.0 / fps - (time.monotonic() - tick)))
     finally:
         cap.release()

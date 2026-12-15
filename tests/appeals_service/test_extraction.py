@@ -807,11 +807,13 @@ def test_optional_applicant_identity_preserves_zeroes_and_flags_invalid() -> Non
 
 
 def test_explicit_absence_markers_are_missing_not_values() -> None:
-    fields = extraction.build_fields({
-        "vehicle_plate": {"value": "אין", "confidence": 0.99},
-        "inspector_note": {"value": "לא קיים", "confidence": 0.99},
-        "applicant_email": {"value": "N/A", "confidence": 0.99},
-    })
+    fields = extraction.build_fields(
+        {
+            "vehicle_plate": {"value": "אין", "confidence": 0.99},
+            "inspector_note": {"value": "לא קיים", "confidence": 0.99},
+            "applicant_email": {"value": "N/A", "confidence": 0.99},
+        }
+    )
     for name in ("vehicle_plate", "inspector_note", "applicant_email"):
         assert fields[name]["value"] is None
         assert fields[name]["problem"] == "missing"

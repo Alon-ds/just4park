@@ -797,7 +797,7 @@ def _select_published_estimate(
         and item.raw_source_text.strip()
     ]
     if grid_candidates:
-        latest_by_source = {}
+        latest_by_source: dict[tuple[str, str], ParkingTariff] = {}
         for item in grid_candidates:
             key = (item.source_name, item.source_url)
             previous = latest_by_source.get(key)

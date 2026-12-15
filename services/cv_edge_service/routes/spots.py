@@ -12,11 +12,10 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from jose import JWTError, jwt
 from pydantic import BaseModel
 
 from services.cv_edge_service.spots import SpotMonitor, mjpeg_frames
-from jose import JWTError, jwt
-
 from services.shared.auth import ALGORITHM, _secret, get_current_user
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import User
@@ -40,12 +39,18 @@ def make_stream_token(lot_key: str) -> str:
 
 def check_stream_token(token: str, lot_key: str) -> None:
     try:
-        claims = jwt.decode(token, _stream_key(), algorithms=[ALGORITHM], audience=STREAM_AUDIENCE,
-                            options={"require_exp": True})
+        claims = jwt.decode(
+            token,
+            _stream_key(),
+            algorithms=[ALGORITHM],
+            audience=STREAM_AUDIENCE,
+            options={"require_exp": True},
+        )
     except JWTError as exc:
         raise AppError(FORBIDDEN, "Stream token is invalid or expired", 403) from exc
     if claims.get("lot") != lot_key:
         raise AppError(FORBIDDEN, "Stream token is not valid for this lot", 403)
+
 
 STALE_AFTER_S = 15.0
 
@@ -77,8 +82,19 @@ def _out(m: SpotMonitor) -> SpotLotOut:
     if snap is None:
         status = "error" if m.error else "starting"
         return SpotLotOut(
-            key=m.lot.key, name=m.lot.name, status=status, total=len(m.spots), occupied=None, free=None,
-            occupancy_pct=None, updated_at=None, age_s=None, video_time_s=None, spots=[], history=[], error=m.error,
+            key=m.lot.key,
+            name=m.lot.name,
+            status=status,
+            total=len(m.spots),
+            occupied=None,
+            free=None,
+            occupancy_pct=None,
+            updated_at=None,
+            age_s=None,
+            video_time_s=None,
+            spots=[],
+            history=[],
+            error=m.error,
         )
     age = now - snap.updated_at
     return SpotLotOut(
@@ -114,14 +130,18 @@ async def list_lots(
 
 @router.get("/lots/{key}", response_model=SpotLotOut)
 async def get_lot(
-    key: str, _host: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
+    key: str,
+    _host: User = Depends(require_host),
+    monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> SpotLotOut:
     return _out(_monitor(key, monitors))
 
 
 @router.get("/lots/{key}/frame", response_class=Response)
 async def lot_frame(
-    key: str, _host: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
+    key: str,
+    _host: User = Depends(require_host),
+    monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> Response:
     snap = _monitor(key, monitors).latest
     if snap is None:
@@ -136,10 +156,14 @@ class StreamTokenOut(BaseModel):
 
 @router.post("/lots/{key}/stream-token", response_model=StreamTokenOut)
 async def stream_token(
-    key: str, _user: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
+    key: str,
+    _user: User = Depends(require_host),
+    monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> StreamTokenOut:
     _monitor(key, monitors)
-    return StreamTokenOut(token=make_stream_token(key), expires_in_s=int(STREAM_TOKEN_TTL.total_seconds()))
+    return StreamTokenOut(
+        token=make_stream_token(key), expires_in_s=int(STREAM_TOKEN_TTL.total_seconds())
+    )
 
 
 @router.get("/lots/{key}/stream")
