@@ -4,7 +4,9 @@ import { errorMessage } from "../api/client";
 import { marketplaceApi } from "../api/services";
 import { BookingItem } from "../components/BookingItem";
 import { he } from "../i18n/he";
-import type { Booking } from "../types";
+import type { Booking, Listing, ListingImage } from "../types";
+import { listingCover } from "../lib/listingMedia";
+import { groupBookings } from "../lib/bookingGroups";
 
 type BookingFilter = "all" | "active" | "past" | "cancelled";
 
@@ -33,6 +35,7 @@ const FILTER_LABELS: Record<BookingFilter, string> = {
 
 export function MyBookingsPage() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
+  const [listingMedia, setListingMedia] = useState<Record<string, { listing: Listing; images: ListingImage[] }>>({});
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -40,7 +43,19 @@ export function MyBookingsPage() {
 
   const load = useCallback(async () => {
     try {
-      setBookings(await marketplaceApi.myBookings());
+      const rows = await marketplaceApi.myBookings();
+      setBookings(rows);
+      const ids = [...new Set(rows.map((booking) => booking.listing_id))];
+      const entries = await Promise.all(ids.map(async (id) => {
+        try {
+          const listing = await marketplaceApi.getListing(id);
+          const images = await marketplaceApi.listingImages(id).catch(() => []);
+          return [id, { listing, images }] as const;
+        } catch {
+          return null;
+        }
+      }));
+      setListingMedia(Object.fromEntries(entries.filter((entry): entry is NonNullable<typeof entry> => entry !== null)));
       setError(null);
     } catch (e) {
       setError(`${he.bookings.loadFailed} ${errorMessage(e)}`);
@@ -53,7 +68,7 @@ export function MyBookingsPage() {
   }, [load]);
 
   const filtered = useMemo(
-    () => (bookings ? filterBookings(bookings, filter) : null),
+    () => (bookings ? groupBookings(filterBookings(bookings, filter)) : null),
     [bookings, filter],
   );
 
@@ -61,13 +76,15 @@ export function MyBookingsPage() {
     setConfirmCancelId(b.id);
   }
 
-  async function doCancel(b: Booking) {
+  async function doCancel(b: Booking, members: Booking[]) {
     setConfirmCancelId(null);
     setBusyId(b.id);
     setError(null);
     try {
-      const updated = await marketplaceApi.cancelBooking(b.id);
-      setBookings((list) => (list ?? []).map((x) => (x.id === updated.id ? updated : x)));
+      for (const member of members) {
+        const updated = await marketplaceApi.cancelBooking(member.id);
+        setBookings((list) => (list ?? []).map((x) => (x.id === updated.id ? updated : x)));
+      }
     } catch (e) {
       setError(`${he.bookings.cancelFailed} ${errorMessage(e)}`);
     } finally {
@@ -104,13 +121,13 @@ export function MyBookingsPage() {
         </p>
       )}
       <div className="cards">
-        {(filtered ?? []).map((b) => (
+        {(filtered ?? []).map(({ booking: b, members, groupLabel }) => (
           <div key={b.id}>
-            <BookingItem booking={b} testId="booking-item" onCancel={requestCancel} busy={busyId === b.id} />
+            <BookingItem booking={b} testId="booking-item" onCancel={requestCancel} busy={busyId === b.id} listing={listingMedia[b.listing_id]?.listing} cover={listingCover(listingMedia[b.listing_id]?.images ?? [])} groupLabel={groupLabel} />
             {confirmCancelId === b.id && (
               <div className="warning row" role="alertdialog" aria-label={he.bookings.cancelConfirm} style={{ marginTop: "0.5rem" }}>
                 <span>{he.bookings.cancelConfirm}</span>
-                <button type="button" className="danger" disabled={busyId === b.id} onClick={() => void doCancel(b)}>
+                <button type="button" className="danger" disabled={busyId === b.id} onClick={() => void doCancel(b, members)}>
                   {he.common.yes}
                 </button>
                 <button type="button" className="secondary" onClick={() => setConfirmCancelId(null)}>

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="530" viewBox="0 0 1200 530">
+<rect width="100%" height="100%" fill="#fff"/>
+<text x="40" y="40" font-family="Arial" font-size="24" font-weight="bold">Controlled Friday 02:00 nighttime fixture outcomes</text>
+<line x1="270.0" y1="80" x2="270.0" y2="460" stroke="#e5e7eb"/>
+<text x="270.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">0%</text>
+<line x1="356.0" y1="80" x2="356.0" y2="460" stroke="#e5e7eb"/>
+<text x="356.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">10%</text>
+<line x1="442.0" y1="80" x2="442.0" y2="460" stroke="#e5e7eb"/>
+<text x="442.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">20%</text>
+<line x1="528.0" y1="80" x2="528.0" y2="460" stroke="#e5e7eb"/>
+<text x="528.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">30%</text>
+<line x1="614.0" y1="80" x2="614.0" y2="460" stroke="#e5e7eb"/>
+<text x="614.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">40%</text>
+<line x1="700.0" y1="80" x2="700.0" y2="460" stroke="#e5e7eb"/>
+<text x="700.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">50%</text>
+<line x1="786.0" y1="80" x2="786.0" y2="460" stroke="#e5e7eb"/>
+<text x="786.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">60%</text>
+<line x1="872.0" y1="80" x2="872.0" y2="460" stroke="#e5e7eb"/>
+<text x="872.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">70%</text>
+<line x1="958.0" y1="80" x2="958.0" y2="460" stroke="#e5e7eb"/>
+<text x="958.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">80%</text>
+<line x1="1044.0" y1="80" x2="1044.0" y2="460" stroke="#e5e7eb"/>
+<text x="1044.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">90%</text>
+<line x1="1130.0" y1="80" x2="1130.0" y2="460" stroke="#e5e7eb"/>
+<text x="1130.0" y="484" text-anchor="middle" font-family="Arial" font-size="12">100%</text>
+<text x="260" y="109" text-anchor="end" font-family="Arial" font-size="12">B available / fresh</text>
+<circle cx="1092.608695652174" cy="105" r="5" fill="#2563eb"/>
+<circle cx="1121.7307692307693" cy="110" r="5" fill="#f59e0b"/>
+<circle cx="1101.3453177257525" cy="115" r="5" fill="#16a34a"/>
+<text x="260" y="143" text-anchor="end" font-family="Arial" font-size="12">B available / stale</text>
+<circle cx="1092.608695652174" cy="139" r="5" fill="#2563eb"/>
+<circle cx="1092.608695652174" cy="149" r="5" fill="#16a34a"/>
+<text x="260" y="177" text-anchor="end" font-family="Arial" font-size="12">C full / fresh</text>
+<circle cx="307.39130434782606" cy="173" r="5" fill="#2563eb"/>
+<circle cx="278.2692307692308" cy="178" r="5" fill="#f59e0b"/>
+<circle cx="298.6546822742475" cy="183" r="5" fill="#16a34a"/>
+<text x="260" y="211" text-anchor="end" font-family="Arial" font-size="12">C full / stale</text>
+<circle cx="307.39130434782606" cy="207" r="5" fill="#2563eb"/>
+<circle cx="307.39130434782606" cy="217" r="5" fill="#16a34a"/>
+<text x="260" y="245" text-anchor="end" font-family="Arial" font-size="12">G immediate FULL (valid zero)</text>
+<circle cx="270.0" cy="246" r="5" fill="#f59e0b"/>
+<circle cx="270.0" cy="251" r="5" fill="#16a34a"/>
+<text x="260" y="279" text-anchor="end" font-family="Arial" font-size="12">A real weekend unsupported</text>
+<circle cx="270" cy="508" r="5" fill="#2563eb"/>
+<text x="282" y="512" font-family="Arial" font-size="13">historical</text>
+<circle cx="530" cy="508" r="5" fill="#f59e0b"/>
+<text x="542" y="512" font-family="Arial" font-size="13">conditional</text>
+<circle cx="790" cy="508" r="5" fill="#16a34a"/>
+<text x="802" y="512" font-family="Arial" font-size="13">final</text>
+<text x="270" y="485" font-family="Arial" font-size="12">Availability probability (not occupancy percentage); missing values indicate unsupported evidence.</text>
+</svg>

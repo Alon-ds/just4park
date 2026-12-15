@@ -4,19 +4,18 @@ Follow this in Loop 8.
 
 ## 1. Claim a task
 
-Check issue #59 for unclaimed NEXT tasks. Claude works on `claude/<task>` branches.
+Check issue #59 for unclaimed NEXT tasks. Claude and Codex work only on `devloper`.
 Confirm no duplicate Codex claim exists for the same task.
 
 Claim format (comment on #59):
 ```
 Claiming NEXT-NNN: <task title>
-Branch: claude/<task-slug>
+Branch: devloper
 ```
 
 ## 2. Branch naming
 
-Format: `claude/<task-slug>` (e.g. `claude/appeals-ux-improvements`).
-Current UI branch: `worktree-claude+pr1-smart-search-ui`.
+Use `devloper` in `~/just4park`; do not create additional branches or worktrees. The only release PR target is `main-1`. The old `main` is historical.
 
 ## 3. Commit messages
 

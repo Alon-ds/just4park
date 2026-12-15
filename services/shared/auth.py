@@ -62,6 +62,24 @@ async def get_current_user(
     return user
 
 
+async def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
+    session: AsyncSession = Depends(get_session),
+) -> User | None:
+    """Resolve a valid bearer token when supplied; allow public routes to omit it."""
+    if credentials is None:
+        return None
+    payload = verify_jwt(credentials.credentials)
+    try:
+        user_id = uuid.UUID(str(payload.get("sub")))
+    except ValueError as exc:
+        raise AppError(TOKEN_INVALID, "Token is invalid", 401, headers=_WWW_AUTH) from exc
+    user = await session.get(User, user_id)
+    if user is None:
+        raise AppError(UNAUTHENTICATED, "User no longer exists", 401, headers=_WWW_AUTH)
+    return user
+
+
 def require_role(role: str) -> Callable[..., Awaitable[User]]:
     async def dependency(user: User = Depends(get_current_user)) -> User:
         if role not in user.roles:

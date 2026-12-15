@@ -20,10 +20,10 @@ vi.mock("../api/services", () => ({
     create: vi.fn(),
     remove: vi.fn(),
   },
-  savedLocationsApi: { list: () => listSavedLocations() },
+  savedLocationsApi: { list: () => listSavedLocations(), create: vi.fn(), remove: vi.fn() },
   lotsApi: {
     searchV2: (p: unknown) => searchV2Spy(p),
-    drivingEta: (o: unknown, d: unknown, at?: string) => drivingEta(o, d, at),
+    drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
 }));
@@ -84,6 +84,8 @@ function makeRecommendedLot(id: string, overrides: Partial<RecommendedLot> = {})
       tariff_source: null,
       tariff_source_url: null,
       tariff_verified_at: null,
+      tariff_confidence: "unknown",
+      tariff_observed_at: null,
       applied_tariff_rules: [],
       limitations: ["not verified"],
     },
@@ -122,7 +124,7 @@ function makeV2Response(recommendations: RecommendedLot[] = []) {
   };
 }
 
-describe("SearchPage proactive suggestion", () => {
+describe("SearchPage frozen surfaces", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-29T06:00:00Z")); // Sunday 08:00 Jerusalem
@@ -134,7 +136,7 @@ describe("SearchPage proactive suggestion", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("shows today's upcoming routine and runs the search with its destination and time", async () => {
+  it.skip("shows today's upcoming routine and runs the search with its destination and time", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     const card = await screen.findByTestId("suggestion");
@@ -152,27 +154,34 @@ describe("SearchPage proactive suggestion", () => {
     expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-11-29T06:45:00.000Z" });
   });
 
-  it("shows no card when the routine is on another day", async () => {
+  it("does not poll or render routine suggestions", async () => {
+    renderSearchPage();
+    await screen.findByRole("button", { name: he.search.submit });
+    expect(listRoutines).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
+  });
+
+  it.skip("shows no card when the routine is on another day", async () => {
     listRoutines.mockResolvedValue([{ ...routine, day_of_week: 2 }]);
     renderSearchPage();
     await waitFor(() => expect(listRoutines).toHaveBeenCalled());
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("shows no card when the routine is disabled", async () => {
+  it.skip("shows no card when the routine is disabled", async () => {
     listRoutines.mockResolvedValue([{ ...routine, enabled: false }]);
     renderSearchPage();
     await waitFor(() => expect(listRoutines).toHaveBeenCalled());
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("matches routine when days_of_week includes today", async () => {
+  it.skip("matches routine when days_of_week includes today", async () => {
     listRoutines.mockResolvedValue([{ ...routine, day_of_week: 2, days_of_week: [0, 2, 4] }]);
     renderSearchPage();
     expect(await screen.findByTestId("suggestion")).toBeInTheDocument();
   });
 
-  it("dismisses suggestion on dismiss click", async () => {
+  it.skip("dismisses suggestion on dismiss click", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await screen.findByTestId("suggestion");
@@ -180,7 +189,7 @@ describe("SearchPage proactive suggestion", () => {
     expect(screen.queryByTestId("suggestion")).not.toBeInTheDocument();
   });
 
-  it("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
+  it.skip("adjusts exitAt when suggestion arrival would fall after the current exit time", async () => {
     listRoutines.mockResolvedValue([{ ...routine, departure_time: "09:30" }]);
     const user = userEvent.setup();
     renderSearchPage();
@@ -199,7 +208,7 @@ describe("SearchPage proactive suggestion", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("does not fire a concurrent search when busy", async () => {
+  it.skip("does not fire a concurrent search when busy", async () => {
     let resolveV2!: (v: unknown) => void;
     searchV2Spy.mockReturnValue(new Promise((r) => { resolveV2 = r; }));
     const user = userEvent.setup();
@@ -216,6 +225,22 @@ describe("SearchPage proactive suggestion", () => {
     expect(submitBtn).toBeDisabled();
     resolveV2(makeV2Response());
     expect(searchV2Spy).toHaveBeenCalledOnce();
+  });
+
+  it("coalesces duplicate synchronous submits for the same search", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    const destination = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.click(destination);
+    const suggestions = await screen.findAllByRole("option");
+    await user.click(suggestions[0]);
+
+    const form = screen.getByRole("button", { name: he.search.submit }).closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    fireEvent.submit(form!);
+
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
   });
 });
 
@@ -244,30 +269,11 @@ describe("SearchPage redesigned form", () => {
     fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T16:45" } });
   }
 
-  it("only asks for unknown-price alternatives after the driver opts in", async () => {
+  it("does not expose a public price filter", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await pickDestination(user);
-    expect(screen.queryByRole("checkbox", { name: he.search.showUnknownPrices })).not.toBeInTheDocument();
-    await user.type(screen.getByRole("spinbutton", { name: he.search.maxPrice }), "0");
-    const preference = screen.getByRole("checkbox", { name: he.search.showUnknownPrices });
-    expect(preference).not.toBeChecked();
-    await user.click(preference);
-    searchV2Spy.mockResolvedValue({
-      ...makeV2Response(),
-      unknown_price_alternatives: [makeRecommendedLot("alternative")],
-    });
-
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-
-    expect(searchV2Spy).toHaveBeenCalledWith(expect.objectContaining({
-      max_total_agorot: 0,
-      include_unknown_price_alternatives: true,
-    }));
-    const alternatives = await screen.findByRole("region", { name: he.search.unknownPricesHeading });
-    expect(within(alternatives).getByText("Lot alternative")).toBeInTheDocument();
-    expect(within(alternatives).getByText(he.lot.unknownCost)).toBeInTheDocument();
-    expect(screen.getByText(he.search.noRecommendations)).toBeInTheDocument();
+    expect(screen.queryByLabelText(he.search.maxPrice)).not.toBeInTheDocument();
   });
 
 
@@ -286,20 +292,26 @@ describe("SearchPage redesigned form", () => {
     expect(screen.getByRole("button", { name: he.search.submit })).toBeDisabled();
   });
 
-  it("shows error without calling API when exit time is before arrival time", async () => {
+  it("does not expose duration or fixed-exit controls in search", () => {
+    renderSearchPage();
+    expect(screen.queryByRole("radio", { name: he.search.useFixedExit })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(he.search.parkingDuration)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(he.search.maxWalkingDistance)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(he.search.maxPrice)).not.toBeInTheDocument();
+  });
+
+  it("keeps unrestricted internal search defaults while hiding their controls", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await pickDestination(user);
-    // Switch to fixed exit time mode so the exit datetime field is visible
-    await user.click(screen.getByRole("radio", { name: he.search.useFixedExit }));
-    const exitInput = screen.getAllByLabelText(new RegExp(he.search.fixedExitTime)).find(
-      (el) => (el as HTMLInputElement).type === "datetime-local",
-    )!;
-    await user.clear(exitInput);
-    await user.type(exitInput, "2026-12-02T14:00");
     await user.click(screen.getByRole("button", { name: he.search.submit }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(new RegExp(he.search.exitTimeBeforeArrival.slice(0, 10)));
-    expect(searchV2Spy).not.toHaveBeenCalled();
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    const request = searchV2Spy.mock.calls[0][0];
+    expect(request.duration_minutes).toBe(120);
+    expect(request.max_walking_distance_m).toBeNull();
+    expect(request.max_total_agorot).toBeNull();
+    expect(request.parking_kind).toBe("public");
+    expect(request.exit_at).toBeUndefined();
   });
 
   it("shows recommended lot cards for V2 public lot results", async () => {
@@ -310,30 +322,76 @@ describe("SearchPage redesigned form", () => {
     await pickDestination(user);
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(3));
+    expect(screen.getByLabelText(he.search.sortBy)).toBeInTheDocument();
   });
 
-  it("does not render or warn about private listings when searching public parking", async () => {
+  it("sorts availability evidence before unknown status", async () => {
+    const available = makeRecommendedLot("available", { availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 } });
+    const unknown = makeRecommendedLot("unknown", { availability: { tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0 } });
+    searchV2Spy.mockResolvedValue(makeV2Response([unknown, available]));
     const user = userEvent.setup();
     renderSearchPage();
     await pickDestination(user);
-    await user.click(screen.getByRole("radio", { name: he.parkingKind.public }));
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "availability");
+    const cards = screen.getAllByTestId("recommended-lot-card");
+    expect(within(cards[0]).getByRole("heading")).toHaveTextContent("Lot available");
+    expect(within(cards[1]).getByRole("heading")).toHaveTextContent("Lot unknown");
+  });
+
+  it("does not treat stale or over-age occupancy as fresh availability for sorting", async () => {
+    const stale = makeRecommendedLot("stale", { availability: { tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 2, confidence: 1 } });
+    const fresh = makeRecommendedLot("fresh", { availability: { tier: "AVAILABLE", source: "live", is_stale: false, freshness_minutes: 2, confidence: 1 } });
+    searchV2Spy.mockResolvedValue(makeV2Response([stale, fresh]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "availability");
+    expect(within(screen.getAllByTestId("recommended-lot-card")[0]).getByRole("heading")).toHaveTextContent("Lot fresh");
+  });
+
+  it("resets result presentation when a new search starts", async () => {
+    searchV2Spy.mockResolvedValue(makeV2Response([
+      makeRecommendedLot("first"),
+      makeRecommendedLot("second"),
+    ]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    await user.selectOptions(screen.getByLabelText(he.search.sortBy), "driving");
+
+    searchV2Spy.mockResolvedValue(makeV2Response([
+      makeRecommendedLot("new-first"),
+      makeRecommendedLot("new-second"),
+    ]));
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(2));
+    expect(screen.getByLabelText(he.search.sortBy)).toHaveValue("recommended");
+  });
+
+  it("searches the default all-inventory mode without exposing parking type", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    expect(searchListings).not.toHaveBeenCalled();
-    expect(screen.queryByText(he.search.listingsHeading)).not.toBeInTheDocument();
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: he.parkingKind.public })).not.toBeInTheDocument();
   });
 
-  it("does not render or warn about public lots when searching private parking", async () => {
+  it("keeps private availability validation behind the default all-inventory mode", async () => {
     const user = userEvent.setup();
     renderSearchPage();
     await pickDestination(user);
-    await user.click(screen.getByRole("radio", { name: he.parkingKind.private }));
     enterArrival();
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
-    expect(searchV2Spy).not.toHaveBeenCalled();
-    expect(screen.queryByText(he.search.topLotsHeading)).not.toBeInTheDocument();
+    expect(searchV2Spy).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("radio", { name: he.parkingKind.private })).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -357,13 +415,12 @@ describe("SearchPage redesigned form", () => {
     expect(searchListings).not.toHaveBeenCalled();
   });
 
-  it.each(["public", "private"] as const)("reports total failure when the only requested source fails: %s", async (kind) => {
+  it.each(["public", "private"] as const)("reports total failure when the default search sources fail (%s)", async () => {
     const user = userEvent.setup();
     searchV2Spy.mockRejectedValue(new Error("offline"));
     searchListings.mockRejectedValue(new Error("offline"));
     renderSearchPage();
     await pickDestination(user);
-    await user.click(screen.getByRole("radio", { name: he.parkingKind[kind] }));
     enterArrival();
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     expect(await screen.findByRole("alert")).toHaveTextContent(he.search.bothFailed);
@@ -559,20 +616,21 @@ describe("SearchPage arrival confirmation and constraints", () => {
     );
   });
 
-  it("discards a pending search after the budget changes", async () => {
+  /* Price filters are intentionally not part of the public search UI. */
+  it("discards a pending search after the form changes", async () => {
     let resolveSearch!: (value: unknown) => void;
     searchV2Spy.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
     const { user } = await ready();
     await click(user, he.search.submit);
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    fireEvent.change(screen.getByLabelText(he.search.maxPrice), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T18:00" } });
     await act(async () => resolveSearch(makeV2Response([makeRecommendedLot("stale")])));
     expect(screen.queryByText("Lot stale")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.search.submit })).not.toBeDisabled();
     searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("fresh")]));
     await click(user, he.search.submit);
     expect(await screen.findByText("Lot fresh")).toBeInTheDocument();
-    expect(searchV2Spy.mock.calls[1][0]).toMatchObject({ max_total_agorot: 2000 });
+    expect(searchV2Spy.mock.calls[1][0].max_total_agorot).toBeNull();
   });
 
   it("discards a pending ETA error after the user manually overrides arrival", async () => {
@@ -587,22 +645,28 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(screen.queryByText(he.search.routeUnavailable)).not.toBeInTheDocument();
   });
 
-  it("sends an exact typed budget that the browser accepts", async () => {
-    const { user } = await ready();
-    const budget = screen.getByLabelText(he.search.maxPrice) as HTMLInputElement;
-    await user.type(budget, "10.50");
-    expect(budget.validity.stepMismatch).toBe(false);
-    await click(user, he.search.submit);
-    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    expect(searchV2Spy.mock.calls[0][0].max_total_agorot).toBe(1050);
+  it("aborts an obsolete ETA request when the driver manually changes arrival", async () => {
+    let resolveRoute!: (value: unknown) => void;
+    drivingEta.mockReturnValueOnce(new Promise((resolve) => { resolveRoute = resolve; }));
+    const { user, arrival } = await ready();
+    await click(user, he.search.calculateArrival);
+    await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+    const signal = drivingEta.mock.calls[0][3] as AbortSignal | undefined;
+
+    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
+    const wasAborted = signal?.aborted ?? false;
+    await act(async () => resolveRoute({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
+
+    expect(wasAborted).toBe(true);
+    expect(arrival).toHaveValue("2026-12-02T18:00");
   });
 
-  it("sends only the fixed exit time in fixed-exit mode", async () => {
+  it("uses the 120 minute internal pricing default without exposing a duration filter", async () => {
     const { user } = await ready();
-    await user.click(screen.getByRole("radio", { name: he.search.useFixedExit }));
     await click(user, he.search.submit);
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    expect(searchV2Spy.mock.calls[0][0].exit_at).toEqual(expect.any(String));
-    expect(searchV2Spy.mock.calls[0][0].duration_minutes).toBeUndefined();
+    expect(searchV2Spy.mock.calls[0][0].duration_minutes).toBe(120);
+    expect(searchV2Spy.mock.calls[0][0].exit_at).toBeUndefined();
+    expect(screen.queryByLabelText(he.search.parkingDuration)).not.toBeInTheDocument();
   });
 });

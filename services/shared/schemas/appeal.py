@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from services.shared.schemas.booking import UTCDatetime
 
@@ -14,10 +14,20 @@ DISCLAIMER = (
 
 class FieldOut(BaseModel):
     value: Any = None
-    confidence: float
+    confidence: float | None
     uncertain: bool
     problem: str | None = None
-    source: Literal["extracted", "user"]
+    source: Literal["extracted", "user", "inferred_location"]
+    validation_status: Literal[
+        "valid",
+        "low_confidence",
+        "missing",
+        "invalid",
+        "conflicting",
+        "inferred",
+        "user_confirmed",
+        "unsupported",
+    ] = "missing"
 
 
 class FieldsUpdate(BaseModel):
@@ -37,16 +47,48 @@ class FieldsUpdate(BaseModel):
     amount: str | None = Field(default=None, max_length=20)
     inspector_note: str | None = Field(default=None, max_length=2000)
     payment_deadline: date | None = None
+    applicant_full_name: str | None = Field(default=None, max_length=100)
+    applicant_id_number: str | None = Field(default=None, pattern=r"^\d{9}$")
+    applicant_address: str | None = Field(default=None, max_length=255)
+    vehicle_owner_name: str | None = Field(default=None, max_length=100)
+    applicant_phone: str | None = Field(default=None, max_length=30)
+    applicant_email: str | None = Field(default=None, max_length=255)
+
+    @field_validator("applicant_id_number")
+    @classmethod
+    def validate_id_number(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        checksum = sum(
+            (int(digit) * (1 if index % 2 == 0 else 2)) // 10
+            + (int(digit) * (1 if index % 2 == 0 else 2)) % 10
+            for index, digit in enumerate(value)
+        )
+        if checksum % 10:
+            raise ValueError("Invalid Israeli identity number")
+        return value
 
 
 class AnswersUpdate(BaseModel):
-    ground: str = Field(min_length=1, max_length=50)
+    ground: str | None = Field(default=None, min_length=1, max_length=50)
+    grounds: list[str] = Field(default_factory=list, max_length=17)
     facts: str = Field(default="", max_length=2000)
     evidence: str = Field(default="", max_length=500)
+    responses: dict[str, str] = Field(default_factory=dict)
 
 
 class DraftEdit(BaseModel):
     body: str = Field(min_length=20, max_length=10000)
+
+
+class DraftRevision(BaseModel):
+    action: Literal["improve", "formal", "strengthen", "shorten"]
+    draft_id: uuid.UUID
+    text_hash: str = Field(min_length=64, max_length=64)
+
+
+class DraftCreate(BaseModel):
+    provider: Literal["deterministic", "bedrock"] = "deterministic"
 
 
 class ApproveRequest(BaseModel):
@@ -55,8 +97,10 @@ class ApproveRequest(BaseModel):
 
 
 class AutofillRequest(BaseModel):
+    notice_type: Literal["fine_notice", "fine_decision"] | None = None
+    personal_confirmed: bool = False
     text_hash: str = Field(min_length=64, max_length=64)
-    target: Literal["demo", "authority"] = "demo"
+    target: Literal["demo", "authority", "municipal"] = "demo"
     # "I approve opening the authority's form filled with this text; I will press send myself."
     confirm: bool
     # Used only to fill the form; never stored.
@@ -90,11 +134,21 @@ class DeadlineOut(BaseModel):
     status: Literal["ok", "soon", "passed"]
 
 
+class QuestionnaireFieldOut(BaseModel):
+    key: str
+    label: str
+    input_type: Literal["text", "choice", "date"]
+    options: list[str]
+    required: bool
+    value: str
+
+
 class ReviewOut(BaseModel):
     deadline: DeadlineOut | None
     route: RuleOut | None
     rules: list[RuleOut]
     questions: list[QuestionOut]
+    questionnaire: list[QuestionnaireFieldOut]
     warnings: list[str]
     can_draft: bool
 
@@ -115,6 +169,7 @@ class DraftOut(BaseModel):
     edited_by_user: bool
     approved: bool
     unfilled_placeholders: list[str]
+    generation_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class DocumentOut(BaseModel):
@@ -125,16 +180,53 @@ class DocumentOut(BaseModel):
     deleted: bool
 
 
+class EvidenceDocumentOut(BaseModel):
+    id: uuid.UUID
+    content_type: str
+    size_bytes: int
+    uploaded_at: UTCDatetime
+    purge_after: UTCDatetime
+    deleted: bool
+
+
+class TicketClassificationOut(BaseModel):
+    status: Literal["classified", "unknown", "unsupported", "conflict"]
+    kind: Literal[
+        "regular_parking_ticket",
+        "scooter_ticket",
+        "electric_bicycle_ticket",
+        "public_transportation_lane_ticket",
+        "municipal_enforcement_ticket",
+        "administrative_fine",
+        "police_ticket",
+        "unknown",
+        "unsupported",
+    ]
+    candidates: list[str]
+    normalized_authority: str | None
+    conflicts: list[str]
+    evidence: list[str]
+    provenance: Literal["deterministic_rules"]
+    uncertain: bool
+    supported: bool
+    legal_procedure: None = None
+
+
 class AppealOut(BaseModel):
     id: uuid.UUID
     status: str
     fields: dict[str, FieldOut]
+    classification: TicketClassificationOut | None = None
     ground: str | None
+    grounds: list[str] = Field(default_factory=list)
     facts: str | None
     evidence: str | None
+    responses: dict[str, str]
+    case_summary: str
     review: ReviewOut
     draft: DraftOut | None
     document: DocumentOut | None
+    evidence_documents: list[EvidenceDocumentOut]
     extraction_ok: bool
     autofill_target: str | None
     autofill_sites: list[str]
@@ -162,4 +254,5 @@ class Option(BaseModel):
 class AppealsMeta(BaseModel):
     grounds: list[Option]
     authorities: list[Option]
+    drafting_provider: Literal["deterministic", "bedrock"] = "deterministic"
     disclaimer: str = DISCLAIMER

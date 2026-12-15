@@ -1,0 +1,298 @@
+{
+  "real_lot_horizon_matrix": [
+    {
+      "horizon": 10,
+      "status": "AVAILABLE",
+      "fresh_conditional": 0.9779411764705882,
+      "fresh_final": 0.9096490011098779,
+      "fresh_weights": [
+        0.55,
+        0.44999999999999996
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 10,
+      "status": "FULL",
+      "fresh_conditional": 0.1,
+      "fresh_final": 0.5145754716981132,
+      "fresh_weights": [
+        0.55,
+        0.44999999999999996
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 30,
+      "status": "AVAILABLE",
+      "fresh_conditional": 0.936,
+      "fresh_final": 0.8784415094339623,
+      "fresh_weights": [
+        0.7,
+        0.30000000000000004
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 30,
+      "status": "FULL",
+      "fresh_conditional": 0.20689655172413793,
+      "fresh_final": 0.6597104749512036,
+      "fresh_weights": [
+        0.7,
+        0.30000000000000004
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 60,
+      "status": "AVAILABLE",
+      "fresh_conditional": 0.9130434782608695,
+      "fresh_final": 0.8626640689089417,
+      "fresh_weights": [
+        0.85,
+        0.15000000000000002
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 60,
+      "status": "FULL",
+      "fresh_conditional": 0.39285714285714285,
+      "fresh_final": 0.7846361185983827,
+      "fresh_weights": [
+        0.85,
+        0.15000000000000002
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 120,
+      "status": "AVAILABLE",
+      "fresh_conditional": 0.8415841584158416,
+      "fresh_final": 0.8531641135811694,
+      "fresh_weights": [
+        0.95,
+        0.050000000000000044
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 120,
+      "status": "FULL",
+      "fresh_conditional": 0.7407407407407407,
+      "fresh_final": 0.8481219426974144,
+      "fresh_weights": [
+        0.95,
+        0.050000000000000044
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy contribution withheld; history weight renormalized",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 180,
+      "status": "AVAILABLE",
+      "fresh_conditional": null,
+      "fresh_final": 0.8537735849056604,
+      "fresh_weights": [
+        1.0,
+        0.0
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    },
+    {
+      "horizon": 180,
+      "status": "FULL",
+      "fresh_conditional": null,
+      "fresh_final": 0.8537735849056604,
+      "fresh_weights": [
+        1.0,
+        0.0
+      ],
+      "stale_conditional": null,
+      "stale_final": 0.8537735849056604,
+      "stale_weights": [
+        1.0,
+        0.0
+      ],
+      "fresh_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate"
+      ],
+      "stale_limitations": [
+        "research-only historical frequency with Beta(1,1) smoothing",
+        "six local dates across Monday-Thursday; not complete weekday/weekend behavior",
+        "broader day/time fallback; not a precise weekday estimate",
+        "current occupancy missing, stale, future-dated, or non-live"
+      ]
+    }
+  ],
+  "weekend_real_artifact": [
+    {
+      "target": "2026-12-11T02:00:00+02:00",
+      "issue": "2026-12-10T02:00:00+02:00",
+      "probability": null,
+      "reason": "insufficient weekend history; Friday/Saturday is not inferred from workdays",
+      "no_workday_fallback": true
+    },
+    {
+      "target": "2026-12-12T02:00:00+02:00",
+      "issue": "2026-12-11T02:00:00+02:00",
+      "probability": null,
+      "reason": "insufficient weekend history; Friday/Saturday is not inferred from workdays",
+      "no_workday_fallback": true
+    }
+  ]
+}

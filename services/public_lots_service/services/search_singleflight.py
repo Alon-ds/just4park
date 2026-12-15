@@ -1,0 +1,132 @@
+"""In-flight coalescing for identical per-user Search V2 requests."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections import OrderedDict
+from collections.abc import Awaitable, Callable
+from copy import deepcopy
+from typing import TypeVar, cast
+
+T = TypeVar("T")
+
+
+class SearchSingleFlight:
+    """Join concurrent identical requests without caching completed responses.
+
+    The owner executes inline so its database session remains valid. Cancelling
+    the owner cancels the shared operation and wakes waiters; cancelling a
+    waiter is shielded from the owner. The key must include user identity.
+    """
+
+    def __init__(self) -> None:
+        self._lock = asyncio.Lock()
+        self._inflight: dict[str, asyncio.Future[object]] = {}
+
+    async def run(self, key: str, operation: Callable[[], Awaitable[T]]) -> T:
+        async with self._lock:
+            future = self._inflight.get(key)
+            owner = future is None
+            if future is None:
+                future = asyncio.get_running_loop().create_future()
+                self._inflight[key] = future
+
+        if not owner:
+            result = await asyncio.shield(future)
+            return cast(T, _copy_result(result))
+
+        try:
+            result = await operation()
+        except asyncio.CancelledError:
+            if not future.done():
+                future.cancel()
+            raise
+        except Exception as exc:
+            if not future.done():
+                future.set_exception(exc)
+                # Mark retrieved even if no waiter joined; awaiters still see it.
+                future.exception()
+            raise
+        else:
+            if not future.done():
+                future.set_result(result)
+            return cast(T, _copy_result(result))
+        finally:
+            async with self._lock:
+                if self._inflight.get(key) is future:
+                    del self._inflight[key]
+
+
+def _copy_result(result: object) -> object:
+    model_copy = getattr(result, "model_copy", None)
+    if callable(model_copy):
+        return model_copy(deep=True)
+    return deepcopy(result)
+
+
+class SearchReplay:
+    """Bounded idempotency replay for explicit logical request IDs.
+
+    Completed results are retained only for a short TTL and bounded entry count.
+    Callers must opt into replay by supplying a stable request ID. `refresh=True`
+    intentionally bypasses a completed response while retaining in-flight
+    singleflight behavior.
+    """
+
+    def __init__(
+        self,
+        *,
+        ttl_seconds: float = 8.0,
+        max_entries: int = 512,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if ttl_seconds <= 0 or max_entries < 1:
+            raise ValueError("replay TTL and max_entries must be positive")
+        self._ttl = ttl_seconds
+        self._max_entries = max_entries
+        self._clock = clock
+        self._lock = asyncio.Lock()
+        self._completed: OrderedDict[str, tuple[float, object]] = OrderedDict()
+        self._inflight = SearchSingleFlight()
+
+    async def run(
+        self,
+        key: str,
+        operation: Callable[[], Awaitable[T]],
+        *,
+        refresh: bool = False,
+        ttl_for_result: Callable[[T], float] | None = None,
+    ) -> T:
+        async with self._lock:
+            now = self._clock()
+            self._expire(now)
+            cached = self._completed.get(key)
+            if cached is not None and not refresh:
+                self._completed.move_to_end(key)
+                return _copy_result(cached[1])  # type: ignore[return-value]
+            if refresh:
+                self._completed.pop(key, None)
+
+        async def execute() -> T:
+            result = await operation()
+            ttl = (
+                self._ttl
+                if ttl_for_result is None
+                else min(self._ttl, max(0.0, ttl_for_result(result)))
+            )
+            async with self._lock:
+                self._expire(self._clock())
+                if ttl > 0:
+                    self._completed[key] = (self._clock() + ttl, _copy_result(result))
+                    self._completed.move_to_end(key)
+                    while len(self._completed) > self._max_entries:
+                        self._completed.popitem(last=False)
+            return result
+
+        return await self._inflight.run(key, execute)
+
+    def _expire(self, now: float) -> None:
+        expired = [key for key, (deadline, _) in self._completed.items() if deadline <= now]
+        for key in expired:
+            self._completed.pop(key, None)

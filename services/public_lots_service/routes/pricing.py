@@ -20,6 +20,7 @@ from services.shared.schemas.pricing_contract import (
     PriceLineItemSchema,
     PriceQuoteRequestSchema,
     PriceQuoteSchema,
+    TariffConfidence,
 )
 
 router = APIRouter(prefix="/v1/pricing", tags=["pricing"])
@@ -44,8 +45,28 @@ async def quote(
     )
     elapsed = request.exit_at.astimezone(UTC) - request.arrival_at.astimezone(UTC)
     minutes = billable_minutes(elapsed)
-    calculation = calculate_price(duration_minutes=minutes, tariff=tariff)
+    calculation = calculate_price(
+        duration_minutes=minutes,
+        tariff=tariff,
+        arrival_at=request.arrival_at,
+    )
     requested_version_unavailable = request.tariff_version is not None and entry is None
+    tariff_confidence = (
+        TariffConfidence.verified
+        if calculation.status == "exact" and entry is not None
+        else TariffConfidence.published_estimate
+        if calculation.status == "estimated" and entry is not None
+        else TariffConfidence.partial
+        if entry is not None
+        else TariffConfidence.unknown
+    )
+    supported_total = (
+        calculation.total_agorot
+        if entry is not None
+        and calculation.status in {"exact", "estimated"}
+        and tariff_confidence in {TariffConfidence.verified, TariffConfidence.published_estimate}
+        else None
+    )
     first_day, last_day = stay_dates(request.arrival_at, request.exit_at)
     # Weekend in Tel Aviv includes Friday and Saturday.
     until_weekend = 0 if first_day.weekday() in {4, 5} else (4 - first_day.weekday()) % 7
@@ -58,7 +79,7 @@ async def quote(
                 amount_agorot=calculation.total_agorot or 0,
             )
         ]
-        if calculation.status == "exact"
+        if calculation.status == "exact" and tariff_confidence == TariffConfidence.verified
         else []
     )
     return PriceQuoteSchema(
@@ -66,9 +87,9 @@ async def quote(
         lot_or_listing_id=lot.id,
         arrival_at=request.arrival_at,
         exit_at=request.exit_at,
-        total_agorot=calculation.total_agorot,
+        total_agorot=supported_total,
         line_items=line_items,
-        tariff_source=entry.source_name if entry else "No verified tariff source",
+        tariff_source=entry.source_name if entry else "No published tariff source",
         tariff_source_url=entry.source_url if entry else None,
         tariff_effective_from=entry.effective_from if entry else None,
         tariff_effective_until=entry.effective_until if entry else None,
@@ -79,20 +100,27 @@ async def quote(
             calculation=calculation,
         ),
         limitations=(
-            ["No user-specific discount is included.", "Tax treatment is not stated in the source."]
+            [*tariff.estimate_limitations, *calculation.limitations]
+            if calculation.status == "estimated"
+            else [
+                "No user-specific discount is included.",
+                "Tax treatment is not stated in the source.",
+            ]
             if calculation.status == "exact"
-            else [calculation.reason or "No verified tariff rule set is available."]
+            else [calculation.reason or "No supported tariff rule set is available."]
         ),
         duration_minutes=minutes,
         billing_policy=(
             "entry" if tariff.billing_unit == "entry" else tariff.cap_policy or "hourly"
         )
-        if calculation.status == "exact"
+        if calculation.status in {"exact", "estimated"}
         else None,
         calculated_at=now,
         spans_midnight=first_day != last_day,
         spans_weekend=spans_weekend,
         calculation_status=CalculationStatus(calculation.status),
+        tariff_confidence=tariff_confidence,
+        tariff_observed_at=entry.collected_at if entry else None,
         valid_until=now + timedelta(minutes=5),
         unavailable_reason=(
             "requested tariff version is not the effective, unambiguous version for this stay"

@@ -1,9 +1,15 @@
 import asyncio
+import hashlib
 import hmac
+import json
+import logging
+import time
+import uuid
 from collections.abc import Awaitable
 from dataclasses import replace
 from datetime import UTC, datetime
 from datetime import timedelta as _td
+from typing import Annotated, TypeVar, cast
 
 from fastapi import APIRouter, Depends, Header, Query
 from pydantic import AwareDatetime
@@ -13,10 +19,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from services.prediction_service.serving import PredictionRequest, predict_availability_batch
 from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
+from services.public_lots_service.services.canonical_identity import collapse_candidate_rows
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
+from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
 from services.public_lots_service.services.ingestion import ingest_lots
 from services.public_lots_service.services.occupancy_provider import (
+    STALE_AFTER,
     OccupancyReading,
     get_occupancies,
     get_occupancy,
@@ -32,6 +41,9 @@ from services.public_lots_service.services.routing_policy import (
     ROUTES_RATE_LIMITED,
     routing_policy,
 )
+from services.public_lots_service.services.search_metrics import search_metrics
+from services.public_lots_service.services.search_singleflight import SearchReplay
+from services.public_lots_service.services.smart_fallback import choose_fallback
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
 from services.shared.auth import UNAUTHENTICATED, get_current_user
 from services.shared.config import settings
@@ -39,8 +51,13 @@ from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, VALIDATION, AppError
 from services.shared.geo import bounding_box
 from services.shared.models import LotStatus, PublicLot, User
+from services.shared.models.s3_archive import GISArchiveOutbox
 from services.shared.models.user import DEFAULT_CITY
-from services.shared.schemas.pricing_contract import PriceQuoteRequestSchema, PriceQuoteSchema
+from services.shared.schemas.pricing_contract import (
+    PriceQuoteRequestSchema,
+    PriceQuoteSchema,
+    TariffConfidence,
+)
 from services.shared.schemas.public_lot import LotOut, LotSearchResult
 from services.shared.schemas.search import RankedOption
 from services.shared.schemas.search_v2 import (
@@ -48,6 +65,7 @@ from services.shared.schemas.search_v2 import (
     AvailabilityEvidenceSchema,
     AvailabilitySource,
     AvailabilityTier,
+    CoordV2,
     CurrentOccupancySchema,
     JourneyLegSchema,
     ParkingKind,
@@ -62,6 +80,21 @@ from services.shared.schemas.search_v2 import (
 
 router = APIRouter(prefix="/v1/lots", tags=["lots"])
 
+
+def _canonical_city(value: str) -> str:
+    """Normalize user-facing Tel Aviv aliases to the stored PublicLot key."""
+    normalized = value.strip().casefold().replace("-", " ").replace("_", " ")
+    if normalized in {"tel aviv", "tel aviv yafo", "תל אביב", "תל אביב יפו"}:
+        return DEFAULT_CITY
+    return value
+
+
+logger = logging.getLogger(__name__)
+_RouteValue = TypeVar("_RouteValue")
+search_replay = SearchReplay(
+    ttl_seconds=settings.SEARCH_V2_REPLAY_TTL_SECONDS,
+    max_entries=settings.SEARCH_V2_REPLAY_MAX_ENTRIES,
+)
 # Forecast-only lots have no snapshot age; sort them after any live reading on ties.
 NO_FRESHNESS = 1e6
 
@@ -106,12 +139,65 @@ def require_internal_key(x_internal_key: str | None = Header(default=None)) -> N
 
 
 @router.post("/ingest", dependencies=[Depends(require_internal_key)])
-async def ingest(session: AsyncSession = Depends(get_session)) -> dict[str, int]:
+async def ingest(
+    session: AsyncSession = Depends(get_session),
+    x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
+    x_scheduled_at: Annotated[AwareDatetime | None, Header()] = None,
+) -> dict[str, int]:
+    if not settings.GIS_LOCAL_INGEST_ENABLED:
+        raise AppError("GIS_INGEST_DISABLED", "Local GIS ingestion is disabled", 503)
+    started = time.perf_counter()
+    cycle_id = x_collection_cycle_id
+    if settings.S3_ARCHIVE_ENABLED and cycle_id is None:
+        cycle_id = uuid.uuid4()
+    scheduled_at = x_scheduled_at or datetime.now(UTC)
+
+    if settings.S3_ARCHIVE_ENABLED and cycle_id is not None:
+        existing_cycle = await session.scalar(
+            select(GISArchiveOutbox).where(GISArchiveOutbox.collection_cycle_id == cycle_id)
+        )
+        if existing_cycle is not None:
+            logger.info(
+                "GIS cycle retry reused committed outbox cycle_id=%s scheduled_at=%s fetched_at=%s",
+                cycle_id,
+                existing_cycle.scheduled_at.isoformat(),
+                existing_cycle.fetched_at.isoformat(),
+            )
+            return {
+                "lots_upserted": existing_cycle.record_count,
+                "snapshots_created": existing_cycle.snapshot_count,
+                "forecast_bins": int(
+                    cast(int, existing_cycle.payload.get("forecast_bin_count", 0))
+                ),
+            }
+
+    gis_started = time.perf_counter()
     raws = await fetch_layer_970()
+    gis_ms = round((time.perf_counter() - gis_started) * 1000, 2)
     if not raws:
         # Fail loudly (the Lambda then fails and retries) instead of reporting a silent success.
         raise AppError("GIS_UNAVAILABLE", "GIS returned no parking lots", 502)
-    return await ingest_lots(session, raws)
+    fetched_at = datetime.now(UTC)
+    result = await ingest_lots(
+        session,
+        raws,
+        now=fetched_at,
+        collection_cycle_id=cycle_id,
+        scheduled_at=scheduled_at,
+    )
+    logger.info(
+        "GIS ingestion committed cycle_id=%s scheduled_at=%s fetched_at=%s lots=%d snapshots=%d "
+        "forecast_bins=%d gis_fetch_ms=%.2f request_ms=%.2f",
+        cycle_id,
+        scheduled_at.isoformat(),
+        fetched_at.isoformat(),
+        result["lots_upserted"],
+        result["snapshots_created"],
+        result["forecast_bins"],
+        gis_ms,
+        (time.perf_counter() - started) * 1000,
+    )
+    return result
 
 
 @router.get("/search", response_model=LotSearchResult)
@@ -219,12 +305,60 @@ def _availability_source(source: str) -> AvailabilitySource:
     )
 
 
+def _search_response_replay_ttl_seconds(response: SearchResponseV2) -> float:
+    """Never replay live occupancy beyond its current-reading freshness window."""
+    current_readings = [
+        item.current_occupancy
+        for item in [*response.recommendations, *response.unknown_price_alternatives]
+    ]
+    live_readings = [
+        reading
+        for reading in current_readings
+        if reading is not None and reading.source == AvailabilitySource.live
+    ]
+    if not live_readings:
+        return settings.SEARCH_V2_REPLAY_TTL_SECONDS
+    if any(item.observed_at is None for item in live_readings):
+        return 0.0
+    remaining = min(
+        (item.observed_at + STALE_AFTER - response.generated_at).total_seconds()
+        for item in live_readings
+        if item.observed_at is not None
+    )
+    # Leave a small margin for serialization and scheduling at the boundary.
+    return max(0.0, min(settings.SEARCH_V2_REPLAY_TTL_SECONDS, remaining - 0.25))
+
+
 @router.post("/search/v2", response_model=SearchResponseV2)
 async def search_v2(
     body: SearchRequestV2,
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    x_search_request_id: Annotated[str | None, Header(alias="X-Search-Request-Id")] = None,
+    x_search_refresh: Annotated[bool, Header(alias="X-Search-Refresh")] = False,
 ) -> SearchResponseV2:
+    # Stable client request IDs, or a deterministic body hash when omitted,
+    # provide short-lived idempotency across retries and duplicate UI effects.
+    # X-Search-Refresh explicitly requests new live data.
+    request_json = json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    request_id = x_search_request_id or hashlib.sha256(request_json.encode()).hexdigest()
+    if len(request_id) > 128 or not request_id.strip():
+        raise AppError(VALIDATION, "X-Search-Request-Id must be 1-128 characters", 422)
+    key = f"{user.id}:{request_id}:{request_json}"
+    search_metrics.increment("logical_search_requests")
+    return await search_replay.run(
+        key,
+        lambda: _search_v2_execute(body=body, user=user, session=session),
+        refresh=x_search_refresh,
+        ttl_for_result=_search_response_replay_ttl_seconds,
+    )
+
+
+async def _search_v2_execute(
+    *, body: SearchRequestV2, user: User, session: AsyncSession
+) -> SearchResponseV2:
+    started_at = time.perf_counter()
+    search_metrics.increment("backend_executions")
     now = datetime.now(UTC)
     departure = body.departure_at or now
     arrival_time = body.arrival_at or departure
@@ -254,31 +388,46 @@ async def search_v2(
         body.destination.lat, body.destination.lon, body.radius_m
     )
     dist_expr = distance_m(body.destination.lat, body.destination.lon)
+    city = _canonical_city(body.city)
     rows = (
         await session.execute(
             select(PublicLot, dist_expr.label("distance_m")).where(
-                PublicLot.city == body.city,
+                PublicLot.city == city,
                 PublicLot.lat.between(min_lat, max_lat),
                 PublicLot.lon.between(min_lon, max_lon),
                 dist_expr <= body.radius_m,
             )
         )
     ).all()
-    total_candidates = len(rows)
-    db_candidates = [(lot, float(d)) for lot, d in rows]
+    raw_candidates = [(lot, float(d)) for lot, d in rows]
+    db_candidates = collapse_candidate_rows(
+        raw_candidates,
+        lot_id=lambda lot: lot.id,
+        duplicate_key=lambda lot: str(getattr(lot, "source_id", "") or ""),
+    )
+    search_metrics.increment("canonical_candidates", len(db_candidates))
+    total_candidates = len(db_candidates)
+    duplicates_removed = len(raw_candidates) - total_candidates
+    if duplicates_removed:
+        logger.info(
+            "Search V2 canonical identity collapsed %d duplicate rows (%d -> %d)",
+            duplicates_removed,
+            len(raw_candidates),
+            total_candidates,
+        )
 
     # 2. Batch occupancy.
     current_readings = await get_occupancies(
-        session, [lot.id for lot, _ in db_candidates], now, now=now
+        session, [canonical_id for canonical_id, _, _ in db_candidates], now, now=now
     )
 
     # 3. Build candidates.
     candidates: list[_CandidateV2] = []
-    for lot, dist in db_candidates:
-        reading = current_readings[lot.id]
+    for canonical_id, _lot, dist in db_candidates:
+        reading = current_readings[canonical_id]
         candidates.append(
             _CandidateV2(
-                lot_id=lot.id,
+                lot_id=canonical_id,
                 # Forecast/sample evidence is not validated for production ranking.
                 status=reading.status if reading.source == "live" else LotStatus.UNKNOWN,
                 confidence=reading.confidence if reading.source == "live" else 0.0,
@@ -295,8 +444,11 @@ async def search_v2(
         constraint_messages.append(reason)
 
     # 5. Shortlist by straight-line distance before AWS routing.
-    shortlist = sorted(constrained.passed, key=lambda c: c.distance_m)[:SHORTLIST_CAP]
-    lot_lookup: dict[str, PublicLot] = {lot.id: lot for lot, _ in db_candidates}
+    shortlist = sorted(
+        constrained.passed,
+        key=lambda c: (ranking_v2.availability_tier(c), c.distance_m, c.lot_id),
+    )[:SHORTLIST_CAP]
+    lot_lookup: dict[str, PublicLot] = {canonical_id: lot for canonical_id, lot, _ in db_candidates}
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
     #    Routing happens BEFORE pricing so each lot's parking_arrival_at informs
@@ -304,12 +456,16 @@ async def search_v2(
     routing_active = False
     routed: list[_CandidateV2] = list(shortlist)
 
-    if body.routing_enabled and body.origin and settings.SEARCH_V2_ROUTING_ENABLED:
+    if (
+        body.routing_enabled
+        and (body.origin is not None or body.max_walking_distance_m is not None)
+        and settings.SEARCH_V2_ROUTING_ENABLED
+    ):
         routing_active = True
-        origin = (body.origin.lat, body.origin.lon)
+        origin = (body.origin.lat, body.origin.lon) if body.origin is not None else None
         destination = (body.destination.lat, body.destination.lon)
 
-        async def _estimate(call: Awaitable[int], unavailable: str) -> int | None:
+        async def _estimate(call: Awaitable[_RouteValue], unavailable: str) -> _RouteValue | None:
             # INT-016: any provider failure or policy refusal degrades, never crashes.
             try:
                 return await call
@@ -322,22 +478,61 @@ async def search_v2(
 
         async def _route_lot(c: _CandidateV2) -> _CandidateV2:
             lot = lot_lookup[c.lot_id]
-            drive_s, walk_s = await asyncio.gather(
+            drive_call = (
                 _estimate(
                     routing_policy.drive(user.id, origin, (lot.lat, lot.lon), body.departure_at),
                     f"driving ETA unavailable for lot {c.lot_id}",
-                ),
+                )
+                if origin is not None
+                else asyncio.sleep(0, result=None)
+            )
+            drive_s, walk_result = await asyncio.gather(
+                drive_call,
                 _estimate(
                     routing_policy.walk(user.id, (lot.lat, lot.lon), destination),
                     f"walking ETA unavailable for lot {c.lot_id}",
                 ),
             )
-            return replace(c, drive_seconds=drive_s, walk_seconds=walk_s)
+            drive_seconds = cast(int | None, drive_s)
+            walking_result = cast(
+                tuple[int, float | None]
+                | tuple[int, float | None, list[tuple[float, float]] | None]
+                | None,
+                walk_result,
+            )
+            if walking_result is None:
+                walking_seconds, walking_distance, walking_geometry = None, None, None
+            elif len(walking_result) == 2:
+                walking_seconds, walking_distance = walking_result
+                walking_geometry = None
+            else:
+                walking_seconds, walking_distance, walking_geometry = walking_result
+            return replace(
+                c,
+                drive_seconds=drive_seconds,
+                walk_seconds=walking_seconds,
+                walk_distance_m=walking_distance,
+                walk_geometry=walking_geometry,
+            )
+
+        search_metrics.increment("driving_provider_calls", len(shortlist) if origin else 0)
+        search_metrics.increment(
+            "walking_provider_calls",
+            len(shortlist) if body.max_walking_distance_m is not None else 0,
+        )
 
         routed = list(await asyncio.gather(*[_route_lot(c) for c in shortlist]))
 
-    elif body.routing_enabled and body.origin:
+    elif body.routing_enabled and (body.origin or body.max_walking_distance_m is not None):
         degradation_messages.append("routing disabled by server policy")
+
+    if body.max_walking_distance_m is not None:
+        walking_constraint = ranking_v2.apply_max_walking_distance(
+            routed, body.max_walking_distance_m
+        )
+        for _, reason in walking_constraint.removed:
+            constraint_messages.append(reason)
+        routed = walking_constraint.passed
 
     candidate_arrivals: dict[str, datetime | None] = {
         candidate.lot_id: body.arrival_at
@@ -357,18 +552,40 @@ async def search_v2(
             current_source=current_readings[lot_id].source,
             current_observed_at=current_readings[lot_id].observed_at,
             current_is_stale=current_readings[lot_id].is_stale,
+            current_fetched_at=current_readings[lot_id].fetched_at,
         )
         for lot_id, target in candidate_arrivals.items()
         if target is not None
     ]
     prediction_failed = False
     try:
+        if prediction_requests:
+            search_metrics.increment("prediction_batches")
+            search_metrics.increment("prediction_inference_calls", len(prediction_requests))
         predictions = predict_availability_batch(prediction_requests)
     except Exception:
         predictions = {}
         prediction_failed = True
         degradation_messages.append("arrival prediction unavailable")
     current_by_lot = {lot_id: current_readings[lot_id] for lot_id in candidate_arrivals}
+    # A target-time LotStat forecast is a bounded, database-backed historical
+    # aggregate. It is deliberately kept separate from V1.1 probabilities.
+    historical_readings: dict[str, object] = {}
+    historical_s3: dict[str, object] = {}
+    long_targets = [
+        (lot_id, target) for lot_id, target in candidate_arrivals.items() if target is not None
+    ]
+    if long_targets:
+        try:
+            for lot_id, target in long_targets:
+                if (target - now).total_seconds() <= 30 * 60:
+                    continue
+                historical_readings[lot_id] = (
+                    await get_occupancies(session, [lot_id], target, now=now)
+                )[lot_id]
+                historical_s3[lot_id] = await get_historical_evidence(lot_id, target)
+        except Exception:
+            historical_readings = {}
     trusted_probabilities = {
         lot_id: result.probability_available
         for lot_id, result in predictions.items()
@@ -425,7 +642,7 @@ async def search_v2(
                 reachable.append(c)
         routed = reachable
 
-    # Price the stay using the same verified tariff as a stand-alone price quote.
+    # Price the stay using the same tariff resolver and calculator as a stand-alone quote.
     priced: list[_CandidateV2] = []
     prices: dict[str, PriceEstimateSchema] = {}
     arrival_times: dict[str, datetime | None] = {}
@@ -438,6 +655,8 @@ async def search_v2(
         if arrival is not None and exit_at is not None:
             quote_windows[candidate.lot_id] = (arrival, exit_at)
     try:
+        if quote_windows:
+            search_metrics.increment("pricing_batches")
         batch_tariffs = await resolve_tariffs_for_stays(session, quote_windows)
     except Exception:
         batch_tariffs = {}
@@ -459,27 +678,47 @@ async def search_v2(
             try:
                 tariff, tariff_record = batch_tariffs[c.lot_id]
                 minutes = billable_minutes(lot_exit.astimezone(UTC) - lot_arrival.astimezone(UTC))
-                calc = calculate_price(duration_minutes=minutes, tariff=tariff)
+                calc = calculate_price(
+                    duration_minutes=minutes,
+                    tariff=tariff,
+                    arrival_at=lot_arrival,
+                )
             except Exception:
                 calc = None
                 degradation_messages.append("verified tariff quote unavailable")
             price = (
                 PriceEstimateSchema(
                     status=PriceStatus(calc.status),
-                    total_agorot=calc.total_agorot,
+                    tariff_confidence=(
+                        TariffConfidence.verified
+                        if calc.status == "exact" and tariff_record is not None
+                        else TariffConfidence.published_estimate
+                        if calc.status == "estimated" and tariff_record is not None
+                        else TariffConfidence.partial
+                        if tariff_record is not None
+                        else TariffConfidence.unknown
+                    ),
+                    total_agorot=(
+                        calc.total_agorot
+                        if tariff_record is not None and calc.status in {"exact", "estimated"}
+                        else None
+                    ),
                     billed_hours=calc.billed_hours if calc.status == "exact" else None,
                     capped_by_daily_maximum=calc.capped_by_daily_maximum,
                     unavailable_reason=calc.reason,
                     tariff_source=tariff_record.source_name if tariff_record else None,
                     tariff_source_url=tariff_record.source_url if tariff_record else None,
                     tariff_verified_at=tariff_record.verified_at if tariff_record else None,
+                    tariff_observed_at=tariff_record.collected_at if tariff_record else None,
                     applied_tariff_rules=applied_tariff_rules(
                         duration_minutes=minutes,
                         tariff=tariff,
                         calculation=calc,
                     ),
                     limitations=(
-                        [
+                        [*tariff.estimate_limitations, *calc.limitations]
+                        if calc.status == "estimated"
+                        else [
                             "No user-specific discount is included.",
                             "Tax treatment is not stated in the source.",
                         ]
@@ -495,7 +734,25 @@ async def search_v2(
             )
         prices[c.lot_id] = price
         priced.append(
-            replace(c, total_cost_agorot=price.total_agorot, cost_status=price.status.value)
+            replace(
+                c,
+                total_cost_agorot=(
+                    price.total_agorot
+                    if price.status == PriceStatus.exact
+                    and price.tariff_confidence == TariffConfidence.verified
+                    or price.status == PriceStatus.estimated
+                    and price.tariff_confidence == TariffConfidence.published_estimate
+                    else None
+                ),
+                cost_status=(
+                    price.status.value
+                    if price.status == PriceStatus.exact
+                    and price.tariff_confidence == TariffConfidence.verified
+                    or price.status == PriceStatus.estimated
+                    and price.tariff_confidence == TariffConfidence.published_estimate
+                    else PriceStatus.unavailable.value
+                ),
+            )
         )
 
     # Keep the budget strict even when the driver asks to see unknown prices.
@@ -543,6 +800,11 @@ async def search_v2(
             if prediction and prediction.status == "synthetic_demo"
             else "shadow"
             if prediction and prediction.status.startswith("shadow")
+            else "experimental"
+            if prediction
+            and prediction.status in {"experimental_v1", "experimental_unavailable"}
+            and settings.ENV == "dev"
+            and settings.PREDICTION_V1_PREVIEW_ENABLED
             else "unavailable"
         )
         production_probability_is_allowed = (
@@ -557,7 +819,10 @@ async def search_v2(
             availability_probability=(
                 prediction.probability_available
                 if prediction
-                and (prediction_mode == "synthetic" or production_probability_is_allowed)
+                and (
+                    prediction_mode in {"synthetic", "experimental"}
+                    or production_probability_is_allowed
+                )
                 else None
             ),
             confidence=getattr(prediction, "confidence", None),
@@ -585,8 +850,46 @@ async def search_v2(
                 and settings.PREDICTION_RELEASE_GATE_PASSED
             ),
         )
+        if arrival_prediction.predicted_status == "UNKNOWN":
+            fallback = choose_fallback(
+                status=current.status,
+                issue_at=now,
+                target_at=arrival_prediction.target_arrival_at or now,
+                observed_at=current.observed_at,
+                fetched_at=current.fetched_at,
+                is_stale=current.is_stale,
+                historical_probability=None,
+                historical_observed_at=(
+                    getattr(historical_s3.get(c.lot_id), "observed_at", None)
+                    or (prediction.issued_at if prediction else None)
+                ),
+                historical_status=(
+                    getattr(historical_s3.get(c.lot_id), "status", None)
+                    or (
+                        getattr(historical_readings.get(c.lot_id), "status", None)
+                        if getattr(historical_readings.get(c.lot_id), "source", None) == "forecast"
+                        else None
+                    )
+                ),
+            )
+            arrival_prediction = arrival_prediction.model_copy(
+                update={
+                    "predicted_status": fallback.status.value
+                    if fallback.status != LotStatus.UNKNOWN
+                    else "UNKNOWN",
+                    "estimate_source": fallback.source,
+                    "evidence_timestamp": fallback.evidence_timestamp,
+                    "estimate_type": fallback.estimate_type,
+                    "research_only": fallback.research_only,
+                    "unavailable_reason": fallback.reason or arrival_prediction.unavailable_reason,
+                    "limitations": [
+                        *arrival_prediction.limitations,
+                        "Categorical fallback; no probability is implied.",
+                    ],
+                }
+            )
         return RecommendedLotSchema(
-            lot_id=lot.id,
+            lot_id=c.lot_id,
             name=lot.name,
             lat=lot.lat,
             lon=lot.lon,
@@ -604,6 +907,13 @@ async def search_v2(
                 duration_seconds=c.walk_seconds,
                 status=RouteStatus.exact if c.walk_seconds is not None else RouteStatus.unavailable,
                 provider="amazon_location_routes_v2" if c.walk_seconds is not None else None,
+                distance_meters=c.walk_distance_m,
+                calculated_at=now if c.walk_distance_m is not None else None,
+                geometry=(
+                    [CoordV2(lat=lat, lon=lon) for lat, lon in c.walk_geometry]
+                    if c.walk_geometry is not None
+                    else None
+                ),
             ),
             price=prices[c.lot_id],
             availability=AvailabilityEvidenceSchema(
@@ -630,7 +940,7 @@ async def search_v2(
             ),
         )
 
-    return SearchResponseV2(
+    response = SearchResponseV2(
         recommendations=[
             recommendation(item) for item in ranking_v2.rank(priced, radius_m=body.radius_m)[:3]
         ],
@@ -645,3 +955,13 @@ async def search_v2(
         constraint_messages=list(dict.fromkeys(constraint_messages)),
         degradation_messages=list(dict.fromkeys(degradation_messages)),
     )
+    search_metrics.observe_latency(time.perf_counter() - started_at)
+    return response
+
+
+@router.get("/search/v2/metrics", include_in_schema=False)
+async def search_v2_metrics(
+    _user: User = Depends(get_current_user),
+) -> dict[str, int | float | None]:
+    """Authenticated process-local execution counters, without request payloads."""
+    return search_metrics.snapshot()

@@ -40,7 +40,12 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
 
 export const http = axios.create();
 
+/** Reads give up after this long so an unreachable backend ends in an error, not an endless spinner. */
+export const READ_TIMEOUT_MS = 20_000;
+
 http.interceptors.request.use((config) => {
+  // Only GETs: uploads and long-running actions (AI extraction, bookings) keep no limit.
+  if ((config.method ?? "get").toLowerCase() === "get" && !config.timeout) config.timeout = READ_TIMEOUT_MS;
   const token = getToken();
   if (token) config.headers.set("Authorization", `Bearer ${token}`);
   return config;

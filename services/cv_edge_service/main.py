@@ -6,8 +6,9 @@ from fastapi import FastAPI
 
 from services.cv_edge_service.detector import Detector, YoloDetector
 from services.cv_edge_service.lots_client import LotsClient
-from services.cv_edge_service.routes import cv
+from services.cv_edge_service.routes import cv, spots
 from services.cv_edge_service.runs import DetectorFactory, RunManager
+from services.cv_edge_service.spots import build_monitors
 from services.cv_edge_service.storage import VideoStore
 from services.shared.config import check_production_settings, settings
 from services.shared.errors import register_error_handlers
@@ -41,7 +42,15 @@ def configure(
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if not hasattr(app.state, "runs"):
         configure(app)
+    if not hasattr(app.state, "spot_monitors"):
+        app.state.spot_monitors = build_monitors(
+            Path(settings.CV_SPOTS_DIR), interval_s=settings.CV_SPOTS_INTERVAL_S
+        )
+    for monitor in app.state.spot_monitors.values():
+        monitor.start()
     yield
+    for monitor in app.state.spot_monitors.values():
+        await monitor.stop()
     runs: RunManager = app.state.runs
     await runs.shutdown()
     await runs.lots.aclose()
@@ -50,6 +59,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="cv-edge-service", lifespan=lifespan)
 register_error_handlers(app)
 app.include_router(cv.router)
+app.include_router(spots.router)
 
 
 @app.get("/health")

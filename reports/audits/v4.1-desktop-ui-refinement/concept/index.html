@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>just4park V4.1 desktop concept</title>
+<meta name="claude:search" content="High-fidelity desktop concept for a Hebrew right-to-left parking search web app. Shows the search panel with results beside a map, and a selected parking lot with tariffs and a side-by-side comparison. Includes the proposed design tokens for colour, type, spacing, radius and shadow. Resembles a ride-hailing or maps product mock-up.">
+<style>
+:root{color-scheme:light;
+ --brand:#0A0A0A;--brand-h:#1F2227;--accent:#007AFF;
+ --ink:#0A0A0A;--ink2:#5A5F66;--ink3:#80868E;
+ --bg:#FFFFFF;--canvas:#F4F5F7;--fill:#F2F3F5;--line:rgba(10,10,10,.09);--line2:rgba(10,10,10,.16);
+ --av:#25965D;--lim:#E8B53C;--alm:#E58A39;--full:#D94C4C;--unk:#929AA4;--cls:#4B5563;
+ --land:#F5F4F0;--road:#FFFFFF;--bld:#E3E1DD;--park:#E4E9DF;--water:#C6DFED;--lbl:#697480;--route:#007AFF;
+ --r-sm:6px;--r-md:10px;--r-lg:14px;
+ --sh-1:0 1px 2px rgba(10,10,10,.06);--sh-2:0 4px 16px rgba(10,10,10,.08);
+ --h-btn:40px;--h-in:44px}
+:root[data-brand=navy]{--brand:#0F3550;--brand-h:#16496D}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--canvas);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Heebo,Arial,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1480px;margin:0 auto;padding:24px max(2vw,16px) 64px}
+.intro{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end;margin-bottom:16px}
+.intro h1{font-size:26px;line-height:1.1;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+.intro p{margin:0;color:var(--ink2);max-width:70ch}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;border-radius:999px;padding:7px 14px;min-height:36px;color:var(--ink2);font-weight:550}
+.seg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.tools{display:flex;gap:12px;flex-wrap:wrap}
+/* app frame */
+.app{background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--sh-2)}
+header.top{height:60px;display:flex;align-items:center;gap:32px;padding:0 20px;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:22px;letter-spacing:-.02em}
+.logo b{color:var(--accent)}
+nav.main{display:flex;gap:4px;margin-inline-start:12px}
+nav.main a{padding:8px 12px;border-radius:8px;color:var(--ink2);text-decoration:none;font-weight:550;position:relative}
+nav.main a[aria-current]{color:var(--ink)}
+nav.main a[aria-current]::after{content:"";position:absolute;inset-inline:12px;bottom:-11px;height:2px;background:var(--ink);border-radius:2px}
+.prof{margin-inline-start:auto;display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 3px;background:var(--bg)}
+.prof i{width:30px;height:30px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
+.body{display:grid;grid-template-columns:minmax(380px,37%) 1fr;height:780px}
+/* panel */
+.panel{border-inline-end:1px solid var(--line);overflow:auto;display:flex;flex-direction:column}
+.sec{padding:16px 20px}
+.sec+.sec{border-top:1px solid var(--line)}
+h2{font-size:20px;margin:0 0 12px;font-weight:650;letter-spacing:-.01em}
+h3{font-size:16px;margin:0;font-weight:650}
+label.l{display:block;font-size:13px;color:var(--ink2);margin:0 0 4px;font-weight:500}
+.field{height:var(--h-in);display:flex;align-items:center;gap:8px;border:1px solid var(--line2);border-radius:var(--r-md);padding:0 12px;background:var(--bg);margin-bottom:12px}
+.field span{flex:1}
+.field .chip{flex:none;font-size:13px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--ink2);background:var(--fill)}
+.org{display:flex;gap:4px;margin:-4px 0 12px}
+.org button{flex:1;border:1px solid var(--line);background:var(--bg);border-radius:var(--r-sm);height:32px;font-size:13px;color:var(--ink2)}
+.org button[aria-pressed=true]{border-color:var(--ink);color:var(--ink);font-weight:600}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.tile{background:var(--fill);border-radius:var(--r-md);padding:8px 12px}
+.tile small{display:block;color:var(--ink2);font-size:12px}
+.tile strong{font-size:17px}
+.tile em{display:block;font-style:normal;font-size:12px;color:var(--ink3)}
+.rad{display:flex;align-items:center;gap:12px;margin-bottom:16px;font-size:13px;color:var(--ink2)}
+.rad .track{flex:1;height:4px;background:var(--fill);border-radius:4px;position:relative}
+.rad .track i{position:absolute;right:0;top:0;bottom:0;width:35%;background:var(--ink);border-radius:4px}
+.rad .track i::after{content:"";position:absolute;left:-8px;top:-6px;width:16px;height:16px;border-radius:50%;background:#fff;border:2px solid var(--ink)}
+.cta{width:100%;height:44px;border:0;border-radius:var(--r-md);background:var(--brand);color:#fff;font-weight:650;font-size:16px;display:flex;gap:8px;align-items:center;justify-content:center}
+.reshead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.sort{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--ink2);background:var(--bg)}
+/* cards */
+.lot{border:1px solid var(--line);border-radius:var(--r-lg);padding:12px 14px;margin-bottom:8px;background:var(--bg)}
+.lot.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.lot .t{display:flex;align-items:baseline;gap:8px}
+.lot .rk{font-size:12px;color:var(--ink3);font-weight:600}
+.lot .price{margin-inline-start:auto;font-size:18px;font-weight:700;white-space:nowrap}
+.lot .price small{font-size:12px;color:var(--ink3);font-weight:500}
+/* signature: now → arrival availability rail */
+.avl{display:flex;align-items:center;gap:6px;margin:8px 0;font-size:13px}
+.st{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;background:var(--fill);color:var(--ink2)}
+.st.arr{background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--ink);font-weight:600}
+.st i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.st.arr i{width:9px;height:9px;box-shadow:0 0 0 2px color-mix(in srgb,var(--c) 25%,#fff)}
+.avl .arrow{color:var(--ink3)}
+.meta{display:flex;gap:16px;font-size:13px;color:var(--ink2)}
+.meta span{display:inline-flex;gap:4px;align-items:center}
+.acts{display:flex;gap:6px;margin-top:10px;align-items:center}
+.btn{height:34px;border-radius:var(--r-sm);padding:0 12px;border:1px solid var(--line2);background:var(--bg);font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.on{border-color:var(--ink);background:var(--fill)}
+.link{margin-inline-start:auto;border:0;background:none;color:var(--ink2);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+/* map */
+.map{position:relative;background:var(--land);overflow:hidden}
+.map svg.base{position:absolute;inset:0;width:100%;height:100%}
+.ctrl{position:absolute;inset-inline-end:16px;top:16px;display:flex;flex-direction:column;gap:8px}
+.ctrl div{background:#fff;border-radius:10px;box-shadow:var(--sh-2);display:flex;flex-direction:column}
+.ctrl button{width:36px;height:36px;border:0;background:none;font-weight:600;color:var(--ink)}
+.ctrl div button+button{border-top:1px solid var(--line)}
+.legend{position:absolute;bottom:16px;inset-inline-start:50%;transform:translateX(50%);background:rgba(255,255,255,.96);border-radius:999px;box-shadow:var(--sh-2);display:flex;gap:14px;padding:8px 16px;font-size:12px;white-space:nowrap;color:var(--ink2)}
+.legend span{display:inline-flex;gap:5px;align-items:center}
+.legend i{width:9px;height:9px;border-radius:50%}
+.pin{position:absolute;transform:translate(-50%,-100%);width:28px;height:36px}
+.pin.sel{width:38px;height:48px}
+.tip{position:absolute;transform:translate(-50%,-135%);background:var(--ink);color:#fff;font-size:13px;font-weight:600;padding:5px 10px;border-radius:8px;white-space:nowrap}
+.attr{position:absolute;bottom:4px;inset-inline-end:8px;font-size:11px;color:var(--lbl)}
+/* detail */
+.back{border:0;background:none;color:var(--ink2);font-size:13px;padding:0;margin-bottom:8px}
+.dh{display:flex;align-items:start;gap:12px}
+.dh p{margin:2px 0 0;color:var(--ink2);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:var(--r-lg);margin:12px 0}
+.stats div{padding:10px 12px}
+.stats div+div{border-inline-start:1px solid var(--line)}
+.stats strong{font-size:18px;display:block}
+.stats small{color:var(--ink2);font-size:12px}
+.dur{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);margin:8px 0}
+.dur .seg button{padding:4px 10px;min-height:28px;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:7px 8px;text-align:start;border-bottom:1px solid var(--line)}
+th{font-weight:500;color:var(--ink2)}
+td.n{text-align:end;font-weight:600}
+.cmp th{background:var(--fill);font-weight:600;color:var(--ink)}
+.cmp th:first-child{background:none}
+.cmp .best{color:var(--av);font-weight:700}
+.cmp td:first-child{color:var(--ink2)}
+.hours{font-size:13px;color:var(--ink2);margin-top:8px}
+/* tokens */
+.tok{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin-top:24px}
+.tok section{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px}
+.sw{display:flex;align-items:center;gap:10px;font-size:13px;margin:6px 0}
+.sw i{width:28px;height:28px;border-radius:6px;border:1px solid var(--line)}
+.sw code{color:var(--ink3);margin-inline-start:auto;direction:ltr}
+.ts div{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line);padding:6px 0}
+.ts code{font-size:12px;color:var(--ink3)}
+.notes{margin-top:24px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.notes li{margin:4px 0}
+.hide{display:none!important}
+@media (max-width:980px){.body{grid-template-columns:1fr;height:auto}.map{height:480px}nav.main{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="intro">
+  <div>
+   <h1>just4park V4.1: קונספט דסקטופ</h1>
+   <p>שלב B לאישור. מפה משמאל, פאנל חיפוש ותוצאות מימין, והמהלך המרכזי: זמינות עכשיו מול זמינות בהגעה בכל כרטיס.</p>
+  </div>
+  <div class="tools">
+   <div class="seg" role="group" aria-label="מסך">
+    <button id="v-res" aria-pressed="true">חיפוש ותוצאות</button>
+    <button id="v-det" aria-pressed="false">פרטי חניון והשוואה</button>
+   </div>
+   <div class="seg" role="group" aria-label="צבע ראשי">
+    <button id="b-ink" aria-pressed="true">שחור (קיים)</button>
+    <button id="b-navy" aria-pressed="false">כחול כהה (סקיצה)</button>
+   </div>
+  </div>
+ </div>
+
+ <div class="app">
+  <header class="top">
+   <div class="logo" dir="ltr">just<b>4</b>park</div>
+   <nav class="main"><a href="#" aria-current="page">חיפוש חניה</a><a href="#">ההזמנות שלי</a><a href="#">ערעור דוחות</a></nav>
+   <button class="prof" aria-label="תפריט פרופיל, כולל התנתקות"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></i><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m6 9 6 6 6-6"/></svg></button>
+  </header>
+  <div class="body">
+   <aside class="panel">
+    <!-- RESULTS VIEW -->
+    <div id="results">
+     <div class="sec">
+      <h2>חיפוש חניה</h2>
+      <label class="l">נקודת מוצא</label>
+      <div class="org" role="group" aria-label="סוג מוצא"><button aria-pressed="true">מיקום נוכחי</button><button aria-pressed="false">כתובת</button><button aria-pressed="false">בחירה במפה</button></div>
+      <label class="l" for="dst">יעד</label>
+      <div class="field" id="dst"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>כיכר דיזנגוף, תל אביב</span><button class="chip">במפה</button></div>
+      <div class="grid2">
+       <div class="tile"><small>יציאה</small><strong>עכשיו</strong></div>
+       <div class="tile"><small>הגעה משוערת</small><strong>10:52</strong><em>12 דק׳ בתנועה</em></div>
+      </div>
+      <div class="rad"><span>רדיוס</span><div class="track"><i></i></div><strong dir="ltr">700 מ׳</strong></div>
+      <button class="cta"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>מצא חניה</button>
+     </div>
+     <div class="sec">
+      <div class="reshead"><h3>חניונים מומלצים · 3</h3><button class="sort">מיון: מומלץ ▾</button></div>
+      <div id="cards"></div>
+     </div>
+    </div>
+    <!-- DETAIL VIEW -->
+    <div id="detail" class="hide">
+     <div class="sec">
+      <button class="back">→ חזרה לתוצאות</button>
+      <div class="dh"><div><h2 style="margin:0">חניון התרבות</h2><p>שד׳ רוטשילד 98, תל אביב</p></div></div>
+      <div class="avl" style="margin-top:12px"><span class="st" style="--c:var(--av)"><i></i>עכשיו: פנוי</span><span class="arrow">←</span><span class="st arr" style="--c:var(--av)"><i></i>בהגעה: פנוי</span></div>
+      <div class="stats"><div><strong>כ־24 ₪</strong><small>מחיר ל־2 שעות</small></div><div><strong>8 דק׳</strong><small>נסיעה בתנועה</small></div><div><strong>4 דק׳</strong><small>הליכה ליעד</small></div></div>
+      <div class="acts"><button class="btn p">נווט לחניון</button><button class="btn on">✓ בהשוואה</button></div>
+     </div>
+     <div class="sec">
+      <h3 style="margin-bottom:8px">תעריפים ופרטי חניון</h3>
+      <div class="dur">משך חניה<div class="seg"><button aria-pressed="false">שעה</button><button aria-pressed="true">2 שע׳</button><button aria-pressed="false">3 שע׳</button><button aria-pressed="false">יום</button></div></div>
+      <table><tr><th>עד שעה</th><td class="n">12 ₪</td></tr><tr><th>כל שעה נוספת</th><td class="n">6 ₪</td></tr><tr><th>מקסימום יומי</th><td class="n">60 ₪</td></tr><tr><th>לילה (22:00–07:00)</th><td class="n">20 ₪</td></tr></table>
+      <p class="hours">שעות פעילות: א׳–ה׳ 07:00–22:00 · ו׳ 07:00–16:00 · שבת סגור</p>
+     </div>
+     <div class="sec">
+      <h3 style="margin-bottom:8px">השוואת חניונים (2)</h3>
+      <table class="cmp"><tr><th></th><th>חניון התרבות</th><th>חניון גולדה</th></tr>
+       <tr><td>בהגעה</td><td><span class="st arr" style="--c:var(--av)"><i></i>פנוי</span></td><td><span class="st arr" style="--c:var(--lim)"><i></i>פנוי מעט</span></td></tr>
+       <tr><td>עכשיו</td><td>פנוי</td><td>פנוי מעט</td></tr>
+       <tr><td>מחיר כולל</td><td class="best">כ־24 ₪</td><td>כ־32 ₪</td></tr>
+       <tr><td>נסיעה</td><td class="best">8 דק׳</td><td>9 דק׳</td></tr>
+       <tr><td>הליכה</td><td class="best">4 דק׳</td><td>7 דק׳</td></tr></table>
+     </div>
+    </div>
+   </aside>
+   <div class="map" role="img" aria-label="מפה סכמטית לקונספט">
+    <svg class="base" viewBox="0 0 900 780" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+     <rect width="900" height="780" fill="var(--land)"/>
+     <path d="M0 0h120c-30 200-10 420-60 780H0z" fill="var(--water)"/>
+     <path d="M120 0c-30 200-10 420-60 780h30c40-340 20-560 60-780z" fill="#EFE9D8"/>
+     <g fill="var(--bld)" id="blocks"></g>
+     <rect x="560" y="430" width="90" height="70" rx="6" fill="var(--park)"/>
+     <rect x="300" y="150" width="70" height="50" rx="6" fill="var(--park)"/>
+     <circle cx="640" cy="220" r="48" fill="var(--park)"/>
+     <g stroke="var(--road)" stroke-width="10" fill="none" stroke-linecap="round">
+      <path d="M160 120 L880 230"/><path d="M150 360 L880 330"/><path d="M140 600 L880 520"/>
+      <path d="M330 0 L250 780"/><path d="M600 0 L540 780"/><path d="M780 0 L800 780"/>
+     </g>
+     <g fill="var(--lbl)" font-size="12" font-family="-apple-system,Segoe UI,Arial" direction="ltr">
+      <text x="420" y="168" transform="rotate(8 420 168)">Frishman St</text>
+      <text x="380" y="345" transform="rotate(-2 380 345)">Bograshov St</text>
+      <text x="660" y="545" transform="rotate(-5 660 545)">Gordon St</text>
+      <text x="30" y="300" font-style="italic">Tel Aviv Beach</text>
+     </g>
+     <path d="M300 640 L320 560 L450 545 L470 360 L560 345 L620 260" stroke="var(--route)" stroke-width="5" fill="none" stroke-linejoin="round" stroke-linecap="round"/>
+     <path d="M620 260 L640 220" stroke="var(--route)" stroke-width="4" stroke-dasharray="1 8" stroke-linecap="round" fill="none"/>
+     <circle cx="300" cy="640" r="24" fill="var(--route)" opacity=".15"/><circle cx="300" cy="640" r="8" fill="var(--route)" stroke="#fff" stroke-width="3"/>
+     <circle cx="640" cy="220" r="7" fill="#fff" stroke="var(--ink)" stroke-width="4"/>
+    </svg>
+    <div id="pins"></div>
+    <div class="ctrl"><div><button aria-label="התקרבות">+</button><button aria-label="התרחקות">−</button></div><div><button>3D</button></div><div><button aria-label="מצפן">N</button><button aria-label="מיקום נוכחי">◎</button></div></div>
+    <div class="legend" id="legend"></div>
+    <div class="attr" dir="ltr">© OpenStreetMap · MapLibre</div>
+   </div>
+  </div>
+ </div>
+ <p style="font-size:13px;color:var(--ink3);margin:8px 0 0">המפה כאן סכמטית ושמות החניונים, המחירים והזמנים הם נתוני דוגמה מהסקיצות. ביישום תישאר מפת MapLibre הקיימת.</p>
+
+ <div class="tok">
+  <section><h3>צבע</h3><div id="sw"></div></section>
+  <section class="ts"><h3>טיפוגרפיה</h3>
+   <div><span style="font-size:24px;font-weight:650">כותרת עמוד</span><code>24 / 650</code></div>
+   <div><span style="font-size:18px;font-weight:650">כותרת אזור</span><code>18 / 650</code></div>
+   <div><span style="font-size:16px;font-weight:650">שם חניון</span><code>16 / 650</code></div>
+   <div><span style="font-size:15px">גוף טקסט</span><code>15 / 400</code></div>
+   <div><span style="font-size:13px;color:var(--ink2)">מידע משני</span><code>13 / 500</code></div>
+   <p style="font-size:13px;color:var(--ink2)">גופן מערכת קיים (SF / Segoe), ספרות טבלאיות למחירים וזמנים.</p>
+  </section>
+  <section class="ts"><h3>ריווח, רדיוס, צל, גובה</h3>
+   <div><span>ריווח</span><code>4 · 8 · 12 · 16 · 24 · 32</code></div>
+   <div><span>רדיוס</span><code>6 כפתור · 10 שדה · 14 כרטיס</code></div>
+   <div><span>צל</span><code>sh-1 hairline · sh-2 צף על מפה</code></div>
+   <div><span>גובה</span><code>כפתור 34/40 · שדה 44 · CTA 44</code></div>
+   <div><span>פריסה</span><code>פאנל 37% (מינ׳ 380) · מפה 63%</code></div>
+  </section>
+ </div>
+
+ <div class="notes">
+  <h3>החלטות מול הסקיצות</h3>
+  <ul>
+   <li>נוספו שדה רדיוס, זמן נסיעה בכרטיס, וזמינות נוכחית מול זמינות בהגעה.</li>
+   <li>"סגור" ו"לא ידוע" נשארים קטגוריות נפרדות במקרא. "כמעט מלא" מוצג רק אם הבקאנד מחזיר אותו (היום אין בקוד סוג סמן כזה).</li>
+   <li>הסמנים בלי טקסט. ה־tooltip עם שם החניון מופיע רק בבחירה או בריחוף.</li>
+   <li>כפתורי ה־pill בגובה 50px הופכים לכפתורים מלבניים מעוגלים (6 עד 10px) בגובה 34 עד 44px, כמו בסקיצות.</li>
+   <li>המייל בכותרת מוחלף באייקון פרופיל, וההתנתקות עוברת לתפריט שלו.</li>
+  </ul>
+ </div>
+</div>
+<script>
+{
+const C={av:'--av',lim:'--lim',full:'--full',unk:'--unk',cls:'--cls'};
+const lots=[
+ {n:'חניון התרבות',p:'כ־24 ₪',now:['av','פנוי'],arr:['av','פנוי'],d:8,w:4,sel:true},
+ {n:'חניון גולדה',p:'כ־32 ₪',now:['av','פנוי'],arr:['lim','פנוי מעט'],d:9,w:7},
+ {n:'חניון בזל',p:'מחיר לא ידוע',now:['unk','לא ידוע'],arr:['unk','אין תחזית'],d:11,w:9}];
+const ic={car:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg>',walk:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-7 3 3v5M8 12l3-4 3 2 3 1"/></svg>'};
+document.getElementById('cards').innerHTML=lots.map((l,i)=>`
+ <article class="lot${l.sel?' sel':''}">
+  <div class="t"><span class="rk">${i+1}</span><h3>${l.n}</h3><span class="price">${l.p}${l.p.includes('₪')?' <small>ל־2 שע׳</small>':''}</span></div>
+  <div class="avl"><span class="st" style="--c:var(${C[l.now[0]]})"><i></i>עכשיו: ${l.now[1]}</span><span class="arrow" aria-hidden="true">←</span><span class="st arr" style="--c:var(${C[l.arr[0]]})"><i></i>בהגעה: ${l.arr[1]}</span></div>
+  <div class="meta"><span>${ic.car}${l.d} דק׳ נסיעה</span><span>${ic.walk}${l.w} דק׳ הליכה</span></div>
+  <div class="acts"><button class="btn p">נווט לחניון</button><button class="btn${l.sel?' on':''}">${l.sel?'✓ בהשוואה':'+ השוואה'}</button><button class="link">הצג תעריפים ופרטי חניון</button></div>
+ </article>`).join('');
+const pins=[[515,120,'av'],[700,160,'lim'],[860,330,'av'],[610,430,'lim'],[310,330,'full'],[810,540,'av'],[300,620,'unk'],[880,720,'av'],[400,560,'cls']];
+const pin=(x,y,k,s)=>`<svg class="pin${s?' sel':''}" style="left:${x/9}%;top:${y/7.8}%;color:var(${C[k]})" viewBox="0 0 32 40" aria-hidden="true"><path d="M16 2C8.3 2 2 8.3 2 16c0 9.7 14 22 14 22s14-12.3 14-22C30 8.3 23.7 2 16 2Z" fill="currentColor" stroke="white" stroke-width="2.5"/><circle cx="16" cy="16" r="4" fill="white"/></svg>`;
+document.getElementById('pins').innerHTML=pins.map(p=>pin(...p)).join('')+pin(610,360,'av',1)+`<div class="tip" style="left:${610/9}%;top:${296/7.8}%">חניון התרבות</div>`;
+document.getElementById('legend').innerHTML=[['av','פנוי'],['lim','פנוי מעט'],['full','מלא'],['unk','לא ידוע'],['cls','סגור']].map(([k,t])=>`<span><i style="background:var(${C[k]})"></i>${t}</span>`).join('');
+let b='';for(let x=150;x<900;x+=62)for(let y=10;y<780;y+=58){if((x*7+y*3)%11<2)continue;b+=`<rect x="${x}" y="${y}" width="${40+(x*y)%14}" height="${34+(x+y)%12}" rx="3"/>`}
+document.getElementById('blocks').innerHTML=b;
+const sw=[['מותג ראשי','--brand'],['טקסט','--ink'],['טקסט משני','--ink2'],['רקע מסגרת','--canvas'],['ניווט / פוקוס','--accent'],['פנוי','--av'],['פנוי מעט','--lim'],['כמעט מלא (אם נתמך)','--alm'],['מלא','--full'],['לא ידוע','--unk'],['סגור','--cls']];
+const drawSw=()=>{const cs=getComputedStyle(document.documentElement);document.getElementById('sw').innerHTML=sw.map(([t,v])=>`<div class="sw"><i style="background:var(${v})"></i>${t}<code>${cs.getPropertyValue(v).trim()}</code></div>`).join('')};
+drawSw();
+const tog=(a,bb,f)=>{const A=document.getElementById(a),B=document.getElementById(bb);A.onclick=()=>{A.setAttribute('aria-pressed','true');B.setAttribute('aria-pressed','false');f(0)};B.onclick=()=>{B.setAttribute('aria-pressed','true');A.setAttribute('aria-pressed','false');f(1)}};
+tog('v-res','v-det',d=>{document.getElementById('results').classList.toggle('hide',!!d);document.getElementById('detail').classList.toggle('hide',!d)});
+tog('b-ink','b-navy',n=>{n?document.documentElement.dataset.brand='navy':delete document.documentElement.dataset.brand;drawSw()});
+}
+</script>
+</body>
+</html>

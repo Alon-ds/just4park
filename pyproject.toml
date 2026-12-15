@@ -25,8 +25,10 @@ dependencies = [
     "anthropic>=0.40,<3",
     "boto3>=1.42,<2",
     "botocore[crt]>=1.42,<2",
+    "pyarrow>=17,<25",
     "cryptography>=42",
     "python-multipart<1",
+    "pillow>=10,<14",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +37,7 @@ autofill = ["playwright"]
 dev = [
     "pytest",
     "pytest-asyncio",
+    "jsonschema>=4,<5",
     "ruff==0.8.6",
     "mypy==1.13.0",
     "opencv-python-headless>=4.9,<5",
@@ -43,7 +46,7 @@ dev = [
     "scikit-learn>=1.4,<2",
 ]
 # cv-edge-service runtime: YOLO (pulls in torch) + OpenCV + ByteTrack's assignment solver.
-cv = ["ultralytics>=8.3,<9", "opencv-python-headless>=4.9,<5", "lap>=0.5"]
+cv = ["ultralytics>=8.3,<9", "opencv-python-headless>=4.9,<5", "lap>=0.5", "scikit-learn>=1.4,<2"]
 # Offline prediction research only; never installed by production containers.
 research = ["numpy>=1.26,<3", "pandas>=2.2,<3", "scikit-learn>=1.4,<2"]
 
@@ -80,6 +83,11 @@ ignore = ["E501"]  # Localized strings are stored as Unicode escapes in English-
 python_version = "3.12"
 ignore_missing_imports = true
 plugins = ["pydantic.mypy"]
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4,<5",
+]
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.File", "fastapi.Query", "fastapi.Security"]

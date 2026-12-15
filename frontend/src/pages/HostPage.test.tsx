@@ -11,6 +11,7 @@ const me = vi.fn();
 const becomeHost = vi.fn();
 const myListings = vi.fn();
 const listingBookings = vi.fn();
+const listingImages = vi.fn();
 
 vi.mock("../api/client", async (orig) => ({
   ...(await orig<typeof import("../api/client")>()),
@@ -26,6 +27,7 @@ vi.mock("../api/services", () => ({
   marketplaceApi: {
     myListings: () => myListings(),
     listingBookings: (id: string) => listingBookings(id),
+    listingImages: (id: string) => listingImages(id),
     createListing: vi.fn(),
     setListingState: vi.fn(),
     updateListingWindows: (id: string, windows: unknown) => updateListingWindows(id, windows),
@@ -48,6 +50,7 @@ const listing: Listing = {
   vehicle_limits: null,
   parking_right_type: "owned",
   rental_eligibility: "permitted",
+  listing_metadata: null,
   availability_windows: [],
 };
 const booking: Booking = {
@@ -78,6 +81,7 @@ describe("HostPage", () => {
     becomeHost.mockReset();
     myListings.mockReset().mockResolvedValue([listing]);
     listingBookings.mockReset().mockResolvedValue([booking]);
+    listingImages.mockReset().mockResolvedValue([]);
   });
 
   it("offers become-host to a driver-only user and then shows the host UI", async () => {
@@ -87,6 +91,7 @@ describe("HostPage", () => {
     renderPage();
     await user.click(await screen.findByRole("button", { name: he.host.becomeHost }));
     expect(becomeHost).toHaveBeenCalledTimes(1);
+    await user.click(await screen.findByRole("button", { name: "הוספת חניה חדשה" }));
     expect(await screen.findByRole("heading", { name: he.host.createHeading })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: he.host.becomeHost })).not.toBeInTheDocument();
   });
@@ -94,15 +99,27 @@ describe("HostPage", () => {
   it("shows the bookings of each listing for a host", async () => {
     me.mockResolvedValue(host);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     await waitFor(() => expect(listingBookings).toHaveBeenCalledWith("l1"));
     const item = await screen.findByTestId("listing-booking");
     expect(item).toHaveTextContent(he.booking.statusValues.confirmed);
     expect(item).toHaveTextContent("20.00");
   });
 
+  it("renders an uploaded cover from the owner-only media API in host listing management", async () => {
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([{ ...listing, listing_metadata: { title: "חניה מקורה", approved_demo_media: { asset_key: "approved:DEMO-001", image_id: "img-1", filename: "approved.webp", sha256: "abc", alt_he: "חניה מקורה עם שער", ai_generated: true, illustrative_only: true } } }]);
+    listingImages.mockResolvedValue([{ id: "img-1", listing_id: "l1", content_type: "image/webp", size_bytes: 20, position: 0, is_cover: true, url: "/v1/listings/l1/images/img-1/content" }]);
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    expect(await screen.findByRole("img", { name: /חניה מקורה עם שער/ })).toBeInTheDocument();
+    expect(screen.getByText("נוצר ב־AI · להמחשה")).toBeInTheDocument();
+  });
+
   it("shows confirmation when pausing a listing with active bookings", async () => {
     me.mockResolvedValue(host);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     await waitFor(() => expect(listingBookings).toHaveBeenCalled());
     const pauseBtn = await screen.findByRole("button", { name: he.host.pause });
     const user = userEvent.setup();
@@ -117,6 +134,7 @@ describe("HostPage", () => {
     me.mockResolvedValue(host);
     listingBookings.mockResolvedValue([pendingBooking]);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "שיחות" }));
     expect(await screen.findByRole("button", { name: he.host.requestApprove })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.host.requestReject })).toBeInTheDocument();
   });
@@ -128,6 +146,7 @@ describe("HostPage", () => {
     approveBooking.mockResolvedValue({ ...pendingBooking, status: "confirmed" });
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     expect(approveBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -139,6 +158,7 @@ describe("HostPage", () => {
     declineBooking.mockResolvedValue({ ...pendingBooking, status: "declined" });
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestReject }));
     expect(declineBooking).toHaveBeenCalledWith("b-pending");
   });
@@ -152,12 +172,13 @@ describe("HostPage", () => {
     approveBooking.mockRejectedValue(new Error("Booking request has expired"));
     const user = userEvent.setup();
     renderPage();
+    await user.click(await screen.findByRole("button", { name: "שיחות" }));
     await user.click(await screen.findByRole("button", { name: he.host.requestApprove }));
     await waitFor(() => expect(screen.queryByTestId("booking-request")).not.toBeInTheDocument());
     expect(screen.getByRole("alert")).toBeInTheDocument();
   });
 
-  it("shows delete button on availability windows when listing has multiple", async () => {
+  it("routes availability management to the calendar instead of expanding every window in the listing card", async () => {
     const window1: AvailabilityWindow = { id: "w1", start_at: "2026-12-05T08:00:00Z", end_at: "2026-12-05T18:00:00Z", package_type: "hourly", price: "10.00" };
     const window2: AvailabilityWindow = { id: "w2", start_at: "2026-12-06T08:00:00Z", end_at: "2026-12-06T18:00:00Z", package_type: "hourly", price: "10.00" };
     const listingWithWindows: Listing = { ...listing, availability_windows: [window1, window2] };
@@ -165,7 +186,21 @@ describe("HostPage", () => {
     myListings.mockResolvedValue([listingWithWindows]);
     updateListingWindows.mockResolvedValue(listingWithWindows);
     renderPage();
-    await waitFor(() => expect(screen.getAllByRole("button", { name: he.host.removeWindow })).toHaveLength(2));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    expect(await screen.findByRole("button", { name: "ניהול זמינות ביומן" })).toBeInTheDocument();
+  });
+
+  it("shows the first demo gallery image on a host listing card", async () => {
+    const listingWithGallery: Listing = {
+      ...listing,
+      listing_metadata: { title: "חניה לדוגמה", gallery_image_urls: ["/demo-parking/demo-001-1.svg"] },
+    };
+    me.mockResolvedValue(host);
+    myListings.mockResolvedValue([listingWithGallery]);
+    renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
+    const cover = await screen.findByAltText("חניה לדוגמה · תמונת המחשה");
+    expect(cover).toHaveAttribute("src", "/demo-parking/demo-001-1.svg");
   });
 
   it("shows an unpublished draft without a publication shortcut", async () => {
@@ -173,6 +208,7 @@ describe("HostPage", () => {
     myListings.mockResolvedValue([{ ...listing, state: "draft" }]);
     listingBookings.mockResolvedValue([]);
     renderPage();
+    await userEvent.setup().click(await screen.findByRole("button", { name: "החניות שלי" }));
     const item = await screen.findByTestId("my-listing");
     expect(item).toHaveTextContent(he.host.state.draft);
     expect(screen.queryByRole("button", { name: he.host.resume })).not.toBeInTheDocument();

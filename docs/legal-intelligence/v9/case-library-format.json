@@ -1,0 +1,45 @@
+{
+  "schema_version": "v1",
+  "purpose": "Research-only storage for full-text-reviewed judicial decisions and clearly excluded research leads.",
+  "case_record_fields": {
+    "case_id": "stable internal identifier",
+    "court": "court and level",
+    "case_number": "exact docket as shown in decision",
+    "decision_date": "YYYY-MM-DD",
+    "source_url": "official primary full-text URL",
+    "source_sha256": "hash of retained original bytes",
+    "full_text_reviewed": "boolean",
+    "procedural_posture": "notice challenge, trial, appeal, etc.",
+    "jurisdiction_and_municipality": [],
+    "issue_tags": [],
+    "anonymized_facts": "concise, non-identifying summary",
+    "evidence_considered": [],
+    "arguments_accepted": [],
+    "arguments_rejected": [],
+    "reasoning_summary": "paraphrase; preserve distinction from holding",
+    "outcome": "exact disposition",
+    "provisions_discussed": [],
+    "precedential_weight": "binding, persuasive, or non-precedential with reason",
+    "later_treatment_checked_at": "date or null",
+    "later_treatment_sources": [],
+    "source_status": "discovered|retrieved|full_text_reviewed|pending_legal_review|approved|superseded",
+    "reviewer": null,
+    "limitations": [],
+    "privacy_review": "status"
+  },
+  "lead_record_fields": {
+    "citation_as_found": "verbatim citation",
+    "where_found": "source record or query log",
+    "topic_hypothesis": "discovery lead only",
+    "full_text_url": null,
+    "status": "lead_only_excluded_from_generation",
+    "next_retrieval_action": "obtain full text lawfully and review the entire decision"
+  },
+  "rules": [
+    "Do not count leads as verified decisions.",
+    "Do not include a case in retrieval until its full text has been reviewed and counsel has approved its use.",
+    "Record unsuccessful and adverse outcomes as well as favorable decisions.",
+    "Never infer completeness from search results or a fixed target.",
+    "Do not store party identifiers or private appeal outcomes in the public case corpus."
+  ]
+}

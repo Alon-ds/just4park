@@ -25,6 +25,7 @@ const publicLot = {
   price: {
     status: "unavailable", total_agorot: null, billed_hours: null,
     capped_by_daily_maximum: false, unavailable_reason: "Unverified fixture price",
+    tariff_confidence: "unknown", tariff_observed_at: null,
   },
   availability: {
     tier: "UNKNOWN", source: "none", is_stale: false, freshness_minutes: null, confidence: 0,
@@ -78,23 +79,20 @@ test("manual destination search renders unknown availability and unknown price",
   await expect(card).toContainText(he.lot.unknownCost);
 });
 
-test("a zero budget only displays unknown price after a driver opts in", async ({ page }) => {
+test("the search applies no budget cap and does not request unknown-price alternatives", async ({ page }) => {
+  // The budget field and the unknown-price opt-in were removed from the search form, so the
+  // request must carry no cap and must not ask for alternatives the driver cannot opt into.
+  const queries: Record<string, unknown>[] = [];
   await page.route("**/api/lots/v1/lots/search/v2", (route) => {
-    const query = route.request().postDataJSON();
-    expect(query.max_total_agorot).toBe(0);
-    return route.fulfill({ json: results([], query.include_unknown_price_alternatives ? [publicLot] : []) });
+    queries.push(route.request().postDataJSON());
+    return route.fulfill({ json: results([], [publicLot]) });
   });
   await page.goto("/");
   await chooseDestination(page);
-  await page.getByRole("spinbutton", { name: he.search.maxPrice }).fill("0");
-  const submit = page.getByRole("button", { name: he.search.submit, exact: true });
-  await submit.click();
+  await page.getByRole("button", { name: he.search.submit, exact: true }).click();
   await expect(page.getByText(he.search.noRecommendations)).toBeVisible();
-  await expect(page.getByText(publicLot.name, { exact: true })).toHaveCount(0);
-
-  await page.getByRole("checkbox", { name: he.search.showUnknownPrices }).check();
-  await submit.click();
-  await expect(page.getByRole("region", { name: he.search.unknownPricesHeading })).toContainText(publicLot.name);
+  expect(queries[0].max_total_agorot).toBeNull();
+  expect(queries[0].include_unknown_price_alternatives).toBe(false);
 });
 
 test("a denied GPS request leaves an accessible manual origin field", async ({ page }) => {
@@ -127,7 +125,7 @@ test("the map pin becomes the confirmed search destination", async ({ page }) =>
   await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: results() }));
   await page.goto("/");
   await page.getByRole("button", { name: he.search.chooseDestinationOnMap }).click();
-  await page.locator(".leaflet-container").click();
+  await page.locator(".map").first().click();
   await page.getByRole("button", { name: he.search.confirmMapLocation }).click();
   const request = page.waitForRequest("**/api/lots/v1/lots/search/v2");
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
@@ -188,14 +186,15 @@ test("an expired quote asks for a fresh quote before confirming", async ({ page 
   await expect(page.getByRole("button", { name: he.booking.confirm })).toHaveCount(0);
 });
 
-test("assistant failure offers the regular search without a pending booking", async ({ page }) => {
+test("the frozen assistant route offers the regular search without a pending booking", async ({ page }) => {
+  // The chat surface is frozen behind a feature flag and /chat redirects to the search page,
+  // so a driver must land on the regular search and must not be left holding a booking link.
   await page.route("**/api/assistant/v1/assistant/query", (route) => route.fulfill({
     status: 503, json: { error: { code: "AI_UNAVAILABLE", message: "Fixture assistant unavailable" } },
   }));
   await page.goto("/chat");
-  await page.getByRole("textbox").fill("Parking near the destination");
-  await page.getByRole("button", { name: he.chat.send }).click();
-  await expect(page.getByText(he.chat.unavailable)).toBeVisible();
+  await expect(page.getByRole("heading", { name: he.search.title })).toBeVisible();
+  await expect(page.getByPlaceholder(he.chat.placeholder)).toHaveCount(0);
   await expect(page.locator('a[href^="/book?"]')).toHaveCount(0);
 });
 
@@ -317,18 +316,24 @@ test("html element has dir=rtl and lang=he", async ({ page }) => {
 test("all visible buttons have accessible names", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("h1").first()).toBeVisible({ timeout: 5000 });
-  const unlabeled = await page.evaluate(() => {
-    const buttons = document.querySelectorAll("button");
-    return Array.from(buttons)
-      .filter((b) => getComputedStyle(b).display !== "none")
-      .filter(
-        (b) =>
-          !b.textContent?.trim() &&
-          !b.getAttribute("aria-label") &&
-          !b.getAttribute("title"),
-      ).length;
-  });
-  expect(unlabeled, "buttons without accessible names").toBe(0);
+  // Map controls are added asynchronously, so poll instead of sampling one frame.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const buttons = document.querySelectorAll("button");
+          return Array.from(buttons)
+            .filter((b) => getComputedStyle(b).display !== "none")
+            .filter(
+              (b) =>
+                !b.textContent?.trim() &&
+                !b.getAttribute("aria-label") &&
+                !b.getAttribute("title"),
+            ).length;
+        }),
+      { message: "buttons without accessible names" },
+    )
+    .toBe(0);
 });
 
 test("focus is visible on interactive elements", async ({ page }) => {
@@ -382,6 +387,10 @@ test("recommended lot card shows ranking score and distance", async ({ page }) =
     lot_id: "ranked-lot",
     name: "Ranked lot",
     distance_m: 350,
+    walking: {
+      duration_seconds: 420, status: "exact", provider: "fixture",
+      distance_meters: 350, calculated_at: start,
+    },
     availability: { ...publicLot.availability, tier: "AVAILABLE", source: "live", confidence: 0.9 },
     ranking: {
       ...publicLot.ranking,
@@ -413,6 +422,8 @@ test("lot card displays known price in shekels", async ({ page }) => {
       billed_hours: 2,
       capped_by_daily_maximum: false,
       unavailable_reason: null,
+      tariff_confidence: "verified",
+      tariff_observed_at: "2026-12-06T00:00:00Z",
     },
   };
   await page.route("**/api/lots/v1/lots/search/v2", (route) =>
@@ -472,7 +483,9 @@ test("driving-eta API updates arrival time and shows duration", async ({ page, c
   const hint = page.getByTestId("arrival-hint");
   await expect(hint).toContainText(he.arrivalTime.autoHint, { timeout: 8000 });
   await expect(page.getByTestId("driving-duration")).toContainText("12", { timeout: 5000 });
-  await expect(page.getByTestId("eta-source")).toBeVisible();
+  // V4.1: traffic-based duration is shown, the routing provider is not.
+  await expect(page.getByTestId("eta-source")).toHaveCount(0);
+  await expect(page.getByText(he.arrivalTime.sourceAmazon)).toHaveCount(0);
 });
 
 test("driving-eta budget exhaustion shows specific message", async ({ page, context }) => {
@@ -556,4 +569,19 @@ test("live ETA refreshes after completion but blocks duplicate clicks while pend
   expect(requests).toHaveLength(2);
   expect(requests[1]).not.toHaveProperty("departure_at");
   await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("2030-01-02T10:16");
+});
+
+test("the host navigation fits the search page at supported viewport widths", async ({ page }) => {
+  await page.route("**/api/users/auth/me", (route) => route.fulfill({
+    json: { id: "offline-host", email: "host@example.test", roles: ["driver", "host"] },
+  }));
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: he.nav.camera, exact: true })).toBeVisible();
+
+  for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    ), { message: `page overflow at ${width}px`, timeout: 2000 }).toBe(0);
+  }
 });

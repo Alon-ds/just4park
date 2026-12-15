@@ -17,6 +17,8 @@ from services.shared.schemas.booking import (
     BookingRequestCreate,
     QuoteCreate,
     QuoteOut,
+    SlotRangeBookingCreate,
+    SlotRangeBookingOut,
 )
 
 quotes_router = APIRouter(prefix="/v1/quotes", tags=["quotes"])
@@ -75,6 +77,20 @@ async def create_booking(
     if not created:
         response.status_code = 200
     return booking
+
+
+@router.post("/slot-range", response_model=SlotRangeBookingOut, status_code=201)
+async def create_slot_range_booking(
+    body: SlotRangeBookingCreate,
+    response: Response,
+    user: User = Depends(get_current_user),
+    session: AsyncSession = Depends(get_session),
+) -> SlotRangeBookingOut:
+    """Book a day or night slot on every date of a range: 201 new, 200 idempotent replay."""
+    group, created = await booking_svc.create_slot_range_booking(session, user.id, body)
+    if not created:
+        response.status_code = 200
+    return group
 
 
 @router.post("/requests", response_model=BookingOut, status_code=201)

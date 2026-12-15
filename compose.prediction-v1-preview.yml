@@ -1,0 +1,16 @@
+services:
+  public-lots-service:
+    environment:
+      ENV: dev
+      PREDICTION_MODE: experimental_preview
+      PREDICTION_RELEASE_GATE_PASSED: "false"
+      PREDICTION_SHADOW_LEDGER_ENABLED: "false"
+      PREDICTION_V1_PREVIEW_ENABLED: "true"
+      PREDICTION_V1_ARTIFACT_PATH: /models/parking-v1.json
+      PREDICTION_V1_ARTIFACT_ROOT: /models
+      PREDICTION_V1_ARTIFACT_SHA256: 6888f6a838a6b64d52157f29c2d75c2b4c3149ebc6e6aca8b0cb2d4563874216
+    volumes:
+      - type: bind
+        source: ${JUST4PARK_PREDICTION_ARTIFACT:?Set the checksum-verified V1 JSON artifact path}
+        target: /models/parking-v1.json
+        read_only: true

@@ -23,6 +23,7 @@ export interface PriceQuote {
   tariff_effective_from: string | null;
   tariff_effective_until: string | null;
   tariff_verified_at: string | null;
+  tariff_observed_at: string | null;
   applied_tariff_rules: string[];
   limitations: string[];
   duration_minutes: number | null;
@@ -31,6 +32,7 @@ export interface PriceQuote {
   spans_midnight: boolean;
   spans_weekend: boolean;
   calculation_status: "exact" | "estimated" | "unavailable";
+  tariff_confidence: "verified" | "published_estimate" | "partial" | "unknown";
   valid_until: string;
   unavailable_reason: string | null;
 }

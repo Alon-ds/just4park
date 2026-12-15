@@ -34,7 +34,17 @@ from sklearn.preprocessing import StandardScaler
 from services.prediction_service.forecast import evaluate_model
 
 HORIZONS_MINUTES = (15, 30, 60, 120)
-BASELINES = ("persistence", "seasonal_mean", "markov")
+BASELINES = (
+    "always_available",
+    "global_empirical",
+    "per_lot_empirical",
+    "weekday_hour_empirical",
+    "recency_weighted",
+    "hierarchical_smoothed",
+    "persistence",
+    "seasonal_mean",
+    "markov",
+)
 CANDIDATES = (*BASELINES, "logistic_regression", "random_forest", "hgb")
 PARTITIONS = ("train", "validation", "calibration", "holdout")
 PARTITION_FRACTIONS = (0.5, 1 / 6, 1 / 6, 1 / 6)  # 45/15/15/15 days of a 90-day set
@@ -56,14 +66,21 @@ TEMPORAL_FEATURES = [
     "target_is_saturday",
     "cur_available",
 ]
-FEATURES = [*TEMPORAL_FEATURES, "cur_limited", "age_seconds", "recent_available_share"]
+FEATURES = [
+    *TEMPORAL_FEATURES,
+    "cur_limited",
+    "age_seconds",
+    "status_duration_seconds",
+    "recent_available_share",
+]
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
     """Observation rows as lot_id, observed_at, fetched_at, status, source_type.
 
-    Invalid identities and timestamps are dropped. Identical duplicates keep the earliest
-    fetch; conflicting statuses for one lot and observation time are all quarantined.
+    Invalid identities and timestamps are dropped. Exact duplicate rows are removed;
+    corrections with distinct fetch times are retained for point-in-time
+    selection, while conflicting statuses received at the same time are quarantined.
     Non-binary availability values are unknown, not negative labels.
     """
     if "status" in df.columns:
@@ -74,7 +91,7 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     fetched = (
         pd.to_datetime(df["fetched_at"], utc=True, format="ISO8601", errors="coerce")
         if "fetched_at" in df.columns
-        else observed
+        else pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
     )
     out = pd.DataFrame(
         {
@@ -95,8 +112,12 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     ].copy()
     out["lot_id"] = out["lot_id"].astype(str)
     key = ["lot_id", "observed_at"]
-    conflicting = out.groupby(key)["status"].transform("nunique") > 1
-    out = out[~conflicting].sort_values([*key, "fetched_at"]).drop_duplicates(key)
+    # Distinct fetch times can represent a correction. Keep those versions so
+    # each issue can select only the version known at its own cutoff. If two
+    # conflicting values arrive simultaneously, their order is unknowable.
+    conflicting_fetches = out.groupby([*key, "fetched_at"])["status"].transform("nunique") > 1
+    out = out[~conflicting_fetches]
+    out = out.sort_values([*key, "fetched_at"]).drop_duplicates()
     return out.reset_index(drop=True)
 
 
@@ -117,37 +138,44 @@ def _lot_examples(
 ) -> tuple[pd.DataFrame, int, int]:
     """Examples of one lot, the number of issue slots and the number with a known state."""
     by_fetch = lot.sort_values(["fetched_at", "observed_at"]).reset_index(drop=True)
-    # For each fetch, the row with the newest observation known by then.
-    newest = by_fetch["observed_at"] == by_fetch["observed_at"].cummax()
-    latest_row = pd.Series(np.where(newest, by_fetch.index, np.nan)).ffill().astype(int)
     labels = by_fetch["status"].map(LABELS)
     recent = (
         pd.Series(labels.to_numpy(dtype=float), index=pd.DatetimeIndex(by_fetch["fetched_at"]))
         .rolling(RECENT_WINDOW, min_periods=1)
         .mean()
     )
-    known = by_fetch.loc[latest_row, ["observed_at", "status"]].reset_index(drop=True)
     state = pd.DataFrame(
         {
             "fetched_at": by_fetch["fetched_at"],
-            "state_observed_at": known["observed_at"],
-            "state_status": known["status"],
+            "state_fetched_at": by_fetch["fetched_at"],
+            "state_observed_at": by_fetch["observed_at"],
+            "state_status": by_fetch["status"],
             "recent_available_share": recent.to_numpy(),
         }
     )
 
     issue = lot
     if stride_minutes:
-        slot = lot["observed_at"].dt.floor(f"{stride_minutes}min")
+        # An issue can occur on each confirmed poll even when the provider's
+        # status-change timestamp is unchanged across multiple fetches.
+        slot = lot["fetched_at"].dt.floor(f"{stride_minutes}min")
         issue = lot[~slot.duplicated()]
     issue = pd.DataFrame(
         {"as_of": issue["fetched_at"] + pd.to_timedelta(ISSUE_OFFSET_SECONDS, unit="s")}
     ).sort_values("as_of")
     issue = pd.merge_asof(issue, state, left_on="as_of", right_on="fetched_at")
     slots = len(issue)
-    age = (issue["as_of"] - issue["state_observed_at"]).dt.total_seconds()
-    issue = issue.assign(age_seconds=age)
-    issue = issue[issue["state_status"].isin(LABELS) & age.between(0, MAX_STATE_AGE_SECONDS)]
+    freshness_age = (issue["as_of"] - issue["state_fetched_at"]).dt.total_seconds()
+    status_duration = (issue["as_of"] - issue["state_observed_at"]).dt.total_seconds()
+    issue = issue.assign(
+        age_seconds=freshness_age,
+        status_duration_seconds=status_duration,
+    )
+    issue = issue[
+        issue["state_status"].isin(LABELS)
+        & issue["age_seconds"].between(0, MAX_STATE_AGE_SECONDS)
+        & (issue["status_duration_seconds"] >= 0)
+    ]
     eligible = len(issue)
 
     issue = issue.assign(arrival_at=issue["as_of"] + horizon).sort_values("arrival_at")
@@ -158,16 +186,51 @@ def _lot_examples(
             "status": "target_status",
         }
     )
-    joined = pd.merge_asof(
-        issue,
-        targets,
-        left_on="arrival_at",
-        right_on="target_observed_at",
-        direction="nearest",
-        tolerance=pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s"),
-    )
+    targets["target_sampled_at"] = targets["target_fetched_at"]
+    tolerance = pd.to_timedelta(TARGET_TOLERANCE_SECONDS, unit="s")
+    # GIS snapshots sample the displayed state at fetched_at; observed_at is
+    # the provider's last status-change time and may remain unchanged for hours.
+    # Resolve each issue independently: choose the nearest eligible sample
+    # time, then its latest version received by the end of the tolerance
+    # instant. Never filter to binary statuses before resolving corrections.
+    matched: list[pd.Series] = []
+    for _, candidate in issue.iterrows():
+        delta = (targets["target_sampled_at"] - candidate["arrival_at"]).abs()
+        eligible_targets = targets[
+            (delta <= tolerance)
+            & (targets["target_sampled_at"] > candidate["as_of"])
+            & (targets["target_fetched_at"] <= candidate["arrival_at"])
+        ].copy()
+        if eligible_targets.empty:
+            unmatched = candidate.copy()
+            unmatched["target_observed_at"] = pd.NaT
+            unmatched["target_fetched_at"] = pd.NaT
+            unmatched["target_sampled_at"] = pd.NaT
+            unmatched["target_status"] = None
+            matched.append(unmatched)
+            continue
+        eligible_targets["_delta"] = delta.loc[eligible_targets.index]
+        nearest = eligible_targets["_delta"].min()
+        selected = (
+            eligible_targets[eligible_targets["_delta"] == nearest]
+            .sort_values("target_fetched_at")
+            .iloc[-1]
+        )
+        matched.append(pd.concat([candidate, selected.drop(labels="_delta")]))
+    if matched:
+        joined = pd.DataFrame(matched).reset_index(drop=True)
+    else:
+        # A lot with no fresh binary state produces zero issue rows. Preserve a
+        # typed, column-complete empty frame so the caller can return no examples.
+        joined = issue.copy()
+        joined["target_observed_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_fetched_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_sampled_at"] = pd.Series(dtype="datetime64[ns, UTC]")
+        joined["target_status"] = pd.Series(dtype="object")
+    for column in ("target_observed_at", "target_fetched_at", "target_sampled_at"):
+        joined[column] = pd.to_datetime(joined[column], utc=True)
     joined = joined[
-        joined["target_status"].isin(LABELS) & (joined["target_observed_at"] > joined["as_of"])
+        joined["target_status"].isin(LABELS) & (joined["target_sampled_at"] > joined["as_of"])
     ]
     return joined.assign(lot_id=lot["lot_id"].iat[0]), slots, eligible
 
@@ -187,6 +250,7 @@ def build_examples(
             "as_of": rows["as_of"],
             "target_observed_at": rows["target_observed_at"],
             "target_fetched_at": rows["target_fetched_at"],
+            "target_sampled_at": rows["target_sampled_at"],
             "target_hour": local.dt.hour,
             "target_weekday": local.dt.weekday,
             "target_hour_sin": np.sin(2 * np.pi * hour / 24),
@@ -196,6 +260,7 @@ def build_examples(
             "cur_available": rows["state_status"].map(LABELS).astype(int),
             "cur_limited": (rows["state_status"] == "LIMITED").astype(int),
             "age_seconds": rows["age_seconds"],
+            "status_duration_seconds": rows["status_duration_seconds"],
             "recent_available_share": rows["recent_available_share"],
             "target": rows["target_status"].map(LABELS).astype(int),
         }
@@ -216,13 +281,18 @@ def split_by_time(
     start, end = examples["as_of"].min(), examples["as_of"].max()
     cumulative = np.cumsum((0.0, *PARTITION_FRACTIONS[:-1]))
     bounds = [start + (end - start) * float(f) for f in cumulative]
+    target_time = (
+        examples["target_sampled_at"]
+        if "target_sampled_at" in examples.columns
+        else examples["target_observed_at"]
+    )
     parts: dict[str, pd.DataFrame] = {}
     for i, name in enumerate(PARTITIONS):
         inside = examples["as_of"] >= bounds[i]
         if i + 1 < len(PARTITIONS):
             limit = bounds[i + 1]
             inside &= examples["as_of"] < limit - pd.to_timedelta(embargo_minutes, unit="min")
-            inside &= examples["target_observed_at"] < limit
+            inside &= target_time < limit
             # A label not received by the next partition boundary is unavailable for fitting.
             inside &= examples["target_fetched_at"] < limit
         parts[name] = examples[inside].reset_index(drop=True)
@@ -249,6 +319,8 @@ class _Frequency:
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         probs = np.full(len(df), self.overall)
+        if not self.levels:
+            return probs
         for keys, table in zip(self.levels, self.tables, strict=True):
             index = pd.MultiIndex.from_frame(df[keys]) if len(keys) > 1 else df[keys[0]]
             found = table.reindex(index).to_numpy(dtype=float)
@@ -259,6 +331,38 @@ class _Frequency:
 class _Persistence:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         return df["cur_available"].to_numpy(dtype=float)
+
+
+class _AlwaysAvailable:
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        return np.ones(len(df), dtype=float)
+
+
+class _RecencyFrequency:
+    """Exponentially weighted empirical rate with global fallback."""
+
+    def __init__(self, keys: list[str], half_life_days: float = 14.0) -> None:
+        self.keys = keys
+        self.half_life_days = half_life_days
+
+    def fit(self, train: pd.DataFrame) -> _RecencyFrequency:
+        latest = train["as_of"].max()
+        age_days = (latest - train["as_of"]).dt.total_seconds() / 86400
+        weights = np.power(0.5, age_days / self.half_life_days)
+        work = train[self.keys + ["target"]].copy()
+        work["weighted_positive"] = work["target"].to_numpy() * weights
+        work["weight"] = weights
+        self.overall = float(work["weighted_positive"].sum() / work["weight"].sum())
+        self.table = work.groupby(self.keys).agg(
+            weighted_positive=("weighted_positive", "sum"), weight=("weight", "sum")
+        )
+        self.table["rate"] = self.table["weighted_positive"] / self.table["weight"]
+        return self
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        index = pd.MultiIndex.from_frame(df[self.keys]) if len(self.keys) > 1 else df[self.keys[0]]
+        rates = self.table["rate"].reindex(index).to_numpy(dtype=float)
+        return np.where(np.isnan(rates), self.overall, rates)
 
 
 class _Classifier:
@@ -288,6 +392,18 @@ def _hgb(features: list[str]) -> _Classifier:
 
 def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
     return {
+        "always_available": _AlwaysAvailable(),
+        "global_empirical": _Frequency([]).fit(train),
+        "per_lot_empirical": _Frequency([["lot_id"]]).fit(train),
+        "weekday_hour_empirical": _Frequency([["target_weekday", "target_hour"]]).fit(train),
+        "recency_weighted": _RecencyFrequency(["lot_id"]).fit(train),
+        "hierarchical_smoothed": _Frequency(
+            [
+                ["target_weekday", "target_hour"],
+                ["lot_id"],
+                ["lot_id", "target_weekday", "target_hour"],
+            ]
+        ).fit(train),
         "persistence": _Persistence(),
         "seasonal_mean": _Frequency([["lot_id"], ["lot_id", "target_weekday", "target_hour"]]).fit(
             train
@@ -368,7 +484,11 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
         }
     baseline_brier = results[best_baseline]["brier_score"]
     for metrics in results.values():
-        metrics["baseline_improvement"] = 1 - metrics["brier_score"] / max(baseline_brier, 1e-12)
+        skill = 1 - metrics["brier_score"] / max(baseline_brier, 1e-12)
+        metrics["baseline_improvement"] = skill
+        metrics["brier_skill_score_vs_best_baseline"] = skill
+        metrics["holdout_available_rate"] = float(y.mean())
+        metrics["holdout_full_rate"] = float(1 - y.mean())
 
     artifact = pickle.dumps((models[best_model], calibrators[best_model]), protocol=5)
     return {
@@ -399,12 +519,13 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
 
 def feature_schema_sha256() -> str:
     schema = {
-        "input_integrity_version": 2,
+        "input_integrity_version": 3,
         "features": FEATURES,
         "labels": LABELS,
         "target_tolerance_seconds": TARGET_TOLERANCE_SECONDS,
         "issue_offset_seconds": ISSUE_OFFSET_SECONDS,
         "max_state_age_seconds": MAX_STATE_AGE_SECONDS,
+        "freshness_basis": "fetched_at; provider status duration remains observed_at based",
         "recent_window": RECENT_WINDOW,
         "timezone": TIMEZONE,
     }

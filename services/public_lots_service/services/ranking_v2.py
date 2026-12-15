@@ -75,10 +75,12 @@ class CandidateV2:
     # Route durations — None means provider was unavailable or not called.
     drive_seconds: int | None = None
     walk_seconds: int | None = None
+    walk_distance_m: float | None = None
+    walk_geometry: list[tuple[float, float]] | None = None
 
-    # Total parking cost — None means tariff unverified.
+    # Total parking cost — estimates remain separately labeled from exact prices.
     total_cost_agorot: int | None = None
-    cost_status: str = "unavailable"  # "exact" | "unavailable"
+    cost_status: str = "unavailable"  # "exact" | "estimated" | "unavailable"
     # Only a release-gate-approved model probability may override the live status score.
     availability_probability: float | None = None
 
@@ -115,7 +117,7 @@ def apply_hard_constraints(
 ) -> HardConstraintResult:
     """Remove candidates that violate hard user constraints.
 
-    A hard budget is fail-closed: only exact, non-negative prices may pass.
+    Estimates may satisfy a budget as disclosed estimates; unknown prices never do.
     """
     passed: list[CandidateV2] = []
     removed: list[tuple[CandidateV2, str]] = []
@@ -124,13 +126,36 @@ def apply_hard_constraints(
             removed.append((c, "lot is closed"))
             continue
         if max_total_agorot is not None:
-            if c.cost_status != "exact" or c.total_cost_agorot is None or c.total_cost_agorot < 0:
+            if (
+                c.cost_status not in {"exact", "estimated"}
+                or c.total_cost_agorot is None
+                or c.total_cost_agorot < 0
+            ):
                 removed.append((c, "verified total price unavailable for budget constraint"))
                 continue
             if c.total_cost_agorot > max_total_agorot:
                 removed.append((c, f"exceeds budget ({c.total_cost_agorot} > {max_total_agorot})"))
                 continue
         passed.append(c)
+    return HardConstraintResult(passed=passed, removed=removed)
+
+
+def apply_max_walking_distance(
+    candidates: list[CandidateV2], max_distance_m: int | None
+) -> HardConstraintResult:
+    """Filter strictly by verified route distance; never treat a missing value as zero."""
+    if max_distance_m is None:
+        return HardConstraintResult(passed=list(candidates), removed=[])
+    passed: list[CandidateV2] = []
+    removed: list[tuple[CandidateV2, str]] = []
+    for candidate in candidates:
+        distance = candidate.walk_distance_m
+        if distance is None or not math.isfinite(distance) or distance < 0:
+            removed.append((candidate, "walking route distance unavailable"))
+        elif distance > max_distance_m:
+            removed.append((candidate, "exceeds maximum walking distance"))
+        else:
+            passed.append(candidate)
     return HardConstraintResult(passed=passed, removed=removed)
 
 
@@ -149,6 +174,34 @@ def _availability_score(c: CandidateV2) -> float:
     if c.source == "forecast":
         conf *= FORECAST_CONFIDENCE_FACTOR
     return base * conf
+
+
+def availability_tier(c: CandidateV2) -> int:
+    """Evidence-first ordering; composite weights apply only inside each tier."""
+    fresh_live = (
+        c.source == "live"
+        and not c.is_stale
+        and c.confidence > 0
+        and c.freshness_minutes is not None
+        and math.isfinite(c.freshness_minutes)
+        and 0 <= c.freshness_minutes <= 10
+    )
+    if c.availability_probability is not None and math.isfinite(c.availability_probability):
+        probability = min(1.0, max(0.0, c.availability_probability))
+        if probability > 0.5:
+            return 0
+        if probability < 0.5:
+            return 5
+        return 3
+    if c.status == LotStatus.CLOSED:
+        return 7
+    if fresh_live and c.status == LotStatus.AVAILABLE:
+        return 1
+    if fresh_live and c.status == LotStatus.LIMITED:
+        return 2
+    if fresh_live and c.status == LotStatus.FULL:
+        return 6
+    return 4
 
 
 def _price_score(c: CandidateV2) -> tuple[float, str | None]:
@@ -233,7 +286,7 @@ def rank(candidates: list[CandidateV2], radius_m: float = 1000.0) -> list[Scored
     return sorted(
         scored,
         key=lambda s: (
-            s.candidate.status == LotStatus.CLOSED,
+            availability_tier(s.candidate),
             -s.score,
             s.candidate.freshness_minutes or 1e9,
             s.candidate.distance_m,

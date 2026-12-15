@@ -93,8 +93,11 @@ def tournament(frame: pd.DataFrame) -> dict:
 
     Returns a dict with synthetic_only=True.  This result CANNOT pass release_gate().
     """
-    # B1: drop lots that never vary (all same label)
-    eligible_lots = frame.groupby("lot")["available"].nunique().pipe(lambda s: s[s > 1].index)
+    # Determine eligibility only from the training period to avoid using future labels.
+    training_frame = frame[frame.day < 80]
+    eligible_lots = (
+        training_frame.groupby("lot")["available"].nunique().pipe(lambda s: s[s > 1].index)
+    )
     frame = frame[frame.lot.isin(eligible_lots)].copy()
 
     train = frame[frame.day < 80]

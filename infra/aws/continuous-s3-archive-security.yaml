@@ -1,0 +1,96 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Scoped Just4Park S3 archive and backup identities.
+Parameters:
+  OwnerPrincipalArn:
+    Type: String
+    Default: arn:aws:iam::228281126655:user/alon
+    Description: Exact owner principal allowed to assume the local worker roles.
+Resources:
+  GisArchiveWorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: just4park-gis-archive-worker
+      Description: Temporary-credential writer for Just4Park GIS archive prefixes.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OwnerPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: gis-archive-prefix-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ListOnlyArchivePrefixes
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: arn:aws:s3:::just4park-data-prod
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - raw/gis/*
+                      - analytics/gis/*
+              - Sid: ReadAndVerifyArchiveObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource:
+                  - arn:aws:s3:::just4park-data-prod/raw/gis/*
+                  - arn:aws:s3:::just4park-data-prod/analytics/gis/*
+              - Sid: WriteArchiveObjects
+                Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - arn:aws:s3:::just4park-data-prod/raw/gis/*
+                  - arn:aws:s3:::just4park-data-prod/analytics/gis/*
+              - Sid: ReadPinnedPredictionV1Artifact
+                Effect: Allow
+                Action: s3:GetObjectVersion
+                Resource: arn:aws:s3:::just4park-data-prod/models/parking-availability-v1/1.0.0/parking-v1.json
+      Tags:
+        - Key: Project
+          Value: just4park
+        - Key: Purpose
+          Value: gis-s3-archive
+        - Key: Environment
+          Value: development
+
+  PostgresBackupWriterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: just4park-postgres-backup-writer
+      Description: Temporary-credential writer for allowlisted parking analytics exports only.
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref OwnerPrincipalArn
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: parking-analytics-backup-prefix-access
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: WriteAndVerifyParkingAnalyticsObjects
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObjectVersion
+                Resource: arn:aws:s3:::just4park-backups-prod/parking-analytics/backups/*
+      Tags:
+        - Key: Project
+          Value: just4park
+        - Key: Purpose
+          Value: parking-analytics-backup
+        - Key: Environment
+          Value: development
+
+Outputs:
+  GisArchiveWorkerRoleArn:
+    Value: !GetAtt GisArchiveWorkerRole.Arn
+  ParkingAnalyticsBackupRoleArn:
+    Value: !GetAtt PostgresBackupWriterRole.Arn

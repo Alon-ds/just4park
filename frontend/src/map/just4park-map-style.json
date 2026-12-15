@@ -1,0 +1,20 @@
+{
+  "name": "just4park monochrome overlay",
+  "version": 8,
+  "metadata": {
+    "just4park": {
+      "direction": "Apple-inspired Bright",
+      "base": "MapLibre-compatible vector style",
+      "language": "he",
+      "poiDensity": "off",
+      "note": "Runtime applies these overrides to the configured vector base style. Amazon Location Monochrome remains an opt-in compatible provider, not an enabled paid service."
+    }
+  },
+  "layers": {
+    "background": { "background-color": "#eef1f3" },
+    "buildings": { "fill-color": "#d9dde0" },
+    "parks": { "fill-color": "#dfe9e2" },
+    "water": { "fill-color": "#dfeaf1" },
+    "roads": { "line-color": "#ffffff" }
+  }
+}

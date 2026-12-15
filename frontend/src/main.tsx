@@ -5,6 +5,9 @@ import { App } from "./App";
 import { AuthProvider } from "./auth/AuthProvider";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
+import "./premium.css";
+import "./appeals.css";
+import "./desktop.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

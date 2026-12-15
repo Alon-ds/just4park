@@ -1,4 +1,7 @@
 import type {
+  ListingCalendar,
+  Slot,
+  SlotRangeBooking,
   Appeal,
   AppealFieldsUpdate,
   AppealsMeta,
@@ -13,6 +16,8 @@ import type {
   GateLineDraft,
   Lot,
   Listing,
+  ListingImage,
+  ListingHostDetails,
   ListingCreate,
   ListingSearchItem,
   ListingState,
@@ -23,13 +28,14 @@ import type {
   SavedLocation,
   SavedLocationCreate,
   SearchRequestV2,
-  SearchResponseV2,
+  SpotLot,
   TokenResponse,
   User,
   VehicleType,
 } from "../types";
 import { API, http } from "./client";
 import type { PriceQuote, PriceQuoteRequest } from "../lib/pricing-contract";
+import { normalizeSearchResponseV2 } from "../lib/search-v2";
 
 export interface SearchParams {
   lat: number;
@@ -85,16 +91,22 @@ export const savedLocationsApi = {
 };
 
 export const lotsApi = {
-  drivingEta: (origin: { lat: number; lon: number }, destination: { lat: number; lon: number }, departure_at?: string) =>
+  drivingEta: (
+    origin: { lat: number; lon: number },
+    destination: { lat: number; lon: number },
+    departure_at?: string,
+    signal?: AbortSignal,
+  ) =>
     http.post<{ departure_at?: string; arrival_at: string; duration_seconds: number; source?: string; computed_at?: string; traffic_data_available?: boolean }>(`${API.lots}/v1/navigation/driving-eta`, {
       origin,
       destination,
       departure_at,
-    }).then((r) => r.data),
+    }, { signal }).then((r) => r.data),
   search: (p: SearchParams) =>
     http.get<LotSearchResult>(`${API.lots}/v1/lots/search`, { params: p }).then((r) => r.data),
   searchV2: (body: SearchRequestV2) =>
-    http.post<SearchResponseV2>(`${API.lots}/v1/lots/search/v2`, body).then((r) => r.data),
+    http.post<unknown>(`${API.lots}/v1/lots/search/v2`, body)
+      .then((r) => normalizeSearchResponseV2(r.data)),
   get: (id: string) =>
     http.get<Lot>(`${API.lots}/v1/lots/${encodeURIComponent(id)}`).then((r) => r.data),
   quote: (body: PriceQuoteRequest) =>
@@ -147,6 +159,8 @@ export const marketplaceApi = {
       .then((r) => r.data),
   myListings: () =>
     http.get<Listing[]>(`${API.marketplace}/v1/listings/mine`).then((r) => r.data),
+  demoInventory: () =>
+    http.get<Listing[]>(`${API.marketplace}/v1/listings/demo-inventory`).then((r) => r.data),
   createListing: (body: ListingCreate) =>
     http.post<Listing>(`${API.marketplace}/v1/listings/drafts`, body).then((r) => r.data),
   setListingState: (id: string, state: ListingState) =>
@@ -155,6 +169,29 @@ export const marketplaceApi = {
     http
       .post<Quote>(`${API.marketplace}/v1/quotes`, { listing_id, start_at, end_at })
       .then((r) => r.data),
+  listingCalendar: (id: string, from: string, to: string) =>
+    http
+      .get<ListingCalendar>(`${API.marketplace}/v1/listings/${id}/calendar`, { params: { from, to } })
+      .then((r) => r.data),
+  bookSlotRange: (body: { listing_id: string; slot: Slot; start_date: string; end_date: string; idempotency_key: string }) =>
+    http.post<SlotRangeBooking>(`${API.marketplace}/v1/bookings/slot-range`, body).then((r) => r.data),
+  listingImages: (id: string) =>
+    http.get<ListingImage[]>(`${API.marketplace}/v1/listings/${id}/images`).then((r) => r.data),
+  uploadListingImage: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return http.post<ListingImage>(`${API.marketplace}/v1/listings/${id}/images`, form).then((r) => r.data);
+  },
+  setCoverImage: (listingId: string, imageId: string) =>
+    http.put<ListingImage>(`${API.marketplace}/v1/listings/${listingId}/images/${imageId}/cover`).then((r) => r.data),
+  reorderListingImages: (listingId: string, image_ids: string[]) =>
+    http.put<ListingImage[]>(`${API.marketplace}/v1/listings/${listingId}/images/order`, { image_ids }).then((r) => r.data),
+  removeListingImage: (listingId: string, imageId: string) =>
+    http.delete(`${API.marketplace}/v1/listings/${listingId}/images/${imageId}`).then(() => undefined),
+  getListing: (id: string) => http.get<Listing>(`${API.marketplace}/v1/listings/${id}`).then((r) => r.data),
+  hostListingDetails: (id: string) => http.get<ListingHostDetails>(`${API.marketplace}/v1/listings/${id}/host-details`).then((r) => r.data),
+  updateListing: (id: string, body: Record<string, unknown>) =>
+    http.put<Listing>(`${API.marketplace}/v1/listings/${id}`, body).then((r) => r.data),
   getQuote: (id: string) =>
     http.get<Quote>(`${API.marketplace}/v1/quotes/${id}`).then((r) => r.data),
   confirmBooking: (quote_id: string, idempotency_key: string) =>
@@ -210,11 +247,22 @@ export const appealsApi = {
     http.post<Appeal>(`${appealsBase}/${id}/extract`).then((r) => r.data),
   updateFields: (id: string, body: AppealFieldsUpdate) =>
     http.put<Appeal>(`${appealsBase}/${id}/fields`, body).then((r) => r.data),
-  updateAnswers: (id: string, body: { ground: string; facts: string; evidence: string }) =>
+  updateAnswers: (id: string, body: { ground?: string; grounds?: string[]; facts: string; evidence: string; responses?: Record<string, string> }) =>
     http.put<Appeal>(`${appealsBase}/${id}/answers`, body).then((r) => r.data),
-  createDraft: (id: string) => http.post<Appeal>(`${appealsBase}/${id}/drafts`).then((r) => r.data),
+  uploadEvidence: (id: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return http.post(`${appealsBase}/${id}/evidence`, form).then((r) => r.data);
+  },
+  getEvidence: (id: string, documentId: string) =>
+    http.get<Blob>(`${appealsBase}/${id}/evidence/${documentId}`, { responseType: "blob" }).then((r) => r.data),
+  deleteEvidence: (id: string, documentId: string) =>
+    http.delete(`${appealsBase}/${id}/evidence/${documentId}`).then((r) => r.data),
+  createDraft: (id: string, provider: "deterministic" | "bedrock" = "deterministic") => http.post<Appeal>(`${appealsBase}/${id}/drafts`, { provider }).then((r) => r.data),
   editDraft: (id: string, body: string) =>
     http.put<Appeal>(`${appealsBase}/${id}/drafts/current`, { body }).then((r) => r.data),
+  reviseDraft: (id: string, action: "improve" | "formal" | "strengthen" | "shorten", draft_id: string, text_hash: string) =>
+    http.post<Appeal>(`${appealsBase}/${id}/drafts/revise`, { action, draft_id, text_hash }).then((r) => r.data),
   approve: (id: string, draft_id: string, text_hash: string) =>
     http.post<Appeal>(`${appealsBase}/${id}/approve`, { draft_id, text_hash }).then((r) => r.data),
   autofill: (
@@ -240,4 +288,18 @@ export const appealsApi = {
     http.get<Blob>(`${appealsBase}/${id}/document`, { responseType: "blob" }).then((r) => r.data),
   deleteDocument: (id: string) =>
     http.delete(`${appealsBase}/${id}/document`).then(() => undefined),
+};
+
+export const spotsApi = {
+  listLots: () => http.get<SpotLot[]>(`${API.cv}/v1/cv/spots/lots`).then((r) => r.data),
+  /** Latest frame with free (green) and occupied (red) spots drawn on it. */
+  /** Short-lived token for the MJPEG <img> stream (an <img> cannot send the auth header). */
+  streamToken: (key: string) =>
+    http
+      .post<{ token: string; expires_in_s: number }>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/stream-token`)
+      .then((r) => r.data),
+  frame: (key: string) =>
+    http
+      .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })
+      .then((r) => r.data),
 };
