@@ -63,7 +63,9 @@ class NumpyRbfSvc:
     decision(x) = sum_i dual_coef_i * exp(-gamma * |sv_i - x|^2) + intercept; class 1 when > 0.
     """
 
-    def __init__(self, sv: Any, dual_coef: Any, intercept: float, gamma: float, crop_size: tuple[int, int]) -> None:
+    def __init__(
+        self, sv: Any, dual_coef: Any, intercept: float, gamma: float, crop_size: tuple[int, int]
+    ) -> None:
         import numpy as np
 
         self.sv = np.asarray(sv, dtype=np.float32)
