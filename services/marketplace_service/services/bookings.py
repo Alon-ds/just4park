@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import NoReturn
 
 from sqlalchemy import ColumnElement, func, select, update
@@ -7,15 +8,23 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.marketplace_service.services import clock
+from services.marketplace_service.services.calendar import (
+    load_listing_slots_context,
+    monthly_price,
+    slot_info,
+)
 from services.marketplace_service.services.listings import is_rentable
 from services.marketplace_service.services.quotes import (
+    ACTIVE_BOOKING_STATUSES,
+    JERUSALEM,
     NOT_AVAILABLE,
     covering_window,
     overlapping_bookings_stmt,
     package_interval_is_valid,
 )
+from services.marketplace_service.services.slots import Slot, range_total, slot_bounds, slot_dates
 from services.shared.config import settings
-from services.shared.errors import CONFLICT, EXPIRED, FORBIDDEN, NOT_FOUND, AppError
+from services.shared.errors import CONFLICT, EXPIRED, FORBIDDEN, NOT_FOUND, VALIDATION, AppError
 from services.shared.models import (
     AvailabilityWindow,
     Booking,
@@ -27,7 +36,7 @@ from services.shared.models import (
     Quote,
 )
 from services.shared.models.booking import BOOKING_DRIVER_NO_OVERLAP, BOOKING_NO_OVERLAP
-from services.shared.schemas.booking import BookingOut
+from services.shared.schemas.booking import BookingOut, SlotRangeBookingCreate, SlotRangeBookingOut
 
 PAYMENT_PROVIDER = "mock"
 IDEMPOTENCY_CONSTRAINT = "bookings_idempotency_key_key"
@@ -501,3 +510,123 @@ async def cancel_booking(
     payment.status = PaymentStatus.REFUNDED if was_confirmed else PaymentStatus.FAILED
     await session.commit()
     return await _booking_out(session, booking)
+
+
+async def create_slot_range_booking(
+    session: AsyncSession, driver_id: uuid.UUID, body: SlotRangeBookingCreate
+) -> tuple[SlotRangeBookingOut, bool]:
+    """Book one day/night slot on every date of a range, all or nothing.
+
+    Returns ``(group, created)``; ``created`` is False for an idempotent replay.
+    """
+    if settings.ENV != "dev":
+        raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
+    slot = Slot(body.slot)
+    try:
+        dates = slot_dates(body.start_date, body.end_date)
+    except ValueError as exc:
+        raise AppError(VALIDATION, str(exc), 422) from exc
+    if body.start_date < clock.utcnow().astimezone(JERUSALEM).date():
+        raise AppError(VALIDATION, "start_date must not be in the past", 422)
+
+    await _lock_driver_booking_changes(session, driver_id)
+    listing = (
+        await session.execute(
+            select(Listing).where(Listing.id == body.listing_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if listing is None:
+        raise AppError(NOT_FOUND, "Listing not found", 404)
+
+    key_prefix = f"{INSTANT_IDEMPOTENCY_PREFIX}range:{body.idempotency_key}:"
+    replay_group = await session.scalar(
+        select(Booking.booking_group_id)
+        .where(Booking.driver_id == driver_id, Booking.idempotency_key.startswith(key_prefix))
+        .limit(1)
+    )
+    if replay_group is not None:
+        await session.rollback()
+        return await _slot_range_out(session, replay_group, body), False
+
+    _, windows, listing_bookings = await load_listing_slots_context(
+        session, listing.id, dates[0], dates[-1]
+    )
+    span_start, span_end = slot_bounds(dates[0], slot)[0], slot_bounds(dates[-1], slot)[1]
+    driver_bookings = list(
+        (
+            await session.execute(
+                select(Booking).where(
+                    Booking.driver_id == driver_id,
+                    Booking.status.in_(ACTIVE_BOOKING_STATUSES),
+                    Booking.start_at < span_end,
+                    Booking.end_at > span_start,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    prices: list[Decimal] = []
+    for day in dates:
+        info = slot_info(listing, windows, listing_bookings, day, slot)
+        if info.state == "booked":
+            await session.rollback()
+            raise AppError(CONFLICT, f"{day.isoformat()} is already booked", 409)
+        if info.state == "closed" or info.price is None:
+            await session.rollback()
+            raise AppError(NOT_AVAILABLE, f"{day.isoformat()} is not open for booking", 422)
+        start_at, end_at = slot_bounds(day, slot)
+        if any(b.start_at < end_at and b.end_at > start_at for b in driver_bookings):
+            await session.rollback()
+            raise AppError(CONFLICT, f"You already have a reservation on {day.isoformat()}", 409)
+        prices.append(info.price)
+
+    total = range_total(prices, monthly_price(windows))
+    amounts = list(prices)
+    amounts[-1] -= sum(prices, Decimal(0)) - total  # last slot absorbs any monthly discount
+    group_id = uuid.uuid4()
+    try:
+        for day, amount in zip(dates, amounts, strict=True):
+            start_at, end_at = slot_bounds(day, slot)
+            booking = Booking(
+                listing_id=listing.id,
+                driver_id=driver_id,
+                start_at=start_at,
+                end_at=end_at,
+                status=BookingStatus.CONFIRMED,
+                idempotency_key=f"{key_prefix}{day.isoformat()}",
+                booking_group_id=group_id,
+            )
+            session.add(booking)
+            await session.flush()
+            session.add(
+                Payment(
+                    booking_id=booking.id,
+                    amount=amount,
+                    status=PaymentStatus.PAID,
+                    provider=PAYMENT_PROVIDER,
+                )
+            )
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise_for_integrity_error(exc)
+    return await _slot_range_out(session, group_id, body), True
+
+
+async def _slot_range_out(
+    session: AsyncSession, group_id: uuid.UUID, body: SlotRangeBookingCreate
+) -> SlotRangeBookingOut:
+    rows = sorted(
+        await _list_out(session, Booking.booking_group_id == group_id), key=lambda b: b.start_at
+    )
+    return SlotRangeBookingOut(
+        booking_group_id=group_id,
+        listing_id=body.listing_id,
+        slot=body.slot,
+        start_date=body.start_date,
+        end_date=body.end_date,
+        nights_or_days=len(rows),
+        total=sum((b.total for b in rows), Decimal(0)),
+        bookings=rows,
+    )

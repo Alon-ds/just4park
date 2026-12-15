@@ -1,7 +1,7 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_validator
 
@@ -56,3 +56,24 @@ class BookingOut(BaseModel):
 
 class BookingRequestCreate(BookingCreate):
     pass
+
+
+class SlotRangeBookingCreate(BaseModel):
+    """Book the same day or night slot on every date from start_date to end_date inclusive."""
+
+    listing_id: uuid.UUID
+    slot: Literal["day", "night"]
+    start_date: date
+    end_date: date
+    idempotency_key: str = Field(min_length=1, max_length=150)
+
+
+class SlotRangeBookingOut(BaseModel):
+    booking_group_id: uuid.UUID
+    listing_id: uuid.UUID
+    slot: Literal["day", "night"]
+    start_date: date
+    end_date: date
+    nights_or_days: int
+    total: Decimal
+    bookings: list[BookingOut]
