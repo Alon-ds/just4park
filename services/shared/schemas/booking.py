@@ -51,6 +51,7 @@ class BookingOut(BaseModel):
     nav_lon: float
     total: Decimal
     created_at: UTCDatetime | None
+    booking_group_id: uuid.UUID | None = None
 
 
 class BookingRequestCreate(BookingCreate):

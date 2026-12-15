@@ -95,6 +95,10 @@ class Booking(Base):
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=True
     )
+    # Shared by the per-slot bookings of one driver-calendar range booking; None otherwise.
+    booking_group_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), index=True, nullable=True, default=None
+    )
 
 
 class Payment(Base):

@@ -106,6 +106,7 @@ def _to_out(booking: Booking, listing: Listing, payment: Payment) -> BookingOut:
         nav_lon=listing.lon,
         total=payment.amount,
         created_at=booking.created_at,
+        booking_group_id=booking.booking_group_id,
     )
 
 

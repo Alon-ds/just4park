@@ -1028,3 +1028,13 @@ async def test_concurrent_approval_and_instant_booking_confirm_only_one(
         p for p in (await db_session.execute(select(Payment))).scalars() if p.status.value == "paid"
     ]
     assert len(paid) == 1
+
+
+async def test_booking_out_has_null_group_by_default(
+    authed_client: httpx.AsyncClient, listing: Listing
+) -> None:
+    qid = await make_quote(authed_client, listing, 10, 12)
+    resp = await book(authed_client, qid, "group-default")
+    assert resp.status_code == 201, resp.text
+    assert "booking_group_id" in resp.json()
+    assert resp.json()["booking_group_id"] is None
