@@ -1301,9 +1301,11 @@ autofill = [
 cv = [
     { name = "lap" },
     { name = "opencv-python-headless" },
+    { name = "scikit-learn" },
     { name = "ultralytics" },
 ]
 dev = [
+    { name = "jsonschema" },
     { name = "mypy" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
@@ -1334,6 +1336,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=42" },
     { name = "fastapi", specifier = ">=0.110,<1" },
     { name = "httpx", specifier = "<1" },
+    { name = "jsonschema", marker = "extra == 'dev'", specifier = ">=4,<5" },
     { name = "langchain-anthropic", specifier = ">=1,<2" },
     { name = "langchain-core", specifier = ">=1,<2" },
     { name = "langfuse", specifier = ">=3,<6" },
@@ -1357,6 +1360,7 @@ requires-dist = [
     { name = "python-jose", extras = ["cryptography"], specifier = "<4" },
     { name = "python-multipart", specifier = "<1" },
     { name = "ruff", marker = "extra == 'dev'", specifier = "==0.8.6" },
+    { name = "scikit-learn", marker = "extra == 'cv'", specifier = ">=1.4,<2" },
     { name = "scikit-learn", marker = "extra == 'dev'", specifier = ">=1.4,<2" },
     { name = "scikit-learn", marker = "extra == 'research'", specifier = ">=1.4,<2" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1,<3" },
