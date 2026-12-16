@@ -203,7 +203,13 @@ Bookings and appeals tabs (connected afterwards):
 - Verified against the real stack: the driver's three seeded bookings (with payments, which the route requires) came back with the real payment status and decimal-string totals; an uploaded JPEG was stored and listed newest first; the same photo again returned `DUPLICATE_APPEAL`; a text file returned 415. `frontend-mobile/src/api/integration.test.ts` repeats this.
 - Fixtures for both come from the backend models (`BookingOut`, `AppealSummary`) in `scripts/gen_mobile_contract_fixtures.py`.
 
-Still not connected: Google sign-in on a real device, the "current location" and "pick on map" rows in search, saved lots, appeal editing, drafting and sending, booking changes, mobile follow-up voice commands, and any real device run. Booking titles show the stay time only (the listing name needs one extra request per booking, not made).
+Search screen rows (connected afterwards):
+- **Current location** asks for location permission, takes a fix (10 s limit, falling back to a position no older than 2 minutes only if the fresh fix times out) and searches near it, labelled with the current-location text. Permission denied, timeout and no fix each have a Hebrew message. Positions that are out of range or exactly (0, 0) are rejected.
+- **Pick on map** returns to the map in a pin mode: a tap drops or moves the pin, "אשר יעד" runs the search for it and "בטל" leaves the mode (opening the search again also leaves it). The results sheet is hidden while picking.
+- The map screen now says "no public lots found near the destination (the service covers Tel Aviv for now)" after an empty result and "search failed" after an error, instead of repeating "choose a destination". A driver outside Tel Aviv will see the first.
+- The pure parts (coordinate checks, timeout, the hand-off parameters between the screens) are unit-tested; the screens themselves (pin dropping, permission prompts) were only type-checked and bundled, never run on a device or simulator.
+
+Still not connected: Google sign-in on a real device, saved lots, appeal editing, drafting and sending, booking changes, mobile follow-up voice commands, and any real device run. Booking titles show the stay time only (the listing name needs one extra request per booking, not made).
 
 ### Google sign-in on mobile (as built)
 Flow: the app opens Google's sign-in (`expo-auth-session`, code flow with PKCE, with a random nonce), receives an ID token, and sends it with the nonce to `POST /api/users/auth/google/id-token`. The backend checks the token and returns the same access token the web login does. Nothing secret is in the app.

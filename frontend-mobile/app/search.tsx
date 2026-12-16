@@ -9,6 +9,8 @@ import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
 import { filterPlaces, PLACES } from "@/lib/voice/places";
+import { destinationParams, pickOnMapParams } from "@/lib/destinationHandoff";
+import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
 
 type Suggestion = {
   id: string;
@@ -56,25 +58,37 @@ export default function SearchScreen() {
     ...POPULAR_TLV,
   ];
 
-  const pick = (suggestion: Suggestion) => {
-    if (suggestion.lat === undefined || suggestion.lng === undefined) {
-      router.back();
-      return;
-    }
-    pickDestination({ name: suggestion.title, lat: suggestion.lat, lng: suggestion.lng });
+  const [locating, setLocating] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // A chosen, located or voice-confirmed place goes back to the map screen, which runs the search for it.
+  const pickDestination = (place: VoiceDestination) => {
+    router.navigate({ pathname: "/", params: destinationParams(place) });
   };
 
-  // A chosen or voice-confirmed place goes back to the map screen, which runs the search for it.
-  const pickDestination = (place: VoiceDestination) => {
-    router.navigate({
-      pathname: "/",
-      params: {
-        destLat: String(place.lat),
-        destLng: String(place.lng),
-        destLabel: place.name,
-        destNonce: String(Date.now()),
-      },
-    });
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    setProblem(null);
+    try {
+      const here = await getCurrentPosition();
+      pickDestination({ name: he.search.currentLocation, lat: here.lat, lng: here.lng });
+    } catch (error) {
+      const kind = error instanceof PositionError ? error.problem : "unavailable";
+      setProblem(he.search.locationProblems[kind]);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const pick = (suggestion: Suggestion) => {
+    if (suggestion.id === "cur") return void useCurrentLocation();
+    if (suggestion.id === "map") {
+      router.navigate({ pathname: "/", params: pickOnMapParams() });
+      return;
+    }
+    if (suggestion.lat === undefined || suggestion.lng === undefined) return;
+    pickDestination({ name: suggestion.title, lat: suggestion.lat, lng: suggestion.lng });
   };
 
   return (
@@ -104,6 +118,8 @@ export default function SearchScreen() {
       </View>
 
       {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickDestination} />}
+      {locating && <Text style={styles.status} accessibilityLiveRegion="polite">{he.search.locating}</Text>}
+      {problem && <Text style={styles.status} accessibilityRole="alert">{problem}</Text>}
 
       <FlatList
         data={items}
@@ -164,6 +180,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
     paddingVertical: 0,
   },
+  status: { fontSize: 14, color: colors.textSecondary, textAlign: "right", paddingHorizontal: space[4], paddingVertical: space[2] },
   sectionTitle: {
     fontSize: 13, color: colors.textTertiary, fontWeight: "600",
     textAlign: "right",
