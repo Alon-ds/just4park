@@ -148,7 +148,9 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   return sorted.map(({ lot }) => lot);
 }
 
-const VOICE_ENABLED = import.meta.env.VITE_VOICE_ENABLED === "true";
+function voiceEnabled(): boolean {
+  return import.meta.env.VITE_VOICE_ENABLED === "true";
+}
 
 export function SearchPage() {
   const { user } = useAuth();
@@ -252,6 +254,16 @@ export function SearchPage() {
     }
     return null;
   }, [form.destinationLat, form.destinationLon]);
+
+  // A voice-confirmed destination starts the normal search once the form state has caught up with it.
+  const [voiceSearch, setVoiceSearch] = useState<{ lat: number; lon: number } | null>(null);
+  useEffect(() => {
+    if (!voiceSearch) return;
+    if (confirmedDest?.lat !== voiceSearch.lat || confirmedDest?.lon !== voiceSearch.lon) return;
+    setVoiceSearch(null);
+    startSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per voice confirmation, with that render's form state
+  }, [voiceSearch, confirmedDest]);
 
   const routeDeparture = departNow ? "now" : form.departureAt;
   const currentEtaKey = origin && confirmedDest ? etaRequestKey(origin, confirmedDest, routeDeparture) : "";
@@ -511,6 +523,10 @@ export function SearchPage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
+    startSearch();
+  }
+
+  function startSearch() {
     if (!confirmedDest || mapPinTarget !== null) {
       setError(he.search.chooseSuggestedDestination);
       return;
@@ -796,10 +812,13 @@ export function SearchPage() {
             />
           </label>
           <div className="dest-tools">
-            {VOICE_ENABLED && (
+            {voiceEnabled() && (
               <VoiceSearchButton
                 transcribe={(recording) => voiceApi.transcribe(recording).then((r) => r.transcript)}
-                onDestination={(place) => changeDestination(place.name, { lat: place.lat, lon: place.lon })}
+                onDestination={(place) => {
+                  changeDestination(place.name, { lat: place.lat, lon: place.lon });
+                  setVoiceSearch({ lat: place.lat, lon: place.lon });
+                }}
                 disabled={busy}
               />
             )}

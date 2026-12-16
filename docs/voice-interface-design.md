@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: Phases 1-4 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
+Status: Phases 1-5 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -55,6 +55,9 @@ The `/v1/voice/parse` endpoint proposed above was not built. The curated places 
 - No parking word and no place, or a booking/payment word without a parking word: `unsupported`.
 - The user must confirm the place (or pick one) before it is written to the destination field; editing the transcript clears the confirmation.
 An LLM fallback and geocoding for places outside the 24 curated ones are not implemented. If the backend ever needs the same parsing, move the places list to a shared JSON file first.
+
+### Phase 5 as built: confirming a place runs the normal search
+The confirm tap (or the pick, when several places fit) is the single confirmation. It writes the destination exactly as the address field does, then starts the same search as the search button (`startSearch` in `SearchPage.tsx`, which calls `lotsApi.searchV2`), so pricing, availability predictions, the map and the results list are unchanged. A search needs no extra voice-specific parameters. If the search fails, the usual error is shown and the transcript and recognised place stay on screen so the user can retry or search manually. As with a manual search without a route estimate, private listings are only searched once an arrival time is confirmed.
 
 ### Privacy and cost controls
 - Audio is processed in memory or a private S3 prefix and deleted right after transcription; retention target 0 days. The transcript is not stored by default.
