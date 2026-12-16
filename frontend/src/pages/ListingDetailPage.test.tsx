@@ -4,8 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ListingDetailPage } from "./ListingDetailPage";
 
-const { getListing, listingImages, createQuote, listingCalendar, bookSlotRange } = vi.hoisted(() => ({ getListing: vi.fn(), listingImages: vi.fn(), createQuote: vi.fn(), listingCalendar: vi.fn(), bookSlotRange: vi.fn() }));
-vi.mock("../api/services", () => ({ marketplaceApi: { getListing, listingImages, createQuote, listingCalendar, bookSlotRange } }));
+const { getListing, listingImages, listingCalendar, bookSlotRange } = vi.hoisted(() => ({ getListing: vi.fn(), listingImages: vi.fn(), listingCalendar: vi.fn(), bookSlotRange: vi.fn() }));
+vi.mock("../api/services", () => ({ marketplaceApi: { getListing, listingImages, listingCalendar, bookSlotRange } }));
 
 function calDay(date: string, day = "free", night = "free") {
   return { date, day, night, day_price: day === "free" ? "40.00" : null, night_price: night === "free" ? "25.00" : null };
@@ -41,17 +41,26 @@ describe("ListingDetailPage", () => {
     listingImages.mockReset().mockResolvedValue([]);
     listingCalendar.mockReset().mockResolvedValue(calendar);
     bookSlotRange.mockReset();
-    createQuote.mockReset().mockResolvedValue({ id: "q1", listing_id: "l1", total: "24.00", start_at: "2030-01-01T08:00:00Z", end_at: "2030-01-01T10:00:00Z", expires_at: "2030-01-01T07:00:00Z" });
   });
-  it("loads the listing gallery, price and host generated quote", async () => {
+  it("loads the listing gallery and price without the hourly booking form", async () => {
     render(<MemoryRouter initialEntries={["/parking/l1"]}><Routes><Route path="/parking/:listingId" element={<ListingDetailPage/>}/></Routes></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "חניה ליד דיזנגוף" })).toBeVisible();
     expect(screen.getByText("מידות: 2.5 × 5 מ׳")).toBeVisible();
     expect(screen.getAllByAltText("חניה ליד דיזנגוף · המחשה")).toHaveLength(2);
-    fireEvent.click(screen.getByText("הזמנה לפי שעות"));
-    fireEvent.click(screen.getByRole("button", { name: "חישוב מחיר וזמינות" }));
-    expect(await screen.findByText(/24\.00/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "המשך להזמנה" }).getAttribute("href")).toBe("/book?quote=q1");
+    expect(screen.queryByText("הזמנה לפי שעות")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "חישוב מחיר וזמינות" })).not.toBeInTheDocument();
+  });
+
+  it("shows a calendar-specific failure and retries successfully", async () => {
+    listingCalendar.mockRejectedValueOnce(new Error("calendar unavailable"));
+    renderPage();
+    expect(await screen.findByText("לא ניתן לטעון את יומן הזמינות כרגע.")).toBeVisible();
+    expect(screen.queryByText("משהו השתבש. נסו שוב.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "להזמנה" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "נסה שוב" }));
+    expect(await screen.findByTestId("cal-2030-01-10")).toBeVisible();
+    expect(screen.queryByText("לא ניתן לטעון את יומן הזמינות כרגע.")).not.toBeInTheDocument();
+    expect(listingCalendar).toHaveBeenCalledTimes(2);
   });
 
   it("books a range of days from the calendar and shows count and total", async () => {
