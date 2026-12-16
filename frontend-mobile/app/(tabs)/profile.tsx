@@ -14,7 +14,8 @@ export default function ProfileScreen() {
   const { user, logout } = useAuth();
   const router = useRouter();
   const rows: Row[] = [
-    { icon: "bookmark-outline", label: he.profile.saved, onPress: () => router.push("/saved") },
+    { icon: "bookmark-outline", label: he.profile.favorites, onPress: () => router.push("/saved") },
+    { icon: "location-outline", label: he.profile.saved },
     { icon: "calendar-outline", label: he.profile.myBookings },
     { icon: "document-text-outline", label: he.profile.myAppeals },
     { icon: "notifications-outline", label: he.profile.notifications },

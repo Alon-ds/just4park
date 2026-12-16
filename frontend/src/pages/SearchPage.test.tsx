@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { AxiosError } from "axios";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthProvider";
@@ -13,6 +14,9 @@ const searchV2Spy = vi.fn();
 const searchListings = vi.fn();
 const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
+const listSavedLots = vi.fn();
+const saveLot = vi.fn();
+const removeLot = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -24,6 +28,12 @@ vi.mock("../api/services", () => ({
   lotsApi: {
     searchV2: (p: unknown) => searchV2Spy(p),
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
+  },
+  usersApi: { me: () => Promise.resolve({ id: "u1", email: "driver@example.test", roles: ["driver"] }) },
+  savedLotsApi: {
+    list: () => listSavedLots(),
+    save: (id: string) => saveLot(id),
+    remove: (id: string) => removeLot(id),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
 }));
@@ -133,6 +143,9 @@ describe("SearchPage frozen surfaces", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
+    listSavedLots.mockReset().mockResolvedValue([]);
+    saveLot.mockReset().mockResolvedValue({});
+    removeLot.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -253,6 +266,9 @@ describe("SearchPage redesigned form", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset();
+    listSavedLots.mockReset().mockResolvedValue([]);
+    saveLot.mockReset().mockResolvedValue({});
+    removeLot.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -323,6 +339,71 @@ describe("SearchPage redesigned form", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(3));
     expect(screen.getByLabelText(he.search.sortBy)).toBeInTheDocument();
+  });
+
+  it("lets the driver save a result as a favorite", async () => {
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    const save = await screen.findByRole("button", { name: he.lot.saveFavorite });
+    expect(save).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(save);
+
+    expect(saveLot).toHaveBeenCalledWith("lot0");
+    expect(await screen.findByRole("button", { name: he.lot.removeFavorite })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: he.lot.removeFavorite }));
+    expect(removeLot).toHaveBeenCalledWith("lot0");
+    expect(await screen.findByRole("button", { name: he.lot.saveFavorite })).toBeInTheDocument();
+  });
+
+  it("shows lots that were already saved as favorites", async () => {
+    // The saved list is only loaded for a signed-in driver.
+    localStorage.setItem("j4p_token", "test-token");
+    listSavedLots.mockResolvedValue([{ lot_id: "lot0", name: "x", lat: 1, lon: 1, address: null, city: "tel_aviv", saved_at: "2026-12-01T00:00:00Z" }]);
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0"), makeRecommendedLot("lot1")]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+    await screen.findAllByTestId("recommended-lot-card");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: he.lot.removeFavorite })).toHaveLength(1));
+    expect(screen.getAllByRole("button", { name: he.lot.saveFavorite })).toHaveLength(1);
+    localStorage.removeItem("j4p_token");
+  });
+
+  it("puts the button back and says so when saving fails", async () => {
+    saveLot.mockRejectedValue(new Error("offline"));
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+
+    await user.click(await screen.findByRole("button", { name: he.lot.saveFavorite }));
+
+    expect(await screen.findByText(he.favorites.saveFailed)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: he.lot.saveFavorite })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("explains the favorites limit", async () => {
+    saveLot.mockRejectedValue(
+      new AxiosError("x", "ERR_BAD_REQUEST", undefined, undefined, {
+        status: 409,
+        data: { error: { code: "SAVED_LOT_LIMIT", message: "x" } },
+      } as never),
+    );
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await pickDestination(user);
+    await user.click(screen.getByRole("button", { name: he.search.submit }));
+
+    await user.click(await screen.findByRole("button", { name: he.lot.saveFavorite }));
+
+    expect(await screen.findByText(he.favorites.limit)).toBeInTheDocument();
   });
 
   it("sorts availability evidence before unknown status", async () => {

@@ -17,6 +17,7 @@ vi.mock("../api/services", () => ({
   routinesApi: { list: () => Promise.resolve([]), create: vi.fn(), remove: vi.fn() },
   savedLocationsApi: { list: () => Promise.resolve([]), create: vi.fn(), remove: vi.fn() },
   lotsApi: { searchV2: (p: unknown) => searchV2Spy(p), drivingEta: vi.fn() },
+  savedLotsApi: { list: () => Promise.resolve([]), save: vi.fn(), remove: vi.fn() },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
   voiceApi: { transcribe: (r: unknown) => transcribe(r) },
 }));
