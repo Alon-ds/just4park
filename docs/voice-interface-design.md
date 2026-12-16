@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: Phases 1-6 implemented (automated testing done; device and accuracy measurement still to do) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
+Status: Phases 1-7 implemented (automated testing done; device, speech-voice and accuracy checks still to do) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -142,3 +142,26 @@ Repeat on Chrome desktop, Android Chrome, Safari desktop and iPhone Safari (over
 
 ### Measuring accuracy and response time
 Record 30 or more phrases per device with `expected` text in a manifest, keep them out of git, and run `VOICE_EVAL_TOKEN=<jwt> python -m scripts.voice_eval --manifest <path>`. Suggested acceptance thresholds, to be agreed by the owner before the run: mean word error rate at most 0.15 on place names, p95 latency at most 8 s.
+
+## 8. Phase 7: follow-up voice commands (as built)
+
+Spoken after a search, in Hebrew or English. Parsing is in `frontend/src/lib/voiceCommand.ts`; the actions run in `SearchPage.tsx` (`handleVoiceFollowUp`) on the results the driver currently sees.
+
+| Command | Action | Needs a tap? |
+|---|---|---|
+| Find cheaper parking | Sort by price. Lots without a verified or published-estimate price go last and are never treated as cheap | no |
+| Find something closer | Sort by walking distance | no |
+| Select the first parking lot | Selects the first lot in the current sort order | no |
+| What is the price? | Reads the selected lot's price using the same validity rules as the card; says so when no lot is selected | no |
+| Navigate there | Shows an "open navigation" link for the selected lot | yes (opening another app is never automatic, and browsers block popups from async voice handlers) |
+| Show my bookings | Offers an "open bookings" button | yes (leaving the search page) |
+| Booking, paying, cancelling ("book", "pay", "cancel", Hebrew equivalents) | Refused with a message: these are done on screen with explicit confirmation | not available by voice |
+
+Rules:
+- Read-only commands run as soon as the recording is transcribed. If the user edits the transcript, a "run" button appears instead, so typing never triggers an action.
+- A named place always wins: "cheaper parking near Sarona" is a new search near Sarona, not a re-sort.
+- Without results the reply is "search first"; the search context is the current results, sort order and selection on the page.
+- Spoken replies use the browser's speech synthesis (`he-IL`), shown as text as well. A mute button (remembered in `localStorage` as `j4p_voice_muted`) appears when the browser supports speech. Whether a Hebrew voice is installed depends on the device and is not verified here.
+- One command per recording; chaining ("sort by price and select the first") is not supported.
+- Added a price sort option to the results list (`price`), which also works by hand.
+

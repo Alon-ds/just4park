@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, savedLocationsApi, voiceApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
@@ -10,7 +11,8 @@ import { ListingCover } from "../components/ListingCover";
 import { Map, MARKER_COLORS } from "../components/Map";
 import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
-import { VoiceSearchButton } from "../components/VoiceSearchButton";
+import { VoiceSearchButton, type VoiceFollowUpResult } from "../components/VoiceSearchButton";
+import type { VoiceCommand } from "../lib/voiceCommand";
 import type { OriginCoords } from "../components/OriginSelector";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
@@ -18,7 +20,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
-import { formatParkingPrice } from "../lib/parkingPresentation";
+import { formatParkingPrice, formatParkingPriceShort, knownPriceAgorot } from "../lib/parkingPresentation";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
@@ -30,7 +32,7 @@ import {
   removeInflight,
   setInflight,
 } from "../lib/navigation-state";
-import { TEL_AVIV_CENTER } from "../lib/places";
+import { navigateUrl, TEL_AVIV_CENTER } from "../lib/places";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
 import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
@@ -100,7 +102,7 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving" | "price";
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
@@ -131,6 +133,12 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
       return bp - ap;
     }
+    if (key === "price") {
+      // Unknown or unverified prices go last; they are never treated as cheap.
+      const ap = knownPriceAgorot(a) ?? Infinity;
+      const bp = knownPriceAgorot(b) ?? Infinity;
+      return ap === bp ? ai - bi : ap - bp;
+    }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
       const bw = b.walking.duration_seconds ?? Infinity;
@@ -153,6 +161,7 @@ function voiceEnabled(): boolean {
 }
 
 export function SearchPage() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
   const [departNow, setDepartNow] = useState(true);
@@ -284,6 +293,42 @@ export function SearchPage() {
       destinationLon: coords?.lon ?? null,
     }));
     if (mapPinTarget === "destination") cancelMapSelection();
+  }
+
+  function handleVoiceFollowUp(command: VoiceCommand): VoiceFollowUpResult {
+    const text = he.voice.followUp;
+    if (command.intent === "show_bookings") {
+      return { message: text.bookings, action: { label: text.bookingsAction, onClick: () => navigate("/bookings") } };
+    }
+    const lots = results?.recommendations ?? [];
+    if (lots.length === 0) return { message: text.noResults };
+    const selectedLot = lots.find((lot) => selected === `lot:${lot.lot_id}`) ?? null;
+    switch (command.intent) {
+      case "sort_price":
+        setSortBy("price");
+        return { message: text.sortedByPrice };
+      case "sort_distance":
+        setSortBy("walkDistance");
+        return { message: text.sortedByDistance };
+      case "select_first": {
+        const first = sortLots(lots, sortBy)[0];
+        setSelected(`lot:${first.lot_id}`);
+        return { message: text.selectedFirst(first.name) };
+      }
+      case "read_price":
+        return selectedLot
+          ? { message: text.price(selectedLot.name, formatParkingPriceShort(selectedLot)) }
+          : { message: text.noSelection };
+      case "navigate":
+        return selectedLot
+          ? {
+              message: text.navigateReady(selectedLot.name),
+              action: { label: text.navigateAction, href: navigateUrl(selectedLot.lat, selectedLot.lon) },
+            }
+          : { message: text.noSelection };
+      default:
+        return { message: he.voice.commandUnsupported };
+    }
   }
 
   function startMapSelection(target: MapPinTarget) {
@@ -815,6 +860,7 @@ export function SearchPage() {
             {voiceEnabled() && (
               <VoiceSearchButton
                 transcribe={(recording) => voiceApi.transcribe(recording).then((r) => r.transcript)}
+                onFollowUp={handleVoiceFollowUp}
                 onDestination={(place) => {
                   changeDestination(place.name, { lat: place.lat, lon: place.lon });
                   setVoiceSearch({ lat: place.lat, lon: place.lon });
@@ -1029,6 +1075,7 @@ export function SearchPage() {
                         <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
+                        <option value="price">{he.search.sortPrice}</option>
                       </select>
                     </label>
                     {results.recommendations.length > 3 && (

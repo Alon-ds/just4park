@@ -1,11 +1,12 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import type { RecommendedLot } from "../api/services";
-import { PLACES } from "../lib/places";
+import { navigateUrl, PLACES } from "../lib/places";
+import { formatParkingPriceShort } from "../lib/parkingPresentation";
 import { SearchPage } from "./SearchPage";
 
 const searchV2Spy = vi.fn();
@@ -27,6 +28,7 @@ vi.mock("../components/Map", () => ({
 // Hebrew test strings are written as Unicode escapes (repo rule: English-only source).
 const SAY_SARONA = "\u05ea\u05de\u05e6\u05d0 \u05dc\u05d9 \u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05e8\u05d5\u05e0\u05d4";
 const SAY_MARKET = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05d5\u05e7";
+const SAY_PAY = "\u05ea\u05e9\u05dc\u05dd \u05e2\u05dc \u05d4\u05d7\u05e0\u05d9\u05d4";
 const SAY_BOOKINGS = "\u05ea\u05e8\u05d0\u05d4 \u05dc\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d6\u05de\u05e0\u05d5\u05ea \u05e9\u05dc\u05d9";
 const place = (id: string) => PLACES.find((p) => p.id === id)!;
 
@@ -107,13 +109,16 @@ class FakeMediaRecorder {
 }
 
 function renderSearchPage() {
-  return render(<SearchPage />, {
-    wrapper: ({ children }) => (
-      <AuthProvider>
-        <MemoryRouter>{children}</MemoryRouter>
-      </AuthProvider>
-    ),
-  });
+  return render(
+    <AuthProvider>
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<SearchPage />} />
+          <Route path="/bookings" element={<div>BOOKINGS PAGE</div>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
+  );
 }
 
 async function recordAndTranscribe(user: ReturnType<typeof userEvent.setup>, text: string) {
@@ -191,13 +196,106 @@ describe("SearchPage voice search", () => {
     expect(screen.queryAllByTestId("recommended-lot-card")).toHaveLength(0);
   });
 
-  it("does not search for an unsupported command", async () => {
+  it("does not search or book for a payment command", async () => {
     const user = userEvent.setup();
     renderSearchPage();
-    await recordAndTranscribe(user, SAY_BOOKINGS);
+    await recordAndTranscribe(user, SAY_PAY);
 
-    expect(screen.getByText(he.voice.commandUnsupported)).toBeInTheDocument();
+    expect(screen.getByText(he.voice.transactionNeedsScreen)).toBeInTheDocument();
     await act(async () => { await Promise.resolve(); });
     expect(searchV2Spy).not.toHaveBeenCalled();
   });
+
+  describe("follow-up commands on the current results", () => {
+    const base = makeRecommendedLot("base");
+    const verified = (agorot: number) => ({
+      ...base.price,
+      status: "exact" as const,
+      total_agorot: agorot,
+      tariff_confidence: "verified" as const,
+      unavailable_reason: null,
+      limitations: [],
+    });
+    const walk = (distance: number) =>
+      ({ ...base.walking, distance_meters: distance }) as RecommendedLot["walking"];
+    const lotA = makeRecommendedLot("a", { name: "Lot A", lat: 32.001, lon: 34.001, price: verified(4000), walking: walk(600) });
+    const lotB = makeRecommendedLot("b", { name: "Lot B", lat: 32.002, lon: 34.002, price: verified(1500), walking: walk(900) });
+    const lotC = makeRecommendedLot("c", { name: "Lot C", lat: 32.003, lon: 34.003, walking: walk(300) });
+
+    const names = () =>
+      screen.getAllByTestId("recommended-lot-card").map((card) => /Lot [ABC]/.exec(card.textContent ?? "")?.[0]);
+
+    async function say(user: ReturnType<typeof userEvent.setup>, text: string) {
+      transcribe.mockResolvedValue({ transcript: text });
+      await user.click(screen.getByRole("button", { name: he.voice.startAria }));
+      await user.click(await screen.findByRole("button", { name: he.voice.stop }));
+      await waitFor(() => expect(screen.getByLabelText(he.voice.transcriptLabel)).toHaveValue(text));
+    }
+
+    async function searchSarona(user: ReturnType<typeof userEvent.setup>) {
+      searchV2Spy.mockResolvedValue(makeV2Response([lotA, lotB, lotC]));
+      await say(user, SAY_SARONA);
+      await user.click(screen.getByRole("button", { name: he.voice.confirmDestination }));
+      await waitFor(() => expect(names()).toEqual(["Lot A", "Lot B", "Lot C"]));
+    }
+
+    it("sorts by price with unverified prices last, then by walking distance", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await searchSarona(user);
+
+      await say(user, "find cheaper parking");
+      expect(screen.getByText(he.voice.followUp.sortedByPrice)).toBeInTheDocument();
+      expect(screen.getByLabelText(he.search.sortBy)).toHaveValue("price");
+      expect(names()).toEqual(["Lot B", "Lot A", "Lot C"]);
+
+      await say(user, "find something closer");
+      expect(screen.getByText(he.voice.followUp.sortedByDistance)).toBeInTheDocument();
+      expect(names()).toEqual(["Lot C", "Lot A", "Lot B"]);
+      expect(searchV2Spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the search context: selects the first visible lot, reads its price and offers navigation", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await searchSarona(user);
+
+      await say(user, "what is the price");
+      expect(screen.getByText(he.voice.followUp.noSelection)).toBeInTheDocument();
+
+      await say(user, "find cheaper parking");
+      await say(user, "select the first parking lot");
+      expect(screen.getByText(he.voice.followUp.selectedFirst("Lot B"))).toBeInTheDocument();
+      expect(screen.getAllByTestId("recommended-lot-card")[0]).toHaveClass("selected");
+
+      await say(user, "what is the price");
+      expect(screen.getByText(he.voice.followUp.price("Lot B", formatParkingPriceShort(lotB)))).toBeInTheDocument();
+
+      await say(user, "navigate there");
+      const link = screen.getByRole("link", { name: he.voice.followUp.navigateAction });
+      expect(link).toHaveAttribute("href", navigateUrl(lotB.lat, lotB.lon));
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(searchV2Spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("says there is nothing to act on before any search", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await say(user, "find cheaper parking");
+      expect(screen.getByText(he.voice.followUp.noResults)).toBeInTheDocument();
+      expect(searchV2Spy).not.toHaveBeenCalled();
+    });
+
+    it("opens the bookings page only after the user taps", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await say(user, SAY_BOOKINGS);
+      expect(screen.queryByText("BOOKINGS PAGE")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: he.voice.followUp.bookingsAction }));
+
+      expect(await screen.findByText("BOOKINGS PAGE")).toBeInTheDocument();
+    });
+  });
 });
+

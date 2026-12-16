@@ -119,3 +119,38 @@ test("an unavailable voice service shows its Hebrew message", async ({ page }) =
     "\u05d4\u05d7\u05d9\u05e4\u05d5\u05e9 \u05d4\u05e7\u05d5\u05dc\u05d9 \u05d0\u05d9\u05e0\u05d5 \u05d6\u05de\u05d9\u05df \u05db\u05e8\u05d2\u05e2. \u05d0\u05e4\u05e9\u05e8 \u05dc\u05d4\u05d6\u05d9\u05df \u05d9\u05e2\u05d3 \u05d9\u05d3\u05e0\u05d9\u05ea.",
   );
 });
+
+test("a follow-up voice command re-sorts the current results without searching again", async ({ page }) => {
+  await mockApp(page);
+  const transcripts = [SAY_SARONA, "find cheaper parking"];
+  await page.route("**/api/assistant/v1/voice/transcribe", (route) => route.fulfill({
+    json: { transcript: transcripts.shift(), language: "he-IL", duration_ms: 1200 },
+  }));
+  const priced = (id: string, name: string, agorot: number) => ({
+    ...lot,
+    lot_id: id,
+    name,
+    price: { ...lot.price, status: "exact", total_agorot: agorot, tariff_confidence: "verified",
+      unavailable_reason: null, limitations: [] },
+  });
+  let searches = 0;
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => {
+    searches += 1;
+    return route.fulfill({ json: { ...searchResponse, recommendations: [
+      priced("lot-expensive", "Expensive lot", 5000),
+      priced("lot-cheap", "Cheap lot", 1000),
+    ] } });
+  });
+
+  await page.goto("/");
+  await speak(page);
+  await page.getByRole("button", { name: he.voice.confirmDestination }).click();
+  await expect(page.getByTestId("recommended-lot-card").first()).toContainText("Expensive lot");
+
+  await speak(page);
+
+  await expect(page.getByText(he.voice.followUp.sortedByPrice)).toBeVisible();
+  await expect(page.getByTestId("recommended-lot-card").first()).toContainText("Cheap lot");
+  expect(searches).toBe(1);
+});
+
