@@ -79,3 +79,12 @@ npx expo start
 - **בלי "אחוזי חיזוי" או סרגלי confidence** בממשק (לפי המפרט)
 - **מחירים משוערים מסומנים במפורש** (`isEstimated`) כדי לא להטעות
 - **טיפוגרפיה**: System font (SF Pro ב-iOS / Roboto ב-Android) — 4 גדלים בלבד
+
+## חיפוש קולי (טיוטה, כבוי כברירת מחדל)
+
+- מסך החיפוש מציג כפתור הקלטה כאשר `EXPO_PUBLIC_VOICE_ENABLED=true`. ההקלטה (עד 20 שניות, `expo-av`) נשלחת ל-`/api/assistant/v1/voice/transcribe`, נמחקת מהמכשיר מיד אחרי השליחה, והטקסט ניתן לעריכה. יעד נשלח למפה רק אחרי אישור המשתמש.
+- `src/lib/voice/` הוא עותק מחולל של `frontend/src/lib`. אחרי שינוי שם: `npm run sync:voice` (בדיקה ב-frontend נכשלת אם העותק לא מסונכרן).
+- בגרסאות release הכתובת של ה-API חייבת להיות HTTPS ולהגיע מ-`EXPO_PUBLIC_API_BASE_URL`; כתובת ה-LAN ב-`app.json` מיועדת לפיתוח בלבד.
+- בנייה פנימית: `eas build --profile staging` (דורש חשבון Expo ומשתנה `EXPO_PUBLIC_API_BASE_URL` בפרופיל).
+- לא נבדק על מכשיר פיזי. האפליקציה עדיין לא מחוברת ל-backend האמיתי (נתיבי `/api/search` ו-`/api/auth/*` אינם קיימים בשרת, אין מסך התחברות), ולכן חיפוש קולי יעבוד מקצה לקצה רק אחרי חיבור זה. ראו `docs/voice-interface-design.md`, סעיף 9.
+

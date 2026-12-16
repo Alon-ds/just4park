@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList, BottomSheetView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
@@ -93,6 +93,19 @@ export default function HomeScreen() {
   };
 
   const openSearch = () => router.push({ pathname: "/search" });
+
+  // A destination confirmed by voice on the search screen arrives as route params.
+  const params = useLocalSearchParams<{ destLat?: string; destLng?: string; destLabel?: string; destNonce?: string }>();
+  const handledDestination = useRef<string | null>(null);
+  useEffect(() => {
+    const lat = Number(params.destLat);
+    const lng = Number(params.destLng);
+    if (!params.destLat || !params.destLng || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    const key = `${lat},${lng},${params.destLabel ?? ""},${params.destNonce ?? ""}`;
+    if (handledDestination.current === key) return;
+    handledDestination.current = key;
+    void runSearch({ lat, lng }, params.destLabel ?? "");
+  }, [params.destLat, params.destLng, params.destLabel, params.destNonce, runSearch]);
 
   return (
     <View style={styles.root}>

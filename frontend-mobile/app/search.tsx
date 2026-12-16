@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
+import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
 
 type Suggestion = { id: string; title: string; subtitle?: string; kind: "recent" | "popular" | "current" | "result" };
 
@@ -17,6 +18,8 @@ const POPULAR_TLV: Suggestion[] = [
   { id: "p4", title: "שוק הכרמל", subtitle: "הכרמל 11, תל אביב", kind: "popular" },
   { id: "p5", title: "אוניברסיטת תל אביב", subtitle: "חיים לבנון, תל אביב", kind: "popular" },
 ];
+
+const VOICE_ENABLED = process.env.EXPO_PUBLIC_VOICE_ENABLED === "true";
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -55,6 +58,19 @@ export default function SearchScreen() {
     router.back();
   };
 
+  // The confirmed place goes back to the map screen, which runs the normal search for it.
+  const pickVoiceDestination = (place: VoiceDestination) => {
+    router.navigate({
+      pathname: "/",
+      params: {
+        destLat: String(place.lat),
+        destLng: String(place.lng),
+        destLabel: place.name,
+        destNonce: String(Date.now()),
+      },
+    });
+  };
+
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <View style={[styles.header, { paddingTop: insets.top + space[2] }]}>
@@ -80,6 +96,8 @@ export default function SearchScreen() {
           )}
         </View>
       </View>
+
+      {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickVoiceDestination} />}
 
       <FlatList
         data={items}

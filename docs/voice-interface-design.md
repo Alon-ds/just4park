@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: Phases 1-7 implemented (automated testing done; device, speech-voice and accuracy checks still to do) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
+Status: Phases 1-8 prepared (web voice search complete behind flags; mobile voice layer and AWS staging template are drafts; nothing deployed or tried on a device) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -164,4 +164,28 @@ Rules:
 - Spoken replies use the browser's speech synthesis (`he-IL`), shown as text as well. A mute button (remembered in `localStorage` as `j4p_voice_muted`) appears when the browser supports speech. Whether a Hebrew voice is installed depends on the device and is not verified here.
 - One command per recording; chaining ("sort by price and select the first") is not supported.
 - Added a price sort option to the results list (`price`), which also works by hand.
+
+## 9. Phase 8: mobile and cloud (as built, and what blocks acceptance)
+
+### What exists
+| Item | Where | Status |
+|---|---|---|
+| Recording in the Expo app (`expo-av`, 20 s cap, cancel, permission errors, local file deleted after upload) | `frontend-mobile/src/lib/useVoiceRecorder.ts` | written; type-checked and bundled with Metro; **never run on a device** |
+| Voice panel on the search screen (record, transcribe, editable text, confirm or pick a place) | `frontend-mobile/src/components/VoiceSearchPanel.tsx`, `app/search.tsx`; hidden unless `EXPO_PUBLIC_VOICE_ENABLED=true` | written; same caveat |
+| Shared parsing | generated copies in `frontend-mobile/src/lib/voice/` (`npm run sync:voice`); a frontend test fails if they drift from `frontend/src/lib/` | tested |
+| Microphone permissions | `app.json`: `expo-av` plugin with a Hebrew usage text, plus `RECORD_AUDIO`; `npx expo config --type introspect` shows `NSMicrophoneUsageDescription` and `android.permission.RECORD_AUDIO` | verified in generated config |
+| HTTPS | `src/lib/baseUrl.ts`: release builds refuse any non-https API address, and the address comes from `EXPO_PUBLIC_API_BASE_URL` (the LAN address in `app.json` stays dev-only) | unit-tested |
+| Internal builds | `frontend-mobile/eas.json` with `development`, `staging` (internal distribution, voice on) and `production` profiles; no URLs inside | not run (needs an Expo account) |
+| AWS staging resources | `infra/aws/just4park-voice-staging.yaml`: private encrypted bucket with 1-day expiry and TLS-only policy, least-privilege access policy, monthly Transcribe budget with email alerts | cfn-lint only; **not deployed, not reviewed against AWS documentation** |
+
+### What blocks "ready for staging acceptance"
+1. **The mobile app is not connected to the real backend.** Its client posts to `/api/search` and `/api/auth/*`, which the backend does not have (the real search is `/api/lots/v1/lots/search/v2`); its search screen's `pick` does nothing; `runSearch` on the map screen had no caller before the voice hand-off; there is no login screen, so no token exists to authorize `/v1/voice/transcribe`. Voice can record and transcribe on mobile only once login exists, and its results only once mobile search uses the V2 API. This needs its own plan.
+2. **Mobile follow-up commands (Phase 7) are not built.** Only "find parking near X" is handled; follow-ups show a "coming later" message.
+3. **No device has run any of this.** Test on a physical iPhone and Android phone over cellular (outside the local network) using the checklist in section 7, plus: first-run permission prompt text, recording while a call or alarm interrupts, and the `.m4a` upload being accepted by the backend.
+4. **Staging infrastructure is unreviewed.** Before deploying the template, confirm with AWS documentation: Transcribe Hebrew (`he-IL`) batch support, that the caller's S3 read access is enough for the job to read the input, the transcription-job ARN pattern in the policy, and the AWS Budgets region (the resource type is not offered in some regions; the project uses `us-east-1`).
+5. **Monitoring is only the budget.** There are no CloudWatch alarms yet because the service emits no voice metrics; add request, failure and latency metrics first, then alarms on error rate and p95 latency. The in-process rate limits are per instance, so staging with several instances needs a shared limiter.
+6. **Cost and security settings to confirm:** `VOICE_ENABLED`, `VOICE_STT_PROVIDER`, `VOICE_S3_BUCKET` stay off or empty until you approve; audio and transcripts are never stored by default.
+
+### Unrelated fix included
+`query-string` was added to the mobile dependencies: `expo-router` 4.0.22 requires it without declaring it, so a clean `npm install` could not bundle the app, and no internal build would succeed.
 
