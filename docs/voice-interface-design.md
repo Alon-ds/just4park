@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: Phases 1-3 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
+Status: Phases 1-4 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -47,6 +47,14 @@ Fallback if Transcribe latency or accuracy is poor: a second provider behind the
 1. Deterministic first: strip Hebrew command prefixes ("תמצא לי חניה ליד", "חניה ב..."), normalise, then match against `PLACES` names and aliases (exact, then fuzzy). This is free and testable.
 2. Only if that finds nothing, an optional LLM extraction through the existing assistant provider, with a strict JSON schema.
 3. Result `status`: `matched` (one place), `ambiguous` (several, ask the user), `not_found` (offer manual search), `unsupported` (not a parking search).
+
+### Phase 4 as built: parsing runs in the browser
+The `/v1/voice/parse` endpoint proposed above was not built. The curated places exist only in `frontend/src/lib/places.ts`, so a backend parser would need a second copy that can drift, and parsing needs no network call. `parseVoiceCommand` (`frontend/src/lib/voiceCommand.ts`) is a pure function that returns the same shape as the contract (`intent`, `language`, `destination`, `status`, `matches`). Rules:
+- Full match of a place name or alias (an attached Hebrew prefix such as "ב" or "ל" is accepted), otherwise a partial match where every non-filler word appears in the place name.
+- One place: `matched`; several: `ambiguous` (the user picks); none: `not_found` (never guessed).
+- No parking word and no place, or a booking/payment word without a parking word: `unsupported`.
+- The user must confirm the place (or pick one) before it is written to the destination field; editing the transcript clears the confirmation.
+An LLM fallback and geocoding for places outside the 24 curated ones are not implemented. If the backend ever needs the same parsing, move the places list to a shared JSON file first.
 
 ### Privacy and cost controls
 - Audio is processed in memory or a private S3 prefix and deleted right after transcription; retention target 0 days. The transcript is not stored by default.

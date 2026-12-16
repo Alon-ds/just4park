@@ -262,6 +262,18 @@ export function SearchPage() {
   const arrivalConfirmedRef = useRef(arrivalConfirmed);
   arrivalConfirmedRef.current = arrivalConfirmed;
 
+  function changeDestination(label: string, coords: { lat: number; lon: number } | null) {
+    invalidatePendingRoute();
+    invalidatePendingSearch();
+    setForm((f) => ({
+      ...f,
+      destinationLabel: label,
+      destinationLat: coords?.lat ?? null,
+      destinationLon: coords?.lon ?? null,
+    }));
+    if (mapPinTarget === "destination") cancelMapSelection();
+  }
+
   function startMapSelection(target: MapPinTarget) {
     setMapPinTarget(target);
     setPendingPin(null);
@@ -779,17 +791,7 @@ export function SearchPage() {
             {he.search.destination}
             <AddressInput
               value={form.destinationLabel}
-              onChange={(label, coords) => {
-                invalidatePendingRoute();
-                invalidatePendingSearch();
-                setForm((f) => ({
-                  ...f,
-                  destinationLabel: label,
-                  destinationLat: coords?.lat ?? null,
-                  destinationLon: coords?.lon ?? null,
-                }));
-                if (mapPinTarget === "destination") cancelMapSelection();
-              }}
+              onChange={changeDestination}
               placeholder={he.search.addressPlaceholder}
             />
           </label>
@@ -797,6 +799,7 @@ export function SearchPage() {
             {VOICE_ENABLED && (
               <VoiceSearchButton
                 transcribe={(recording) => voiceApi.transcribe(recording).then((r) => r.transcript)}
+                onDestination={(place) => changeDestination(place.name, { lat: place.lat, lon: place.lon })}
                 disabled={busy}
               />
             )}

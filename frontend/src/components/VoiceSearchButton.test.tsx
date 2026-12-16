@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
+import { PLACES } from "../lib/places";
 import { VoiceSearchButton } from "./VoiceSearchButton";
 
 class FakeMediaRecorder {
@@ -22,6 +23,20 @@ class FakeMediaRecorder {
     this.ondataavailable?.({ data: new Blob(["audio"], { type: this.mimeType }) });
     this.onstop?.();
   }
+}
+
+const SAY_SARONA = "\u05ea\u05de\u05e6\u05d0 \u05dc\u05d9 \u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05e8\u05d5\u05e0\u05d4";
+const SAY_MARKET = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05d5\u05e7";
+const SAY_UNKNOWN = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d4\u05db\u05d5\u05ea\u05dc";
+const SAY_BOOKINGS = "\u05ea\u05e8\u05d0\u05d4 \u05dc\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d6\u05de\u05e0\u05d5\u05ea \u05e9\u05dc\u05d9";
+const place = (id: string) => PLACES.find((p) => p.id === id)!;
+
+async function speak(user: ReturnType<typeof userEvent.setup>, text: string, onDestination = vi.fn()) {
+  render(<VoiceSearchButton transcribe={() => Promise.resolve(text)} onDestination={onDestination} />);
+  await user.click(screen.getByRole("button", { name: he.voice.startAria }));
+  await user.click(await screen.findByRole("button", { name: he.voice.stop }));
+  await screen.findByLabelText(he.voice.transcriptLabel);
+  return onDestination;
 }
 
 const trackStop = vi.fn();
@@ -194,5 +209,56 @@ describe("VoiceSearchButton", () => {
     await act(async () => { finish("late"); });
 
     expect(screen.queryByLabelText(he.voice.transcriptLabel)).not.toBeInTheDocument();
+  });
+
+  it("sets the destination only after the user confirms the recognised place", async () => {
+    const user = userEvent.setup();
+    const onDestination = await speak(user, SAY_SARONA);
+    const sarona = place("sarona");
+
+    expect(onDestination).not.toHaveBeenCalled();
+    expect(screen.getByText(sarona.name)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: he.voice.confirmDestination }));
+
+    expect(onDestination).toHaveBeenCalledWith({ name: sarona.name, lat: sarona.lat, lon: sarona.lon });
+    expect(screen.getByText(he.voice.destinationSet)).toBeInTheDocument();
+  });
+
+  it("asks the user to pick when the destination is ambiguous", async () => {
+    const user = userEvent.setup();
+    const onDestination = await speak(user, SAY_MARKET);
+    const levinsky = place("levinsky-market");
+
+    expect(screen.getByRole("group", { name: he.voice.chooseDestination })).toBeInTheDocument();
+    expect(onDestination).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: levinsky.name }));
+
+    expect(onDestination).toHaveBeenCalledWith({ name: levinsky.name, lat: levinsky.lat, lon: levinsky.lon });
+  });
+
+  it("explains unknown destinations and unsupported commands without setting anything", async () => {
+    const user = userEvent.setup();
+    const onDestination = await speak(user, SAY_UNKNOWN);
+    expect(screen.getByText(he.voice.destinationNotFound)).toBeInTheDocument();
+
+    const field = screen.getByLabelText(he.voice.transcriptLabel);
+    await user.clear(field);
+    await user.type(field, SAY_BOOKINGS);
+    expect(screen.getByText(he.voice.commandUnsupported)).toBeInTheDocument();
+    expect(onDestination).not.toHaveBeenCalled();
+  });
+
+  it("re-reads an edited transcript and asks for confirmation again", async () => {
+    const user = userEvent.setup();
+    const onDestination = await speak(user, SAY_SARONA);
+    await user.click(screen.getByRole("button", { name: he.voice.confirmDestination }));
+
+    const field = screen.getByLabelText(he.voice.transcriptLabel);
+    await user.clear(field);
+    await user.type(field, SAY_MARKET);
+
+    expect(screen.queryByText(he.voice.destinationSet)).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: he.voice.chooseDestination })).toBeInTheDocument();
+    expect(onDestination).toHaveBeenCalledTimes(1);
   });
 });
