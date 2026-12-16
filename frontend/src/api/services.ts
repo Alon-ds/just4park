@@ -303,3 +303,24 @@ export const spotsApi = {
       .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })
       .then((r) => r.data),
 };
+
+export interface VoiceTranscription {
+  transcript: string;
+  language: string;
+  duration_ms: number | null;
+}
+
+const VOICE_REQUEST_TIMEOUT_MS = 20_000;
+
+export const voiceApi = {
+  transcribe: (recording: { blob: Blob; mimeType: string; durationMs: number }) => {
+    const form = new FormData();
+    const extension = recording.mimeType.includes("mp4") ? "mp4" : recording.mimeType.includes("ogg") ? "ogg" : "webm";
+    form.append("audio", new File([recording.blob], `voice.${extension}`, { type: recording.mimeType }));
+    form.append("language", "he-IL");
+    form.append("duration_ms", String(Math.round(recording.durationMs)));
+    return http
+      .post<VoiceTranscription>(`${API.assistant}/v1/voice/transcribe`, form, { timeout: VOICE_REQUEST_TIMEOUT_MS })
+      .then((r) => r.data);
+  },
+};

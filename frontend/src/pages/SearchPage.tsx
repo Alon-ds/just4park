@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
-import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
+import { lotsApi, marketplaceApi, savedLocationsApi, voiceApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
@@ -794,7 +794,12 @@ export function SearchPage() {
             />
           </label>
           <div className="dest-tools">
-            {VOICE_ENABLED && <VoiceSearchButton onRecorded={() => undefined} disabled={busy} />}
+            {VOICE_ENABLED && (
+              <VoiceSearchButton
+                transcribe={(recording) => voiceApi.transcribe(recording).then((r) => r.transcript)}
+                disabled={busy}
+              />
+            )}
             <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
               {he.search.chooseDestinationOnMap}
             </button>

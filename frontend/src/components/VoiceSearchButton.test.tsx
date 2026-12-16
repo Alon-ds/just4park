@@ -149,4 +149,50 @@ describe("VoiceSearchButton", () => {
     expect(trackStop).toHaveBeenCalled();
     expect(onRecorded).not.toHaveBeenCalled();
   });
+
+  it("transcribes the recording and lets the user edit the text", async () => {
+    const user = userEvent.setup();
+    const transcribe = vi.fn().mockResolvedValue("hello sarona");
+    const onTranscript = vi.fn();
+    render(<VoiceSearchButton transcribe={transcribe} onTranscript={onTranscript} />);
+
+    await user.click(screen.getByRole("button", { name: he.voice.startAria }));
+    await user.click(await screen.findByRole("button", { name: he.voice.stop }));
+
+    const field = await screen.findByLabelText(he.voice.transcriptLabel);
+    expect(field).toHaveValue("hello sarona");
+    expect(transcribe).toHaveBeenCalledTimes(1);
+    expect(onTranscript).toHaveBeenLastCalledWith("hello sarona");
+
+    await user.clear(field);
+    await user.type(field, "edited");
+    expect(onTranscript).toHaveBeenLastCalledWith("edited");
+  });
+
+  it("keeps manual entry available when transcription fails", async () => {
+    const user = userEvent.setup();
+    const transcribe = vi.fn().mockRejectedValue(new Error("down"));
+    render(<VoiceSearchButton transcribe={transcribe} />);
+
+    await user.click(screen.getByRole("button", { name: he.voice.startAria }));
+    await user.click(await screen.findByRole("button", { name: he.voice.stop }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(he.common.genericError);
+    expect(screen.queryByLabelText(he.voice.transcriptLabel)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: he.voice.startAria })).toBeEnabled();
+  });
+
+  it("ignores a transcript that arrives after the user cancelled", async () => {
+    const user = userEvent.setup();
+    let finish: (text: string) => void = () => undefined;
+    const transcribe = vi.fn(() => new Promise<string>((resolve) => { finish = resolve; }));
+    render(<VoiceSearchButton transcribe={transcribe} />);
+
+    await user.click(screen.getByRole("button", { name: he.voice.startAria }));
+    await user.click(await screen.findByRole("button", { name: he.voice.stop }));
+    await user.click(await screen.findByRole("button", { name: he.voice.cancel }));
+    await act(async () => { finish("late"); });
+
+    expect(screen.queryByLabelText(he.voice.transcriptLabel)).not.toBeInTheDocument();
+  });
 });

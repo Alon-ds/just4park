@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: proposal for owner review. Nothing here is implemented yet.
+Status: Phases 1-3 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -65,7 +65,9 @@ Response `200`:
 ```json
 { "transcript": "תמצא לי חניה ליד שרונה", "language": "he-IL", "duration_ms": 3400 }
 ```
-Errors: `400 invalid_audio`, `413 audio_too_large`, `415 unsupported_media_type`, `422 no_speech`, `429 rate_limited`, `503 voice_unavailable`, `504 transcription_timeout`.
+Optional form field `duration_ms` (client-reported; over 20 s is rejected, the byte limit is what bounds the audio on the server).
+
+Errors use the repo error body `{error:{code,message}}`: `400 VOICE_INVALID_AUDIO` (also wrong container bytes or unsupported language), `413 VOICE_AUDIO_TOO_LARGE`, `415 VOICE_UNSUPPORTED_MEDIA`, `422 VOICE_NO_SPEECH`, `429 VOICE_RATE_LIMITED`, `503 VOICE_UNAVAILABLE`, `504 VOICE_TIMEOUT`.
 
 ### `POST /v1/voice/parse`
 Request: `{ "transcript": "תמצא לי חניה ליד שרונה" }`
