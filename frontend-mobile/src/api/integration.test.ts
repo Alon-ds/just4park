@@ -9,7 +9,7 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import { splitBookings } from "./adapters";
-import { api, appeals, auth, bookings, lots, setToken } from "./client";
+import { api, appeals, auth, bookings, lots, savedLots, setToken } from "./client";
 
 // Runs the real client against a running backend (dev server or nginx in front of the services):
 //   MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test
@@ -69,6 +69,31 @@ describe.skipIf(!BASE)("mobile client against the real backend", () => {
     expect(active.map((b) => b.status)).toEqual(["confirmed"]);
     expect(past.map((b) => b.status)).toEqual(["cancelled", "completed"]);
     expect(active[0].paymentStatus).toBe("paid");
+  });
+
+  describe("saved lots", () => {
+    it("saves, lists, repeats and removes a lot", async () => {
+      await savedLots.remove("e2e-0");
+      expect(await savedLots.list()).toEqual([]);
+
+      await savedLots.save("e2e-0");
+      await savedLots.save("e2e-0"); // saving again is not an error
+      const list = await savedLots.list();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({ lotId: "e2e-0", name: "Sarona lot", lat: 32.0725, lng: 34.7868, address: "Street 0" });
+
+      await savedLots.save("e2e-1");
+      expect((await savedLots.list()).map((l) => l.lotId)).toEqual(["e2e-1", "e2e-0"]); // newest first
+
+      await savedLots.remove("e2e-0");
+      await savedLots.remove("e2e-0"); // removing again is not an error
+      expect((await savedLots.list()).map((l) => l.lotId)).toEqual(["e2e-1"]);
+      await savedLots.remove("e2e-1");
+    });
+
+    it("refuses to save a lot that does not exist", async () => {
+      await expect(savedLots.save("does-not-exist")).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+    });
   });
 
   describe("appeals", () => {

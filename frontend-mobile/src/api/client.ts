@@ -11,11 +11,12 @@ import {
   bookingsFromResponse,
   buildSearchRequest,
   lotOutToLot,
+  savedLotsFromResponse,
   searchResponseToLots,
 } from "./adapters";
-import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SearchQuery } from "./types";
+import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SavedLot, SearchQuery } from "./types";
 
-export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SearchQuery } from "./types";
+export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SavedLot, SearchQuery } from "./types";
 
 const DEV_FALLBACK_URL = "http://10.100.102.14:5443";
 
@@ -126,6 +127,16 @@ export const bookings = {
   /** The signed-in driver's bookings, newest data first from the server. Read-only on mobile. */
   mine: async (): Promise<Booking[]> =>
     bookingsFromResponse(await api.get<unknown>("/api/marketplace/v1/bookings/mine")),
+};
+
+const SAVED_LOTS_PATH = "/api/users/v1/saved-lots";
+
+export const savedLots = {
+  list: async (): Promise<SavedLot[]> => savedLotsFromResponse(await api.get<unknown>(SAVED_LOTS_PATH)),
+  /** Idempotent on the server. */
+  save: (lotId: string) => api.put<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
+  /** Idempotent on the server: removing a lot that is not saved is not an error. */
+  remove: (lotId: string) => api.del<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
 };
 
 const APPEALS_PATH = "/api/appeals/v1/appeals";

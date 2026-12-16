@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import appeals from "./__fixtures__/appeals-list.json";
+import savedLotsFixture from "./__fixtures__/saved-lots.json";
 import bookings from "./__fixtures__/bookings-mine.json";
-import { appealsFromResponse, bookingsFromResponse, canNavigateToBooking, isActiveBooking, splitBookings } from "./adapters";
+import { appealsFromResponse, bookingsFromResponse, canNavigateToBooking, isActiveBooking, savedLotsFromResponse, splitBookings } from "./adapters";
 import { formatDate, formatShekels, formatStay } from "@/lib/format";
 
 // Fixtures are generated from the backend models (scripts/gen_mobile_contract_fixtures.py).
@@ -79,3 +80,18 @@ describe("formatting", () => {
     expect(formatShekels(null)).toBe("—");
   });
 });
+
+describe("savedLotsFromResponse", () => {
+  it("maps the saved lots, renames lon to lng and lists the newest first", () => {
+    const list = savedLotsFromResponse([...savedLotsFixture].reverse());
+    expect(list.map((l) => l.lotId)).toEqual(["lot-2", "lot-1"]);
+    expect(list[0]).toMatchObject({ name: "Saved lot two", lat: 32.072, lng: 34.78, address: "Example Street 2" });
+    expect(list[1].address).toBeNull();
+  });
+
+  it("skips malformed entries", () => {
+    expect(savedLotsFromResponse(null)).toEqual([]);
+    expect(savedLotsFromResponse([{ lot_id: "x" }, 3, { ...savedLotsFixture[0], lat: "n/a" }])).toEqual([]);
+  });
+});
+

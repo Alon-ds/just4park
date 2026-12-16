@@ -54,3 +54,12 @@ export type AppealSummary = {
   submissionReference: string | null;
 };
 
+export type SavedLot = {
+  lotId: string;
+  name: string;
+  lat: number;
+  lng: number;
+  address: string | null;
+  savedAt: string;
+};
+

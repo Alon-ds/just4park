@@ -3,7 +3,7 @@
  * Rules mirror the web app: an unverified price is never shown as a price, and availability is only
  * shown as a status when the evidence is live, fresh and not stale.
  */
-import type { AppealSummary, Booking, Lot, SearchQuery } from "./types";
+import type { AppealSummary, Booking, Lot, SavedLot, SearchQuery } from "./types";
 
 type Rec = Record<string, unknown>;
 
@@ -203,5 +203,21 @@ export function appealsFromResponse(raw: unknown): AppealSummary[] {
     });
   }
   return out.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+
+/** Saved lots, newest saved first. */
+export function savedLotsFromResponse(raw: unknown): SavedLot[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SavedLot[] = [];
+  for (const item of raw) {
+    const l = rec(item);
+    const lotId = str(l?.lot_id);
+    const lat = num(l?.lat);
+    const lon = num(l?.lon);
+    const savedAt = str(l?.saved_at);
+    if (!l || !lotId || lat === null || lon === null || !savedAt) continue;
+    out.push({ lotId, name: str(l.name) ?? lotId, lat, lng: lon, address: str(l.address), savedAt });
+  }
+  return out.sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime());
 }
 

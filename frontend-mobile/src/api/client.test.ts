@@ -9,7 +9,7 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import searchV2 from "./__fixtures__/search-v2.json";
-import { api, appeals, auth, bookings, lots, setUnauthorizedHandler, voice } from "./client";
+import { api, appeals, auth, bookings, lots, savedLots, setUnauthorizedHandler, voice } from "./client";
 import bookingsFixture from "./__fixtures__/bookings-mine.json";
 import appealsFixture from "./__fixtures__/appeals-list.json";
 
@@ -87,6 +87,19 @@ describe("real backend endpoints", () => {
     expect(calls[1].init.method).toBe("POST");
     expect(calls[1].init.body).toBeInstanceOf(FormData);
     expect((calls[1].init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+  });
+
+  it("lists, saves and removes saved lots at the user service", async () => {
+    respond = () => json([]);
+    expect(await savedLots.list()).toEqual([]);
+    expect(calls[0].url).toBe("http://dev.test:5173/api/users/v1/saved-lots");
+    await savedLots.save("lot/with space");
+    expect(calls[1].url).toBe("http://dev.test:5173/api/users/v1/saved-lots/lot%2Fwith%20space");
+    expect(calls[1].init.method).toBe("PUT");
+    respond = () => new Response(null, { status: 204 });
+    await savedLots.remove("lot-1");
+    expect(calls[2].url).toBe("http://dev.test:5173/api/users/v1/saved-lots/lot-1");
+    expect(calls[2].init.method).toBe("DELETE");
   });
 
   it("uploads voice as multipart without forcing a JSON content type", async () => {

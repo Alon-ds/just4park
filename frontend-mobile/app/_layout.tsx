@@ -7,6 +7,7 @@ import { ActivityIndicator, I18nManager, View, StyleSheet } from "react-native";
 import * as SystemUI from "expo-system-ui";
 import { colors } from "@/theme/tokens";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
+import { SavedLotsProvider } from "@/saved/SavedLotsProvider";
 
 // Force RTL for Hebrew UI
 if (!I18nManager.isRTL) {
@@ -44,6 +45,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <StatusBar style="dark" />
         <AuthProvider>
+          <SavedLotsProvider>
           <AuthGate>
             <Stack
               screenOptions={{
@@ -55,9 +57,11 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="search" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
               <Stack.Screen name="lot/[id]" options={{ animation: "slide_from_left" }} />
+              <Stack.Screen name="saved" options={{ animation: "slide_from_left" }} />
               <Stack.Screen name="login" options={{ animation: "fade" }} />
             </Stack>
           </AuthGate>
+          </SavedLotsProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

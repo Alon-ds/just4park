@@ -13,6 +13,7 @@ from services.shared.schemas.appeal import AppealSummary
 from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.public_lot import LotOut
 from services.shared.schemas.search_v2 import SearchResponseV2
+from services.shared.schemas.user import SavedLotOut
 
 FIXTURE_DIR = (
     Path(__file__).resolve().parent.parent / "frontend-mobile" / "src" / "api" / "__fixtures__"
@@ -207,12 +208,33 @@ def appeals_list() -> list[dict[str, Any]]:
     ]
 
 
+def saved_lots() -> list[dict[str, Any]]:
+    def saved(n: int, name: str, address: str | None, saved_at: str) -> dict[str, Any]:
+        return SavedLotOut.model_validate(
+            {
+                "lot_id": f"lot-{n}",
+                "name": name,
+                "lat": 32.07 + n / 1000,
+                "lon": 34.78,
+                "address": address,
+                "city": "tel_aviv",
+                "saved_at": saved_at,
+            }
+        ).model_dump(mode="json")
+
+    return [
+        saved(2, "Saved lot two", "Example Street 2", "2026-12-10T09:00:00Z"),
+        saved(1, "Saved lot one", None, "2026-12-01T09:00:00Z"),
+    ]
+
+
 def fixtures() -> dict[str, Any]:
     return {
         "search-v2.json": search_v2_response(),
         "lot-out.json": lot_out(),
         "bookings-mine.json": bookings_mine(),
         "appeals-list.json": appeals_list(),
+        "saved-lots.json": saved_lots(),
     }
 
 
