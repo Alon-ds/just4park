@@ -1,0 +1,155 @@
+"""Write the API response fixtures the mobile app's tests use, built from the real backend models.
+
+Usage: ``python -m scripts.gen_mobile_contract_fixtures``. A backend test fails when the committed
+files differ from what the current schemas produce, so a schema change cannot silently break the
+mobile adapters.
+"""
+
+import json
+from pathlib import Path
+from typing import Any
+
+from services.shared.schemas.public_lot import LotOut
+from services.shared.schemas.search_v2 import SearchResponseV2
+
+FIXTURE_DIR = (
+    Path(__file__).resolve().parent.parent / "frontend-mobile" / "src" / "api" / "__fixtures__"
+)
+OBSERVED = "2026-12-16T10:00:00Z"
+GENERATED = "2026-12-16T10:00:30Z"
+
+
+def _ranking() -> dict[str, Any]:
+    return {
+        "score": 0.8,
+        "availability_score": 0.9,
+        "price_score": 0.5,
+        "drive_score": 0.5,
+        "walk_score": 0.5,
+        "distance_score": 0.9,
+        "reasons": [],
+        "missing": [],
+        "limitations": [],
+    }
+
+
+def _lot(lot_id: str, name: str, **overrides: Any) -> dict[str, Any]:
+    base: dict[str, Any] = {
+        "lot_id": lot_id,
+        "name": name,
+        "lat": 32.07,
+        "lon": 34.78,
+        "address": "Example Street 1",
+        "driving": {"duration_seconds": 600, "status": "exact", "provider": "test"},
+        "walking": {
+            "duration_seconds": 240,
+            "status": "exact",
+            "provider": "test",
+            "distance_meters": 310.0,
+        },
+        "price": {"status": "unavailable", "unavailable_reason": "tariff not verified"},
+        "availability": {"tier": "UNKNOWN", "source": "none", "confidence": 0.0},
+        "arrival_prediction": {},
+        "distance_m": 350.0,
+        "ranking": _ranking(),
+    }
+    return {**base, **overrides}
+
+
+def search_v2_response() -> dict[str, Any]:
+    verified_live = _lot(
+        "lot-verified-live",
+        "Verified live lot",
+        price={
+            "total_agorot": 3000,
+            "status": "exact",
+            "tariff_confidence": "verified",
+            "billed_hours": 2,
+        },
+        availability={
+            "tier": "AVAILABLE",
+            "source": "live",
+            "observed_at": OBSERVED,
+            "freshness_minutes": 2.0,
+            "confidence": 1.0,
+        },
+        current_occupancy={
+            "status": "AVAILABLE",
+            "source": "live",
+            "observed_at": OBSERVED,
+            "freshness_minutes": 2.0,
+            "confidence": 1.0,
+        },
+    )
+    estimated_stale = _lot(
+        "lot-estimated-stale",
+        "Estimated stale lot",
+        price={
+            "total_agorot": 4500,
+            "status": "estimated",
+            "tariff_confidence": "published_estimate",
+        },
+        availability={
+            "tier": "LIMITED",
+            "source": "live",
+            "observed_at": OBSERVED,
+            "is_stale": True,
+            "freshness_minutes": 90.0,
+            "confidence": 0.4,
+        },
+        walking={"duration_seconds": None, "status": "unavailable"},
+        driving={"duration_seconds": None, "status": "unavailable"},
+    )
+    unknown_price = _lot("lot-unknown-price", "Unknown price lot")
+    return SearchResponseV2.model_validate(
+        {
+            "recommendations": [verified_live, estimated_stale, unknown_price],
+            "unknown_price_alternatives": [],
+            "total_candidates": 3,
+            "shortlisted": 3,
+            "routing_active": True,
+            "generated_at": GENERATED,
+            "constraint_messages": [],
+            "degradation_messages": [],
+        }
+    ).model_dump(mode="json")
+
+
+def lot_out() -> dict[str, Any]:
+    return LotOut.model_validate(
+        {
+            "id": "lot-verified-live",
+            "name": "Verified live lot",
+            "lat": 32.07,
+            "lon": 34.78,
+            "city": "tel_aviv",
+            "status": "AVAILABLE",
+            "source": "live",
+            "freshness_minutes": 2.0,
+            "observed_at": OBSERVED,
+            "is_stale": False,
+            "address": "Example Street 1",
+            "capacity": 120,
+            "confidence": 1.0,
+            "free_spots": 35,
+        }
+    ).model_dump(mode="json")
+
+
+def fixtures() -> dict[str, dict[str, Any]]:
+    return {"search-v2.json": search_v2_response(), "lot-out.json": lot_out()}
+
+
+def render(payload: dict[str, Any]) -> str:
+    return json.dumps(payload, indent=2, sort_keys=True) + "\n"
+
+
+def main() -> None:
+    FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+    for name, payload in fixtures().items():
+        (FIXTURE_DIR / name).write_text(render(payload), encoding="utf-8")
+        print(f"wrote {name}")
+
+
+if __name__ == "__main__":
+    main()

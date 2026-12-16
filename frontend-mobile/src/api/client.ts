@@ -1,10 +1,15 @@
 /**
- * API client — talks to the existing just4park backend.
- * Base URL from app.json extra.apiBaseUrl, overridable via env.
+ * API client for the real just4park backend. Paths use the same prefixes as the web app
+ * (`/api/users`, `/api/lots`, `/api/assistant`), which the dev server and nginx route to each service.
+ * Base URL from EXPO_PUBLIC_API_BASE_URL or app.json extra.apiBaseUrl.
  */
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { resolveBaseUrl } from "@/lib/baseUrl";
+import { buildSearchRequest, lotOutToLot, searchResponseToLots } from "./adapters";
+import type { ApiError, AuthUser, Lot, SearchQuery } from "./types";
+
+export type { ApiError, AuthUser, LatLng, Lot, SearchQuery } from "./types";
 
 const DEV_FALLBACK_URL = "http://10.100.102.14:5443";
 
@@ -19,7 +24,7 @@ function baseUrl(): string {
 
 const TOKEN_KEY = "just4park.token";
 
-async function getToken(): Promise<string | null> {
+export async function getToken(): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync(TOKEN_KEY);
   } catch {
@@ -32,7 +37,11 @@ export async function setToken(value: string | null): Promise<void> {
   else await SecureStore.setItemAsync(TOKEN_KEY, value);
 }
 
-export type ApiError = { status: number; message: string; code?: string; body?: unknown };
+let onUnauthorized: (() => void) | null = null;
+/** The auth provider registers its sign-out here so an expired or rejected token ends the session. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getToken();
@@ -51,6 +60,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const payload = ctype.includes("application/json") ? await res.json().catch(() => null) : await res.text();
 
   if (!res.ok) {
+    if (res.status === 401 && token) onUnauthorized?.();
     const nested = payload && typeof payload === "object" ? (payload as any).error : undefined;
     const err: ApiError = {
       status: res.status,
@@ -84,56 +94,23 @@ export const api = {
 };
 
 /* ------------------------------------------------------------------
- * Domain types & endpoints — mirror the existing backend contracts.
+ * Endpoints — mirror the real backend contracts (see the web app's api/services.ts).
  * ------------------------------------------------------------------ */
 
-export type LatLng = { lat: number; lng: number };
-
-export type Lot = {
-  id: string;
-  name: string;
-  address?: string;
-  lat: number;
-  lng: number;
-  status: "AVAILABLE" | "LIMITED" | "ALMOST_FULL" | "FULL" | "UNKNOWN" | "CLOSED";
-  availableNow?: number | null;
-  capacity?: number | null;
-  predicted?: { atArrival?: number; confidence?: "low" | "medium" | "high" } | null;
-  price?: { total?: number; currency?: string; isEstimated?: boolean } | null;
-  driveMinutes?: number | null;
-  walkMinutes?: number | null;
-  walkDistanceM?: number | null;
-  tariff?: { label: string; value: string }[] | null;
-  isPrivate?: boolean;
-};
-
-export type SearchQuery = {
-  destination: LatLng;
-  origin?: LatLng | null;
-  departAt?: string | null; // ISO
-  durationMinutes: number;
-  radiusMeters?: number;
-};
-
 export const lots = {
-  search: (q: SearchQuery) => api.post<{ results: Lot[] }>("/api/search", q),
-  byId: (id: string) => api.get<Lot>(`/api/lots/${id}`),
+  search: async (q: SearchQuery): Promise<{ results: Lot[] }> => {
+    const raw = await api.post<unknown>("/api/lots/v1/lots/search/v2", buildSearchRequest(q));
+    return { results: searchResponseToLots(raw) };
+  },
+  byId: async (id: string): Promise<Lot> =>
+    lotOutToLot(await api.get<unknown>(`/api/lots/v1/lots/${encodeURIComponent(id)}`)),
 };
 
 export const auth = {
-  requestCode: (email: string) => api.post<{ ok: true }>("/api/auth/request", { email }),
-  verify: (email: string, code: string) =>
-    api.post<{ token: string }>("/api/auth/verify", { email, code }),
-  me: () => api.get<{ email: string; roles: string[] }>("/api/me"),
-};
-
-export const bookings = {
-  list: () => api.get<{ bookings: unknown[] }>("/api/bookings"),
-};
-
-export const appeals = {
-  list: () => api.get<{ appeals: unknown[] }>("/api/appeals"),
-  extract: (imageUri: string) => api.post<{ fields: Record<string, string> }>("/api/appeals/extract", { imageUri }),
+  /** Only works when the backend runs with ENV=dev; real servers answer 404. */
+  devLogin: (email: string) =>
+    api.post<{ access_token: string }>("/api/users/auth/dev-login", { email, roles: ["driver"] }),
+  me: () => api.get<AuthUser>("/api/users/auth/me"),
 };
 
 export type VoiceTranscription = { transcript: string; language: string; duration_ms: number | null };

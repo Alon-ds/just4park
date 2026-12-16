@@ -14,6 +14,7 @@ import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
+import { rememberLots } from "@/api/lotCache";
 
 // Tel Aviv default region (White City — matches the user's screenshot)
 const DEFAULT_REGION = {
@@ -69,6 +70,7 @@ export default function HomeScreen() {
         durationMinutes: 120,
         radiusMeters: 800,
       });
+      rememberLots(results);
       setResults(sortLots(results, sort));
       sheetRef.current?.snapToIndex(1);
     } catch (err) {

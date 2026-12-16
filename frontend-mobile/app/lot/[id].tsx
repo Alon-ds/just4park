@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { lots as lotsApi, type Lot } from "@/api/client";
+import { mergeLotDetail } from "@/api/adapters";
+import { recallLot } from "@/api/lotCache";
 
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,8 +21,14 @@ export default function LotDetailScreen() {
     let alive = true;
     (async () => {
       try {
-        const data = await lotsApi.byId(String(id));
-        if (alive) setLot(data);
+        const fromSearch = recallLot(String(id));
+        try {
+          const data = await lotsApi.byId(String(id));
+          if (alive) setLot(mergeLotDetail(data, fromSearch));
+        } catch {
+          // Offline or rejected: the search result still has what the card showed.
+          if (alive && fromSearch) setLot(fromSearch);
+        }
       } catch { /* show error state */ }
       finally { if (alive) setLoading(false); }
     })();

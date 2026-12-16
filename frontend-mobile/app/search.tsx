@@ -8,16 +8,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
+import { filterPlaces, PLACES } from "@/lib/voice/places";
 
-type Suggestion = { id: string; title: string; subtitle?: string; kind: "recent" | "popular" | "current" | "result" };
+type Suggestion = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  kind: "recent" | "popular" | "current" | "result";
+  /** Present for places we can search near; the "current location" and "map" rows have none yet. */
+  lat?: number;
+  lng?: number;
+};
 
-const POPULAR_TLV: Suggestion[] = [
-  { id: "p1", title: "דיזנגוף סנטר", subtitle: "דיזנגוף 50, תל אביב", kind: "popular" },
-  { id: "p2", title: "שרונה מרקט", subtitle: "אלוף קלמן מגן 3, תל אביב", kind: "popular" },
-  { id: "p3", title: "נמל תל אביב", subtitle: "שדרות ירושלים, תל אביב", kind: "popular" },
-  { id: "p4", title: "שוק הכרמל", subtitle: "הכרמל 11, תל אביב", kind: "popular" },
-  { id: "p5", title: "אוניברסיטת תל אביב", subtitle: "חיים לבנון, תל אביב", kind: "popular" },
-];
+const POPULAR_COUNT = 8;
+const toSuggestion = (p: { id: string; name: string; lat: number; lon: number }, kind: Suggestion["kind"]): Suggestion => ({
+  id: p.id, title: p.name, kind, lat: p.lat, lng: p.lon,
+});
+const POPULAR_TLV: Suggestion[] = PLACES.slice(0, POPULAR_COUNT).map((p) => toSuggestion(p, "popular"));
 
 const VOICE_ENABLED = process.env.EXPO_PUBLIC_VOICE_ENABLED === "true";
 
@@ -37,12 +44,8 @@ export default function SearchScreen() {
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) { setResults([]); return; }
-    // Debounced autocomplete would go here; placeholder filter on popular list
     const handle = setTimeout(() => {
-      setResults(
-        POPULAR_TLV.filter((p) => p.title.includes(q) || p.subtitle?.includes(q))
-          .map((p) => ({ ...p, kind: "result" }))
-      );
+      setResults(filterPlaces(q).map((p) => toSuggestion(p, "result")));
     }, 180);
     return () => clearTimeout(handle);
   }, [query]);
@@ -53,13 +56,16 @@ export default function SearchScreen() {
     ...POPULAR_TLV,
   ];
 
-  const pick = (_s: Suggestion) => {
-    // In real flow, resolve to lat/lng and pass back via route params or global store
-    router.back();
+  const pick = (suggestion: Suggestion) => {
+    if (suggestion.lat === undefined || suggestion.lng === undefined) {
+      router.back();
+      return;
+    }
+    pickDestination({ name: suggestion.title, lat: suggestion.lat, lng: suggestion.lng });
   };
 
-  // The confirmed place goes back to the map screen, which runs the normal search for it.
-  const pickVoiceDestination = (place: VoiceDestination) => {
+  // A chosen or voice-confirmed place goes back to the map screen, which runs the search for it.
+  const pickDestination = (place: VoiceDestination) => {
     router.navigate({
       pathname: "/",
       params: {
@@ -97,7 +103,7 @@ export default function SearchScreen() {
         </View>
       </View>
 
-      {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickVoiceDestination} />}
+      {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickDestination} />}
 
       <FlatList
         data={items}
