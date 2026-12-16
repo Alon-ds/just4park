@@ -10,6 +10,7 @@ import { ListingCover } from "../components/ListingCover";
 import { Map, MARKER_COLORS } from "../components/Map";
 import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
+import { VoiceSearchButton } from "../components/VoiceSearchButton";
 import type { OriginCoords } from "../components/OriginSelector";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
@@ -146,6 +147,8 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   });
   return sorted.map(({ lot }) => lot);
 }
+
+const VOICE_ENABLED = import.meta.env.VITE_VOICE_ENABLED === "true";
 
 export function SearchPage() {
   const { user } = useAuth();
@@ -791,6 +794,7 @@ export function SearchPage() {
             />
           </label>
           <div className="dest-tools">
+            {VOICE_ENABLED && <VoiceSearchButton onRecorded={() => undefined} disabled={busy} />}
             <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
               {he.search.chooseDestinationOnMap}
             </button>
