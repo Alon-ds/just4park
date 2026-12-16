@@ -110,6 +110,9 @@ export const auth = {
   /** Only works when the backend runs with ENV=dev; real servers answer 404. */
   devLogin: (email: string) =>
     api.post<{ access_token: string }>("/api/users/auth/dev-login", { email, roles: ["driver"] }),
+  /** Exchanges a Google ID token (and the nonce used for the request) for an app token. */
+  googleIdToken: (idToken: string, nonce: string) =>
+    api.post<{ access_token: string }>("/api/users/auth/google/id-token", { id_token: idToken, nonce }),
   me: () => api.get<AuthUser>("/api/users/auth/me"),
 };
 

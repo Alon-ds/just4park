@@ -179,7 +179,7 @@ Rules:
 | AWS staging resources | `infra/aws/just4park-voice-staging.yaml`: private encrypted bucket with 1-day expiry and TLS-only policy, least-privilege access policy, monthly Transcribe budget with email alerts | cfn-lint only; **not deployed, not reviewed against AWS documentation** |
 
 ### What blocks "ready for staging acceptance"
-1. **Mobile login is dev-only.** The app now signs in through `POST /api/users/auth/dev-login`, which exists only when the backend runs with `ENV=dev`; real servers answer 404 and the login screen says so. The production login is Google OAuth in a web redirect that returns the token to a web page, and the backend has no endpoint a native app can use (no ID-token verification, no deep-link return). Choosing and building that (Google client IDs for iOS and Android, a backend token exchange, secure return to the app) needs your decision and Google Cloud setup; until then no real staging account can use the mobile app or the mobile voice flow.
+1. **Google sign-in is built but not configured or tried.** The app can sign in with Google (see the section below), but it needs Google client IDs that only you can create, and no real Google sign-in has run: the verifier is tested with its own keys, never with a token Google signed.
 2. **Mobile follow-up commands (Phase 7) are not built.** Only "find parking near X" is handled; follow-ups show a "coming later" message.
 3. **No device has run any of this.** Test on a physical iPhone and Android phone over cellular (outside the local network) using the checklist in section 7, plus: first-run permission prompt text, recording while a call or alarm interrupts, and the `.m4a` upload being accepted by the backend.
 4. **Staging infrastructure is unreviewed.** Before deploying the template, confirm with AWS documentation: Transcribe Hebrew (`he-IL`) batch support, that the caller's S3 read access is enough for the job to read the input, the transcription-job ARN pattern in the policy, and the AWS Budgets region (the resource type is not offered in some regions; the project uses `us-east-1`).
@@ -198,4 +198,20 @@ Done and checked:
 - The whole backend suite also passes against that database: 1479 passed, 8 skipped.
 
 Still not connected: Google sign-in, the bookings and appeals tabs (static screens; the backend routes are not wired), the "current location" and "pick on map" rows in search, saved lots, mobile follow-up voice commands, and any real device run.
+
+### Google sign-in on mobile (as built)
+Flow: the app opens Google's sign-in (`expo-auth-session`, code flow with PKCE, with a random nonce), receives an ID token, and sends it with the nonce to `POST /api/users/auth/google/id-token`. The backend checks the token and returns the same access token the web login does. Nothing secret is in the app.
+
+Backend checks (`services/user_service/services/google_id_token.py`): RS256 signature against Google's published keys (cached, refreshed at most once a minute), audience in `GOOGLE_MOBILE_CLIENT_IDS`, issuer Google, not expired (60 s skew), email verified, nonce equal to the one the app sent. Accounts are matched on the Google subject, exactly like the web callback, so a person who signs in on web and mobile gets one account. With `GOOGLE_MOBILE_CLIENT_IDS` empty the endpoint answers 503.
+
+What was verified: 22 unit tests with generated keys (including wrong audience, issuer, expiry, unverified email, nonce mismatch, a forged signature, `none` and HS256 tokens, and the key-refresh limit), 8 endpoint tests on a real database, the unchanged web callback tests, and parsing of Google's real published keys. What was **not** verified: a real Google sign-in on a device, the redirect handling on iOS and Android, and Google console configuration.
+
+Steps for you (the screens and names in Google Cloud may differ from this description):
+1. In Google Cloud, configure the OAuth consent screen (scopes `openid`, `email`, `profile`).
+2. Create an **iOS** OAuth client for bundle ID `com.just4park.app` and an **Android** OAuth client for package `com.just4park.app` with the SHA-1 of the key that signs the build (for EAS builds, see `eas credentials`). A Web client is only needed for Expo web.
+3. Set on the backend: `GOOGLE_MOBILE_CLIENT_IDS=<ios client id>,<android client id>`, and allow outbound HTTPS to `www.googleapis.com` (it fetches Google's signing keys).
+4. Set at build time: `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`, `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` and an https `EXPO_PUBLIC_API_BASE_URL` (for example as EAS environment variables on the `staging` profile). `app.config.js` registers the iOS redirect scheme from the iOS client ID.
+5. Test on a physical device with a staging build. Expo Go cannot be used: it does not own the app's bundle ID or redirect scheme.
+
+Known limits: one nonce per mounted login screen (not per tap); a Google account whose email changes keeps its account (matched on subject) and the stored email is updated.
 

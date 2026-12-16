@@ -5,13 +5,17 @@ import { colors, radius, space } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { Button } from "@/components/Button";
 import { useAuth } from "@/auth/AuthProvider";
+import { googleClientIds, googleSignInAvailable } from "@/auth/googleConfig";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import type { ApiError } from "@/api/client";
 
 // The backend only offers this login when it runs with ENV=dev; real servers answer 404.
 const DEV_LOGIN = __DEV__ || process.env.EXPO_PUBLIC_DEV_LOGIN === "true";
 
 function loginError(err: unknown): string {
-  const status = (err as Partial<ApiError> | null)?.status;
+  const { status, code } = (err as Partial<ApiError> | null) ?? {};
+  if (code === "GOOGLE_LOGIN_UNAVAILABLE") return he.login.googleUnavailable;
+  if (code === "GOOGLE_TOKEN_INVALID") return status === 403 ? he.login.emailUnverified : he.login.googleFailed;
   if (status === 404) return he.login.notAvailable;
   if (status === undefined) return he.login.offline;
   return he.login.failed;
@@ -19,7 +23,9 @@ function loginError(err: unknown): string {
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
-  const { login, sessionExpired, offline } = useAuth();
+  const { login, loginWithGoogle, sessionExpired, offline } = useAuth();
+  const clientIds = React.useMemo(() => googleClientIds(), []);
+  const googleAvailable = googleSignInAvailable(clientIds, Platform.OS);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +43,22 @@ export default function LoginScreen() {
     }
   };
 
+  const submitGoogle = React.useCallback(
+    async (idToken: string, nonce: string) => {
+      setBusy(true);
+      setError(null);
+      try {
+        await loginWithGoogle(idToken, nonce);
+      } catch (err) {
+        setError(loginError(err));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [loginWithGoogle],
+  );
+  const googleProblem = React.useCallback(() => setError(he.login.googleFailed), []);
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: insets.top + space[8] }]}
@@ -45,6 +67,10 @@ export default function LoginScreen() {
       <Text style={styles.title}>{he.login.title}</Text>
       {sessionExpired && <Text style={styles.note}>{he.login.sessionExpired}</Text>}
       {offline && <Text style={styles.note}>{he.login.offline}</Text>}
+
+      {googleAvailable && (
+        <GoogleSignInButton clientIds={clientIds} busy={busy} onIdToken={submitGoogle} onProblem={googleProblem} />
+      )}
 
       {DEV_LOGIN && (
         <View style={styles.form}>
@@ -65,7 +91,7 @@ export default function LoginScreen() {
         </View>
       )}
       {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-      <Text style={styles.hint}>{he.login.googleSoon}</Text>
+      {!googleAvailable && !DEV_LOGIN && <Text style={styles.hint}>{he.login.notConfigured}</Text>}
     </KeyboardAvoidingView>
   );
 }

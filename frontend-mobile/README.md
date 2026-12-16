@@ -91,7 +91,7 @@ npx expo start
 ## חיבור ל-backend אמיתי
 
 - הלקוח משתמש באותן קידומות כמו ה-web: `/api/users`, `/api/lots`, `/api/assistant`. בפיתוח, שרת ה-Vite של ה-web (פורט 5199) מנתב אותן לשירותים, לכן מגדירים `EXPO_PUBLIC_API_BASE_URL=http://<LAN-IP>:5199` (במקום הכתובת הישנה ב-`app.json`).
-- התחברות: מסך הכניסה משתמש ב-`dev-login`, שקיים רק כשה-backend רץ עם `ENV=dev`. התחברות Google עדיין לא קיימת באפליקציה.
+- התחברות: כפתור "המשך עם Google" (מופיע כשמוגדר Client ID לפלטפורמה: `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) ו-`dev-login` לפיתוח בלבד (רק כשה-backend רץ עם `ENV=dev`). ה-backend מאמת את ה-ID token מול `POST /api/users/auth/google/id-token` ודורש `GOOGLE_MOBILE_CLIENT_IDS`. שלבי ההגדרה ב-Google Cloud ב-`docs/voice-interface-design.md`. לא נבדק עם Google אמיתי ועל מכשיר; לא עובד ב-Expo Go.
 - חיפוש: `POST /api/lots/v1/lots/search/v2`. מחיר לא מאומת לא מוצג, וזמינות מוצגת רק כשהמדידה חיה, עדכנית ולא מיושנת.
 - בדיקה מול שרת אמיתי: `MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test` (בלי המשתנה הבדיקה מדולגת). קבצי הדוגמה ב-`src/api/__fixtures__/` נוצרים מהמודלים של ה-backend: `python -m scripts.gen_mobile_contract_fixtures`.
 - עדיין סטטי: טאבי ההזמנות והערעורים, "מיקום נוכחי" ו"בחר על המפה" במסך החיפוש.

@@ -1,8 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { auth, getToken, setToken, setUnauthorizedHandler, type AuthUser } from "@/api/client";
-import { restoreSession, signIn, type SessionDeps } from "./session";
+import { restoreSession, signIn, signInWithGoogle, type SessionDeps } from "./session";
 
-const deps: SessionDeps = { getToken, setToken, devLogin: (email) => auth.devLogin(email), me: () => auth.me() };
+const deps: SessionDeps = {
+  getToken,
+  setToken,
+  devLogin: (email) => auth.devLogin(email),
+  googleLogin: (idToken, nonce) => auth.googleIdToken(idToken, nonce),
+  me: () => auth.me(),
+};
 
 interface AuthState {
   user: AuthUser | null;
@@ -12,6 +18,7 @@ interface AuthState {
   /** The server could not be reached while reopening a saved session. */
   offline: boolean;
   login: (email: string) => Promise<void>;
+  loginWithGoogle: (idToken: string, nonce: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -50,6 +57,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setOffline(false);
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string, nonce: string) => {
+    const signedIn = await signInWithGoogle(deps, idToken, nonce);
+    setUser(signedIn);
+    setSessionExpired(false);
+    setOffline(false);
+  }, []);
+
   const logout = useCallback(async () => {
     await setToken(null);
     setUser(null);
@@ -57,8 +71,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, sessionExpired, offline, login, logout }),
-    [user, loading, sessionExpired, offline, login, logout],
+    () => ({ user, loading, sessionExpired, offline, login, loginWithGoogle, logout }),
+    [user, loading, sessionExpired, offline, login, loginWithGoogle, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

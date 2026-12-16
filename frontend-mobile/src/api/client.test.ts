@@ -59,6 +59,13 @@ describe("real backend endpoints", () => {
     expect(calls[1].url).toBe("http://dev.test:5173/api/users/auth/me");
   });
 
+  it("exchanges a Google ID token and nonce at the backend endpoint", async () => {
+    respond = () => json({ access_token: "app-token", token_type: "bearer" });
+    expect((await auth.googleIdToken("the-id-token", "the-nonce")).access_token).toBe("app-token");
+    expect(calls[0].url).toBe("http://dev.test:5173/api/users/auth/google/id-token");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ id_token: "the-id-token", nonce: "the-nonce" });
+  });
+
   it("uploads voice as multipart without forcing a JSON content type", async () => {
     respond = () => json({ transcript: "x", language: "he-IL", duration_ms: 1000 });
     await voice.transcribe({ uri: "file:///a.m4a", mimeType: "audio/mp4", durationMs: 1234.4 });
