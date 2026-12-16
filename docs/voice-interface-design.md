@@ -1,6 +1,6 @@
 # Voice interface: technical design and API contract (Phase 1)
 
-Status: Phases 1-5 implemented behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
+Status: Phases 1-6 implemented (automated testing done; device and accuracy measurement still to do) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)
 
@@ -112,3 +112,33 @@ Response `200`:
 2. Transcript and audio retention (proposal: none stored).
 3. Per-user limits and the monthly budget cap.
 4. Whether a successful voice match should run the search immediately or wait for one confirm tap (proposal: one confirm tap).
+
+## 7. Phase 6: testing status and how to run it
+
+| Area | How | Status |
+|---|---|---|
+| Recording, stop, cancel, 20 s limit, permission errors, unmount cleanup | `frontend/src/components/VoiceSearchButton.test.tsx` (fake microphone and recorder) | automated, passing |
+| Transcript editing, destination parsing, unknown and ambiguous places, unsupported commands | `VoiceSearchButton.test.tsx`, `frontend/src/lib/voiceCommand.test.ts` | automated, passing |
+| Voice confirm runs `searchV2`, results shown, search failure keeps the transcript | `frontend/src/pages/SearchPage.voice.test.tsx` | automated, passing |
+| Transcription endpoint validation, limits, timeout, temporary audio cleanup | `tests/ai_service/test_voice.py` (fake provider and fake AWS clients) | automated, passing |
+| Real browser: microphone, upload, confirm, results; permission denied; network failure; 503 | `frontend/e2e/voice-search.spec.ts`, Chromium with a fake microphone | automated, passing |
+| Accuracy and latency | `python -m scripts.voice_eval` (word and character error rate, p50/p95) | script ready, **not run**: needs real recordings and a live provider |
+| Safari, iPhone, Android, real microphones | manual checklist below | **not done** |
+
+Run the browser tests with `VITE_VOICE_ENABLED=true` (the Playwright config sets it for the dev server it starts). The spec is Chromium-only because only Chromium has a fake microphone. If the installed Chromium build differs from the one Playwright expects, set `E2E_CHROMIUM_PATH` to the browser executable.
+
+### Manual device checklist
+Repeat on Chrome desktop, Android Chrome, Safari desktop and iPhone Safari (over HTTPS; browsers refuse the microphone on plain HTTP outside localhost):
+1. First press shows the permission prompt; allow it and see the timer.
+2. Stop sends the recording and shows an editable transcript within a few seconds.
+3. Deny the permission (and, separately, block it in browser settings): a Hebrew message appears and the manual field still works.
+4. Cancel mid-recording: nothing is sent and the microphone indicator in the browser turns off.
+5. Hold the recording past 20 s: it stops by itself with the limit message.
+6. Switch tabs or lock the phone while recording; confirm the recording ends cleanly and the microphone is released.
+7. Turn off the network before stopping: an error appears and manual search works.
+8. Say "תמצא לי חניה ליד שרונה", confirm the place: lots appear on the map and in the list.
+9. Try a noisy room, a quiet room, and a place outside the 24 curated places (expect "not found").
+10. Note the audio container each browser produced (WebM or MP4) and whether the backend accepted it.
+
+### Measuring accuracy and response time
+Record 30 or more phrases per device with `expected` text in a manifest, keep them out of git, and run `VOICE_EVAL_TOKEN=<jwt> python -m scripts.voice_eval --manifest <path>`. Suggested acceptance thresholds, to be agreed by the owner before the run: mean word error rate at most 0.15 on place names, p95 latency at most 8 s.

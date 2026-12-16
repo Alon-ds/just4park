@@ -47,6 +47,7 @@ export default defineConfig({
     command: `npm run dev -- --host ${serverURL.hostname} --port ${serverURL.port || "80"} --strictPort`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
+    env: { VITE_VOICE_ENABLED: "true" },
     timeout: 30_000,
   },
 });
