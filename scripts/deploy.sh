@@ -79,6 +79,8 @@ fi
 
 log "Database migrations"
 .venv/bin/alembic upgrade head
+log "Schema compatibility check"
+.venv/bin/python -m scripts.check_schema_compatibility
 
 # --- Build frontend ---
 log "Building frontend"

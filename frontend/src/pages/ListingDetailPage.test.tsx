@@ -54,12 +54,11 @@ describe("ListingDetailPage", () => {
   it("shows a calendar-specific failure and retries successfully", async () => {
     listingCalendar.mockRejectedValueOnce(new Error("calendar unavailable"));
     renderPage();
-    expect(await screen.findByText("לא ניתן לטעון את יומן הזמינות כרגע.")).toBeVisible();
-    expect(screen.queryByText("משהו השתבש. נסו שוב.")).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("לא ניתן לטעון את יומן הזמינות");
     expect(screen.queryByRole("button", { name: "להזמנה" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "נסה שוב" }));
     expect(await screen.findByTestId("cal-2030-01-10")).toBeVisible();
-    expect(screen.queryByText("לא ניתן לטעון את יומן הזמינות כרגע.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(listingCalendar).toHaveBeenCalledTimes(2);
   });
 

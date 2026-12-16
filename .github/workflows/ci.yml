@@ -84,12 +84,22 @@ jobs:
           psql -h localhost -U postgres -d just4park_test -v ON_ERROR_STOP=1 \
             -c "CREATE EXTENSION IF NOT EXISTS vector; CREATE EXTENSION IF NOT EXISTS btree_gist"
 
+      - name: Rehearse RDS upgrade from f5a601b2c3d4 with existing data
+        env:
+          DATABASE_URL: postgresql+asyncpg://just4park_test_runner:test_runner_password@localhost:5432/just4park_test
+          PSQL_URL: postgresql://just4park_test_runner:test_runner_password@localhost:5432/just4park_test
+        run: bash scripts/ci_rds_upgrade_rehearsal.sh
+
       - name: Migrations are applied and match the models
         env:
           DATABASE_URL: postgresql+asyncpg://just4park_test_runner:test_runner_password@localhost:5432/just4park_test
         run: |
           alembic upgrade head
           alembic check
+          python -m scripts.check_schema_compatibility
+
+      - name: Marketplace works on the migrated schema
+        run: pytest --tb=short -q tests/marketplace_service tests/scripts/test_check_schema_compatibility.py
 
       - name: Run tests
         run: pytest --tb=short -q -rs --junitxml=baseline-junit.xml

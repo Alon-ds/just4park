@@ -1,5 +1,6 @@
 import asyncio
 import os
+from dataclasses import replace
 from logging.config import fileConfig
 from pathlib import Path
 
@@ -17,7 +18,9 @@ from scripts.database_target_guard import (
     PUBLIC_PARKING_SPRINT11_REHEARSAL,
     RDS_B14_MIGRATION_REHEARSAL,
     RDS_B16_TIMESTAMP_REHEARSAL,
+    RDS_BOOKING_GROUP_UPGRADE,
     current_git_branch,
+    describe_rds_snapshot,
     expected_source_revision,
     inspect_compose_postgres,
     migration_target_from_row,
@@ -102,12 +105,12 @@ def validate_migration_connection(connection: Connection) -> None:
                WHERE database.datname = current_database()"""
         )
     ).one()
-    if environment == "rds_cutover":
+    if environment in {"rds_cutover", "rds_schema_upgrade"}:
         ssl_enabled = connection.execute(
             text("SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()")
         ).scalar_one()
         if not ssl_enabled or not settings.DATABASE_SSL_CA or not settings.DATABASE_PASSWORD_FILE:
-            raise RuntimeError("RDS cutover requires verified TLS and protected credentials")
+            raise RuntimeError("RDS migration requires verified TLS and protected credentials")
     root = Path(__file__).resolve().parent.parent
     expected_revision = expected_source_revision(root)
     script = context.script
@@ -123,7 +126,7 @@ def validate_migration_connection(connection: Connection) -> None:
         known_schema_revisions=known_revisions,
         compose=(
             None
-            if ci or environment == "rds_cutover"
+            if ci or environment in {"rds_cutover", "rds_schema_upgrade"}
             else inspect_compose_postgres(
                 next(
                     (
@@ -154,6 +157,18 @@ def validate_migration_connection(connection: Connection) -> None:
         git_revision=expected_revision,
         git_branch=current_git_branch(root),
     )
+    if environment == "rds_schema_upgrade":
+        import boto3
+
+        destination = context.get_revision_argument()
+        target = replace(
+            target,
+            destination_revision=destination if isinstance(destination, str) else None,
+            snapshot=describe_rds_snapshot(
+                boto3.client("rds", region_name="us-east-1"),
+                RDS_BOOKING_GROUP_UPGRADE["snapshot_id"],
+            ),
+        )
     validate_migration_target(
         target,
         repository_root=root,

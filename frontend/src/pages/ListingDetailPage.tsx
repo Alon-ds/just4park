@@ -33,7 +33,7 @@ export function ListingDetailPage() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [calendar, setCalendar] = useState<ListingCalendar | null>(null);
-  const [calendarError, setCalendarError] = useState(false);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
   const [slot, setSlot] = useState<Slot>("day");
   const [range, setRange] = useState<DateRangeValue>({ start: null, end: null });
   const [booking, setBooking] = useState(false);
@@ -42,9 +42,9 @@ export function ListingDetailPage() {
   const [wide] = useState(isWideScreen);
   const today = toLocalInput(new Date()).slice(0, 10);
   const loadCalendar = useCallback(async () => {
-    setCalendarError(false);
+    setCalendarError(null);
     try { setCalendar(await marketplaceApi.listingCalendar(listingId, today, addIsoDays(today, CALENDAR_DAYS - 1))); }
-    catch { setCalendar(null); setRange({ start: null, end: null }); setCalendarError(true); }
+    catch (reason) { setCalendar(null); setRange({ start: null, end: null }); const status = errorStatus(reason); setCalendarError(status ? `${errorMessage(reason)} (HTTP ${status})` : errorMessage(reason)); }
   }, [listingId, today]);
   useEffect(() => { void loadCalendar(); }, [loadCalendar]);
   const rangeCount = range.start && range.end ? daysBetween(range.start, range.end) + 1 : 0;
@@ -104,9 +104,9 @@ export function ListingDetailPage() {
         <section className="detail-section"><h2>מאפייני החניה</h2><ul className="amenity-list"><li>{accessNames[listing.access_type] ?? listing.access_type}</li>{meta?.dimensions && <li>מידות: {meta.dimensions}</li>}{listing.vehicle_limits && Object.entries(listing.vehicle_limits).filter(([name]) => name !== "covered").map(([name, value]) => <li key={name}>{vehicleLimitNames[name] ?? name.replaceAll("_", " ")}: {String(value)} מ׳</li>)}<li>{listing.vehicle_limits?.covered ? "חניה מקורה" : "חניה לא מקורה"}</li></ul></section>
         <section className="detail-section"><h2>אזור החניה</h2><p>{meta?.coordinates_approximate === false ? "מיקום מדויק יוצג לפי הרשאות ההזמנה." : "המפה מציגה אזור מקורב בלבד. כתובת מדויקת אינה מוצגת לפני הזמנה."}</p><p className="muted">{listing.city.replaceAll("_", " ")}</p></section>
         <section className="detail-section host-summary"><span className="host-avatar" aria-hidden="true">מ</span><div><strong>מארח החניה</strong><p className="muted">פרטי קשר יוצגו בהתאם לתהליך ההזמנה.</p></div></section>
-        <section className="detail-section"><h2>מחירון</h2>{Object.keys(liveRates).length ? <ul className="plain">{(Object.entries(liveRates) as Array<[keyof typeof he.listing.package, number[]]>).map(([pkg, prices]) => <li key={pkg}>{he.listing.package[pkg]} · {prices.length === 1 ? `₪${prices[0]}` : `₪${prices[0]}–₪${prices.at(-1)}`}</li>)}</ul> : meta?.price_ils ? <ul className="plain">{Object.entries(meta.price_ils).map(([pkg, price]) => <li key={pkg}>{he.listing.package[pkg as keyof typeof he.listing.package]} · ₪{price}</li>)}</ul> : <p className="muted">המחיר נקבע לפי התאריכים שבחרת ומחושב בשרת.</p>}<p className="muted small">המחיר הסופי יחושב מחדש לפי התאריכים שבחרת.</p></section>
+        <section className="detail-section"><h2>מחירון</h2>{Object.keys(liveRates).length ? <ul className="plain">{(Object.entries(liveRates) as Array<[keyof typeof he.listing.package, number[]]>).map(([pkg, prices]) => <li key={pkg}>{he.listing.package[pkg]} · {prices.length === 1 ? `₪${prices[0]}` : `₪${prices[0]}–₪${prices.at(-1)}`}</li>)}</ul> : meta?.price_ils ? <ul className="plain">{Object.entries(meta.price_ils).map(([pkg, price]) => <li key={pkg}>{he.listing.package[pkg as keyof typeof he.listing.package]} · ₪{price}</li>)}</ul> : <p className="muted">המחיר נקבע לפי התאריכים שבחרת ומחושב בשרת.</p>}</section>
         <section className="detail-section" id="availability"><h2>זמינות</h2>
-  {calendar ? <BookingCalendar calendar={calendar} slot={slot} onSlotChange={(next) => { setSlot(next); setRange({ start: null, end: null }); setBooked(null); }} value={range} onChange={(next) => { setRange(next); setBooked(null); setBookingError(null); }} months={wide ? 2 : 1} /> : calendarError ? <div role="alert"><p>לא ניתן לטעון את יומן הזמינות כרגע.</p><button type="button" onClick={() => void loadCalendar()}>נסה שוב</button></div> : <p className="muted" role="status">טוען יומן…</p>}
+  {calendar ? <BookingCalendar calendar={calendar} slot={slot} onSlotChange={(next) => { setSlot(next); setRange({ start: null, end: null }); setBooked(null); }} value={range} onChange={(next) => { setRange(next); setBooked(null); setBookingError(null); }} months={wide ? 2 : 1} /> : calendarError ? <div role="alert"><p>לא ניתן לטעון את יומן הזמינות: {calendarError}</p><button type="button" onClick={() => void loadCalendar()}>נסה שוב</button></div> : <p className="muted" role="status">טוען יומן…</p>}
         </section>
       </article>
       <aside className="booking-panel card">
