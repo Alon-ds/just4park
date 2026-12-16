@@ -30,3 +30,27 @@ export type SearchQuery = {
 export type AuthUser = { id: string; email: string; roles: string[] };
 
 export type ApiError = { status: number; message: string; code?: string; body?: unknown };
+
+export type Booking = {
+  id: string;
+  listingId: string;
+  startAt: string; // ISO, UTC
+  endAt: string;
+  status: string;
+  paymentStatus: string;
+  navLat: number;
+  navLng: number;
+  total: number | null;
+  groupId: string | null;
+};
+
+export type AppealSummary = {
+  id: string;
+  status: string;
+  ticketNumber: string | null;
+  authority: string | null;
+  violationDate: string | null; // YYYY-MM-DD
+  createdAt: string;
+  submissionReference: string | null;
+};
+

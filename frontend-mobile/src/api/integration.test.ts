@@ -8,11 +8,13 @@ vi.mock("expo-secure-store", () => ({
   deleteItemAsync: async () => { secure.token = null; },
 }));
 
-import { api, auth, lots, setToken } from "./client";
+import { splitBookings } from "./adapters";
+import { api, appeals, auth, bookings, lots, setToken } from "./client";
 
 // Runs the real client against a running backend (dev server or nginx in front of the services):
 //   MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test
-// The backend needs ENV=dev (for dev-login) and the lots below: e2e-0 "Sarona lot" near 32.0719,34.7872.
+// The backend needs ENV=dev (for dev-login), the lots below (e2e-0 "Sarona lot" near 32.0719,34.7872),
+// and for driver01@just4park.test three bookings with payments: confirmed, completed and cancelled.
 const BASE = process.env.MOBILE_E2E_BASE_URL;
 
 describe.skipIf(!BASE)("mobile client against the real backend", () => {
@@ -56,6 +58,59 @@ describe.skipIf(!BASE)("mobile client against the real backend", () => {
     await expect(api.postForm("/api/assistant/v1/voice/transcribe", form)).rejects.toMatchObject({
       status: 503,
       code: "VOICE_UNAVAILABLE",
+    });
+  });
+
+  it("loads the driver's real bookings and splits them into active and past", async () => {
+    const list = await bookings.mine();
+    expect(list.map((b) => b.status).sort()).toEqual(["cancelled", "completed", "confirmed"]);
+    expect(list.every((b) => b.total === 45)).toBe(true);
+    const { active, past } = splitBookings(list);
+    expect(active.map((b) => b.status)).toEqual(["confirmed"]);
+    expect(past.map((b) => b.status)).toEqual(["cancelled", "completed"]);
+    expect(active[0].paymentStatus).toBe("paid");
+  });
+
+  describe("appeals", () => {
+    // A minimal valid JPEG with a random comment segment, so each run is a new file.
+    function ticketPhoto(): File {
+      const base = Uint8Array.from(
+        atob("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="),
+        (c) => c.charCodeAt(0),
+      );
+      const comment = new TextEncoder().encode(`run-${Date.now()}-${Math.random()}`);
+      const segment = Uint8Array.from([0xff, 0xfe, (comment.length + 2) >> 8, (comment.length + 2) & 0xff, ...comment]);
+      return new File([base.slice(0, 2), segment, base.slice(2)], "ticket.jpg", { type: "image/jpeg" });
+    }
+    function form(file: File): FormData {
+      const f = new FormData();
+      f.append("file", file);
+      return f;
+    }
+
+    it("starts empty, stores an uploaded ticket and lists it", async () => {
+      const before = await appeals.list();
+      const created = await api.postForm<{ id: string; status: string }>("/api/appeals/v1/appeals", form(ticketPhoto()));
+      expect(created.id).toBeTruthy();
+      const after = await appeals.list();
+      expect(after).toHaveLength(before.length + 1);
+      const mine = after.find((a) => a.id === created.id);
+      expect(mine).toMatchObject({ status: created.status, ticketNumber: null, submissionReference: null });
+      expect(after[0].id).toBe(created.id); // newest first
+    });
+
+    it("rejects the same photo twice with the duplicate code", async () => {
+      const photo = ticketPhoto();
+      await api.postForm("/api/appeals/v1/appeals", form(photo));
+      await expect(api.postForm("/api/appeals/v1/appeals", form(photo))).rejects.toMatchObject({
+        status: 409,
+        code: "DUPLICATE_APPEAL",
+      });
+    });
+
+    it("rejects a file that is not an image", async () => {
+      const text = new File(["not a ticket"], "note.txt", { type: "text/plain" });
+      await expect(api.postForm("/api/appeals/v1/appeals", form(text))).rejects.toMatchObject({ status: 415 });
     });
   });
 });

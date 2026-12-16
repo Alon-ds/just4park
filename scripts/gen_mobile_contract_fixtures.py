@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from services.shared.schemas.appeal import AppealSummary
+from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.public_lot import LotOut
 from services.shared.schemas.search_v2 import SearchResponseV2
 
@@ -136,11 +138,85 @@ def lot_out() -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
-def fixtures() -> dict[str, dict[str, Any]]:
-    return {"search-v2.json": search_v2_response(), "lot-out.json": lot_out()}
+def bookings_mine() -> list[dict[str, Any]]:
+    def booking(
+        n: int, status: str, payment: str, start: str, end: str, **extra: Any
+    ) -> dict[str, Any]:
+        return BookingOut.model_validate(
+            {
+                "id": f"00000000-0000-4000-8000-00000000000{n}",
+                "listing_id": f"00000000-0000-4000-8000-0000000001{n:02d}",
+                "start_at": start,
+                "end_at": end,
+                "status": status,
+                "payment_status": payment,
+                "nav_lat": 32.07,
+                "nav_lon": 34.78,
+                "total": "45.00",
+                "created_at": "2026-12-01T08:00:00Z",
+                **extra,
+            }
+        ).model_dump(mode="json")
+
+    return [
+        booking(1, "confirmed", "paid", "2026-12-20T06:00:00Z", "2026-12-20T14:00:00Z"),
+        booking(
+            2,
+            "completed",
+            "paid",
+            "2026-11-20T06:00:00Z",
+            "2026-11-20T14:00:00Z",
+            booking_group_id="00000000-0000-4000-8000-0000000002ff",
+        ),
+        booking(3, "cancelled", "refunded", "2026-11-25T06:00:00Z", "2026-11-25T14:00:00Z"),
+    ]
 
 
-def render(payload: dict[str, Any]) -> str:
+def appeals_list() -> list[dict[str, Any]]:
+    def appeal(n: int, status: str, **fields: Any) -> dict[str, Any]:
+        return AppealSummary.model_validate(
+            {
+                "id": f"00000000-0000-4000-8000-0000000003{n:02d}",
+                "status": status,
+                "ticket_number": None,
+                "authority": None,
+                "violation_date": None,
+                "created_at": "2026-12-02T09:30:00Z",
+                "submission_reference": None,
+                **fields,
+            }
+        ).model_dump(mode="json")
+
+    return [
+        appeal(1, "uploaded"),
+        appeal(
+            2,
+            "drafted",
+            ticket_number="12345678",
+            authority="tel_aviv",
+            violation_date="2026-11-28",
+        ),
+        appeal(
+            3,
+            "submitted_by_user",
+            ticket_number="87654321",
+            authority="tel_aviv",
+            violation_date="2026-10-01",
+            submission_reference="REF-1",
+        ),
+    ]
+
+
+def fixtures() -> dict[str, Any]:
+    return {
+        "search-v2.json": search_v2_response(),
+        "lot-out.json": lot_out(),
+        "bookings-mine.json": bookings_mine(),
+        "appeals-list.json": appeals_list(),
+    }
+
+
+def render(payload: Any) -> str:
     return json.dumps(payload, indent=2, sort_keys=True) + "\n"
 
 

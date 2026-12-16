@@ -94,5 +94,7 @@ npx expo start
 - התחברות: כפתור "המשך עם Google" (מופיע כשמוגדר Client ID לפלטפורמה: `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) ו-`dev-login` לפיתוח בלבד (רק כשה-backend רץ עם `ENV=dev`). ה-backend מאמת את ה-ID token מול `POST /api/users/auth/google/id-token` ודורש `GOOGLE_MOBILE_CLIENT_IDS`. שלבי ההגדרה ב-Google Cloud ב-`docs/voice-interface-design.md`. לא נבדק עם Google אמיתי ועל מכשיר; לא עובד ב-Expo Go.
 - חיפוש: `POST /api/lots/v1/lots/search/v2`. מחיר לא מאומת לא מוצג, וזמינות מוצגת רק כשהמדידה חיה, עדכנית ולא מיושנת.
 - בדיקה מול שרת אמיתי: `MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test` (בלי המשתנה הבדיקה מדולגת). קבצי הדוגמה ב-`src/api/__fixtures__/` נוצרים מהמודלים של ה-backend: `python -m scripts.gen_mobile_contract_fixtures`.
-- עדיין סטטי: טאבי ההזמנות והערעורים, "מיקום נוכחי" ו"בחר על המפה" במסך החיפוש.
+- הזמנות: הטאב טוען את ההזמנות האמיתיות (`GET /api/marketplace/v1/bookings/mine`), פעילות מול היסטוריה, וכפתור ניווט להזמנה מאושרת. קריאה בלבד; ביטול ושינוי באתר.
+- ערעורים: הטאב מציג את הערעורים האמיתיים (`/api/appeals/v1/appeals`) ומאפשר לצלם או לבחור תמונת דוח ולהעלות אותה. ההעלאה רק שומרת את הדוח; השלמת הפרטים, הנוסח והשליחה נעשים באתר, ו-Just4Park לא שולחת ערעור בשמך.
+- עדיין לא מחובר: "מיקום נוכחי" ו"בחר על המפה" במסך החיפוש, ושמירת חניות.
 

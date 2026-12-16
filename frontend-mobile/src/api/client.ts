@@ -6,10 +6,16 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { resolveBaseUrl } from "@/lib/baseUrl";
-import { buildSearchRequest, lotOutToLot, searchResponseToLots } from "./adapters";
-import type { ApiError, AuthUser, Lot, SearchQuery } from "./types";
+import {
+  appealsFromResponse,
+  bookingsFromResponse,
+  buildSearchRequest,
+  lotOutToLot,
+  searchResponseToLots,
+} from "./adapters";
+import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SearchQuery } from "./types";
 
-export type { ApiError, AuthUser, LatLng, Lot, SearchQuery } from "./types";
+export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SearchQuery } from "./types";
 
 const DEV_FALLBACK_URL = "http://10.100.102.14:5443";
 
@@ -114,6 +120,26 @@ export const auth = {
   googleIdToken: (idToken: string, nonce: string) =>
     api.post<{ access_token: string }>("/api/users/auth/google/id-token", { id_token: idToken, nonce }),
   me: () => api.get<AuthUser>("/api/users/auth/me"),
+};
+
+export const bookings = {
+  /** The signed-in driver's bookings, newest data first from the server. Read-only on mobile. */
+  mine: async (): Promise<Booking[]> =>
+    bookingsFromResponse(await api.get<unknown>("/api/marketplace/v1/bookings/mine")),
+};
+
+const APPEALS_PATH = "/api/appeals/v1/appeals";
+const APPEAL_UPLOAD_TIMEOUT_MS = 60_000;
+
+export const appeals = {
+  list: async (): Promise<AppealSummary[]> => appealsFromResponse(await api.get<unknown>(APPEALS_PATH)),
+  /** Stores a photographed ticket as a new appeal. Details are completed on the website. */
+  upload: (file: { uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    // React Native uploads a file from its local uri; the cast is the documented FormData shape.
+    form.append("file", file as unknown as Blob);
+    return api.postForm<{ id: string; status: string }>(APPEALS_PATH, form, APPEAL_UPLOAD_TIMEOUT_MS);
+  },
 };
 
 export type VoiceTranscription = { transcript: string; language: string; duration_ms: number | null };

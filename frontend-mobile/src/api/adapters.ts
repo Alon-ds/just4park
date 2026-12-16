@@ -3,7 +3,7 @@
  * Rules mirror the web app: an unverified price is never shown as a price, and availability is only
  * shown as a status when the evidence is live, fresh and not stale.
  */
-import type { Lot, SearchQuery } from "./types";
+import type { AppealSummary, Booking, Lot, SearchQuery } from "./types";
 
 type Rec = Record<string, unknown>;
 
@@ -135,3 +135,73 @@ export function mergeLotDetail(detail: Lot, fromSearch: Lot | undefined): Lot {
     walkDistanceM: fromSearch.walkDistanceM,
   };
 }
+
+/** Same grouping as the web app: these statuses are still going to happen or are happening now. */
+const ACTIVE_BOOKING_STATUSES = new Set(["confirmed", "held", "quoted", "in_use", "pending"]);
+
+export function isActiveBooking(booking: Booking): boolean {
+  return ACTIVE_BOOKING_STATUSES.has(booking.status);
+}
+
+/** Only these can be navigated to: the driver has a confirmed or running reservation. */
+export function canNavigateToBooking(booking: Booking): boolean {
+  return booking.status === "confirmed" || booking.status === "in_use";
+}
+
+export function bookingsFromResponse(raw: unknown): Booking[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Booking[] = [];
+  for (const item of raw) {
+    const b = rec(item);
+    const id = str(b?.id);
+    const startAt = str(b?.start_at);
+    const endAt = str(b?.end_at);
+    const navLat = num(b?.nav_lat);
+    const navLon = num(b?.nav_lon);
+    if (!b || !id || !startAt || !endAt || navLat === null || navLon === null) continue;
+    const total = typeof b.total === "string" || typeof b.total === "number" ? Number(b.total) : NaN;
+    out.push({
+      id,
+      listingId: str(b.listing_id) ?? "",
+      startAt,
+      endAt,
+      status: str(b.status) ?? "unknown",
+      paymentStatus: str(b.payment_status) ?? "unknown",
+      navLat,
+      navLng: navLon,
+      total: Number.isFinite(total) ? total : null,
+      groupId: str(b.booking_group_id),
+    });
+  }
+  return out;
+}
+
+/** Active reservations soonest first; everything else newest first. */
+export function splitBookings(bookings: Booking[]): { active: Booking[]; past: Booking[] } {
+  const time = (b: Booking) => new Date(b.startAt).getTime();
+  const active = bookings.filter(isActiveBooking).sort((a, b) => time(a) - time(b));
+  const past = bookings.filter((b) => !isActiveBooking(b)).sort((a, b) => time(b) - time(a));
+  return { active, past };
+}
+
+export function appealsFromResponse(raw: unknown): AppealSummary[] {
+  if (!Array.isArray(raw)) return [];
+  const out: AppealSummary[] = [];
+  for (const item of raw) {
+    const a = rec(item);
+    const id = str(a?.id);
+    const createdAt = str(a?.created_at);
+    if (!a || !id || !createdAt) continue;
+    out.push({
+      id,
+      status: str(a.status) ?? "unknown",
+      ticketNumber: str(a.ticket_number),
+      authority: str(a.authority),
+      violationDate: str(a.violation_date),
+      createdAt,
+      submissionReference: str(a.submission_reference),
+    });
+  }
+  return out.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+}
+

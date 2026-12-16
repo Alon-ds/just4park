@@ -9,7 +9,9 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import searchV2 from "./__fixtures__/search-v2.json";
-import { api, auth, lots, setUnauthorizedHandler, voice } from "./client";
+import { api, appeals, auth, bookings, lots, setUnauthorizedHandler, voice } from "./client";
+import bookingsFixture from "./__fixtures__/bookings-mine.json";
+import appealsFixture from "./__fixtures__/appeals-list.json";
 
 const calls: Array<{ url: string; init: RequestInit }> = [];
 let respond: (url: string) => Response;
@@ -64,6 +66,27 @@ describe("real backend endpoints", () => {
     expect((await auth.googleIdToken("the-id-token", "the-nonce")).access_token).toBe("app-token");
     expect(calls[0].url).toBe("http://dev.test:5173/api/users/auth/google/id-token");
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ id_token: "the-id-token", nonce: "the-nonce" });
+  });
+
+  it("loads the driver's bookings from the marketplace service", async () => {
+    respond = () => json(bookingsFixture);
+    const list = await bookings.mine();
+    expect(calls[0].url).toBe("http://dev.test:5173/api/marketplace/v1/bookings/mine");
+    expect(calls[0].init.method).toBe("GET");
+    expect(list).toHaveLength(3);
+  });
+
+  it("lists appeals and uploads a ticket photo to the appeals service path", async () => {
+    respond = () => json(appealsFixture);
+    expect(await appeals.list()).toHaveLength(3);
+    expect(calls[0].url).toBe("http://dev.test:5173/api/appeals/v1/appeals");
+
+    respond = () => json({ id: "a1", status: "uploaded" }, 201);
+    await appeals.upload({ uri: "file:///ticket.jpg", name: "ticket.jpg", type: "image/jpeg" });
+    expect(calls[1].url).toBe("http://dev.test:5173/api/appeals/v1/appeals");
+    expect(calls[1].init.method).toBe("POST");
+    expect(calls[1].init.body).toBeInstanceOf(FormData);
+    expect((calls[1].init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
   });
 
   it("uploads voice as multipart without forcing a JSON content type", async () => {
