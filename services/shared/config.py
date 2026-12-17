@@ -18,9 +18,23 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8001/auth/google/callback"
+    # Comma-separated Google OAuth client IDs of the iOS, Android and Expo apps. Empty disables the
+    # mobile Google sign-in endpoint (fail closed).
+    GOOGLE_MOBILE_CLIENT_IDS: str = ""
     ANTHROPIC_API_KEY: str = ""
     ASSISTANT_PROVIDER: str = "disabled"
     ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)
+    # Voice search. Fail-closed: transcription stays off until explicitly enabled.
+    VOICE_ENABLED: bool = False
+    VOICE_STT_PROVIDER: str = "disabled"  # "disabled" | "aws_transcribe"
+    VOICE_MAX_AUDIO_BYTES: int = Field(default=1_000_000, ge=1_000, le=5_000_000)
+    VOICE_MAX_AUDIO_SECONDS: float = Field(default=20, gt=0, le=60)
+    VOICE_TIMEOUT_SECONDS: float = Field(default=15, gt=0, le=60)
+    VOICE_REQUESTS_PER_USER_PER_MINUTE: int = Field(default=10, ge=1)
+    VOICE_REQUESTS_PER_USER_PER_DAY: int = Field(default=100, ge=1)
+    # Temporary audio is uploaded under this prefix and deleted right after transcription.
+    VOICE_S3_BUCKET: str = ""
+    VOICE_S3_PREFIX: str = "voice-tmp/"
     LANGFUSE_PUBLIC_KEY: str = ""
     LANGFUSE_SECRET_KEY: str = ""
     INTERNAL_API_KEY: str = ""

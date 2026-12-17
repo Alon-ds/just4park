@@ -1,0 +1,147 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Just4Park voice search staging resources - temporary audio bucket, least-privilege access policy and a cost budget.
+
+# DRAFT, NOT DEPLOYED. Linted with cfn-lint only. Not reviewed against current AWS documentation
+# and not applied to any account. Before use, confirm: Amazon Transcribe Hebrew (he-IL) support for
+# batch jobs, that the caller's own S3 permissions are enough for the job to read the input object,
+# and that the transcription-job resource ARN pattern below is accepted by IAM for these actions.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: staging
+    AllowedValues:
+      - staging
+    Description: Voice search is prepared for staging only. Production needs separate approval.
+  AudioRetentionDays:
+    Type: Number
+    Default: 1
+    MinValue: 1
+    MaxValue: 7
+    Description: Safety net only. The service deletes each audio object right after transcription.
+  MonthlyTranscribeBudgetUsd:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    Description: Monthly Amazon Transcribe spend that triggers alerts.
+  BudgetAlertEmail:
+    Type: String
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+    Description: Address that receives the budget alerts. No default on purpose.
+
+Resources:
+  VoiceAudioBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub just4park-voice-${Environment}-${AWS::AccountId}-${AWS::Region}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-temporary-voice-audio
+            Status: Enabled
+            Prefix: voice-tmp/
+            ExpirationInDays: !Ref AudioRetentionDays
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+      Tags:
+        - Key: Project
+          Value: just4park
+        - Key: Purpose
+          Value: voice-search-temporary-audio
+        - Key: Environment
+          Value: !Ref Environment
+
+  VoiceAudioBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref VoiceAudioBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt VoiceAudioBucket.Arn
+              - !Sub ${VoiceAudioBucket.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  VoiceTranscribeAccessPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub just4park-voice-transcribe-${Environment}
+      Description: Attach to the identity the ai-service runs as. Voice audio prefix and voice transcription jobs only.
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: TemporaryVoiceAudioObjects
+            Effect: Allow
+            Action:
+              - s3:PutObject
+              - s3:GetObject
+              - s3:DeleteObject
+            Resource: !Sub ${VoiceAudioBucket.Arn}/voice-tmp/*
+          - Sid: VoiceTranscriptionJobs
+            Effect: Allow
+            Action:
+              - transcribe:StartTranscriptionJob
+              - transcribe:GetTranscriptionJob
+              - transcribe:DeleteTranscriptionJob
+            Resource: !Sub arn:${AWS::Partition}:transcribe:${AWS::Region}:${AWS::AccountId}:transcription-job/j4p-voice-*
+
+  VoiceTranscribeBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: !Sub just4park-voice-transcribe-${Environment}
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyTranscribeBudgetUsd
+          Unit: USD
+        CostFilters:
+          Service:
+            - Amazon Transcribe
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref BudgetAlertEmail
+
+Outputs:
+  VoiceAudioBucketName:
+    Description: Value for VOICE_S3_BUCKET in the ai-service environment.
+    Value: !Ref VoiceAudioBucket
+  VoiceTranscribeAccessPolicyArn:
+    Description: Attach this managed policy to the ai-service runtime identity.
+    Value: !Ref VoiceTranscribeAccessPolicy

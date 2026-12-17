@@ -7,22 +7,35 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
+import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
+import { filterPlaces, PLACES } from "@/lib/voice/places";
+import { destinationParams, pickOnMapParams } from "@/lib/destinationHandoff";
+import { VOICE_ENABLED } from "@/lib/voiceFlag";
+import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
+import { savedPlaces, type SavedPlace } from "@/api/client";
 
-type Suggestion = { id: string; title: string; subtitle?: string; kind: "recent" | "popular" | "current" | "result" };
+type Suggestion = {
+  id: string;
+  title: string;
+  subtitle?: string;
+  kind: "recent" | "popular" | "current" | "result" | "saved";
+  /** Present for places we can search near; the "current location" and "map" rows have none yet. */
+  lat?: number;
+  lng?: number;
+};
 
-const POPULAR_TLV: Suggestion[] = [
-  { id: "p1", title: "דיזנגוף סנטר", subtitle: "דיזנגוף 50, תל אביב", kind: "popular" },
-  { id: "p2", title: "שרונה מרקט", subtitle: "אלוף קלמן מגן 3, תל אביב", kind: "popular" },
-  { id: "p3", title: "נמל תל אביב", subtitle: "שדרות ירושלים, תל אביב", kind: "popular" },
-  { id: "p4", title: "שוק הכרמל", subtitle: "הכרמל 11, תל אביב", kind: "popular" },
-  { id: "p5", title: "אוניברסיטת תל אביב", subtitle: "חיים לבנון, תל אביב", kind: "popular" },
-];
+const POPULAR_COUNT = 8;
+const toSuggestion = (p: { id: string; name: string; lat: number; lon: number }, kind: Suggestion["kind"]): Suggestion => ({
+  id: p.id, title: p.name, kind, lat: p.lat, lng: p.lon,
+});
+const POPULAR_TLV: Suggestion[] = PLACES.slice(0, POPULAR_COUNT).map((p) => toSuggestion(p, "popular"));
 
 export default function SearchScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Suggestion[]>([]);
+  const [mine, setMine] = useState<SavedPlace[]>([]);
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
@@ -31,15 +44,18 @@ export default function SearchScreen() {
     return () => clearTimeout(t);
   }, []);
 
+  // Home, work and the driver's other saved places come first. If they cannot be loaded the list is just shorter.
+  useEffect(() => {
+    let alive = true;
+    savedPlaces.list().then((list) => { if (alive) setMine(list); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) { setResults([]); return; }
-    // Debounced autocomplete would go here; placeholder filter on popular list
     const handle = setTimeout(() => {
-      setResults(
-        POPULAR_TLV.filter((p) => p.title.includes(q) || p.subtitle?.includes(q))
-          .map((p) => ({ ...p, kind: "result" }))
-      );
+      setResults(filterPlaces(q).map((p) => toSuggestion(p, "result")));
     }, 180);
     return () => clearTimeout(handle);
   }, [query]);
@@ -47,12 +63,50 @@ export default function SearchScreen() {
   const items: Suggestion[] = query.trim().length >= 2 ? results : [
     { id: "cur", title: he.search.currentLocation, kind: "current" },
     { id: "map", title: he.search.pickOnMap, kind: "current" },
+    ...[...mine]
+      .sort((a, b) => Number(b.slot === "home") - Number(a.slot === "home") || Number(b.slot === "work") - Number(a.slot === "work"))
+      .map((place): Suggestion => ({
+        id: `place:${place.id}`,
+        title: place.slot === "home" ? he.places.home : place.slot === "work" ? he.places.work : place.name,
+        subtitle: place.slot ? place.name : place.address || undefined,
+        kind: "saved",
+        lat: place.lat,
+        lng: place.lng,
+      })),
     ...POPULAR_TLV,
   ];
 
-  const pick = (_s: Suggestion) => {
-    // In real flow, resolve to lat/lng and pass back via route params or global store
-    router.back();
+  const [locating, setLocating] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // A chosen, located or voice-confirmed place goes back to the map screen, which runs the search for it.
+  const pickDestination = (place: VoiceDestination) => {
+    router.navigate({ pathname: "/", params: destinationParams(place) });
+  };
+
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    setProblem(null);
+    try {
+      const here = await getCurrentPosition();
+      pickDestination({ name: he.search.currentLocation, lat: here.lat, lng: here.lng });
+    } catch (error) {
+      const kind = error instanceof PositionError ? error.problem : "unavailable";
+      setProblem(he.search.locationProblems[kind]);
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const pick = (suggestion: Suggestion) => {
+    if (suggestion.id === "cur") return void useCurrentLocation();
+    if (suggestion.id === "map") {
+      router.navigate({ pathname: "/", params: pickOnMapParams() });
+      return;
+    }
+    if (suggestion.lat === undefined || suggestion.lng === undefined) return;
+    pickDestination({ name: suggestion.title, lat: suggestion.lat, lng: suggestion.lng });
   };
 
   return (
@@ -81,6 +135,10 @@ export default function SearchScreen() {
         </View>
       </View>
 
+      {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickDestination} />}
+      {locating && <Text style={styles.status} accessibilityLiveRegion="polite">{he.search.locating}</Text>}
+      {problem && <Text style={styles.status} accessibilityRole="alert">{problem}</Text>}
+
       <FlatList
         data={items}
         keyExtractor={(i) => i.id}
@@ -94,7 +152,7 @@ export default function SearchScreen() {
           <Pressable onPress={() => pick(item)} style={({ pressed }) => [styles.row, pressed && styles.rowPress]}>
             <View style={styles.iconWrap}>
               <Ionicons
-                name={item.kind === "current" ? (item.id === "cur" ? "locate" : "map") : item.kind === "popular" ? "star-outline" : "search"}
+                name={item.kind === "current" ? (item.id === "cur" ? "locate" : "map") : item.kind === "saved" ? "bookmark" : item.kind === "popular" ? "star-outline" : "search"}
                 size={18}
                 color={colors.text}
               />
@@ -140,6 +198,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
     paddingVertical: 0,
   },
+  status: { fontSize: 14, color: colors.textSecondary, textAlign: "right", paddingHorizontal: space[4], paddingVertical: space[2] },
   sectionTitle: {
     fontSize: 13, color: colors.textTertiary, fontWeight: "600",
     textAlign: "right",

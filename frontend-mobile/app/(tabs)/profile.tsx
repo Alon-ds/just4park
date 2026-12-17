@@ -4,13 +4,18 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
+import { useAuth } from "@/auth/AuthProvider";
+import { useRouter } from "expo-router";
 
 type Row = { icon: any; label: string; sub?: string; onPress?: () => void };
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const { user, logout } = useAuth();
+  const router = useRouter();
   const rows: Row[] = [
-    { icon: "bookmark-outline", label: he.profile.saved },
+    { icon: "bookmark-outline", label: he.profile.favorites, onPress: () => router.push("/saved") },
+    { icon: "location-outline", label: he.profile.saved, onPress: () => router.push("/places") },
     { icon: "calendar-outline", label: he.profile.myBookings },
     { icon: "document-text-outline", label: he.profile.myAppeals },
     { icon: "notifications-outline", label: he.profile.notifications },
@@ -26,14 +31,14 @@ export default function ProfileScreen() {
         <View style={styles.identity}>
           <View style={styles.avatar}><Ionicons name="person" size={28} color={colors.textOnDark} /></View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.email}>אורח</Text>
-            <Text style={styles.emailSub}>התחבר כדי לשמור חניות וערעורים</Text>
+            <Text style={styles.email}>{user?.email}</Text>
+            <Text style={styles.emailSub}>{user?.roles.join(", ")}</Text>
           </View>
         </View>
 
         <View style={styles.rows}>
           {rows.map((r, i) => (
-            <Pressable key={r.label} style={({ pressed }) => [styles.row, pressed && styles.rowPress, i < rows.length - 1 && styles.rowDivider]}>
+            <Pressable key={r.label} accessibilityRole="button" onPress={r.onPress} style={({ pressed }) => [styles.row, pressed && styles.rowPress, i < rows.length - 1 && styles.rowDivider]}>
               <Ionicons name={r.icon} size={20} color={colors.text} />
               <Text style={styles.rowLabel}>{r.label}</Text>
               <Ionicons name="chevron-back" size={18} color={colors.textTertiary} />
@@ -41,7 +46,7 @@ export default function ProfileScreen() {
           ))}
         </View>
 
-        <Pressable style={({ pressed }) => [styles.logoutBtn, pressed && { opacity: 0.6 }]}>
+        <Pressable accessibilityRole="button" onPress={() => void logout()} style={({ pressed }) => [styles.logoutBtn, pressed && { opacity: 0.6 }]}>
           <Text style={styles.logoutText}>{he.profile.logout}</Text>
         </Pressable>
       </ScrollView>

@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions,
+  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions, Linking,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList, BottomSheetView } from "@gorhom/bottom-sheet";
 import { Ionicons } from "@expo/vector-icons";
@@ -13,7 +13,15 @@ import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/t
 import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
+import { VoiceSearchPanel, type VoiceFollowUpResult } from "@/components/VoiceSearchPanel";
+import { planFollowUp } from "@/lib/followUp";
+import { VOICE_ENABLED } from "@/lib/voiceFlag";
+import { navigateUrl } from "@/lib/voice/places";
+import type { VoiceCommand } from "@/lib/voice/voiceCommand";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
+import { readHandoff, type HandoffParams } from "@/lib/destinationHandoff";
+import { usableCoords } from "@/lib/geo";
+import { rememberLots } from "@/api/lotCache";
 
 // Tel Aviv default region (White City — matches the user's screenshot)
 const DEFAULT_REGION = {
@@ -37,8 +45,13 @@ export default function HomeScreen() {
   const [results, setResults] = useState<Lot[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const [sort, setSort] = useState<SortKey>("recommended");
   const [is3D, setIs3D] = useState(false);
+  // Pick mode: the driver taps the map to drop a pin, then confirms it as the destination.
+  const [picking, setPicking] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [pendingPin, setPendingPin] = useState<LatLng | null>(null);
 
   // Bottom sheet snap points: peek, half, full
   const snapPoints = useMemo(() => ["14%", "48%", "92%"], []);
@@ -61,6 +74,7 @@ export default function HomeScreen() {
     setDestination(dest);
     setDestinationLabel(label);
     setLoading(true);
+    setSearchFailed(false);
     try {
       const { results } = await lotsApi.search({
         destination: dest,
@@ -69,10 +83,12 @@ export default function HomeScreen() {
         durationMinutes: 120,
         radiusMeters: 800,
       });
+      rememberLots(results);
       setResults(sortLots(results, sort));
       sheetRef.current?.snapToIndex(1);
     } catch (err) {
       setResults([]);
+      setSearchFailed(true);
     } finally {
       setLoading(false);
     }
@@ -92,7 +108,68 @@ export default function HomeScreen() {
     mapRef.current?.animateCamera({ pitch: is3D ? 0 : 55, zoom: 17 }, { duration: 400 });
   };
 
-  const openSearch = () => router.push({ pathname: "/search" });
+
+  // The search screen sends a destination, or a request to pick one on the map, as route params.
+  const params = useLocalSearchParams<HandoffParams>();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    const handoff = readHandoff(params);
+    if (!handoff || handled.current === handoff.key) return;
+    handled.current = handoff.key;
+    if (handoff.kind === "pick") {
+      setPendingPin(null);
+      setPicking(true);
+    } else {
+      void runSearch(handoff.place, handoff.label);
+    }
+  }, [params.destLat, params.destLng, params.destLabel, params.destNonce, params.pickNonce, runSearch]);
+
+  function openSearch() {
+    setPicking(false);
+    setPendingPin(null);
+    router.push({ pathname: "/search" });
+  }
+
+  // Follow-up voice commands act on the lots as the driver sees them. Leaving the app or the screen is a tap.
+  const handleVoiceFollowUp = (command: VoiceCommand): VoiceFollowUpResult => {
+    const plan = planFollowUp(command, results, selectedId);
+    if (plan.sort) onSortChange(plan.sort);
+    if (plan.selectLotId) {
+      setSelectedId(plan.selectLotId);
+      const lot = results.find((item) => item.id === plan.selectLotId);
+      if (lot) mapRef.current?.animateCamera({ center: { latitude: lot.lat, longitude: lot.lng }, zoom: 16 }, { duration: 400 });
+    }
+    const action = plan.action;
+    return {
+      message: plan.message,
+      action: action
+        ? {
+            label: action.label,
+            onPress: () =>
+              action.kind === "navigate"
+                ? void Linking.openURL(navigateUrl(action.lat, action.lng))
+                : router.push("/bookings"),
+          }
+        : undefined,
+    };
+  };
+
+  const onMapPress = (coordinate: { latitude: number; longitude: number }) => {
+    if (!picking) return;
+    const pin = usableCoords(coordinate.latitude, coordinate.longitude);
+    if (pin) setPendingPin(pin);
+  };
+  const confirmPick = () => {
+    if (!pendingPin) return;
+    const pin = pendingPin;
+    setPicking(false);
+    setPendingPin(null);
+    void runSearch(pin, he.search.pickedOnMap);
+  };
+  const cancelPick = () => {
+    setPicking(false);
+    setPendingPin(null);
+  };
 
   return (
     <View style={styles.root}>
@@ -107,9 +184,15 @@ export default function HomeScreen() {
         showsMyLocationButton={false}
         pitchEnabled
         rotateEnabled
+        onPress={(e) => onMapPress(e.nativeEvent.coordinate)}
       >
         {destination && (
           <Marker coordinate={{ latitude: destination.lat, longitude: destination.lng }} tracksViewChanges={false}>
+            <View style={styles.destPin}><Ionicons name="location" size={22} color={colors.text} /></View>
+          </Marker>
+        )}
+        {picking && pendingPin && (
+          <Marker coordinate={{ latitude: pendingPin.lat, longitude: pendingPin.lng }} tracksViewChanges={false}>
             <View style={styles.destPin}><Ionicons name="location" size={22} color={colors.text} /></View>
           </Marker>
         )}
@@ -146,63 +229,95 @@ export default function HomeScreen() {
       <View style={[styles.mapControls, { top: insets.top + 72 }]}>
         <ControlBtn icon="locate" onPress={recenter} label="המיקום שלי" />
         <ControlBtn icon={is3D ? "cube" : "cube-outline"} onPress={toggle3D} label="2D/3D" />
+        {VOICE_ENABLED && <ControlBtn icon="mic" onPress={() => setVoiceOpen((open) => !open)} label={he.voice.startAria} />}
       </View>
 
-      {/* Bottom sheet — results */}
-      <BottomSheet
-        ref={sheetRef}
-        index={0}
-        snapPoints={snapPoints}
-        enablePanDownToClose={false}
-        handleStyle={styles.sheetHandle}
-        handleIndicatorStyle={styles.sheetGrab}
-        backgroundStyle={styles.sheetBg}
-      >
-        <BottomSheetView style={styles.sheetHeader}>
-          {loading ? (
-            <View style={styles.sheetPeek}>
-              <ActivityIndicator color={colors.text} />
-              <Text style={styles.sheetPeekText}>{he.common.loading}</Text>
-            </View>
-          ) : results.length === 0 ? (
-            <View style={styles.sheetPeek}>
-              <Ionicons name="navigate-outline" size={18} color={colors.textSecondary} />
-              <Text style={styles.sheetPeekText}>בחר יעד כדי לראות חניות</Text>
-            </View>
-          ) : (
-            <>
-              <View style={styles.sheetTitleRow}>
-                <Text style={styles.sheetTitle}>{results.length} חניות ליעד</Text>
-                <Text style={styles.sheetSubtitle} numberOfLines={1}>{destinationLabel}</Text>
-              </View>
-              <View style={styles.sortRow}>
-                {(["recommended","price","availability","distance"] as const).map((k) => (
-                  <Pressable key={k} onPress={() => onSortChange(k)} style={[styles.sortChip, sort === k && styles.sortChipActive]}>
-                    <Text style={[styles.sortChipText, sort === k && styles.sortChipTextActive]}>
-                      {he.sort[k]}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            </>
-          )}
-        </BottomSheetView>
+      {VOICE_ENABLED && voiceOpen && (
+        <View style={[styles.voicePanel, { top: insets.top + 64 }]}>
+          <VoiceSearchPanel
+            onDestination={(place) => {
+              setVoiceOpen(false);
+              void runSearch({ lat: place.lat, lng: place.lng }, place.name);
+            }}
+            onFollowUp={handleVoiceFollowUp}
+          />
+          <Pressable accessibilityRole="button" onPress={() => setVoiceOpen(false)} style={styles.voiceClose}>
+            <Text style={styles.voiceCloseText}>{he.common.close}</Text>
+          </Pressable>
+        </View>
+      )}
 
-        <BottomSheetFlatList
-          data={results}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[9] }}
-          renderItem={({ item, index }) => (
-            <LotCard
-              lot={item}
-              rank={index + 1}
-              onPress={() => router.push({ pathname: "/lot/[id]", params: { id: item.id } })}
-              onNavigate={() => {/* open native maps */}}
-              onCompare={() => {/* add to compare */}}
-            />
-          )}
-        />
-      </BottomSheet>
+      {/* Bottom sheet — results */}
+      {!picking && (
+        <BottomSheet
+          ref={sheetRef}
+          index={0}
+          snapPoints={snapPoints}
+          enablePanDownToClose={false}
+          handleStyle={styles.sheetHandle}
+          handleIndicatorStyle={styles.sheetGrab}
+          backgroundStyle={styles.sheetBg}
+        >
+          <BottomSheetView style={styles.sheetHeader}>
+            {loading ? (
+              <View style={styles.sheetPeek}>
+                <ActivityIndicator color={colors.text} />
+                <Text style={styles.sheetPeekText}>{he.common.loading}</Text>
+              </View>
+            ) : results.length === 0 ? (
+              <View style={styles.sheetPeek}>
+                <Ionicons name="navigate-outline" size={18} color={colors.textSecondary} />
+                <Text style={styles.sheetPeekText}>{searchFailed ? he.search.searchFailed : destination ? he.search.noLotsNear : he.search.chooseDestination}</Text>
+              </View>
+            ) : (
+              <>
+                <View style={styles.sheetTitleRow}>
+                  <Text style={styles.sheetTitle}>{results.length} חניות ליעד</Text>
+                  <Text style={styles.sheetSubtitle} numberOfLines={1}>{destinationLabel}</Text>
+                </View>
+                <View style={styles.sortRow}>
+                  {(["recommended","price","availability","distance"] as const).map((k) => (
+                    <Pressable key={k} onPress={() => onSortChange(k)} style={[styles.sortChip, sort === k && styles.sortChipActive]}>
+                      <Text style={[styles.sortChipText, sort === k && styles.sortChipTextActive]}>
+                        {he.sort[k]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </>
+            )}
+          </BottomSheetView>
+
+          <BottomSheetFlatList
+            data={results}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ paddingHorizontal: space[4], paddingBottom: space[9] }}
+            renderItem={({ item, index }) => (
+              <LotCard
+                lot={item}
+                rank={index + 1}
+                onPress={() => router.push({ pathname: "/lot/[id]", params: { id: item.id } })}
+                onNavigate={() => void Linking.openURL(navigateUrl(item.lat, item.lng))}
+                onCompare={() => {/* add to compare */}}
+              />
+            )}
+          />
+        </BottomSheet>
+      )}
+
+      {picking && (
+        <View style={[styles.pickBar, { paddingBottom: insets.bottom + space[4] }]}>
+          <Text style={styles.pickHint} accessibilityLiveRegion="polite">{he.search.pickHint}</Text>
+          <View style={styles.pickActions}>
+            <Pressable accessibilityRole="button" disabled={!pendingPin} onPress={confirmPick} style={[styles.pickConfirm, !pendingPin && styles.pickDisabled]}>
+              <Text style={styles.pickConfirmText}>{he.search.pickConfirm}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={cancelPick} style={styles.pickCancel}>
+              <Text style={styles.pickCancelText}>{he.common.cancel}</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -228,6 +343,25 @@ function sortLots(items: Lot[], key: SortKey): Lot[] {
 }
 
 const styles = StyleSheet.create({
+  voicePanel: {
+    position: "absolute", left: space[3], right: space[3], zIndex: 15,
+    backgroundColor: colors.bg, borderRadius: radius.lg, paddingVertical: space[2],
+    ...shadow.card, elevation: 15,
+  },
+  voiceClose: { alignSelf: "flex-start", minHeight: 44, paddingHorizontal: space[4], justifyContent: "center" },
+  voiceCloseText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
+  pickBar: {
+    position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, elevation: 20,
+    backgroundColor: colors.bg, paddingHorizontal: space[5], paddingTop: space[4], gap: space[3],
+    borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg,
+  },
+  pickHint: { fontSize: 15, color: colors.text, textAlign: "right", fontWeight: "500" },
+  pickActions: { flexDirection: "row-reverse", gap: space[3] },
+  pickConfirm: { flex: 1, minHeight: 48, borderRadius: radius.md, backgroundColor: colors.text, alignItems: "center", justifyContent: "center" },
+  pickConfirmText: { color: colors.bg, fontSize: 16, fontWeight: "600" },
+  pickDisabled: { opacity: 0.4 },
+  pickCancel: { minHeight: 48, paddingHorizontal: space[5], borderRadius: radius.md, backgroundColor: colors.surfaceRaised, alignItems: "center", justifyContent: "center" },
+  pickCancelText: { color: colors.text, fontSize: 16, fontWeight: "600" },
   root: { flex: 1, backgroundColor: colors.mapLand },
 
   // Search bar

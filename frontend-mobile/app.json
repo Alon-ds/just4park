@@ -28,12 +28,14 @@
         "backgroundColor": "#FFFFFF"
       },
       "package": "com.just4park.app",
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"]
+      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "RECORD_AUDIO"]
     },
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-location", { "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות." }]
+      ["expo-location", { "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות." }],
+      ["expo-image-picker", { "cameraPermission": "האפליקציה משתמשת במצלמה כדי לצלם דוחות חניה לערעור.", "photosPermission": "האפליקציה משתמשת בגלריה כדי להעלות תמונות של דוחות חניה." }],
+      ["expo-av", { "microphonePermission": "האפליקציה משתמשת במיקרופון כדי להבין בקשות חניה שנאמרו בקול. ההקלטה נמחקת מיד אחרי התמלול." }]
     ],
     "experiments": { "typedRoutes": true },
     "extra": {

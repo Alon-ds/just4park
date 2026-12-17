@@ -26,6 +26,7 @@ import type {
   Routine,
   RoutineCreate,
   SavedLocation,
+  SavedLotOut,
   SavedLocationCreate,
   SearchRequestV2,
   SpotLot,
@@ -88,6 +89,16 @@ export const savedLocationsApi = {
     http.put<SavedLocation>(`${API.users}/v1/saved-locations/${id}`, body).then((r) => r.data),
   remove: (id: string) =>
     http.delete(`${API.users}/v1/saved-locations/${id}`).then(() => undefined),
+};
+
+export const savedLotsApi = {
+  list: () => http.get<SavedLotOut[]>(`${API.users}/v1/saved-lots`).then((r) => r.data),
+  /** Idempotent on the server. */
+  save: (lotId: string) =>
+    http.put<SavedLotOut>(`${API.users}/v1/saved-lots/${encodeURIComponent(lotId)}`).then((r) => r.data),
+  /** Idempotent on the server: removing a lot that is not saved is not an error. */
+  remove: (lotId: string) =>
+    http.delete(`${API.users}/v1/saved-lots/${encodeURIComponent(lotId)}`).then(() => undefined),
 };
 
 export const lotsApi = {
@@ -302,4 +313,25 @@ export const spotsApi = {
     http
       .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })
       .then((r) => r.data),
+};
+
+export interface VoiceTranscription {
+  transcript: string;
+  language: string;
+  duration_ms: number | null;
+}
+
+const VOICE_REQUEST_TIMEOUT_MS = 20_000;
+
+export const voiceApi = {
+  transcribe: (recording: { blob: Blob; mimeType: string; durationMs: number }) => {
+    const form = new FormData();
+    const extension = recording.mimeType.includes("mp4") ? "mp4" : recording.mimeType.includes("ogg") ? "ogg" : "webm";
+    form.append("audio", new File([recording.blob], `voice.${extension}`, { type: recording.mimeType }));
+    form.append("language", "he-IL");
+    form.append("duration_ms", String(Math.round(recording.durationMs)));
+    return http
+      .post<VoiceTranscription>(`${API.assistant}/v1/voice/transcribe`, form, { timeout: VOICE_REQUEST_TIMEOUT_MS })
+      .then((r) => r.data);
+  },
 };

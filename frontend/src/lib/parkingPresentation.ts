@@ -1,9 +1,18 @@
 import type { RecommendedLot } from "../api/services";
 import { he } from "../i18n/he";
 
+/** Total price in agorot only when the tariff is verified (exact) or a published estimate; otherwise null. */
+export function knownPriceAgorot(lot: RecommendedLot): number | null {
+  const { total_agorot, status, tariff_confidence } = lot.price;
+  if (total_agorot === null) return null;
+  if (status === "exact" && tariff_confidence !== "verified") return null;
+  if (status === "estimated" && tariff_confidence !== "published_estimate") return null;
+  return total_agorot;
+}
+
 export function formatParkingPrice(lot: RecommendedLot): string {
   const { total_agorot, status, tariff_confidence, tariff_source, applied_tariff_rules } = lot.price;
-  if (total_agorot === null || (status === "exact" && tariff_confidence !== "verified") || (status === "estimated" && tariff_confidence !== "published_estimate")) {
+  if (knownPriceAgorot(lot) === null || total_agorot === null) {
     return he.lot.unknownCost;
   }
   if (total_agorot === 0 && status === "exact" && tariff_confidence === "verified") return he.lot.freeCost;
@@ -21,7 +30,7 @@ export function formatParkingPrice(lot: RecommendedLot): string {
  * Uses the same validity rules as formatParkingPrice; never shows a missing price as free. */
 export function formatParkingPriceShort(lot: RecommendedLot): string {
   const { total_agorot, status, tariff_confidence, tariff_source } = lot.price;
-  if (total_agorot === null || (status === "exact" && tariff_confidence !== "verified") || (status === "estimated" && tariff_confidence !== "published_estimate")) {
+  if (knownPriceAgorot(lot) === null || total_agorot === null) {
     return he.lot.unknownCost;
   }
   if (total_agorot === 0 && status === "exact" && tariff_confidence === "verified") return he.lot.freeCost;
