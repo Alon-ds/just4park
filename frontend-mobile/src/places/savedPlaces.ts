@@ -45,3 +45,24 @@ export function splitPlaces(places: SavedPlace[]): { home: SavedPlace | null; wo
 export function coordinateAddress(lat: number, lng: number): string {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
+
+export type AddressParts = {
+  street?: string | null;
+  streetNumber?: string | null;
+  name?: string | null;
+  city?: string | null;
+  district?: string | null;
+};
+
+/**
+ * A short street address ("Dizengoff 10, Tel Aviv") from what a reverse geocoder returned, or null when
+ * there is no street. A bare place name is not enough, because it is often just the number of a plot.
+ */
+export function formatStreetAddress(parts: AddressParts | null | undefined): string | null {
+  const street = parts?.street?.trim();
+  if (!street) return null;
+  const number = parts?.streetNumber?.trim() || (parts?.name && /^\d+[A-Za-z\u05d0-\u05ea]?$/.test(parts.name.trim()) ? parts.name.trim() : "");
+  const city = (parts?.city || parts?.district || "").trim();
+  const line = number ? `${street} ${number}` : street;
+  return (city ? `${line}, ${city}` : line).slice(0, MAX_PLACE_ADDRESS);
+}

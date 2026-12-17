@@ -9,6 +9,7 @@ import { he } from "@/i18n/he";
 import { savedPlaces, type SavedPlace } from "@/api/client";
 import type { SavedPlaceSlot } from "@/api/types";
 import { destinationParams } from "@/lib/destinationHandoff";
+import { streetAddressAt } from "@/lib/reverseGeocode";
 import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
 import { useLoad } from "@/lib/useLoad";
 import { filterPlaces } from "@/lib/voice/places";
@@ -52,6 +53,13 @@ export default function SavedPlacesScreen() {
   const searchHere = (place: SavedPlace) =>
     router.navigate({ pathname: "/", params: destinationParams({ name: place.name, lat: place.lat, lng: place.lng }) });
 
+  /** Shows coordinates at once, then swaps in the street address if the geocoder finds one for the same point. */
+  const upgradeAddress = async (lat: number, lng: number) => {
+    const street = await streetAddressAt(lat, lng);
+    if (!street) return;
+    setDraft((d) => (d && d.lat === lat && d.lng === lng ? { ...d, address: street } : d));
+  };
+
   const useCurrentLocation = async () => {
     if (!draft || busy) return;
     setBusy(true);
@@ -59,6 +67,7 @@ export default function SavedPlacesScreen() {
     try {
       const here = await getCurrentPosition();
       setDraft((d) => d && { ...d, lat: here.lat, lng: here.lng, address: coordinateAddress(here.lat, here.lng), name: d.name || he.search.currentLocation });
+      void upgradeAddress(here.lat, here.lng);
     } catch (error) {
       setProblem(he.search.locationProblems[error instanceof PositionError ? error.problem : "unavailable"]);
     } finally {
@@ -237,6 +246,7 @@ export default function SavedPlacesScreen() {
             setPinning(false);
             setProblem(null);
             setDraft((d) => d && { ...d, lat: pin.lat, lng: pin.lng, address: coordinateAddress(pin.lat, pin.lng), name: d.name || he.places.pinned });
+            void upgradeAddress(pin.lat, pin.lng);
           }}
         />
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "@/api/__fixtures__/saved-places.json";
 import { savedPlaceFromResponse, savedPlacesFromResponse } from "@/api/adapters";
-import { coordinateAddress, MAX_PLACE_ADDRESS, placeBody, splitPlaces, validatePlace, type PlaceInput } from "./savedPlaces";
+import { coordinateAddress, formatStreetAddress, MAX_PLACE_ADDRESS, placeBody, splitPlaces, validatePlace, type PlaceInput } from "./savedPlaces";
 
 const input = (over: Partial<PlaceInput> = {}): PlaceInput => ({ slot: null, name: "Gym", address: "", lat: 32.07, lng: 34.78, ...over });
 
@@ -62,5 +62,29 @@ describe("placeBody", () => {
 describe("coordinateAddress", () => {
   it("shows five decimals", () => {
     expect(coordinateAddress(32.0719, 34.7872)).toBe("32.07190, 34.78720");
+  });
+});
+
+describe("formatStreetAddress", () => {
+  it("joins street, number and city", () => {
+    expect(formatStreetAddress({ street: "Dizengoff", streetNumber: "10", city: "Tel Aviv" })).toBe("Dizengoff 10, Tel Aviv");
+  });
+
+  it("falls back to the district and to a numeric place name for the house number", () => {
+    expect(formatStreetAddress({ street: "Allenby", name: "7", district: "Center" })).toBe("Allenby 7, Center");
+  });
+
+  it("ignores a place name that is not a house number", () => {
+    expect(formatStreetAddress({ street: "Allenby", name: "Some Mall", city: "Tel Aviv" })).toBe("Allenby, Tel Aviv");
+  });
+
+  it("returns null without a street, so the coordinates stay", () => {
+    expect(formatStreetAddress({ name: "12", city: "Tel Aviv" })).toBeNull();
+    expect(formatStreetAddress({ street: "  " })).toBeNull();
+    expect(formatStreetAddress(null)).toBeNull();
+  });
+
+  it("stays within the address limit the server enforces", () => {
+    expect(formatStreetAddress({ street: "x".repeat(400) })!.length).toBe(MAX_PLACE_ADDRESS);
   });
 });
