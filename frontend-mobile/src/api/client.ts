@@ -12,11 +12,14 @@ import {
   buildSearchRequest,
   lotOutToLot,
   savedLotsFromResponse,
+  savedPlaceFromResponse,
+  savedPlacesFromResponse,
   searchResponseToLots,
 } from "./adapters";
-import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SavedLot, SearchQuery } from "./types";
+import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
+import { placeBody, type PlaceInput } from "@/places/savedPlaces";
 
-export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SavedLot, SearchQuery } from "./types";
+export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
 
 const DEV_FALLBACK_URL = "http://10.100.102.14:5443";
 
@@ -137,6 +140,19 @@ export const savedLots = {
   save: (lotId: string) => api.put<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
   /** Idempotent on the server: removing a lot that is not saved is not an error. */
   remove: (lotId: string) => api.del<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
+};
+
+const SAVED_PLACES_PATH = "/api/users/v1/saved-locations";
+
+export const savedPlaces = {
+  list: async (): Promise<SavedPlace[]> => savedPlacesFromResponse(await api.get<unknown>(SAVED_PLACES_PATH)),
+  /** Writing an occupied home or work slot replaces that place in place (the server keeps its id). */
+  create: async (input: PlaceInput): Promise<SavedPlace> => {
+    const place = savedPlaceFromResponse(await api.post<unknown>(SAVED_PLACES_PATH, placeBody(input)));
+    if (!place) throw new Error("Unexpected saved place response");
+    return place;
+  },
+  remove: (id: string) => api.del<unknown>(`${SAVED_PLACES_PATH}/${encodeURIComponent(id)}`),
 };
 
 const APPEALS_PATH = "/api/appeals/v1/appeals";

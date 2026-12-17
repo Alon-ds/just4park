@@ -3,7 +3,7 @@
  * Rules mirror the web app: an unverified price is never shown as a price, and availability is only
  * shown as a status when the evidence is live, fresh and not stale.
  */
-import type { AppealSummary, Booking, Lot, SavedLot, SearchQuery } from "./types";
+import type { AppealSummary, Booking, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
 
 type Rec = Record<string, unknown>;
 
@@ -219,5 +219,27 @@ export function savedLotsFromResponse(raw: unknown): SavedLot[] {
     out.push({ lotId, name: str(l.name) ?? lotId, lat, lng: lon, address: str(l.address), savedAt });
   }
   return out.sort((a, b) => new Date(b.savedAt).getTime() - new Date(a.savedAt).getTime());
+}
+
+export function savedPlaceFromResponse(raw: unknown): SavedPlace | null {
+  const p = rec(raw);
+  const id = str(p?.id);
+  const lat = num(p?.lat);
+  const lon = num(p?.lon);
+  if (!p || !id || lat === null || lon === null) return null;
+  return {
+    id,
+    slot: p.slot === "home" || p.slot === "work" ? p.slot : null,
+    name: str(p.name) ?? "",
+    address: typeof p.address === "string" ? p.address : "",
+    lat,
+    lng: lon,
+  };
+}
+
+/** In the order the server returns them (oldest first). */
+export function savedPlacesFromResponse(raw: unknown): SavedPlace[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.map(savedPlaceFromResponse).filter((place): place is SavedPlace => place !== null);
 }
 

@@ -13,7 +13,7 @@ from services.shared.schemas.appeal import AppealSummary
 from services.shared.schemas.booking import BookingOut
 from services.shared.schemas.public_lot import LotOut
 from services.shared.schemas.search_v2 import SearchResponseV2
-from services.shared.schemas.user import SavedLotOut
+from services.shared.schemas.user import SavedLocationOut, SavedLotOut
 
 FIXTURE_DIR = (
     Path(__file__).resolve().parent.parent / "frontend-mobile" / "src" / "api" / "__fixtures__"
@@ -228,6 +228,26 @@ def saved_lots() -> list[dict[str, Any]]:
     ]
 
 
+def saved_places() -> list[dict[str, Any]]:
+    def place(n: int, slot: str | None, name: str, address: str) -> dict[str, Any]:
+        return SavedLocationOut.model_validate(
+            {
+                "id": f"00000000-0000-4000-8000-0000000004{n:02d}",
+                "slot": slot,
+                "name": name,
+                "address": address,
+                "lat": 32.07 + n / 100,
+                "lon": 34.78,
+            }
+        ).model_dump(mode="json")
+
+    return [
+        place(1, "home", "My home", "Home Street 1"),
+        place(2, "work", "My work", ""),
+        place(3, None, "Gym", "Gym Street 3"),
+    ]
+
+
 def fixtures() -> dict[str, Any]:
     return {
         "search-v2.json": search_v2_response(),
@@ -235,6 +255,7 @@ def fixtures() -> dict[str, Any]:
         "bookings-mine.json": bookings_mine(),
         "appeals-list.json": appeals_list(),
         "saved-lots.json": saved_lots(),
+        "saved-places.json": saved_places(),
     }
 
 

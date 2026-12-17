@@ -63,3 +63,15 @@ export type SavedLot = {
   savedAt: string;
 };
 
+export type SavedPlaceSlot = "home" | "work";
+
+/** A saved place: home, work or an extra place the driver named. Not the same as a saved lot. */
+export type SavedPlace = {
+  id: string;
+  slot: SavedPlaceSlot | null;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+};
+

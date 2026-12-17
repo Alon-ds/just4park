@@ -9,7 +9,8 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import searchV2 from "./__fixtures__/search-v2.json";
-import { api, appeals, auth, bookings, lots, savedLots, setUnauthorizedHandler, voice } from "./client";
+import { api, appeals, auth, bookings, lots, savedLots, savedPlaces, setUnauthorizedHandler, voice } from "./client";
+import placesFixture from "./__fixtures__/saved-places.json";
 import bookingsFixture from "./__fixtures__/bookings-mine.json";
 import appealsFixture from "./__fixtures__/appeals-list.json";
 
@@ -99,6 +100,23 @@ describe("real backend endpoints", () => {
     respond = () => new Response(null, { status: 204 });
     await savedLots.remove("lot-1");
     expect(calls[2].url).toBe("http://dev.test:5173/api/users/v1/saved-lots/lot-1");
+    expect(calls[2].init.method).toBe("DELETE");
+  });
+
+  it("lists, creates and removes saved places at the saved-locations path", async () => {
+    respond = () => json(placesFixture);
+    expect(await savedPlaces.list()).toHaveLength(3);
+    expect(calls[0].url).toBe("http://dev.test:5173/api/users/v1/saved-locations");
+
+    respond = () => json(placesFixture[0], 201);
+    const saved = await savedPlaces.create({ slot: "home", name: " My home ", address: "", lat: 32.08, lng: 34.78 });
+    expect(saved).toMatchObject({ slot: "home", name: "My home", lng: 34.78 });
+    expect(calls[1].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[1].init.body))).toEqual({ slot: "home", name: "My home", address: "", lat: 32.08, lon: 34.78 });
+
+    respond = () => new Response(null, { status: 204 });
+    await savedPlaces.remove("id/1");
+    expect(calls[2].url).toBe("http://dev.test:5173/api/users/v1/saved-locations/id%2F1");
     expect(calls[2].init.method).toBe("DELETE");
   });
 

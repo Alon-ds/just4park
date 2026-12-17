@@ -12,12 +12,13 @@ import { filterPlaces, PLACES } from "@/lib/voice/places";
 import { destinationParams, pickOnMapParams } from "@/lib/destinationHandoff";
 import { VOICE_ENABLED } from "@/lib/voiceFlag";
 import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
+import { savedPlaces, type SavedPlace } from "@/api/client";
 
 type Suggestion = {
   id: string;
   title: string;
   subtitle?: string;
-  kind: "recent" | "popular" | "current" | "result";
+  kind: "recent" | "popular" | "current" | "result" | "saved";
   /** Present for places we can search near; the "current location" and "map" rows have none yet. */
   lat?: number;
   lng?: number;
@@ -34,12 +35,20 @@ export default function SearchScreen() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Suggestion[]>([]);
+  const [mine, setMine] = useState<SavedPlace[]>([]);
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     // Autofocus with slight delay for smoother sheet animation
     const t = setTimeout(() => inputRef.current?.focus(), 200);
     return () => clearTimeout(t);
+  }, []);
+
+  // Home, work and the driver's other saved places come first. If they cannot be loaded the list is just shorter.
+  useEffect(() => {
+    let alive = true;
+    savedPlaces.list().then((list) => { if (alive) setMine(list); }).catch(() => undefined);
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
@@ -54,6 +63,16 @@ export default function SearchScreen() {
   const items: Suggestion[] = query.trim().length >= 2 ? results : [
     { id: "cur", title: he.search.currentLocation, kind: "current" },
     { id: "map", title: he.search.pickOnMap, kind: "current" },
+    ...[...mine]
+      .sort((a, b) => Number(b.slot === "home") - Number(a.slot === "home") || Number(b.slot === "work") - Number(a.slot === "work"))
+      .map((place): Suggestion => ({
+        id: `place:${place.id}`,
+        title: place.slot === "home" ? he.places.home : place.slot === "work" ? he.places.work : place.name,
+        subtitle: place.slot ? place.name : place.address || undefined,
+        kind: "saved",
+        lat: place.lat,
+        lng: place.lng,
+      })),
     ...POPULAR_TLV,
   ];
 
@@ -133,7 +152,7 @@ export default function SearchScreen() {
           <Pressable onPress={() => pick(item)} style={({ pressed }) => [styles.row, pressed && styles.rowPress]}>
             <View style={styles.iconWrap}>
               <Ionicons
-                name={item.kind === "current" ? (item.id === "cur" ? "locate" : "map") : item.kind === "popular" ? "star-outline" : "search"}
+                name={item.kind === "current" ? (item.id === "cur" ? "locate" : "map") : item.kind === "saved" ? "bookmark" : item.kind === "popular" ? "star-outline" : "search"}
                 size={18}
                 color={colors.text}
               />

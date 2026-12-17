@@ -9,7 +9,8 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import { splitBookings } from "./adapters";
-import { api, appeals, auth, bookings, lots, savedLots, setToken } from "./client";
+import { api, appeals, auth, bookings, lots, savedLots, savedPlaces, setToken } from "./client";
+import { splitPlaces } from "@/places/savedPlaces";
 
 // Runs the real client against a running backend (dev server or nginx in front of the services):
 //   MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test
@@ -69,6 +70,37 @@ describe.skipIf(!BASE)("mobile client against the real backend", () => {
     expect(active.map((b) => b.status)).toEqual(["confirmed"]);
     expect(past.map((b) => b.status)).toEqual(["cancelled", "completed"]);
     expect(active[0].paymentStatus).toBe("paid");
+  });
+
+  describe("saved places", () => {
+    const at = (lat: number, lng: number) => ({ lat, lng });
+
+    it("sets home, replaces it in place, adds an extra place and deletes", async () => {
+      for (const place of await savedPlaces.list()) await savedPlaces.remove(place.id);
+
+      const home = await savedPlaces.create({ slot: "home", name: "My home", address: "A 1", ...at(32.07, 34.78) });
+      const replaced = await savedPlaces.create({ slot: "home", name: "New home", address: "B 2", ...at(32.08, 34.79) });
+      expect(replaced.id).toBe(home.id); // the server updates the occupied slot instead of adding a second home
+
+      const gym = await savedPlaces.create({ slot: null, name: "Gym", address: "", ...at(32.1, 34.8) });
+      const parts = splitPlaces(await savedPlaces.list());
+      expect(parts.home).toMatchObject({ id: home.id, name: "New home", address: "B 2", lat: 32.08, lng: 34.79 });
+      expect(parts.work).toBeNull();
+      expect(parts.others.map((p) => p.id)).toEqual([gym.id]);
+
+      await savedPlaces.remove(gym.id);
+      await expect(savedPlaces.remove(gym.id)).rejects.toMatchObject({ status: 404 });
+      await savedPlaces.remove(home.id);
+      expect(await savedPlaces.list()).toEqual([]);
+    });
+
+    it("lets the server refuse an unknown slot and an impossible position", async () => {
+      const body = { slot: null, name: "X", address: "", lat: 32.07, lon: 34.78 };
+      await expect(api.post("/api/users/v1/saved-locations", { ...body, slot: "school" })).rejects.toMatchObject({ status: 422 });
+      await expect(api.post("/api/users/v1/saved-locations", { ...body, lat: 95 })).rejects.toMatchObject({ status: 422 });
+      await expect(api.post("/api/users/v1/saved-locations", { ...body, name: "   " })).rejects.toMatchObject({ status: 422 });
+      expect(await savedPlaces.list()).toEqual([]);
+    });
   });
 
   describe("saved lots", () => {

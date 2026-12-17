@@ -58,6 +58,7 @@ export default function RootLayout() {
               <Stack.Screen name="search" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
               <Stack.Screen name="lot/[id]" options={{ animation: "slide_from_left" }} />
               <Stack.Screen name="saved" options={{ animation: "slide_from_left" }} />
+              <Stack.Screen name="places" options={{ animation: "slide_from_left" }} />
               <Stack.Screen name="login" options={{ animation: "fade" }} />
             </Stack>
           </AuthGate>
