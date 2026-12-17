@@ -29,12 +29,11 @@ frontend-mobile/
 
 ```bash
 cd ~/just4park/frontend-mobile
-npm install
-npx expo start
+npm install --legacy-peer-deps
+npx expo start --dev-client
 ```
 
-סרוק את ה-QR עם **Expo Go** באייפון/אנדרואיד. האפליקציה תתחבר ל-backend ב-`http://10.100.102.14:5443`
-(ניתן לשנות ב-`app.json` → `extra.apiBaseUrl`).
+האפליקציה על Expo SDK 52, ו-Expo Go בחנויות כנראה כבר לא תומך בו: בונים development build עם `eas build --profile development`. הנחיות מלאות, כולל חיבור ל-backend ורשימת בדיקות, ב-[`docs/mobile-device-testing.md`](../docs/mobile-device-testing.md). כתובת ה-API נקבעת ב-`EXPO_PUBLIC_API_BASE_URL` (הערך ב-`app.json` → `extra.apiBaseUrl` הוא רק ברירת מחדל ישנה לפיתוח).
 
 ### חשוב — הטלפון והמחשב באותה רשת
 
