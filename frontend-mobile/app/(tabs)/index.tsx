@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions,
+  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions, Linking,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
@@ -13,6 +13,11 @@ import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/t
 import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
+import { VoiceSearchPanel, type VoiceFollowUpResult } from "@/components/VoiceSearchPanel";
+import { planFollowUp } from "@/lib/followUp";
+import { VOICE_ENABLED } from "@/lib/voiceFlag";
+import { navigateUrl } from "@/lib/voice/places";
+import type { VoiceCommand } from "@/lib/voice/voiceCommand";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
 import { readHandoff, type HandoffParams } from "@/lib/destinationHandoff";
 import { usableCoords } from "@/lib/geo";
@@ -45,6 +50,7 @@ export default function HomeScreen() {
   const [is3D, setIs3D] = useState(false);
   // Pick mode: the driver taps the map to drop a pin, then confirms it as the destination.
   const [picking, setPicking] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   const [pendingPin, setPendingPin] = useState<LatLng | null>(null);
 
   // Bottom sheet snap points: peek, half, full
@@ -124,6 +130,30 @@ export default function HomeScreen() {
     router.push({ pathname: "/search" });
   }
 
+  // Follow-up voice commands act on the lots as the driver sees them. Leaving the app or the screen is a tap.
+  const handleVoiceFollowUp = (command: VoiceCommand): VoiceFollowUpResult => {
+    const plan = planFollowUp(command, results, selectedId);
+    if (plan.sort) onSortChange(plan.sort);
+    if (plan.selectLotId) {
+      setSelectedId(plan.selectLotId);
+      const lot = results.find((item) => item.id === plan.selectLotId);
+      if (lot) mapRef.current?.animateCamera({ center: { latitude: lot.lat, longitude: lot.lng }, zoom: 16 }, { duration: 400 });
+    }
+    const action = plan.action;
+    return {
+      message: plan.message,
+      action: action
+        ? {
+            label: action.label,
+            onPress: () =>
+              action.kind === "navigate"
+                ? void Linking.openURL(navigateUrl(action.lat, action.lng))
+                : router.push("/bookings"),
+          }
+        : undefined,
+    };
+  };
+
   const onMapPress = (coordinate: { latitude: number; longitude: number }) => {
     if (!picking) return;
     const pin = usableCoords(coordinate.latitude, coordinate.longitude);
@@ -199,7 +229,23 @@ export default function HomeScreen() {
       <View style={[styles.mapControls, { top: insets.top + 72 }]}>
         <ControlBtn icon="locate" onPress={recenter} label="המיקום שלי" />
         <ControlBtn icon={is3D ? "cube" : "cube-outline"} onPress={toggle3D} label="2D/3D" />
+        {VOICE_ENABLED && <ControlBtn icon="mic" onPress={() => setVoiceOpen((open) => !open)} label={he.voice.startAria} />}
       </View>
+
+      {VOICE_ENABLED && voiceOpen && (
+        <View style={[styles.voicePanel, { top: insets.top + 64 }]}>
+          <VoiceSearchPanel
+            onDestination={(place) => {
+              setVoiceOpen(false);
+              void runSearch({ lat: place.lat, lng: place.lng }, place.name);
+            }}
+            onFollowUp={handleVoiceFollowUp}
+          />
+          <Pressable accessibilityRole="button" onPress={() => setVoiceOpen(false)} style={styles.voiceClose}>
+            <Text style={styles.voiceCloseText}>{he.common.close}</Text>
+          </Pressable>
+        </View>
+      )}
 
       {/* Bottom sheet — results */}
       {!picking && (
@@ -251,7 +297,7 @@ export default function HomeScreen() {
                 lot={item}
                 rank={index + 1}
                 onPress={() => router.push({ pathname: "/lot/[id]", params: { id: item.id } })}
-                onNavigate={() => {/* open native maps */}}
+                onNavigate={() => void Linking.openURL(navigateUrl(item.lat, item.lng))}
                 onCompare={() => {/* add to compare */}}
               />
             )}
@@ -297,6 +343,13 @@ function sortLots(items: Lot[], key: SortKey): Lot[] {
 }
 
 const styles = StyleSheet.create({
+  voicePanel: {
+    position: "absolute", left: space[3], right: space[3], zIndex: 15,
+    backgroundColor: colors.bg, borderRadius: radius.lg, paddingVertical: space[2],
+    ...shadow.card, elevation: 15,
+  },
+  voiceClose: { alignSelf: "flex-start", minHeight: 44, paddingHorizontal: space[4], justifyContent: "center" },
+  voiceCloseText: { fontSize: 14, fontWeight: "600", color: colors.textSecondary },
   pickBar: {
     position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 20, elevation: 20,
     backgroundColor: colors.bg, paddingHorizontal: space[5], paddingTop: space[4], gap: space[3],

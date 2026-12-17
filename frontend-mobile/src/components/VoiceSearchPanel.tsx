@@ -5,12 +5,19 @@ import { colors, radius, space } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { voice, type ApiError } from "@/api/client";
 import { deleteRecording, useVoiceRecorder, type VoiceRecording } from "@/lib/useVoiceRecorder";
-import { parseVoiceCommand, type VoicePlaceMatch } from "@/lib/voice/voiceCommand";
+import { hebrewVoiceAvailable, readMuted, saveMuted, speakHebrew, stopSpeaking } from "@/lib/speech";
+import { parseVoiceCommand, type VoiceCommand, type VoicePlaceMatch } from "@/lib/voice/voiceCommand";
 
 export interface VoiceDestination {
   name: string;
   lat: number;
   lng: number;
+}
+
+export interface VoiceFollowUpResult {
+  message: string;
+  /** Leaving the screen or the app needs the user's tap; it is never done by voice alone. */
+  action?: { label: string; onPress: () => void };
 }
 
 function formatElapsed(ms: number): string {
@@ -23,24 +30,75 @@ function transcriptionError(err: unknown): string {
   return (code && he.voice.errors[code]) || he.voice.generic;
 }
 
-/** Records a short request, shows an editable transcript and hands over a place only after the user confirms it. */
-export function VoiceSearchPanel({ onDestination }: { onDestination: (place: VoiceDestination) => void }) {
+export interface VoiceSearchPanelProps {
+  onDestination: (place: VoiceDestination) => void;
+  /** Runs a follow-up on the current results. Only the map screen has results, so only it passes this. */
+  onFollowUp?: (command: VoiceCommand) => VoiceFollowUpResult;
+}
+
+/** Records a short request, shows an editable transcript and acts only after the user confirms a place. */
+export function VoiceSearchPanel({ onDestination, onFollowUp }: VoiceSearchPanelProps) {
   const [transcribing, setTranscribing] = useState(false);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [followUp, setFollowUp] = useState<VoiceFollowUpResult | null>(null);
+  const [speechReady, setSpeechReady] = useState(false);
+  const [muted, setMuted] = useState(false);
   const attemptRef = useRef(0);
+  const mutedRef = useRef(false);
+  const speechReadyRef = useRef(false);
+  const onFollowUpRef = useRef(onFollowUp);
+  onFollowUpRef.current = onFollowUp;
 
-  useEffect(() => () => { attemptRef.current += 1; }, []);
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([hebrewVoiceAvailable(), readMuted()]).then(([ready, wasMuted]) => {
+      if (!alive) return;
+      speechReadyRef.current = ready;
+      mutedRef.current = wasMuted;
+      setSpeechReady(ready);
+      setMuted(wasMuted);
+    });
+    return () => {
+      alive = false;
+      attemptRef.current += 1;
+      stopSpeaking();
+    };
+  }, []);
+
+  const speak = (text: string) => {
+    if (speechReadyRef.current && !mutedRef.current) speakHebrew(text);
+  };
+
+  const toggleMuted = () => {
+    const next = !muted;
+    mutedRef.current = next;
+    setMuted(next);
+    void saveMuted(next);
+    if (next) stopSpeaking();
+  };
+
+  const runFollowUp = (command: VoiceCommand) => {
+    const result = onFollowUpRef.current?.(command);
+    if (!result) return;
+    setFollowUp(result);
+    speak(result.message);
+  };
 
   const handleRecorded = (recording: VoiceRecording) => {
     const attempt = ++attemptRef.current;
     setTranscribing(true);
     setTranscript(null);
+    setFollowUp(null);
     setMessage(recording.limitReached ? he.voice.limitReached : null);
     voice
       .transcribe(recording)
       .then((result) => {
-        if (attemptRef.current === attempt) setTranscript(result.transcript);
+        if (attemptRef.current !== attempt) return;
+        setTranscript(result.transcript);
+        const spoken = parseVoiceCommand(result.transcript);
+        if (spoken.status === "command") runFollowUp(spoken);
+        else if (spoken.reason === "transaction") speak(he.voice.transactionNeedsScreen);
       })
       .catch((err: unknown) => {
         if (attemptRef.current === attempt) setMessage(transcriptionError(err));
@@ -56,9 +114,11 @@ export function VoiceSearchPanel({ onDestination }: { onDestination: (place: Voi
 
   const discard = () => {
     attemptRef.current += 1;
+    stopSpeaking();
     setTranscribing(false);
     setTranscript(null);
     setMessage(null);
+    setFollowUp(null);
   };
 
   const choose = (place: VoicePlaceMatch) => {
@@ -66,11 +126,16 @@ export function VoiceSearchPanel({ onDestination }: { onDestination: (place: Voi
     discard();
   };
 
+  const editTranscript = (text: string) => {
+    setTranscript(text);
+    setFollowUp(null);
+  };
+
   const idle = status === "idle" || status === "error";
   const hint =
     command?.status === "not_found" ? he.voice.destinationNotFound
     : command?.status === "unsupported" ? (command.reason === "transaction" ? he.voice.transactionNeedsScreen : he.voice.commandUnsupported)
-    : command?.status === "command" ? he.voice.followUpNotOnMobile
+    : command?.status === "command" && !onFollowUp ? he.voice.followUpOnMap
     : null;
 
   return (
@@ -120,7 +185,7 @@ export function VoiceSearchPanel({ onDestination }: { onDestination: (place: Voi
           <Text style={styles.muted}>{he.voice.transcriptLabel}</Text>
           <TextInput
             value={transcript}
-            onChangeText={setTranscript}
+            onChangeText={editTranscript}
             style={styles.input}
             textAlign="right"
             accessibilityLabel={he.voice.transcriptLabel}
@@ -148,7 +213,31 @@ export function VoiceSearchPanel({ onDestination }: { onDestination: (place: Voi
         </View>
       )}
 
+      {/* Typing never runs a command: after an edit the user taps to run it. */}
+      {command?.status === "command" && onFollowUp && followUp === null && (
+        <Pressable accessibilityRole="button" onPress={() => runFollowUp(command)} style={styles.confirm}>
+          <Text style={styles.confirmText}>{he.voice.runCommand}</Text>
+        </Pressable>
+      )}
+
+      {followUp && (
+        <View style={styles.line}>
+          <Text style={styles.muted} accessibilityLiveRegion="polite">{followUp.message}</Text>
+          {followUp.action && (
+            <Pressable accessibilityRole="button" onPress={followUp.action.onPress} style={styles.confirm}>
+              <Text style={styles.confirmText}>{followUp.action.label}</Text>
+            </Pressable>
+          )}
+        </View>
+      )}
+
       {hint && <Text style={styles.muted} accessibilityLiveRegion="polite">{hint}</Text>}
+
+      {speechReady && (
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: muted }} onPress={toggleMuted}>
+          <Text style={styles.link}>{muted ? he.voice.unmute : he.voice.mute}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }

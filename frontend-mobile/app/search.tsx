@@ -10,6 +10,7 @@ import { he } from "@/i18n/he";
 import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
 import { filterPlaces, PLACES } from "@/lib/voice/places";
 import { destinationParams, pickOnMapParams } from "@/lib/destinationHandoff";
+import { VOICE_ENABLED } from "@/lib/voiceFlag";
 import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
 
 type Suggestion = {
@@ -27,8 +28,6 @@ const toSuggestion = (p: { id: string; name: string; lat: number; lon: number },
   id: p.id, title: p.name, kind, lat: p.lat, lng: p.lon,
 });
 const POPULAR_TLV: Suggestion[] = PLACES.slice(0, POPULAR_COUNT).map((p) => toSuggestion(p, "popular"));
-
-const VOICE_ENABLED = process.env.EXPO_PUBLIC_VOICE_ENABLED === "true";
 
 export default function SearchScreen() {
   const router = useRouter();
