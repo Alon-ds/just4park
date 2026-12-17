@@ -88,6 +88,11 @@ describe.skipIf(!BASE)("mobile client against the real backend", () => {
       expect(parts.work).toBeNull();
       expect(parts.others.map((p) => p.id)).toEqual([gym.id]);
 
+      const edited = await savedPlaces.update(gym.id, { slot: null, name: "Gym 2", address: "C 3", ...at(32.11, 34.81) });
+      expect(edited).toMatchObject({ id: gym.id, slot: null, name: "Gym 2", address: "C 3", lat: 32.11, lng: 34.81 });
+      expect(splitPlaces(await savedPlaces.list()).others).toHaveLength(1);
+      await expect(savedPlaces.update(gym.id, { slot: null, name: "  ", address: "", ...at(32.1, 34.8) })).rejects.toMatchObject({ status: 422 });
+
       await savedPlaces.remove(gym.id);
       await expect(savedPlaces.remove(gym.id)).rejects.toMatchObject({ status: 404 });
       await savedPlaces.remove(home.id);

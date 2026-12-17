@@ -152,6 +152,12 @@ export const savedPlaces = {
     if (!place) throw new Error("Unexpected saved place response");
     return place;
   },
+  /** Changes name, address and position of one place; its slot never changes. */
+  update: async (id: string, input: PlaceInput): Promise<SavedPlace> => {
+    const place = savedPlaceFromResponse(await api.put<unknown>(`${SAVED_PLACES_PATH}/${encodeURIComponent(id)}`, placeBody(input)));
+    if (!place) throw new Error("Unexpected saved place response");
+    return place;
+  },
   remove: (id: string) => api.del<unknown>(`${SAVED_PLACES_PATH}/${encodeURIComponent(id)}`),
 };
 

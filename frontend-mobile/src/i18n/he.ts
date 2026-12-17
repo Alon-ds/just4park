@@ -43,6 +43,8 @@ export const he = {
     set: "הגדר",
     replace: "החלף",
     remove: "מחק",
+    edit: "ערוך",
+    editTitle: "עריכת מקום",
     addPlace: "הוסף מקום",
     noOthers: "עדיין אין מקומות נוספים.",
     loadFailed: "לא הצלחנו לטעון את המקומות השמורים.",

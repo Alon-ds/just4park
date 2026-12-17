@@ -15,6 +15,7 @@ import { filterPlaces } from "@/lib/voice/places";
 import { coordinateAddress, splitPlaces, validatePlace } from "@/places/savedPlaces";
 
 type Draft = {
+  editingId: string | null;
   slot: SavedPlaceSlot | null;
   name: string;
   address: string;
@@ -24,6 +25,7 @@ type Draft = {
 };
 
 const emptyDraft = (slot: SavedPlaceSlot | null): Draft => ({
+  editingId: null,
   slot,
   name: slot === "home" ? he.places.home : slot === "work" ? he.places.work : "",
   address: "",
@@ -72,7 +74,8 @@ export default function SavedPlacesScreen() {
     setBusy(true);
     setProblem(null);
     try {
-      await savedPlaces.create(input);
+      if (draft.editingId) await savedPlaces.update(draft.editingId, input);
+      else await savedPlaces.create(input);
       setDraft(null);
       await reload();
     } catch {
@@ -99,6 +102,11 @@ export default function SavedPlacesScreen() {
       },
     ]);
 
+  const startEdit = (place: SavedPlace) => {
+    setProblem(null);
+    setDraft({ editingId: place.id, slot: place.slot, name: place.name, address: place.address, lat: place.lat, lng: place.lng, query: "" });
+  };
+
   const row = (title: string, place: SavedPlace | null, slot: SavedPlaceSlot | null) => (
     <View style={styles.row} key={place?.id ?? `empty-${slot}`}>
       <Pressable
@@ -115,6 +123,11 @@ export default function SavedPlacesScreen() {
       {slot && (
         <Pressable accessibilityRole="button" onPress={() => { setProblem(null); setDraft(emptyDraft(slot)); }} style={styles.rowBtn}>
           <Text style={styles.rowBtnText}>{place ? he.places.replace : he.places.set}</Text>
+        </Pressable>
+      )}
+      {place && !slot && (
+        <Pressable accessibilityRole="button" onPress={() => startEdit(place)} style={styles.rowBtn}>
+          <Text style={styles.rowBtnText}>{he.places.edit}</Text>
         </Pressable>
       )}
       {place && (
@@ -164,7 +177,7 @@ export default function SavedPlacesScreen() {
         {draft && (
           <View style={styles.form}>
             <Text style={styles.section}>
-              {draft.slot === "home" ? he.places.home : draft.slot === "work" ? he.places.work : he.places.addPlace}
+              {draft.editingId ? he.places.editTitle : draft.slot === "home" ? he.places.home : draft.slot === "work" ? he.places.work : he.places.addPlace}
             </Text>
             <Text style={styles.rowSub}>{he.places.nameLabel}</Text>
             <TextInput
