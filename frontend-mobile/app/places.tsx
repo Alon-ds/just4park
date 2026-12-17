@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { View, Text, TextInput, StyleSheet, Pressable, ScrollView, ActivityIndicator, Alert } from "react-native";
 import { useRouter } from "expo-router";
+import { PinPickerModal } from "@/components/PinPickerModal";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T, shadow } from "@/theme/tokens";
@@ -38,6 +39,7 @@ export default function SavedPlacesScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [pinning, setPinning] = useState(false);
 
   const split = useMemo(() => (state.status === "ready" ? splitPlaces(state.data) : null), [state]);
   const suggestions = useMemo(
@@ -177,6 +179,10 @@ export default function SavedPlacesScreen() {
               <Ionicons name="locate" size={18} color={colors.text} />
               <Text style={styles.secondaryText}>{he.places.useCurrent}</Text>
             </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setPinning(true)} style={styles.secondary}>
+              <Ionicons name="location" size={18} color={colors.text} />
+              <Text style={styles.secondaryText}>{he.places.pickOnMap}</Text>
+            </Pressable>
             <Text style={styles.rowSub}>{he.places.searchLabel}</Text>
             <TextInput
               value={draft.query}
@@ -209,6 +215,17 @@ export default function SavedPlacesScreen() {
             </View>
           </View>
         )}
+
+        <PinPickerModal
+          visible={pinning}
+          initial={draft && draft.lat !== null && draft.lng !== null ? { lat: draft.lat, lng: draft.lng } : null}
+          onCancel={() => setPinning(false)}
+          onConfirm={(pin) => {
+            setPinning(false);
+            setProblem(null);
+            setDraft((d) => d && { ...d, lat: pin.lat, lng: pin.lng, address: coordinateAddress(pin.lat, pin.lng), name: d.name || he.places.pinned });
+          }}
+        />
 
         {problem && <Text style={styles.problem} accessibilityRole="alert">{problem}</Text>}
       </ScrollView>
