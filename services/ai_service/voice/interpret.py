@@ -1,0 +1,165 @@
+"""Turn a voice transcript into a validated, closed-schema search instruction.
+
+The language model only proposes parameters; it never executes anything. Requests to book, pay,
+cancel or appeal are refused before the model is called, and the model's output is validated
+against a closed schema, so nothing outside plain parking search can be produced.
+"""
+
+import json
+import logging
+import re
+import unicodedata
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, Protocol
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+logger = logging.getLogger(__name__)
+
+Intent = Literal[
+    "search_parking", "refine_search", "select_result", "read_results", "navigate", "unsupported"
+]
+Reason = Literal["blocked_action", "invalid_model_output", "model_unavailable", "empty_transcript"]
+
+# Stems only; Hebrew one-letter prefixes (ו, ל, ה, ב, ש, כ, מ) are stripped before matching.
+_BLOCKED_STEMS = frozenset(
+    {
+        "הזמן",
+        "הזמנה",
+        "הזמנות",
+        "תזמין",
+        "תזמיני",
+        "אזמין",
+        "להזמין",
+        "זמן",
+        "בטל",
+        "תבטל",
+        "תבטלי",
+        "ביטול",
+        "לבטל",
+        "שלם",
+        "תשלם",
+        "תשלמי",
+        "תשלום",
+        "לשלם",
+        "ערעור",
+        "ערער",
+        "לערער",
+        "ערעורים",
+        "החזר",
+        "זיכוי",
+        "מחק",
+        "תמחק",
+        "book",
+        "booking",
+        "reserve",
+        "reservation",
+        "pay",
+        "payment",
+        "cancel",
+        "refund",
+        "appeal",
+        "delete",
+        "purchase",
+        "buy",
+        "checkout",
+        "charge",
+    }
+)
+_HEBREW_PREFIXES = "ולהבשכמ"
+
+
+def normalize(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = re.sub(r"[\u0591-\u05c7]", "", text)
+    text = re.sub(r"[\u05f3\u05f4'’\"“”]", "", text)
+    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def contains_blocked_action(transcript: str) -> bool:
+    for token in normalize(transcript).split():
+        if token in _BLOCKED_STEMS:
+            return True
+        if len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS:
+            return True
+    return False
+
+
+class VoiceInterpretation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intent: Intent
+    confidence: Literal["high", "medium", "low"] = "high"
+    destination_text: str | None = Field(default=None, max_length=120)
+    start_at: datetime | None = None
+    duration_minutes: int | None = Field(default=None, ge=5, le=1440)
+    max_price_per_hour: float | None = Field(default=None, ge=0, le=1000)
+    filters: list[Literal["covered", "private", "ev", "accessible"]] = Field(
+        default_factory=list, max_length=4
+    )
+    follow_up: Literal["cheaper", "closer", "next", "previous", "select_first", "repeat"] | None = (
+        None
+    )
+    needs_confirmation: bool = False
+    reason: Reason | None = None
+
+    @model_validator(mode="after")
+    def _decide_confirmation(self) -> "VoiceInterpretation":
+        if self.intent == "search_parking" and (
+            not self.destination_text or self.confidence != "high"
+        ):
+            self.needs_confirmation = True
+        elif self.confidence == "low":
+            self.needs_confirmation = True
+        return self
+
+
+@dataclass(frozen=True)
+class InterpretContext:
+    """What the screen currently shows, so follow-ups like "the next one" make sense."""
+
+    has_results: bool = False
+    result_count: int = 0
+    language: Literal["he", "en"] = "he"
+
+
+class LanguageModel(Protocol):
+    async def complete(self, transcript: str, context: InterpretContext) -> str: ...
+
+
+def _unsupported(reason: Reason) -> VoiceInterpretation:
+    return VoiceInterpretation(intent="unsupported", reason=reason)
+
+
+def _extract_json(raw: str) -> object:
+    text = raw.strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
+    if fenced:
+        text = fenced.group(1)
+    return json.loads(text)
+
+
+async def interpret_transcript(
+    transcript: str, context: InterpretContext, model: LanguageModel
+) -> VoiceInterpretation:
+    if not transcript.strip():
+        return _unsupported("empty_transcript")
+    if contains_blocked_action(transcript):
+        return _unsupported("blocked_action")
+    try:
+        raw = await model.complete(transcript, context)
+    except Exception:
+        # Never log the transcript or the model reply.
+        logger.warning("voice interpretation model call failed")
+        return _unsupported("model_unavailable")
+    try:
+        payload = _extract_json(raw)
+        if not isinstance(payload, dict):
+            raise ValueError("not an object")
+        payload.pop("reason", None)
+        payload.pop("needs_confirmation", None)
+        return VoiceInterpretation.model_validate(payload)
+    except (ValueError, ValidationError):
+        return _unsupported("invalid_model_output")
