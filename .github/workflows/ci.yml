@@ -194,4 +194,14 @@ jobs:
       - name: Run deterministic Search V2 browser test
         env:
           PLAYWRIGHT_BASE_URL: http://127.0.0.1:4173
-        run: npm run test:e2e -- e2e/search-v2.spec.ts --project=chromium
+        run: npm run test:e2e -- e2e/search-v2.spec.ts --project=chromium --reporter=github,html
+      - name: Retain Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-search-v2-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: warn
+          retention-days: 14
