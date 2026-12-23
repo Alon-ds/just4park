@@ -30,7 +30,7 @@ MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
-ATTACHED_PREFIXES = "בלמ"
+ATTACHED_PREFIXES = "בלמהוש"
 # Words that name a kind of place, not a place: sharing one says nothing about a match.
 _GENERIC = frozenset(
     skeleton(word)
@@ -73,14 +73,14 @@ class _Ranked:
     place: PlaceCandidate
     label: str
     primary: int  # query words found in the place name (before the first comma)
-    number_match: int  # house numbers found there; a tie-break, never evidence on its own
     secondary: int  # query words found in the rest of the address (the city)
+    number_match: int  # house numbers in the name; a tie-break, never evidence on its own
     in_area: bool
     complete: bool  # every distinctive query word appears somewhere in the address
 
     @property
     def score(self) -> tuple[int, int, int]:
-        return self.primary, self.number_match, self.secondary
+        return self.primary, self.secondary, self.number_match
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -104,7 +104,7 @@ def _label_with_city(address: str) -> str:
 
 @dataclass(frozen=True)
 class _Word:
-    """A query word and its spellings: as said, and without an attached ב/ל/מ."""
+    """A query word and its spellings: as said, and without an attached prefix letter."""
 
     forms: frozenset[str]
     distinctive: bool
@@ -116,7 +116,7 @@ def _query_words(text: str) -> list[_Word]:
         if len(token) < MIN_WORD_LEN or token.isdigit():
             continue
         forms = {skeleton(token)}
-        if token[0] in ATTACHED_PREFIXES and len(token) > 3:
+        if token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN:
             forms.add(skeleton(token[1:]))
         if not forms & _GENERIC:
             words.append(_Word(frozenset(forms), len(token) >= MIN_DISTINCTIVE_LEN))
@@ -133,7 +133,7 @@ def _found(words: list[_Word], text: str) -> set[_Word]:
 
 
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
-    """Best place name first, then house number, city and in-area; ties keep the search order.
+    """Best place name first, then city, house number and in-area; ties keep the search order.
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
@@ -151,8 +151,8 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
                 place=place,
                 label=name.strip(),
                 primary=len(in_name),
-                number_match=len(numbers & _numbers(name)),
                 secondary=len(in_rest),
+                number_match=len(numbers & _numbers(name)),
                 in_area=from_center <= config.service_radius_m,
                 complete=distinctive <= in_name | in_rest,
             )

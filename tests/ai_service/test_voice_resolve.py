@@ -314,10 +314,22 @@ async def test_house_number_alone_is_not_evidence():
     assert (result.label, result.latitude, result.confidence) == ("רוטשילד", 32.0645, "high")
 
 
-async def test_house_number_breaks_a_tie_before_the_city():
-    searcher = FakeSearcher([place("הרצל 7, תל אביב", 32.06), place("הרצל 5, חולון", 32.02)])
+async def test_named_city_beats_house_number():
+    searcher = FakeSearcher([place("הרצל 5, חולון", 32.02), place("הרצל 7, תל אביב - יפו", 32.063)])
     result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
-    assert (result.label, result.latitude) == ("הרצל 5", 32.02)
+    assert (result.label, result.latitude) == ("הרצל 7", 32.063)
+
+
+async def test_prefix_on_a_short_city_word_keeps_confidence():
+    candidates = fixture_candidates("רוטשילד 10 תל אביב")
+    result = await resolve_destination("רוטשילד 10 בתל אביב", FakeSearcher(candidates), config())
+    assert (result.latitude, result.confidence) == (candidates[2].lat, "high")
+
+
+@pytest.mark.parametrize("query", ["ברק", "בברק", "הברק", "וברק", "שברק", "מברק", "לברק"])
+async def test_word_matches_as_said_or_without_its_prefix(query):
+    result = await resolve_destination(query, FakeSearcher([place("ברק, חולון", 32.02)]), config(0))
+    assert (result.label, result.confidence) == ("ברק", "high")
 
 
 async def test_partly_matching_street_name_is_low_confidence():
