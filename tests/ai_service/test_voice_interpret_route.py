@@ -167,3 +167,40 @@ async def test_validation_does_not_rewrite_the_destination_text(
     r = await client.post("/v1/voice/interpret", json={"transcript": "חניה ברחוב ירושלים"})
     assert r.status_code == 200
     assert r.json()["destination_text"] == "רחוב ירושלים"
+
+
+def test_prompt_treats_driving_to_a_place_as_a_parking_search() -> None:
+    for context in (InterpretContext(), InterpretContext(has_results=True, result_count=5)):
+        prompt = build_system_prompt(context)
+        assert "I'm driving/going/on my way to X" in prompt
+        assert "take me to X" in prompt and "let's go to X" in prompt
+        assert "mean search_parking near X, even when results are on screen" in prompt
+        assert "navigate is only for a result already on screen" in prompt
+        # The earlier rules stay.
+        assert "Never output booking, payment, cancellation or appeal intents" in prompt
+        assert "destination_text must contain the place exactly as the user said it" in prompt
+
+
+async def test_a_driving_phrase_destination_passes_through_unchanged(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    model.reply = json.dumps(
+        {"intent": "search_parking", "confidence": "high", "destination_text": "כיכר דיזנגוף"}
+    )
+    r = await client.post(
+        "/v1/voice/interpret",
+        json={"transcript": "אני נוסע לכיכר דיזנגוף", "has_results": True, "result_count": 5},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["intent"], body["destination_text"]) == ("search_parking", "כיכר דיזנגוף")
+    assert body["needs_confirmation"] is False and model.calls == 1
+
+
+async def test_a_driving_phrase_does_not_unblock_a_booking(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    r = await client.post(
+        "/v1/voice/interpret", json={"transcript": "אני נוסע לשרונה תזמין לי חניה"}
+    )
+    assert r.json()["reason"] == "blocked_action" and model.calls == 0

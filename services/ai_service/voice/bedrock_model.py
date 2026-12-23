@@ -32,6 +32,9 @@ def build_system_prompt(context: InterpretContext) -> str:
         "private, ev, accessible), follow_up (cheaper | closer | next | previous | select_first | "
         "repeat). Omit keys you do not know; use low confidence when unsure. "
         "Resolve follow-ups like 'the next one' only if results are on screen. "
+        "I'm driving/going/on my way to X, take me to X, let's go to X (אני נוסע ל, אני בדרך ל, "
+        "קח אותי ל, בוא ניסע ל) mean search_parking near X, even when results are on screen. "
+        "navigate is only for a result already on screen, when no new place is named. "
         "destination_text must contain the place exactly as the user said it, in the same words. "
         'Keep type words like "רחוב", "שדרות", "כיכר", "דרך", "street" when the user said them. '
         "Keep the house number and the city when the user said them. "
