@@ -1,4 +1,5 @@
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -67,3 +68,37 @@ async def test_client_error_raises_place_search_error_without_query():
     with pytest.raises(PlaceSearchError) as exc:
         await searcher.search("secret-q", 32.0, 34.0)
     assert "secret-q" not in str(exc.value)
+
+
+async def test_client_is_built_outside_the_event_loop_for_every_search():
+    # Per search, so refreshed credentials are used; in a thread, because it takes a while.
+    built_in: list[int] = []
+
+    def factory():
+        built_in.append(threading.get_ident())
+        return FakeClient()
+
+    searcher = AmazonPlaceSearcher("us-east-1", client_factory=factory)
+    await searcher.search("x", 32.0, 34.0)
+    await searcher.search("x", 32.0, 34.0)
+    assert len(built_in) == 2
+    assert threading.get_ident() not in built_in
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"Title": "secret-q", "Position": ["secret-q", 32.0]},
+        {"Title": "secret-q", "Position": [None, None]},
+        {"Title": "secret-q", "Position": [float("nan"), 32.0]},
+        {"Title": "secret-q", "Position": 5},
+        {"Title": "secret-q", "Position": [34.7, 32.0], "Address": "secret-q"},
+        "secret-q",
+    ],
+)
+async def test_malformed_answer_raises_place_search_error_without_its_content(item):
+    searcher = AmazonPlaceSearcher("us-east-1", client_factory=lambda: FakeClient(items=[item]))
+    with pytest.raises(PlaceSearchError) as exc:
+        await searcher.search("secret-q", 32.0, 34.0)
+    assert "secret-q" not in str(exc.value)
+    assert exc.value.__suppress_context__

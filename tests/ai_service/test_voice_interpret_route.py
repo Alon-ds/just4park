@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -204,3 +205,10 @@ async def test_a_driving_phrase_does_not_unblock_a_booking(
         "/v1/voice/interpret", json={"transcript": "אני נוסע לשרונה תזמין לי חניה"}
     )
     assert r.json()["reason"] == "blocked_action" and model.calls == 0
+
+
+def test_prompt_tells_the_model_the_time_in_israel() -> None:
+    # "Tomorrow at eight" has no date without it.
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=UTC)
+    prompt = build_system_prompt(InterpretContext(), now)
+    assert "Wednesday 2026-12-23T23:30+02:00" in prompt
