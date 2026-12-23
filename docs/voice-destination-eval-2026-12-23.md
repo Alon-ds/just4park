@@ -82,7 +82,7 @@ The two open decisions were ruled on by the controller, along with a third point
 
 The gold set now has 63 items, 51 of them in-area. The three new ones must not come from the landmark list (`not_source`). Their exact locations are not known, so the expected point is the landmark on the same street with a 500 m tolerance. If one misses only on distance, check the point first.
 
-No gold item was edited after run 3. Real data now shows that the Gordon 12 point is sound: the address, "י. ל. גורדון 12, תל אביב - יפו" (32.08242, 34.76967), is 210 m from it, inside the 500 m tolerance.
+No gold item was edited after run 4 or run 5. Real data now shows that the Gordon 12 point is sound: the address, "י. ל. גורדון 12, תל אביב - יפו" (32.08242, 34.76967), is 210 m from it, inside the 500 m tolerance.
 
 ## Run 4: the two misses
 
