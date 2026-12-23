@@ -7,6 +7,7 @@ import pytest
 from services.ai_service.voice.interpret import (
     InterpretContext,
     VoiceInterpretation,
+    contains_blocked_action,
     interpret_transcript,
 )
 
@@ -206,3 +207,94 @@ async def test_empty_transcript_is_unsupported_without_model_call() -> None:
 def test_search_without_destination_needs_confirmation() -> None:
     parsed = VoiceInterpretation.model_validate({"intent": "search_parking", "confidence": "high"})
     assert parsed.needs_confirmation is True
+
+
+BLOCKED_HEBREW_FORMS = [
+    "תערער על הדוח",
+    "תערערי על הדוח",
+    "ערער על הדוח",
+    "ערערי על הדוח",
+    "אני רוצה לערער על הדוח",
+    "אני אערער על הדוח",
+    "נערער על הדוח",
+    "ערערתי על הדוח",
+    "הגש ערעור על הדוח",
+    "תזמין לי חניה",
+    "תזמיני לי חניה",
+    "הזמן חניה ליד הבימה",
+    "הזמיני חניה ליד הבימה",
+    "הזמנתי חניה",
+    "אני רוצה להזמין חניה",
+    "אזמין חניה ליד הבימה",
+    "נזמין חניה",
+    "הוא יזמין חניה",
+    "הזמנה של חניה בשרונה",
+    "תבטל את החניה",
+    "תבטלי את החניה",
+    "בטל את ההזמנה",
+    "בטלי את ההזמנה",
+    "אבטל את החניה",
+    "נבטל את החניה",
+    "רוצה לבטל חניה",
+    "ביטול של החניה",
+    "ביטלתי את החניה",
+    "תשלם על החניה",
+    "תשלמי על החניה",
+    "שלם על החניה",
+    "שלמי על החניה",
+    "נשלם על החניה",
+    "אשלם על החניה",
+    "לשלם על החניה",
+    "שילמתי על החניה",
+    "תשלום עבור החניה",
+    "אני רוצה החזר כספי",
+    "תן לי החזר",
+    "אני רוצה זיכוי",
+    "תמחק את החשבון",
+    "תמחקי את החשבון",
+    "מחק את החשבון",
+    "מחקי את החשבון",
+    "אמחק את החשבון",
+    "נמחק את החשבון",
+    "למחוק את החשבון",
+    "מחיקה של החשבון",
+    "חניה ותשלם על זה",
+    "חניה ולבטל",
+]
+
+INNOCENT_PARKING = [
+    "חניה ליד התחנה המרכזית",
+    "תמצא לי חניה בתל אביב",
+    "חניה ברחוב בן יהודה",
+    "חניה ליד תחנת הרכבת",
+    "חניה בשרונה לשעתיים",
+    "חניה זולה ליד הבימה",
+    "חניה ליד תיאטרון הבימה",
+    "תחפש חניה פרטית ליד עזריאלי",
+    "חניה ברחוב המלך ג'ורג'",
+    "Parking near Dizengoff Square",
+    "תראה לי חניה ליד כיכר דיזנגוף",
+    "תתחיל חיפוש חניה בתל השומר",
+    "חניה ליד תחנת אוטובוס",
+    "אני מחפש חניה ברחוב ירושלים",
+    "נחפש חניה ליד הנמל",
+    "יש חניה פנויה בנחלת בנימין",
+    "אחפש חניה ליד תל אביב",
+    "חניה מקורה ליד תערוכת הספרים",
+    "תנווט לחניה הקרובה",
+]
+
+
+@pytest.mark.parametrize("transcript", BLOCKED_HEBREW_FORMS)
+async def test_hebrew_action_forms_are_blocked_before_the_model(transcript: str) -> None:
+    assert contains_blocked_action(transcript)
+    model = FakeModel(_reply(destination_text="x"))
+    result = await interpret_transcript(transcript, InterpretContext(), model)
+    assert result.intent == "unsupported"
+    assert result.reason == "blocked_action"
+    assert model.calls == 0
+
+
+@pytest.mark.parametrize("transcript", INNOCENT_PARKING)
+def test_innocent_parking_sentences_are_not_blocked(transcript: str) -> None:
+    assert not contains_blocked_action(transcript)

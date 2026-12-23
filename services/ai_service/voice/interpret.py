@@ -51,6 +51,46 @@ _BLOCKED_STEMS = frozenset(
         "זיכוי",
         "מחק",
         "תמחק",
+        "הזמנתי",
+        "הזמנת",
+        "הזמינו",
+        "הזמיני",
+        "יזמין",
+        "נזמין",
+        "זמנתי",
+        "בטלי",
+        "בטלתי",
+        "יבטל",
+        "נבטל",
+        "אבטל",
+        "ביטלתי",
+        "בוטל",
+        "שלמי",
+        "שילם",
+        "שילמתי",
+        "שילמת",
+        "נשלם",
+        "אשלם",
+        "ישלם",
+        "ערערי",
+        "ערערתי",
+        "תערער",
+        "תערערי",
+        "אערער",
+        "נערער",
+        "יערער",
+        "מחקי",
+        "מחקתי",
+        "תמחקי",
+        "אמחק",
+        "נמחק",
+        "ימחק",
+        "מחיקה",
+        "מחוק",
+        "החזרים",
+        "החזרתי",
+        "זיכויים",
+        "ערעורי",
         "book",
         "booking",
         "reserve",
@@ -68,6 +108,9 @@ _BLOCKED_STEMS = frozenset(
     }
 )
 _HEBREW_PREFIXES = "ולהבשכמ"
+# Future-tense prefixes (you/he/we/I). Stripped only when the rest is itself a blocked stem,
+# so ordinary words such as תחנה, תל, תמצא, תחפש stay allowed.
+_FUTURE_PREFIXES = "תינא"
 
 
 def normalize(text: str) -> str:
@@ -78,11 +121,23 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def _is_blocked_stem_with_prefix(token: str) -> bool:
+    if token in _BLOCKED_STEMS:
+        return True
+    return len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS
+
+
 def contains_blocked_action(transcript: str) -> bool:
     for token in normalize(transcript).split():
         if token in _BLOCKED_STEMS:
             return True
         if len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS:
+            return True
+        if (
+            len(token) > 3
+            and token[0] in _FUTURE_PREFIXES
+            and _is_blocked_stem_with_prefix(token[1:])
+        ):
             return True
     return False
 

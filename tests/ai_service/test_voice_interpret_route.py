@@ -144,3 +144,26 @@ def test_interpret_model_is_independent_of_bedrock_model(monkeypatch) -> None:
     model = voice_route.get_language_model()
     assert model._model_id == voice_route.settings.VOICE_INTERPRET_MODEL
     assert "sonnet" not in model._model_id
+
+
+DESTINATION_RULES = [
+    "destination_text must contain the place exactly as the user said it, in the same words",
+    'keep type words like "רחוב", "שדרות", "כיכר", "דרך", "street" when the user said them',
+    "keep the house number and the city when the user said them",
+    "never add a city, street word or number the user did not say",
+    'remove only filler such as "חניה ליד", "תמצא לי", "בבקשה"',
+]
+
+
+@pytest.mark.parametrize("rule", DESTINATION_RULES)
+def test_prompt_pins_destination_text_rules(rule: str) -> None:
+    assert rule.lower() in build_system_prompt(InterpretContext()).lower()
+
+
+async def test_validation_does_not_rewrite_the_destination_text(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    model.reply = json.dumps({"intent": "search_parking", "destination_text": "רחוב ירושלים"})
+    r = await client.post("/v1/voice/interpret", json={"transcript": "חניה ברחוב ירושלים"})
+    assert r.status_code == 200
+    assert r.json()["destination_text"] == "רחוב ירושלים"

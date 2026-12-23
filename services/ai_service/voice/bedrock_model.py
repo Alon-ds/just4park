@@ -31,7 +31,12 @@ def build_system_prompt(context: InterpretContext) -> str:
         "duration_minutes (5-1440), max_price_per_hour (number), filters (list of: covered, "
         "private, ev, accessible), follow_up (cheaper | closer | next | previous | select_first | "
         "repeat). Omit keys you do not know; use low confidence when unsure. "
-        "Resolve follow-ups like 'the next one' only if results are on screen. " + screen
+        "Resolve follow-ups like 'the next one' only if results are on screen. "
+        "destination_text must contain the place exactly as the user said it, in the same words. "
+        'Keep type words like "רחוב", "שדרות", "כיכר", "דרך", "street" when the user said them. '
+        "Keep the house number and the city when the user said them. "
+        "Never add a city, street word or number the user did not say. "
+        'Remove only filler such as "חניה ליד", "תמצא לי", "בבקשה". ' + screen
     )
 
 
