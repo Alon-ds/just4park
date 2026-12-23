@@ -311,6 +311,18 @@ describe("AddressInput autoResolve", () => {
     expect(screen.getByText(voiceHe.outOfArea)).toBeInTheDocument();
   });
 
+  it("offers but never applies a place whose name is only part of the text", async () => {
+    render(<Harness />);
+    fireEvent.focus(input());
+    type("עזריאלי חולון");
+    await pause();
+    expect(screen.getByRole("option")).toHaveTextContent("מרכז עזריאלי");
+    await enter();
+    expect(resolveSpy).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal));
+    expect(onChange).toHaveBeenLastCalledWith("עזריאלי חולון", null);
+    expect(change()).not.toBeInTheDocument();
+  });
+
   it("never sends a blocked request or very short text to the resolver", async () => {
     render(<Harness />);
     type("בטל חניה ליד בוגרשוב");

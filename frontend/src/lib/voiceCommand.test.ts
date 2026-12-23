@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLACES } from "./places";
-import { normalizeTranscript, parseVoiceCommand, resolveTypedDestination, typedDestinationText } from "./voiceCommand";
+import { normalizeTranscript, parseVoiceCommand, relatedPlaces, resolveTypedDestination, typedDestinationText } from "./voiceCommand";
 
 const sarona = PLACES.find((p) => p.id === "sarona")!;
 
@@ -145,6 +145,23 @@ describe("resolveTypedDestination", () => {
     expect(resolveTypedDestination(text)).toBeNull();
   });
 
+  it.each([
+    "עזריאלי חולון", "קניון עזריאלי חיפה", "שרונה נתניה", "גורדון גבעתיים", "רחוב גורדון", "ברחוב גורדון",
+    "התחנה המרכזית", "חניה ליד עזריאלי חולון", "רמת גן ליד עזריאלי", "שדרות רוטשילד", "בשדרות רוטשילד",
+    "רחוב דיזנגוף", "כיכר דיזנגוף סנטר", "Azrieli Holon", "Gordon street",
+  ])("does not replace %s with a curated place that is only part of it", (text) => {
+    expect(resolveTypedDestination(text)).toBeNull();
+  });
+
+  it.each([
+    ["Menachem Begin Park", "menachem-begin-park"],
+    ["שדרות רוטשילד 1", "rothschild-1"],
+    ["חניה בבקשה ליד שרונה", "sarona"],
+    ["לשרונה", "sarona"],
+  ])("still takes the full name %s", (text, id) => {
+    expect(resolveTypedDestination(text)).toMatchObject({ place: { id }, confidence: "high" });
+  });
+
   it("never resolves booking, payment, cancellation or appeal requests", () => {
     for (const verb of ["הזמן", "בטל", "שלם על", "ערער על"]) {
       expect(resolveTypedDestination(`${verb} חניה ליד שרונה`), verb).toBeNull();
@@ -160,5 +177,14 @@ describe("typedDestinationText", () => {
 
   it("returns nothing for a blocked request", () => {
     expect(typedDestinationText("בטל חניה ליד שרונה")).toBe("");
+  });
+});
+
+describe("relatedPlaces", () => {
+  it("offers the curated place for a click when extra words prevent applying it", () => {
+    expect(relatedPlaces("כיכר דיזנגוף תל אביב").map((p) => p.id)).toEqual(["dizengoff"]);
+    expect(relatedPlaces("קניון עזריאלי").map((p) => p.id)).toEqual(["azrieli"]);
+    expect(relatedPlaces("הר הצופים")).toEqual([]);
+    expect(relatedPlaces("בטל חניה ליד שרונה")).toEqual([]);
   });
 });

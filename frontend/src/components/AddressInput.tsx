@@ -3,7 +3,7 @@ import { voiceApi } from "../api/services";
 import { he } from "../i18n/he";
 import { filterPlaces } from "../lib/places";
 import { voiceHe } from "../lib/voice";
-import { resolveTypedDestination, typedDestinationText } from "../lib/voiceCommand";
+import { relatedPlaces, resolveTypedDestination, typedDestinationText } from "../lib/voiceCommand";
 
 type Coords = { lat: number; lon: number };
 
@@ -85,6 +85,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   if (autoResolve && open && !chosen && suggestions.length === 0) {
     const destination = typedDestinationText(text);
     if (destination) suggestions = filterPlaces(destination);
+    if (suggestions.length === 0) suggestions = relatedPlaces(text);
   }
   const expanded = suggestions.length > 0;
 
