@@ -8,6 +8,10 @@ const DEV_API_BASE_URL = "http://10.100.102.14:8081";
 const DEV_LOGIN_EMAIL = "driver01@just4park.test";
 
 export function buildExtra(env: Record<string, string | undefined>): Record<string, string> {
+  const releaseBuild = env.NODE_ENV === "production" || !!env.EAS_BUILD;
+  if (!env.APP_ENV && releaseBuild) {
+    throw new Error("APP_ENV is required for a release build (development | preview | production); refusing to embed the development URL");
+  }
   const profile = env.APP_ENV || "development";
   if (profile === "development") {
     return { apiBaseUrl: env.API_BASE_URL || DEV_API_BASE_URL, devLoginEmail: DEV_LOGIN_EMAIL };
