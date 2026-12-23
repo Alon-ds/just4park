@@ -367,11 +367,9 @@ async def test_stripped_prefix_is_compared_literally():
     [
         ("ברק", "רק, חולון", "ברק, חולון"),
         ("הרצל ברק", "הרצל, רק", "הרצל, ברק"),
-        # The place name still decides before the city does.
-        ("ברק חולון", "רק, חולון", "ברק, רמת גן"),
     ],
 )
-async def test_word_as_said_outranks_its_stripped_form(query, stripped, as_said):
+async def test_word_as_said_breaks_a_tie_with_its_stripped_form(query, stripped, as_said):
     searcher = FakeSearcher([place(stripped, 32.02), place(as_said, 32.06)])
     result = await resolve_destination(query, searcher, config(0))
     assert (result.status, result.latitude) == ("resolved", 32.06)
@@ -388,3 +386,23 @@ async def test_house_number_outside_the_place_name_does_not_count():
     searcher = FakeSearcher([place("הרצל, כניסה 5, תל אביב - יפו", 32.063)])
     result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
     assert result.confidence == "medium"
+
+
+async def test_street_with_a_prefix_beats_the_bare_city():
+    searcher = FakeSearcher(
+        [place("חולון, ישראל", 32.02, place_type="Locality"), place("הרצל, חולון, ישראל", 32.03)]
+    )
+    result = await resolve_destination("בהרצל חולון", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("הרצל", 32.03, "high")
+
+
+async def test_in_area_outranks_a_word_as_said():
+    searcher = FakeSearcher([place("ברק, אילת", 29.5577, 34.9519), place("רק, חולון", 32.02)])
+    result = await resolve_destination("ברק", searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 32.02)
+
+
+async def test_long_word_matches_with_both_a_prefix_and_a_spelling_variant():
+    searcher = FakeSearcher([place("דיזנגוף 50, תל אביב - יפו", 32.0761)])
+    result = await resolve_destination("בדיזינגוף 50", searcher, config(0))
+    assert (result.label, result.confidence) == ("דיזנגוף 50", "high")

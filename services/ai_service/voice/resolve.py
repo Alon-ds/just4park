@@ -7,8 +7,9 @@ here prints or stores it.
 """
 
 import re
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -25,6 +26,7 @@ Confidence = Literal["high", "medium", "low"]
 
 MIN_WORD_LEN = 2
 MIN_DISTINCTIVE_LEN = 3
+MIN_FUZZY_STRIPPED_LEN = 4
 SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
@@ -38,7 +40,6 @@ _GENERIC = frozenset(
         *("street", "st", "square", "road", "avenue", "boulevard"),
     )
 )
-_GENERIC_SKELETONS = frozenset(skeleton(word) for word in _GENERIC)
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -68,26 +69,20 @@ class ResolveConfig:
     service_radius_m: int
 
 
-class _Overlap(NamedTuple):
-    """How many query words a text contains. Compares in field order: as said wins."""
-
-    as_said: int
-    stripped: int  # only without the attached prefix letter
-
-
 @dataclass(frozen=True)
 class _Ranked:
     place: PlaceCandidate
     label: str
-    primary: _Overlap  # with the place name (before the first comma)
-    secondary: _Overlap  # with the rest of the address (the city)
+    primary: int  # query words found in the place name (before the first comma)
+    secondary: int  # query words found in the rest of the address (the city)
     number_match: int  # house numbers in the name; a tie-break, never evidence on its own
     in_area: bool
+    as_said: int  # matches that did not need a prefix letter removed; the last tie-break
     complete: bool  # every distinctive query word appears somewhere in the address
     has_numbers: bool  # every spoken house number is in the name
 
     @property
-    def score(self) -> tuple[_Overlap, _Overlap, int]:
+    def score(self) -> tuple[int, int, int]:
         return self.primary, self.secondary, self.number_match
 
     @property
@@ -96,7 +91,7 @@ class _Ranked:
 
     @property
     def confidence(self) -> Confidence:
-        if not any(self.primary) or not self.complete:
+        if self.primary == 0 or not self.complete:
             return "low"
         precise = self.place.place_type in PRECISE_PLACE_TYPES and self.has_numbers
         return "high" if precise else "medium"
@@ -115,9 +110,25 @@ def _label_with_city(address: str) -> str:
 class _Word:
     """A query word as said, and without its first letter when that may be a prefix."""
 
-    as_said: str  # skeleton: spelling variants meet
-    stripped: str | None  # literal: a guess, so it must not also blur the spelling
-    distinctive: bool
+    as_said: str
+    stripped: str | None
+
+    @property
+    def distinctive(self) -> bool:
+        return len(self.as_said) >= MIN_DISTINCTIVE_LEN
+
+    def is_as_said_in(self, tokens: AbstractSet[str]) -> bool:
+        return skeleton(self.as_said) in {skeleton(token) for token in tokens}
+
+    def is_in(self, tokens: AbstractSet[str]) -> bool:
+        if self.is_as_said_in(tokens):
+            return True
+        if self.stripped is None:
+            return False
+        # A short remainder is compared literally: by skeleton "בגין" would become "גן".
+        if len(self.stripped) < MIN_FUZZY_STRIPPED_LEN:
+            return self.stripped in tokens
+        return skeleton(self.stripped) in {skeleton(token) for token in tokens}
 
 
 def _query_words(text: str) -> list[_Word]:
@@ -127,8 +138,9 @@ def _query_words(text: str) -> list[_Word]:
             continue
         has_prefix = token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN
         stripped = token[1:] if has_prefix else None
-        if skeleton(token) not in _GENERIC_SKELETONS and stripped not in _GENERIC:
-            words.append(_Word(skeleton(token), stripped, len(token) >= MIN_DISTINCTIVE_LEN))
+        word = _Word(token, stripped)
+        if not word.is_in(_GENERIC):
+            words.append(word)
     return list(dict.fromkeys(words))
 
 
@@ -136,17 +148,10 @@ def _numbers(text: str) -> set[str]:
     return {token for token in normalize_text(text).split() if token.isdigit()}
 
 
-def _find(words: list[_Word], text: str) -> tuple[_Overlap, set[_Word]]:
-    """The overlap of the words with the text, and which words were found."""
-    tokens = set(normalize_text(text).split())
-    skeletons = {skeleton(token) for token in tokens}
-    as_said = {word for word in words if word.as_said in skeletons}
-    stripped = {word for word in words if word.stripped in tokens} - as_said
-    return _Overlap(len(as_said), len(stripped)), as_said | stripped
-
-
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
-    """Best place name first, then city, house number and in-area; ties keep the search order.
+    """Best place name first, then city, house number, in-area and words matched as said.
+
+    Remaining ties keep the search order.
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
@@ -157,23 +162,26 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
         name, _, rest = place.label.partition(",")
         if not name.strip():
             continue
-        primary, in_name = _find(words, name)
-        secondary, in_rest = _find(words, rest)
+        name_tokens, rest_tokens = (set(normalize_text(part).split()) for part in (name, rest))
+        in_name = {word for word in words if word.is_in(name_tokens)}
+        in_rest = {word for word in words if word.is_in(rest_tokens)}
+        as_said = [w for w in words for part in (name_tokens, rest_tokens) if w.is_as_said_in(part)]
         name_numbers = _numbers(name)
         from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
         ranked.append(
             _Ranked(
                 place=place,
                 label=name.strip(),
-                primary=primary,
-                secondary=secondary,
+                primary=len(in_name),
+                secondary=len(in_rest),
                 number_match=len(numbers & name_numbers),
                 in_area=from_center <= config.service_radius_m,
+                as_said=len(as_said),
                 complete=distinctive <= in_name | in_rest,
                 has_numbers=numbers <= name_numbers,
             )
         )
-    return sorted(ranked, key=lambda r: (*r.score, r.in_area), reverse=True)
+    return sorted(ranked, key=lambda r: (*r.score, r.in_area, r.as_said), reverse=True)
 
 
 def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedCandidate]:
@@ -183,7 +191,8 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     """
 
     def is_rival(other: _Ranked) -> bool:
-        return other.score == best.score and other.label_key == best.label_key
+        same_score = (other.score, other.as_said) == (best.score, best.as_said)
+        return same_score and other.label_key == best.label_key
 
     def is_apart(a: _Ranked, b: _Ranked) -> bool:
         return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
@@ -193,7 +202,7 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     for other in others:
         by_address.setdefault(other.place.label, other)
     others = list(by_address.values())[1:]
-    if not any(best.primary) or not others:
+    if best.primary == 0 or not others:
         return []
     if not is_rival(others[0]) or not is_apart(best, others[0]):
         return []
