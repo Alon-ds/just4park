@@ -1102,6 +1102,69 @@ describe("SearchPage one-tap voice trip", () => {
       expect(searchListings).toHaveBeenCalledOnce();
     });
 
+    describe("when the question about it stayed open", () => {
+      // 16:15 today, confirmed at 16:20.
+      beforeEach(() => {
+        transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה נגישה ליד כיכר דיזנגוף בארבע ורבע", language: "he-IL" });
+        interpretSpy.mockResolvedValue({ ...heard, filters: ["accessible"], start_at: "2026-12-02T16:15:00+02:00" });
+        drivingEta.mockResolvedValue({ departure_at: "2026-12-02T14:20:00Z", arrival_at: "2026-12-02T14:32:00Z", duration_seconds: 720 });
+      });
+
+      async function confirmAt(time: string) {
+        const user = userEvent.setup();
+        renderSearchPage();
+        // An hour entered by hand earlier must not come back in place of the spoken one.
+        fireEvent.change(await screen.findByLabelText(he.arrivalTime.arrival), { target: { value: "19:00" } });
+        await user.click(screen.getByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date(time));
+        await user.click(confirm);
+        await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+      }
+
+      it("searches for now and says so when the time has passed", async () => {
+        await confirmAt("2026-12-02T14:20:00Z");
+        expect(await screen.findByText("השעה שביקשת כבר עברה, מחפש לעכשיו")).toBeInTheDocument();
+        expect(searchV2Spy.mock.calls[0][0].arrival_at).toBeUndefined();
+        expect(drivingEta.mock.calls[0][2]).toBeUndefined();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:32:00.000Z", end_at: "2026-12-02T16:32:00.000Z" });
+        expect(screen.queryByText(voiceHe.arrivalAt("16:15", false))).not.toBeInTheDocument();
+      });
+
+      it("uses now as the arrival when there is no route either", async () => {
+        drivingEta.mockRejectedValue(new Error("down"));
+        const user = userEvent.setup();
+        renderSearchPage();
+        await user.click(await screen.findByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date("2026-12-02T14:20:00Z"));
+        await user.click(confirm);
+        await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+        expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ departure_at: undefined, arrival_at: undefined });
+        expect(screen.getByLabelText(he.arrivalTime.arrival)).not.toHaveValue("16:15");
+      });
+
+      it("keeps a time that is still ahead", async () => {
+        await confirmAt("2026-12-02T14:14:00Z");
+        expect(await screen.findByText(voiceHe.arrivalAt("16:15", false))).toBeInTheDocument();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:15:00.000Z" });
+      });
+
+      it("leaves now even when a later departure was set by hand", async () => {
+        const user = userEvent.setup();
+        renderSearchPage();
+        fireEvent.change(await screen.findByLabelText(he.arrivalTime.departure), { target: { value: "18:00" } });
+        await user.click(screen.getByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date("2026-12-02T14:20:00Z"));
+        await user.click(confirm);
+        await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+        expect(drivingEta).toHaveBeenCalledOnce();
+        expect(drivingEta.mock.calls[0][2]).toBeUndefined();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:32:00.000Z" });
+      });
+    });
+
     it("does not keep that time for the next trip, also without a position", async () => {
       const user = await speakTrip();
       await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());

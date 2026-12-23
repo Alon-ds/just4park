@@ -676,21 +676,25 @@ export function SearchPage() {
     if (mapPinTarget === "destination") cancelMapSelection();
     setVoiceBudget(prefs?.maxPricePerHour ?? null);
 
+    const now = toLocalInput(new Date());
+    // The question about it may have stayed open until the time was over.
+    const hasPassed = prefs?.arrivalAt !== undefined && prefs.arrivalAt < now;
+    const spokenAt = hasPassed ? undefined : prefs?.arrivalAt;
+
     const latest = latestFormRef.current;
     const wasSpoken = latest.arrivalIsManual && latest.arrivalAt === spokenArrivalRef.current;
-    const current = resetAutoArrival(wasSpoken ? { ...latest, arrivalIsManual: false } : latest);
-    spokenArrivalRef.current = prefs?.arrivalAt ?? null;
+    const current = resetAutoArrival(wasSpoken || hasPassed ? { ...latest, arrivalIsManual: false } : latest);
+    spokenArrivalRef.current = spokenAt ?? null;
     const minutes = prefs?.durationMinutes
       ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
       : current.durationMinutes;
-    const now = toLocalInput(new Date());
     // The hours on screen must mean the spoken time, so a later departure set by hand gives way to it.
-    const leavesNow = departNow
-      || (prefs?.arrivalAt !== undefined && arrivalFromTime(toTimeValue(prefs.arrivalAt), current.departureAt) !== prefs.arrivalAt);
+    const leavesNow = departNow || hasPassed
+      || (spokenAt !== undefined && arrivalFromTime(toTimeValue(spokenAt), current.departureAt) !== spokenAt);
     if (leavesNow && !departNow) setDepartNow(true);
     const departureAt = leavesNow ? now : current.departureAt;
-    const arrivalAt = prefs?.arrivalAt ?? (current.arrivalIsManual ? current.arrivalAt : departureAt);
-    const exitTimeFixed = current.exitTimeFixed && (!prefs?.arrivalAt || current.exitAt > arrivalAt);
+    const arrivalAt = spokenAt ?? (current.arrivalIsManual ? current.arrivalAt : departureAt);
+    const exitTimeFixed = current.exitTimeFixed && (!(spokenAt || hasPassed) || current.exitAt > arrivalAt);
     const trip: SearchFormState = {
       ...current,
       destinationLabel: place.name,
@@ -698,7 +702,7 @@ export function SearchPage() {
       destinationLon: place.lon,
       departureAt,
       arrivalAt,
-      arrivalIsManual: current.arrivalIsManual || prefs?.arrivalAt !== undefined,
+      arrivalIsManual: current.arrivalIsManual || spokenAt !== undefined,
       durationMinutes: minutes,
       exitTimeFixed,
       exitAt: exitTimeFixed ? current.exitAt : computeExitAt(arrivalAt, minutes),
@@ -706,7 +710,8 @@ export function SearchPage() {
     };
     setForm(trip);
     const notes = place.note ? [place.note] : [];
-    if (prefs?.arrivalAt) notes.push(voiceHe.arrivalAt(toTimeValue(prefs.arrivalAt), isNextDay(prefs.arrivalAt, now)));
+    if (spokenAt) notes.push(voiceHe.arrivalAt(toTimeValue(spokenAt), isNextDay(spokenAt, now)));
+    if (hasPassed) notes.push(voiceHe.arrivalPassed);
     setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
 
     try {
@@ -725,7 +730,9 @@ export function SearchPage() {
 
       const target = { lat: place.lat, lon: place.lon };
       // A spoken arrival is the driver's decision, so the calculated one is not needed.
-      const route = from && !prefs?.arrivalAt ? await fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture) : null;
+      const route = from && !spokenAt
+        ? await fetchEta({ lat: from.lat, lon: from.lon }, target, leavesNow ? "now" : routeDeparture)
+        : null;
       if (!isCurrent()) return null;
       const searching = route && from
         ? searchWithRoute(trip, route, from)

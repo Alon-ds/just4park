@@ -78,6 +78,7 @@ export const voiceHe = {
   privateNotChecked: "לא הצלחנו לבדוק חניות פרטיות",
   privateNeedsArrival: "חניות פרטיות לא נבדקו, כי שעת ההגעה לא ידועה",
   arrivalAt: (time: string, tomorrow: boolean) => `הגעה ${tomorrow ? "מחר " : ""}בשעה ${time}`,
+  arrivalPassed: "השעה שביקשת כבר עברה, מחפש לעכשיו",
   timeIgnored: "אי אפשר לחפש לזמן שביקשת, והחיפוש לא יתחשב בו",
   filterIgnored: {
     accessible: "הסינון לחניה נגישה עדיין לא נתמך",
