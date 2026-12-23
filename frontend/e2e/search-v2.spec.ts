@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { he } from "../src/i18n/he";
 
 const lot = {
@@ -96,6 +96,11 @@ const forecastResponse = () => ({
   ],
 });
 
+/** Secondary actions live behind "more details" on each card. */
+async function openDetails(card: Locator) {
+  await card.getByText(he.lot.moreDetails).click();
+}
+
 test("Search V2 Hebrew autocomplete and stale-response protection", async ({ page }) => {
   let release!: () => void;
   const delayed = new Promise<void>((resolve) => { release = resolve; });
@@ -190,6 +195,8 @@ test("renders Search V2 status-shaped occupancy and incomplete optional fields s
   await expect(card.nth(0)).toContainText(he.lot.freeCost);
   await expect(card.nth(1)).toContainText("כמעט מלא");
   await expect(page.locator(".maplibre-parking-pin, .leaflet-marker-icon, .maplibre-price-marker")).toHaveCount(2);
+  await openDetails(card.nth(0));
+  await openDetails(card.nth(1));
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   await page.getByRole("button", { name: he.lot.addToCompare }).nth(0).click();
   const compare = page.locator(".compare-panel");
@@ -260,6 +267,7 @@ test("walking route action renders the provider geometry on the map", async ({ p
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toContainText("640");
   await expect(card).toContainText(he.lot.walkingDistance);
+  await openDetails(card);
   await card.getByRole("button", { name: he.lot.walkingRoute }).click();
   // MapLibre draws the route in its canvas layer, so the rendered route count is the observable signal.
   await expect(page.locator("[data-map-engine='maplibre']")).toHaveAttribute("data-route-count", "1");
@@ -306,6 +314,7 @@ test("Search V2 keeps current occupancy separate and compares semantic forecast 
   await expect(cards.first().getByRole("link", { name: he.lot.navigateLot })).toHaveAttribute(
     "href", /destination=32\.08,34\.79/,
   );
+  for (const i of [0, 1, 2]) await openDetails(cards.nth(i));
   await cards.nth(1).getByRole("button", { name: he.lot.showOnMap }).click();
   await cards.nth(0).getByRole("button", { name: he.lot.addToCompare }).click();
   await cards.nth(1).getByRole("button", { name: he.lot.addToCompare }).click();

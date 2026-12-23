@@ -1111,16 +1111,15 @@ export function SearchPage() {
           )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
-              <div className="row results-head" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <div className="row results-head">
                 <h2>{he.search.topLotsHeading}</h2>
                 {results.recommendations.length > 1 && (
-                  <div className="row" style={{ gap: ".4rem" }}>
-                    <label className="inline small">
+                  <div className="row results-tools">
+                    <label className="inline">
                       {he.search.sortBy}
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as LotSortKey)}
-                        style={{ minHeight: "36px", fontSize: "var(--text-label)" }}
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
                         <option value="availability">{he.search.sortAvailability}</option>
@@ -1131,7 +1130,7 @@ export function SearchPage() {
                       </select>
                     </label>
                     {results.recommendations.length > 3 && (
-                      <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
+                      <button type="button" className="link" onClick={() => setShowAllLots((v) => !v)}>
                         {showAllLots ? he.search.showTopLots : he.search.showAllLots}
                       </button>
                     )}
@@ -1204,7 +1203,7 @@ export function SearchPage() {
             </section>
           )}
           {results.arrivalUnconfirmed && (
-            <div className="card stack" role="status">
+            <div className="private-notice" role="status">
               <p>{he.search.arrivalUnconfirmed}</p>
               <button
                 type="button"

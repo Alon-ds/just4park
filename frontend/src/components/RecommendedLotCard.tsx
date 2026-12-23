@@ -49,6 +49,21 @@ interface Props {
   onToggleFavorite?: () => void;
 }
 
+/** Shape as well as colour tells the states apart. */
+function StatusIcon({ tier }: { tier: string }) {
+  const mark =
+    tier === "AVAILABLE" ? "m7.5 12.4 3 3 6-6.6"
+    : tier === "LIMITED" ? "M12 7v6M12 16.6v.1"
+    : tier === "FULL" || tier === "CLOSED" ? "M8 12h8"
+    : "M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.6M12 16.7v.1";
+  return (
+    <svg className="lot-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="10.5" />
+      <path d={mark} />
+    </svg>
+  );
+}
+
 function formatDuration(minutes: number | null): string | null {
   if (minutes === null || minutes <= 0) return null;
   return he.lot.minutes(minutes);
@@ -56,11 +71,7 @@ function formatDuration(minutes: number | null): string | null {
 
 export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
-  const prediction = lot.arrival_prediction;
   const forecastStatus = forecastStatusLabel(lot);
-  const arrivalTier = forecastStatus !== he.lot.predictionUnavailable
-    ? prediction?.predicted_status ?? "UNKNOWN"
-    : "UNKNOWN";
   const currentOccupancy = lot.current_occupancy ?? lot.availability;
   const currentStatus = currentOccupancyLabel(
     currentOccupancy.tier,
@@ -80,6 +91,26 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       : null
     : durationMinutes ?? null;
 
+  const forecastTime = formatTime(lot.arrival_prediction?.target_arrival_at ?? lot.parking_arrival_at);
+  const forecastKnown = forecastStatus !== he.lot.predictionUnavailable;
+  const currentKnown = currentStatus !== he.lot.currentStatusUnknown;
+  const isStale = currentOccupancy.source === "live" && currentOccupancy.is_stale;
+  // Nothing is known about availability: one quiet line instead of several "unknown" chips.
+  const availabilityMissing = !currentKnown && !forecastKnown && !isStale;
+
+  const fullPrice = formatParkingPrice(lot);
+  const [shortPrice, provider] = formatParkingPriceShort(lot).split(" · ");
+  const priceKnown = shortPrice !== he.lot.unknownCost;
+  // An estimate is always labelled next to the number itself, never only inside the details.
+  const priceNote = !priceKnown
+    ? null
+    : lot.price.status === "estimated"
+      ? [fullPrice.split(":")[0], provider].filter(Boolean).join(" · ")
+      : actualDurationMinutes && actualDurationMinutes > 0 ? he.lot.priceForStay(actualDurationMinutes) : null;
+
+  const walkKnown = lot.walking.status === "exact" && lot.walking.duration_seconds !== null;
+  const straightLineMeters = Number.isFinite(lot.distance_m) ? Math.round(lot.distance_m / 10) * 10 : null;
+
   return (
     <article
       className={`card lot recommended-lot ${selected ? "selected" : ""}`}
@@ -87,110 +118,136 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       onClick={onSelect}
       style={{ cursor: onSelect ? "pointer" : undefined }}
     >
-      <header className="card-head lot-head">
-        {rank !== undefined && <span className="rank-badge">{rank}</span>}
+      <header className="lot-title">
+        {rank !== undefined && <span className="lot-rank">{rank}</span>}
         <h3>{lot.name}</h3>
-        <span className="lot-price" aria-hidden="true" data-label={formatParkingPriceShort(lot)} />
       </header>
 
-      <div className="avail-rail">
-        <section className="current-occupancy avail-pill" data-testid="current-occupancy" data-tier={currentOccupancy.tier} aria-label={he.lot.currentOccupancy}>
-          <span className="avail-dot" aria-hidden="true" />
-          <strong>{he.lot.currentOccupancy}: {currentStatus}</strong>
-          {currentOccupancy.source === "live" && currentOccupancy.is_stale && (
-            <p className="warning small" role="alert">
-              <strong>&#x26A0; {he.lot.stale}</strong>{" "}
+      <div className="lot-key-facts">
+        <div className={`lot-fact${priceKnown ? "" : " is-unknown"}`}>
+          {shortPrice === fullPrice ? (
+            <strong>{fullPrice}</strong>
+          ) : (
+            <>
+              <strong aria-hidden="true">{shortPrice}</strong>
+              <span className="sr-only">{fullPrice}</span>
+            </>
+          )}
+          {priceNote && <small aria-hidden={lot.price.status === "estimated" || undefined}>{priceNote}</small>}
+        </div>
+        <div className={`lot-fact${walkKnown ? "" : " is-unknown"}`}>
+          {walkKnown ? (
+            <>
+              <strong>{compactMinutes(lot.walking.duration_seconds)}</strong>
+              <small>{he.lot.walk}</small>
+            </>
+          ) : (
+            <>
+              <strong>{he.lot.walkUnknown}</strong>
+              {straightLineMeters !== null && <small>{he.lot.straightLine(straightLineMeters)}</small>}
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="lot-status">
+        <section
+          className={availabilityMissing ? "lot-availability is-missing" : "lot-availability"}
+          data-testid="current-occupancy"
+          data-tier={currentKnown ? currentOccupancy.tier : "UNKNOWN"}
+          aria-label={he.lot.currentOccupancy}
+        >
+          <span className="lot-pill">
+            <StatusIcon tier={currentKnown ? currentOccupancy.tier : "UNKNOWN"} />
+            <span className={availabilityMissing ? "sr-only" : undefined}>
+              <span className="sr-only">{he.lot.currentOccupancy}: </span>{currentStatus}
+            </span>
+            {availabilityMissing && <span>{he.lot.availabilityMissing}</span>}
+          </span>
+          {isStale && (
+            <p className="lot-stale" role="alert">
+              <strong>{he.lot.stale}.</strong>{" "}
               {he.lot.staleDetail(currentOccupancy.freshness_minutes)}
             </p>
           )}
         </section>
-        <span className="avail-arrow" aria-hidden="true">&#x2190;</span>
-        <section className="forecast-primary avail-pill is-arrival" data-tier={arrivalTier} aria-label={he.lot.futureAvailability}>
-          <span className="avail-dot" aria-hidden="true" />
-          <div className="forecast-primary-head">
-            <strong>{he.lot.futureAvailability}</strong>
-            <span dir="ltr">{formatTime(prediction?.target_arrival_at ?? lot.parking_arrival_at)}</span>
-            <span className="forecast-value">{forecastStatus}</span>
-          </div>
-        </section>
-      </div>
-      {currentOccupancy.source !== "live" && <p className="sr-only">{currentStatus}</p>}
-
-      <dl className="facts lot-facts">
-        <dt className="sr-only">{he.lot.totalCost}</dt>
-        <dd className="price sr-only">{formatParkingPrice(lot)}</dd>
-        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14v-5l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg><span className="sr-only">{he.lot.drivingDuration}</span></dt>
-        <dd>{lot.driving.status === "exact" ? compactMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</dd>
-        <dt><svg className="fact-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="m10 21 2-7 3 3v5M8 12l3-4 3 2 3 1"/></svg><span className="sr-only">{he.lot.walkingDuration}</span></dt>
-        <dd>{lot.walking.status === "exact" ? compactMinutes(lot.walking.duration_seconds) : he.lot.routeUnavailable}</dd>
-      </dl>
-
-      <div className="booking-actions lot-actions">
-        <a
-          className="btn lot-navigate"
-          href={navigateUrl(lot.lat, lot.lon)}
-          target="_blank"
-          rel="noreferrer"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {he.lot.navigateLot}
-        </a>
-        {lot.walking.status === "exact" && lot.walking.geometry && lot.walking.geometry.length > 1 && onShowWalkingRoute && (
-          <button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); onShowWalkingRoute(); }}>
-            {he.lot.walkingRoute}
-          </button>
+        {forecastKnown && (
+          <p className="lot-forecast" data-testid="arrival-forecast">
+            {he.lot.expectedAtArrival}{forecastTime !== "—" && <> (<span dir="ltr">{forecastTime}</span>)</>}:{" "}
+            <strong>{forecastStatus}</strong>
+          </p>
         )}
-        {walkingDestination && lot.walking.status === "exact" && (!lot.walking.geometry || lot.walking.geometry.length < 2) && (
-          <a className="btn secondary" href={`https://www.google.com/maps/dir/?api=1&origin=${lot.lat},${lot.lon}&destination=${walkingDestination.lat},${walkingDestination.lon}&travelmode=walking`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-            {he.lot.walkingRoute}
-          </a>
-        )}
-        {onSelect && (
-          <button
-            type="button"
-            className="secondary"
-            onClick={(e) => { e.stopPropagation(); onSelect(); }}
-          >
-            {he.lot.showOnMap}
-          </button>
-        )}
-        {onToggleCompare && (
-          <button
-            type="button"
-            className={comparing ? "secondary" : "link"}
-            disabled={!comparing && compareDisabled}
-            onClick={(e) => { e.stopPropagation(); onToggleCompare(); }}
-          >
-            {comparing ? he.lot.removeFromCompare : he.lot.addToCompare}
-          </button>
-        )}
-        {onToggleFavorite && (
-          <button
-            type="button"
-            className="secondary"
-            disabled={favoriteBusy || favoriteDisabled}
-            aria-pressed={favorite === true}
-            onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
-          >
-            {favoriteBusy ? he.common.loading : favorite ? he.lot.removeFavorite : he.lot.saveFavorite}
-          </button>
-        )}
-        <button
-          type="button"
-          className="link lot-tariffs-toggle"
-          aria-expanded={showTariffs}
-          onClick={(e) => { e.stopPropagation(); setShowTariffs((v) => !v); }}
-        >
-          {he.lot.showTariffs}
-        </button>
       </div>
 
+      <a
+        className="btn lot-navigate"
+        href={navigateUrl(lot.lat, lot.lon)}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={he.lot.navigateLot}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 10.5l7.5 3L13.5 21z" /></svg>
+        {he.lot.navigateShort}
+      </a>
 
-      <details className="parking-details">
-        <summary>פרטי חניה</summary>
+      <details className="lot-more" onClick={(e) => e.stopPropagation()}>
+        <summary>{he.lot.moreDetails}</summary>
+        <div className="lot-more-actions">
+          {lot.walking.status === "exact" && lot.walking.geometry && lot.walking.geometry.length > 1 && onShowWalkingRoute && (
+            <button type="button" className="btn secondary" onClick={(e) => { e.stopPropagation(); onShowWalkingRoute(); }}>
+              {he.lot.walkingRoute}
+            </button>
+          )}
+          {walkingDestination && lot.walking.status === "exact" && (!lot.walking.geometry || lot.walking.geometry.length < 2) && (
+            <a className="btn secondary" href={`https://www.google.com/maps/dir/?api=1&origin=${lot.lat},${lot.lon}&destination=${walkingDestination.lat},${walkingDestination.lon}&travelmode=walking`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+              {he.lot.walkingRoute}
+            </a>
+          )}
+          {onSelect && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={(e) => { e.stopPropagation(); onSelect(); }}
+            >
+              {he.lot.showOnMap}
+            </button>
+          )}
+          {onToggleCompare && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={!comparing && compareDisabled}
+              onClick={(e) => { e.stopPropagation(); onToggleCompare(); }}
+            >
+              {comparing ? he.lot.removeFromCompare : he.lot.addToCompare}
+            </button>
+          )}
+          {onToggleFavorite && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={favoriteBusy || favoriteDisabled}
+              aria-pressed={favorite === true}
+              onClick={(e) => { e.stopPropagation(); onToggleFavorite(); }}
+            >
+              {favoriteBusy ? he.common.loading : favorite ? he.lot.removeFavorite : he.lot.saveFavorite}
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary lot-tariffs-toggle"
+            aria-expanded={showTariffs}
+            onClick={(e) => { e.stopPropagation(); setShowTariffs((v) => !v); }}
+          >
+            {he.lot.showTariffs}
+          </button>
+        </div>
         <div className="details-grid">
           {lot.address && <><span>{he.lot.address}</span><strong>{lot.address}</strong></>}
+          <span>{he.lot.drivingDuration}</span><strong>{lot.driving.status === "exact" ? compactMinutes(lot.driving.duration_seconds) : he.lot.routeUnavailable}</strong>
           <span>{he.lot.walkingDistance}</span><strong>{lot.walking.distance_meters == null ? he.lot.walkingDistanceUnavailable : `${Math.round(lot.walking.distance_meters)} ${he.common.meters}`}</strong>
+          {!forecastKnown && <><span>{he.lot.futureAvailability}</span><strong>{forecastStatus}</strong></>}
           <span>{he.lot.parkingArrival}</span><strong dir="ltr">{formatTime(lot.parking_arrival_at)}</strong>
           {formatDuration(actualDurationMinutes) && <><span>{he.lot.parkingDuration}</span><strong>{formatDuration(actualDurationMinutes)}</strong></>}
           {!fixedExitAt && durationMinutes !== undefined && (
@@ -210,49 +267,49 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
           {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
           <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
         </div>
+        {showTariffs && (
+          <div className="note muted small" role="note">
+            {lot.price.tariff_source ? (
+              <>
+                <strong>{he.lot.tariffSource}: </strong>
+                {lot.price.tariff_source_url ? (
+                  <a href={lot.price.tariff_source_url} target="_blank" rel="noreferrer">
+                    {lot.price.tariff_source}
+                  </a>
+                ) : lot.price.tariff_source}
+                {formatVerifiedAt(lot.price.tariff_verified_at) && (
+                  <span> · {he.lot.tariffVerifiedAt} {formatVerifiedAt(lot.price.tariff_verified_at)}</span>
+                )}
+                {formatVerifiedAt(lot.price.tariff_observed_at) && (
+                  <span> · {he.lot.tariffObservedAt} {formatVerifiedAt(lot.price.tariff_observed_at)}</span>
+                )}
+              </>
+            ) : (
+              he.lot.noTariff
+            )}
+            {lot.price.applied_tariff_rules.length > 0 && (
+              <>
+                <strong> · {he.lot.appliedTariffRules}</strong>
+                <ul>{lot.price.applied_tariff_rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
+              </>
+            )}
+            {lot.price.limitations.length > 0 && (
+              <>
+                <strong>{he.lot.priceLimitations}</strong>
+                <ul>{lot.price.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+              </>
+            )}
+            {lot.price.status === "estimated" && (
+              <p>{he.lot.estimateDisclaimer}</p>
+            )}
+            {lot.price.unavailable_reason && (
+              <span>{lot.price.unavailable_reason === "tariff provenance is not verified"
+                ? "אין תעריף מאומת"
+                : lot.price.unavailable_reason}</span>
+            )}
+          </div>
+        )}
       </details>
-      {showTariffs && (
-        <div className="note muted small" role="note">
-          {lot.price.tariff_source ? (
-            <>
-              <strong>{he.lot.tariffSource}: </strong>
-              {lot.price.tariff_source_url ? (
-                <a href={lot.price.tariff_source_url} target="_blank" rel="noreferrer">
-                  {lot.price.tariff_source}
-                </a>
-              ) : lot.price.tariff_source}
-              {formatVerifiedAt(lot.price.tariff_verified_at) && (
-                <span> · {he.lot.tariffVerifiedAt} {formatVerifiedAt(lot.price.tariff_verified_at)}</span>
-              )}
-              {formatVerifiedAt(lot.price.tariff_observed_at) && (
-                <span> · {he.lot.tariffObservedAt} {formatVerifiedAt(lot.price.tariff_observed_at)}</span>
-              )}
-            </>
-          ) : (
-            he.lot.noTariff
-          )}
-          {lot.price.applied_tariff_rules.length > 0 && (
-            <>
-              <strong> · {he.lot.appliedTariffRules}</strong>
-              <ul>{lot.price.applied_tariff_rules.map((rule) => <li key={rule}>{rule}</li>)}</ul>
-            </>
-          )}
-          {lot.price.limitations.length > 0 && (
-            <>
-              <strong>{he.lot.priceLimitations}</strong>
-              <ul>{lot.price.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
-            </>
-          )}
-          {lot.price.status === "estimated" && (
-            <p>{he.lot.estimateDisclaimer}</p>
-          )}
-          {lot.price.unavailable_reason && (
-            <span>{lot.price.unavailable_reason === "tariff provenance is not verified"
-              ? "אין תעריף מאומת"
-              : lot.price.unavailable_reason}</span>
-          )}
-        </div>
-      )}
     </article>
   );
 }

@@ -296,7 +296,9 @@ test("changing destination while search is pending does not show stale results",
   await page.goto("/");
   await chooseDestination(page);
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
-  await chooseDestination(page);
+  // The destination is set, so the field shows it until the driver asks to change it.
+  await page.getByRole("button", { name: he.search.changeDestination }).click();
+  await page.getByRole("option").nth(1).click();
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toContainText(publicLot.name);

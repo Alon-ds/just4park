@@ -190,6 +190,7 @@ describe("AddressInput autoResolve", () => {
     expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, null);
     expect(input()).toHaveFocus();
     expect(change()).not.toBeInTheDocument();
+    expect(screen.getAllByRole("option").length).toBeGreaterThan(5);
     fireEvent.blur(input());
     expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
   });

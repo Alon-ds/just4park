@@ -39,6 +39,8 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   const [hint, setHint] = useState<Hint>(null);
   // Typing paused without a match: only then is "no results" true rather than premature.
   const [paused, setPaused] = useState(false);
+  // "Change" was pressed and nothing typed yet: offer every place, not just the current one.
+  const [changing, setChanging] = useState(false);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
@@ -79,7 +81,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     focusChangeRef.current = false;
   }, [chosen]);
 
-  let suggestions = open && !chosen ? filterPlaces(text) : [];
+  let suggestions = open && !chosen ? filterPlaces(changing ? "" : text) : [];
   if (autoResolve && open && !chosen && suggestions.length === 0) {
     const destination = typedDestinationText(text);
     if (destination) suggestions = filterPlaces(destination);
@@ -90,6 +92,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     textRef.current = next;
     setText(next);
     setActiveIndex(-1);
+    setChanging(false);
   }
 
   function handleChange(next: string) {
@@ -166,7 +169,11 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   function edit() {
     cancelPending();
     setHint(null);
-    if (chosen) onChange(text, null);
+    if (chosen) {
+      onChange(text, null);
+      setChanging(true);
+    }
+    setOpen(true);
     inputRef.current?.focus();
     // Selected text is replaced by the first key, so changing never starts with deleting.
     inputRef.current?.select();
@@ -193,7 +200,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           placeholder={placeholder ?? he.search.addressPlaceholder}
           value={text}
           onChange={(e) => handleChange(e.target.value)}
-          onFocus={() => { setOpen(!chosen); setActiveIndex(-1); }}
+          onFocus={() => { if (!chosen) setOpen(true); setActiveIndex(-1); }}
           onBlur={() => {
             setOpen(false);
             setActiveIndex(-1);

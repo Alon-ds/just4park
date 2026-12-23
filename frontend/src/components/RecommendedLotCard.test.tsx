@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
@@ -233,7 +233,7 @@ describe("RecommendedLotCard", () => {
       arrival_prediction: makePrediction(probability),
     })} />);
 
-    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(within(screen.getByTestId("arrival-forecast")).getByText(label)).toBeInTheDocument();
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
   });
@@ -382,5 +382,56 @@ describe("RecommendedLotCard", () => {
   it("hides address when null", () => {
     render(<RecommendedLotCard lot={makeLot({ address: null })} rank={1} />);
     expect(screen.queryByText(he.lot.address)).not.toBeInTheDocument();
+  });
+
+  it("shows only the deciding facts and one action until more details are opened", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<RecommendedLotCard lot={makeLot()} durationMinutes={120} onSelect={onSelect} onToggleCompare={vi.fn()} />);
+    expect(screen.getByText("15.50 ₪")).toBeVisible();
+    expect(screen.getByText(he.lot.priceForStay(120))).toBeVisible();
+    expect(screen.getByText(he.lot.minutes(10))).toBeVisible();
+    expect(screen.getByRole("link", { name: he.lot.navigateLot })).toHaveTextContent(he.lot.navigateShort);
+    expect(screen.getByText(he.lot.showOnMap)).not.toBeVisible();
+    expect(screen.getByText(he.lot.addToCompare)).not.toBeVisible();
+    expect(screen.getByText(he.lot.drivingDuration)).not.toBeVisible();
+    await user.click(screen.getByText(he.lot.moreDetails));
+    expect(onSelect).not.toHaveBeenCalled();
+    screen.getByText(he.lot.moreDetails).closest("details")!.open = true;
+    expect(screen.getByText(he.lot.showOnMap)).toBeVisible();
+    expect(screen.getByText(he.lot.drivingDuration)).toBeVisible();
+  });
+
+  it("labels an estimate next to the price without opening details", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      price: { ...makeLot().price, status: "estimated", tariff_confidence: "published_estimate", tariff_source: "פנגו" },
+    })} />);
+    expect(screen.getByText("כ־15.50 ₪")).toBeVisible();
+    expect(screen.getByText(`${he.lot.estimatedCost} · פנגו`)).toBeVisible();
+  });
+
+  it("shows an unknown price in words, with no number or stay length", () => {
+    const { container } = render(<RecommendedLotCard durationMinutes={120} lot={makeLot({
+      price: { ...makeLot().price, total_agorot: null, status: "unavailable" },
+    })} />);
+    expect(screen.getByText(he.lot.unknownCost)).toBeVisible();
+    expect(screen.queryByText(he.lot.priceForStay(120))).not.toBeInTheDocument();
+    expect(container.querySelector(".lot-key-facts")).not.toHaveTextContent("₪");
+  });
+
+  it("replaces an unknown walk with the labelled straight-line distance, never an invented time", () => {
+    render(<RecommendedLotCard lot={makeLot({ walking: { duration_seconds: null, status: "unavailable", provider: null } })} />);
+    expect(screen.getByText(he.lot.walkUnknown)).toBeVisible();
+    expect(screen.getByText(he.lot.straightLine(450))).toBeVisible();
+  });
+
+  it("folds missing availability into one line, but keeps a stale warning visible", () => {
+    const none = { tier: "UNKNOWN" as const, source: "none" as const, is_stale: false, freshness_minutes: null, confidence: 0 };
+    const { rerender } = render(<RecommendedLotCard lot={makeLot({ availability: none })} />);
+    expect(screen.getByText(he.lot.availabilityMissing)).toBeVisible();
+    expect(screen.queryByTestId("arrival-forecast")).not.toBeInTheDocument();
+    rerender(<RecommendedLotCard lot={makeLot({ availability: { ...none, tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 15 } })} />);
+    expect(screen.queryByText(he.lot.availabilityMissing)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeVisible();
   });
 });

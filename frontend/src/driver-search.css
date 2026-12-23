@@ -219,3 +219,142 @@
   .search-layout .arrival-time-field > .time-tile { padding-inline: 10px; }
   .search-layout .arrival-time-field input[type="time"] { font-size: 25px; }
 }
+
+/* ------------------------------------------------ RESULTS */
+.results .results-head { justify-content: space-between; align-items: center; margin: 8px 0 16px; }
+.search-layout > .results .results-head h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.results-tools { gap: 16px; align-items: center; }
+.results .results-tools label { flex: 0 0 auto; gap: 10px; font-size: 15px; color: var(--ds-ink-2); }
+.results .results-tools select {
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: 16px 36px;
+  border: 1px solid var(--ds-line);
+  border-radius: 999px;
+  /* The shared input background removes the global select arrow; draw it at the inline end. */
+  background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235A5F66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m1.5 1.5 4.5 4.5 4.5-4.5'/></svg>") no-repeat 16px 50% / 12px 8px;
+  color: var(--ds-ink);
+  font-size: 15px !important;
+}
+.search-layout > .results .results-tools button.link { width: auto; min-height: 44px; color: var(--ds-ink); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+.private-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 20px;
+  padding: 4px 4px 0;
+}
+.private-notice p { flex: 1 1 280px; margin: 0; font-size: 14px; color: var(--ds-ink-2); }
+.search-layout > .results .private-notice button { width: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--ds-line); border-radius: 999px; background: transparent; font-size: 14px; }
+
+/* ------------------------------------------------ LOT CARD */
+.search-layout .card.recommended-lot {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid rgba(10, 10, 10, 0.09);
+  border-radius: 20px;
+  background: #fff;
+}
+.search-layout .card.recommended-lot.selected { border-color: var(--ds-ink); box-shadow: 0 0 0 1px var(--ds-ink); }
+
+.lot-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.recommended-lot .lot-title h3 { min-width: 0; margin: 0; font-size: 21px; font-weight: 700; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.lot-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ds-ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lot-key-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.lot-fact { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 62px; }
+.lot-fact + .lot-fact { padding-inline-start: 16px; border-inline-start: 1px solid rgba(10, 10, 10, 0.1); }
+.lot-fact strong { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ds-ink); }
+.lot-fact small { font-size: 14px; line-height: 1.35; color: var(--ds-ink-2); }
+/* Missing facts stay readable but never compete with real numbers. */
+.lot-fact.is-unknown strong { font-size: 17px; font-weight: 600; letter-spacing: 0; color: var(--ds-ink-2); }
+
+/* Room for the pill and the forecast line, so the buttons of neighbouring cards line up. */
+.lot-status { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 66px; }
+.lot-availability { --tone: #475569; --tone-soft: #EEF1F4; margin: 0; max-width: 100%; }
+.lot-availability[data-tier="AVAILABLE"] { --tone: #17713F; --tone-soft: #E3F4E9; }
+.lot-availability[data-tier="LIMITED"] { --tone: #85500A; --tone-soft: #FDF1D3; }
+.lot-availability[data-tier="FULL"] { --tone: #B42318; --tone-soft: #FDE7E5; }
+.lot-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 14px; border-radius: 999px; background: var(--tone-soft); color: var(--tone); font-size: 16px; font-weight: 650; }
+.lot-status-icon { flex: none; width: 20px; height: 20px; }
+.lot-status-icon circle { fill: var(--tone); }
+.lot-status-icon path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lot-availability.is-missing .lot-pill { padding: 0; background: none; font-size: 15px; font-weight: 500; }
+.lot-stale { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #FDF1D3; color: #6F4208; font-size: 14px; }
+.lot-forecast { margin: 0; font-size: 15px; color: var(--ds-ink-2); }
+.lot-forecast strong { color: var(--ds-ink); }
+
+.search-layout .recommended-lot a.lot-navigate {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ds-ink);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 650;
+}
+.search-layout .recommended-lot a.lot-navigate:hover { background: #1F2227; }
+.lot-navigate svg { width: 20px; height: 20px; fill: currentColor; }
+
+.lot-more { margin: -8px 0; cursor: auto; }
+.lot-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 10px;
+  list-style: none;
+  color: var(--ds-ink-2);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lot-more > summary::-webkit-details-marker { display: none; }
+.lot-more > summary:hover { background: var(--ds-fill); color: var(--ds-ink); }
+.lot-more > summary::after { content: ""; width: 8px; height: 8px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.lot-more[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.lot-more-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
+.search-layout .recommended-lot .lot-more-actions > * { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--ds-line); border-radius: 10px; background: #fff; color: var(--ds-ink); font-size: 14px; font-weight: 600; }
+.search-layout .recommended-lot .lot-more-actions > :hover { background: var(--ds-fill); }
+.lot-more .lot-tariffs-toggle { grid-column: 1 / -1; }
+.lot-more .details-grid { gap: 8px 12px; margin: 0 0 12px; font-size: 14px; }
+.lot-more .details-grid > span { color: var(--ds-ink-2); }
+.lot-more .details-grid strong { color: var(--ds-ink); font-weight: 600; }
+.lot-more .details-grid strong[dir="ltr"] { justify-self: start; }
+.lot-more .pricing-duration-control { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 400; color: var(--ds-ink-2); }
+.lot-more .pricing-duration-control input { width: 110px; min-height: 44px; border: 1px solid var(--ds-line); background: #fff; }
+
+@media (min-width: 768px) {
+  .search-layout > .results { padding: 16px 24px 40px; }
+  .search-layout > .results .cards { gap: 20px; }
+}
+@media (max-width: 767px) {
+  .search-layout .card.recommended-lot { padding: 18px; }
+  .search-layout > .results .results-head h2 { font-size: 22px; }
+  /* Sized from the sheet, not the screen, so the button is never cut and the next card peeks in. */
+  .search-layout > .results .cards { align-items: flex-start; }
+  .search-layout > .results .cards > .card.recommended-lot { flex: 0 0 min(94%, 340px); }
+}
+
+/* Remaining small controls in the search panel meet the 44px target too. */
+.search-layout > .stack .origin-selector button { min-height: 44px; }
+.search-layout > .stack .search-form .radius-field input[type="range"] { height: 44px; min-height: 44px; }
