@@ -37,9 +37,13 @@ NAMED_PLACE_TYPES = frozenset({"PointOfInterest", "District"})
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
 HOME_CITY = "תל אביב"
+# As Amazon spells it. The short name is also its administrative district, so searching with it
+# returns places in Herzliya or Givatayim and can miss the city altogether.
+HOME_CITY_OFFICIAL = "תל אביב - יפו"
 ATTACHED_PREFIXES = "בלמהוש"
 # Amazon's Hebrew search finds "פלורנטין" but not "רחוב פלורנטין".
 _STREET_WORD = re.compile(r"\b[בלמהוש]?רחוב\b")
+_HOME_CITY_SAID = re.compile(r"תל[\s-]+אביב(\s*-?\s*יפו)?")
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -78,7 +82,9 @@ class _Ranked:
     number_match: int  # house numbers in the name; a tie-break, never evidence on its own
     in_area: bool
     as_said: int  # matches that did not need a prefix letter removed; the last tie-break
-    complete: bool  # every distinctive query word appears somewhere in the address
+    complete: (
+        bool  # every distinctive query word is in the address, and Tel Aviv, if said, is its city
+    )
     has_numbers: bool  # every spoken house number is in the name
     is_named_city: bool  # a city, and its name is all that was said
 
@@ -100,7 +106,7 @@ class _Ranked:
 
     @property
     def in_home_city(self) -> bool:
-        return HOME_CITY in normalize_text(self.place.label)
+        return _is_in_home_city(self.place)
 
     @property
     def is_exact_place(self) -> bool:
@@ -132,13 +138,31 @@ class _Ranked:
         return "high" if precise else "medium"
 
 
-def _label_with_city(address: str) -> str:
-    """The address without postal code and country: "Herzl 5, Ramat Gan"."""
-    first, *rest = (part.strip() for part in address.split(","))
+def _address_parts(address: str) -> tuple[str, list[str]]:
+    """The place name, and the rest up to the city, without postal code, district and country.
+
+    "גורדון, הרצליה, תל אביב, ישראל" is in Herzliya: a bare "תל אביב" after a city is the
+    administrative district.
+    """
+    name, *rest = (part.strip() for part in address.split(","))
     if rest and rest[-1] == COUNTRY:
         rest.pop()
-    rest = [_POSTAL_CODE.sub("", part).strip() for part in rest]
-    return ", ".join(part for part in (first, *rest) if part)
+    rest = [part for part in (_POSTAL_CODE.sub("", part).strip() for part in rest) if part]
+    if len(rest) > 1 and rest[-1] == HOME_CITY:
+        rest.pop()
+    return name, rest
+
+
+def _is_in_home_city(place: PlaceCandidate) -> bool:
+    name, rest = _address_parts(place.label)
+    city = rest[-1] if rest else name if place.place_type == CITY else ""
+    return normalize_text(city).startswith(HOME_CITY)
+
+
+def _label_with_city(address: str) -> str:
+    """The address without postal code, district and country: "Herzl 5, Ramat Gan"."""
+    name, rest = _address_parts(address)
+    return ", ".join((name, *rest))
 
 
 @dataclass(frozen=True)
@@ -195,12 +219,15 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
     """
     words, numbers = _query_words(text), number_tokens(text)
     distinctive = {word for word in words if word.distinctive}
+    names_home = _names_home_city(text)
     ranked = []
     for place in places:
-        name, _, rest = place.label.partition(",")
-        if not name.strip():
+        name, rest = _address_parts(place.label)
+        if not name:
             continue
-        name_tokens, rest_tokens = (set(normalize_text(part).split()) for part in (name, rest))
+        name_tokens, rest_tokens = (
+            set(normalize_text(part).split()) for part in (name, " ".join(rest))
+        )
         in_name = {word for word in words if word.is_in(name_tokens)}
         in_rest = {word for word in words if word.is_in(rest_tokens)}
         as_said = [w for w in words for part in (name_tokens, rest_tokens) if w.is_as_said_in(part)]
@@ -209,13 +236,14 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
         ranked.append(
             _Ranked(
                 place=place,
-                label=name.strip(),
+                label=name,
                 primary=len(in_name),
                 secondary=len(in_rest),
                 number_match=len(numbers & name_numbers),
                 in_area=from_center <= config.service_radius_m,
                 as_said=len(as_said),
-                complete=distinctive <= in_name | in_rest,
+                complete=distinctive <= in_name | in_rest
+                and (not names_home or _is_in_home_city(place)),
                 has_numbers=numbers <= name_numbers,
                 is_named_city=place.place_type == CITY and _is_whole_query(text, name),
             )
@@ -286,13 +314,16 @@ def _names_home_city(text: str) -> bool:
     return HOME_CITY in normalize_text(text)
 
 
-def _home_city_query(text: str) -> str:
-    """What to search in the home city when the text as said did not find it there."""
+def _home_city_queries(text: str) -> list[str]:
+    """What to search, in order, when the text as said did not find the place in the home city."""
     words = _STREET_WORD.sub("", text).split()
-    if _names_home_city(text):
-        # The number may be what is missing there: its street beats the number in another city.
-        return " ".join(word for word in words if not number_tokens(word))
-    return " ".join((*words, HOME_CITY))
+    if not _names_home_city(text):
+        return [" ".join((*words, HOME_CITY_OFFICIAL))]
+    # The number may be what is missing there: its street beats the number in another city.
+    street = [word for word in words if not number_tokens(word)]
+    queries = [_HOME_CITY_SAID.sub(HOME_CITY_OFFICIAL, " ".join(w)) for w in (words, street)]
+    said = normalize_text(text)
+    return [query for query in dict.fromkeys(queries) if normalize_text(query) != said]
 
 
 def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
@@ -311,7 +342,7 @@ def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
 
 
 async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> list[_Ranked]:
-    """Ranked places; a second search in the home city counts only when it matches fully.
+    """Ranked places; searching again in the home city counts only when it matches fully.
 
     Its home results then lead, and the rest stay so that same-named places are still noticed.
     """
@@ -319,13 +350,12 @@ async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> 
     ranked = _rank(text, await searcher.search(text, *center), config)
     if not ranked or not _may_be_missing_from_home_city(text, ranked):
         return ranked
-    at_home_text = _home_city_query(text)
-    if normalize_text(at_home_text) == normalize_text(text):
-        return ranked
-    second = _rank(text, await searcher.search(at_home_text, *center), config)
-    at_home = [r for r in second if r.full_match and r.in_home_city]
-    if at_home and (_names_home_city(text) or at_home[0].number_match >= ranked[0].number_match):
-        return [*at_home, *(r for r in (*second, *ranked) if r not in at_home)]
+    names_home = _names_home_city(text)
+    for query in _home_city_queries(text):
+        found = _rank(text, await searcher.search(query, *center), config)
+        at_home = [r for r in found if r.full_match and r.in_home_city]
+        if at_home and (names_home or at_home[0].number_match >= ranked[0].number_match):
+            return [*at_home, *(r for r in (*found, *ranked) if r not in at_home)]
     return ranked
 
 

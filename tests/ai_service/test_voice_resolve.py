@@ -551,10 +551,10 @@ HOME_STREET = place("אבן גבירול, תל אביב - יפו, ישראל", 3
 
 async def test_street_missing_from_the_home_city_is_searched_there():
     searcher = ScriptedSearcher(
-        {"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב": [HOME_STREET]}
+        {"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב - יפו": [HOME_STREET]}
     )
     result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
-    assert searcher.calls == ["רחוב אבן גבירול", "אבן גבירול תל אביב"]
+    assert searcher.calls == ["רחוב אבן גבירול", "אבן גבירול תל אביב - יפו"]
     # Low: the same street in Rishon LeZion is in the area too, so the client asks.
     assert (result.status, result.latitude, result.confidence) == ("resolved", 32.0865, "low")
 
@@ -562,7 +562,7 @@ async def test_street_missing_from_the_home_city_is_searched_there():
 async def test_unrelated_result_triggers_a_home_city_search():
     garbled = place("ת תל אבב מגל נה, אילת 61, תל אביב - יפו", 32.05945, 34.76733)
     home = place("פלורנטין, תל אביב - יפו", 32.0563, 34.7700)
-    searcher = ScriptedSearcher({"רחוב פלורנטין": [garbled], "פלורנטין תל אביב": [home]})
+    searcher = ScriptedSearcher({"רחוב פלורנטין": [garbled], "פלורנטין תל אביב - יפו": [home]})
     result = await resolve_destination("רחוב פלורנטין", searcher, config(0))
     assert (result.label, result.confidence) == ("פלורנטין", "high")
 
@@ -576,7 +576,9 @@ async def test_unrelated_result_triggers_a_home_city_search():
     ],
 )
 async def test_home_city_search_without_a_full_match_keeps_the_first_answer(second):
-    searcher = ScriptedSearcher({"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב": second})
+    searcher = ScriptedSearcher(
+        {"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב - יפו": second}
+    )
     result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
     assert (result.status, result.latitude) == ("resolved", 31.97646)
 
@@ -585,7 +587,7 @@ async def test_home_city_search_without_a_full_match_keeps_the_first_answer(seco
     ("query", "places"),
     [
         ("אבן גבירול ראשון לציון", [FAR_STREET]),
-        ("אבן גבירול תל אביב", [FAR_STREET]),
+        ("אבן גבירול תל אביב - יפו", [FAR_STREET]),
         ("אבן גבירול", [HOME_STREET]),
         ("אילת", [EILAT]),
         ("הכותל המערבי", [place("הכותל המערבי, ירושלים", 31.7767, 35.2345, "PointOfInterest")]),
@@ -604,7 +606,7 @@ async def test_home_city_search_leaves_out_the_word_street(query):
     garbled = place("ת תל אבב מגל נה, אילת 61, תל אביב - יפו", 32.05945, 34.76733)
     searcher = ScriptedSearcher({query: [garbled]})
     await resolve_destination(query, searcher, config(0))
-    assert searcher.calls == [query, "פלורנטין תל אביב"]
+    assert searcher.calls == [query, "פלורנטין תל אביב - יפו"]
 
 
 async def test_neighbourhood_found_by_name_is_not_snapped():
@@ -620,7 +622,7 @@ async def test_word_found_only_in_the_address_does_not_stop_the_home_city_search
         "אד ר - ארגון דרי רחוב, ארלוזורוב 200, תל אביב - יפו", 32.08247, 34.79425, "PointOfInterest"
     )
     street = place("ארלוזורוב, תל אביב - יפו", 32.08769, 34.77118)
-    searcher = ScriptedSearcher({"רחוב ארלוזורוב": [charity], "ארלוזורוב תל אביב": [street]})
+    searcher = ScriptedSearcher({"רחוב ארלוזורוב": [charity], "ארלוזורוב תל אביב - יפו": [street]})
     result = await resolve_destination("רחוב ארלוזורוב", searcher, config(0))
     assert (result.label, result.latitude, result.confidence) == ("ארלוזורוב", 32.08769, "high")
 
@@ -654,7 +656,7 @@ async def test_street_word_in_one_label_does_not_hide_the_same_address(tel_aviv_
 async def test_address_seen_only_in_the_first_search_still_lowers_confidence():
     # Live: "רחוב הרצל 5" found only Rishon LeZion, then Ramat Gan and Tel Aviv.
     rishon = place("הרצל 5, ראשון לציון", 31.97311, 34.80685, "PointAddress")
-    searcher = ScriptedSearcher({"רחוב הרצל 5": [rishon], "הרצל 5 תל אביב": HERZL_5[::2]})
+    searcher = ScriptedSearcher({"רחוב הרצל 5": [rishon], "הרצל 5 תל אביב - יפו": HERZL_5[::2]})
     result = await resolve_destination("רחוב הרצל 5", searcher, config())
     assert (result.status, result.latitude, result.confidence) == ("resolved", 32.06315, "low")
 
@@ -674,13 +676,20 @@ GORDON_12 = [
 
 
 async def test_number_missing_in_the_named_home_city_falls_back_to_its_street():
-    street = place("גורדון, תל אביב - יפו, ישראל", 32.0825, 34.7715)
     searcher = ScriptedSearcher(
-        {"גורדון 12 תל אביב": GORDON_12, "גורדון תל אביב": [GORDON_12[0], street]}
+        {
+            "גורדון 12 תל אביב": GORDON_12,
+            "גורדון 12 תל אביב - יפו": GORDON_12,
+            "גורדון תל אביב - יפו": fixture_candidates("גורדון תל אביב - יפו"),
+        }
     )
     result = await resolve_destination("גורדון 12 תל אביב", searcher, config(0))
-    assert searcher.calls == ["גורדון 12 תל אביב", "גורדון תל אביב"]
-    assert (result.status, result.label, result.latitude) == ("resolved", "גורדון", 32.0825)
+    assert searcher.calls == [
+        "גורדון 12 תל אביב",
+        "גורדון 12 תל אביב - יפו",
+        "גורדון תל אביב - יפו",
+    ]
+    assert (result.status, result.label, result.latitude) == ("resolved", "י. ל. גורדון", 32.0817)
     assert result.confidence == "medium"
 
 
@@ -693,4 +702,50 @@ async def test_place_outside_the_named_home_city_says_where_it_is():
 async def test_home_city_search_keeps_the_spelling_that_was_said():
     searcher = ScriptedSearcher({"רחוב המלך ג'ורג' 53, תל אביב": GORDON_12})
     await resolve_destination("רחוב המלך ג'ורג' 53, תל אביב", searcher, config(0))
-    assert searcher.calls[1:] == ["המלך ג'ורג' תל אביב"]
+    assert searcher.calls[1:] == ["המלך ג'ורג' 53, תל אביב - יפו", "המלך ג'ורג' תל אביב - יפו"]
+
+
+async def test_address_in_the_named_home_city_is_found_by_its_official_name():
+    queries = ("גורדון 12 תל אביב", "גורדון 12 תל אביב - יפו")
+    searcher = ScriptedSearcher({query: fixture_candidates(query) for query in queries})
+    result = await resolve_destination(queries[0], searcher, config(500))
+    assert searcher.calls == list(queries)
+    assert (result.status, result.source, result.confidence) == ("resolved", "geocoded", "high")
+    assert (result.label, result.latitude) == ("י. ל. גורדון 12", 32.08242)
+
+
+async def test_tel_aviv_district_is_not_the_city():
+    # Live run 5: "גורדון, הרצליה, תל אביב, ישראל" is in Herzliya, in the Tel Aviv district.
+    searcher = FakeSearcher(fixture_candidates("גורדון תל אביב"))
+    result = await resolve_destination("גורדון 12 תל אביב", searcher, config(0))
+    assert (result.label, result.confidence) == ("גורדון, גבעתיים", "low")
+
+
+async def test_district_name_is_left_out_of_the_label():
+    herzliya = fixture_candidates("גורדון תל אביב")[1]
+    result = await resolve_destination("גורדון 12 תל אביב", FakeSearcher([herzliya]), config(0))
+    assert (result.label, result.confidence) == ("גורדון, הרצליה", "low")
+
+
+async def test_named_home_city_in_the_name_of_a_place_elsewhere_is_low_confidence():
+    elsewhere = place("ביאליק תל אביב, חולון, ישראל", 32.02, place_type="PointOfInterest")
+    result = await resolve_destination("ביאליק תל אביב", FakeSearcher([elsewhere]), config(0))
+    assert (result.label, result.confidence) == ("ביאליק תל אביב, חולון", "low")
+
+    home = place("ביאליק, תל אביב - יפו, ישראל", 32.0817)
+    searcher = FakeSearcher([elsewhere, home])
+    result = await resolve_destination("ביאליק תל אביב", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("ביאליק", 32.0817, "high")
+
+
+async def test_home_city_itself_is_in_the_home_city():
+    city = place("תל אביב - יפו, ישראל", 32.08, place_type="Locality")
+    result = await resolve_destination("תל אביב", FakeSearcher([city]), config(0))
+    assert (result.label, result.confidence) == ("תל אביב - יפו", "medium")
+
+
+async def test_street_missing_from_the_home_city_is_found_live():
+    query, at_home = "רחוב אבן גבירול", "אבן גבירול תל אביב - יפו"
+    searcher = ScriptedSearcher({query: [FAR_STREET], at_home: fixture_candidates(at_home)})
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.latitude, result.confidence) == (32.08685, "low")
