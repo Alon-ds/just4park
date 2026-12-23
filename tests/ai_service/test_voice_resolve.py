@@ -336,7 +336,9 @@ async def test_prefix_on_a_short_city_word_keeps_confidence():
 
 @pytest.mark.parametrize("query", ["ברק", "בברק", "הברק", "וברק", "שברק", "מברק", "לברק"])
 async def test_word_matches_as_said_or_without_its_prefix(query):
-    result = await resolve_destination(query, FakeSearcher([place("ברק, חולון", 32.02)]), config(0))
+    result = await resolve_destination(
+        query, FakeSearcher([place("ברק, תל אביב", 32.06)]), config(0)
+    )
     assert (result.label, result.confidence) == ("ברק", "high")
 
 
@@ -462,7 +464,7 @@ async def test_house_number_with_a_letter_is_a_number():
     ("query", "wrong", "right"),
     [
         ("רוטשילד 12א", "הרצל 12א, תל אביב", "רוטשילד, תל אביב"),
-        ("Bialik 5b", "Herzl 5B, Holon", "Bialik, Holon"),
+        ("Bialik 5b", "Herzl 5B, Holon", "Bialik, Tel Aviv"),
     ],
 )
 async def test_house_number_with_a_letter_is_not_street_evidence(query, wrong, right):
@@ -798,8 +800,8 @@ async def test_longer_street_name_in_the_same_city_is_no_rival():
 
 
 async def test_business_named_after_a_street_is_not_that_street():
-    street = place("ביאליק, חולון", 32.02)
-    hotel = place("מלון ביאליק, אלנבי 1, תל אביב - יפו", 32.07, place_type="PointOfInterest")
+    street = place("ביאליק, תל אביב - יפו", 32.02)
+    hotel = place("מלון ביאליק, הרצל 1, רמת גן", 32.07, place_type="PointOfInterest")
     result = await resolve_destination("רחוב ביאליק", FakeSearcher([street, hotel]), config(0))
     assert (result.latitude, result.confidence) == (32.02, "high")
 
@@ -1063,3 +1065,16 @@ async def test_checked_out_of_area_answer_stays_out_of_area(query, calls):
     searcher = ScriptedSearcher({query: [HAIFA]})
     result = await resolve_destination(query, searcher, config(0))
     assert (result.status, len(searcher.calls)) == ("out_of_area", calls)
+
+
+async def test_region_after_a_city_is_not_its_city():
+    # As in "אילת, דרום, ישראל": what follows a city is its region or district.
+    holon = place("חולון, תל אביב, ישראל", 32.02, place_type="Locality")
+    result = await resolve_destination("חולון", FakeSearcher([holon]), config(0))
+    assert (result.label, result.confidence) == ("חולון", "medium")
+
+    result = await resolve_destination("אילת", FakeSearcher([EILAT]), config(0))
+    assert (result.status, result.confidence) == ("out_of_area", "medium")
+
+    result = await resolve_destination("חולון תל אביב", FakeSearcher([holon]), config(0))
+    assert result.confidence == "low"

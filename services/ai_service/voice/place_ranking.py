@@ -140,7 +140,9 @@ def _address_parts(address: str) -> tuple[str, list[str]]:
 
 def _city(place: PlaceCandidate) -> str:
     name, rest = _address_parts(place.label)
-    return normalize_text(rest[-1] if rest else name if place.place_type == CITY else "")
+    if place.place_type == CITY:  # what follows is its region: "אילת, דרום"
+        return normalize_text(name)
+    return normalize_text(rest[-1]) if rest else ""
 
 
 def _is_in_home_city(place: PlaceCandidate) -> bool:
