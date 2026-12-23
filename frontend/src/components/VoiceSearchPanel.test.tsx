@@ -32,7 +32,7 @@ describe("VoiceSearchPanel", () => {
     await user.click(screen.getByText("mic"));
     await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    expect(onConfirm).toHaveBeenCalledWith({ name: "שרונה", lat: 32.0719, lon: 34.7872 });
+    expect(onConfirm).toHaveBeenCalledWith({ name: "שרונה", lat: 32.0719, lon: 34.7872 }, undefined);
     expect(screen.queryByLabelText(voiceHe.transcriptLabel)).not.toBeInTheDocument();
   });
 
@@ -90,7 +90,7 @@ describe("VoiceSearchPanel", () => {
     await waitFor(() => expect(spoken).toHaveBeenCalledWith(voiceHe.detected("שרונה")));
     expect(onConfirm).not.toHaveBeenCalled();
     await user.click(screen.getByText("mic"));
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith({ name: "שרונה", lat: 32.0719, lon: 34.7872 }));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith({ name: "שרונה", lat: 32.0719, lon: 34.7872 }, undefined));
   });
 
   it("hands-free: a spoken no cancels without searching", async () => {
@@ -112,6 +112,20 @@ describe("VoiceSearchPanel", () => {
     render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
     await userEvent.setup().click(screen.getByText("mic"));
     expect(await screen.findByText(voiceHe.detected("שרונה"))).toBeInTheDocument();
+  });
+
+  it("passes the model's private-only and duration preferences on confirm", async () => {
+    transcribe.mockResolvedValue(reply("אני צריך מקום לאוטו ליד שרונה לשלוש שעות"));
+    interpret.mockResolvedValue({
+      intent: "search_parking", destination_text: "שרונה", reason: null, follow_up: null,
+      filters: ["private"], duration_minutes: 180,
+    });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByText("mic"));
+    await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "שרונה" }), { privateOnly: true, durationMinutes: 180 });
   });
 
   it("ignores a model answer that names an unknown place", async () => {

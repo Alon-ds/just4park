@@ -14,7 +14,7 @@ const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
 
 // The model only suggests; every result is re-checked by the same local allowlist and place list.
 async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal) {
-  const none = { followUp: null as FollowUpIntent | null, destinationText: null as string | null };
+  const none = { followUp: null as FollowUpIntent | null, destinationText: null as string | null, prefs: {} as VoicePrefs };
   try {
     const r = await voiceApi.interpret(transcript, { hasResults, resultCount: hasResults ? 1 : 0 }, signal);
     if (r.reason) return none;
@@ -22,9 +22,20 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
     if (r.intent === "refine_search" || r.intent === "select_result") {
       return { ...none, followUp: (r.follow_up && AI_FOLLOW_UP[r.follow_up]) || null };
     }
-    if (r.intent === "search_parking") return { ...none, destinationText: r.destination_text };
+    if (r.intent === "search_parking") {
+      const prefs: VoicePrefs = {};
+      if (r.filters?.includes("private")) prefs.privateOnly = true;
+      if (r.duration_minutes) prefs.durationMinutes = r.duration_minutes;
+      return { ...none, destinationText: r.destination_text, prefs };
+    }
   } catch { /* the local result stands */ }
   return none;
+}
+
+/** Extra preferences the model heard that the search form can honour. */
+export interface VoicePrefs {
+  privateOnly?: boolean;
+  durationMinutes?: number;
 }
 
 export interface FollowUpOutcome {
@@ -38,7 +49,7 @@ export interface VoiceSearchPanelProps {
   followUpEnabled?: boolean;
   onFollowUp?: (intent: FollowUpIntent) => FollowUpOutcome;
   /** Called only after the user confirms a validated place. */
-  onConfirmDestination: (place: Pick<Place, "name" | "lat" | "lon">) => void;
+  onConfirmDestination: (place: Pick<Place, "name" | "lat" | "lon">, prefs?: VoicePrefs) => void;
   disabled?: boolean;
 }
 
@@ -55,7 +66,8 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
   const [listenSignal, setListenSignal] = useState(0);
   const handsFreeRef = useRef(false);
   handsFreeRef.current = handsFree;
-  const pendingRef = useRef<Pick<Place, "name" | "lat" | "lon"> | null>(null);
+  const pendingRef = useRef<{ place: Pick<Place, "name" | "lat" | "lon">; prefs?: VoicePrefs } | null>(null);
+  const prefsRef = useRef<VoicePrefs | undefined>(undefined);
 
   useEffect(() => () => { abortRef.current?.abort(); stopSpeaking(); }, []);
 
@@ -87,15 +99,15 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
       if (pending && answer) {
         if (answer === "yes") {
           pendingRef.current = null;
-          onConfirmDestination(pending);
+          onConfirmDestination(pending.place, pending.prefs);
           close();
-          say(voiceHe.searching(pending.name), false);
+          say(voiceHe.searching(pending.place.name), false);
         } else if (answer === "no") {
           pendingRef.current = null;
           close();
           say(voiceHe.askAgain, true);
         } else {
-          say(voiceHe.detected(pending.name), true);
+          say(voiceHe.detected(pending.place.name), true);
         }
         return;
       }
@@ -105,6 +117,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
       let followUp = search.ok ? null : parseFollowUp(result.transcript);
       let heard = result.transcript;
       let found = search;
+      prefsRef.current = undefined;
       if (!search.ok && !followUp && search.reason !== "empty_transcript" && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
         // Free-form speech the local rules did not catch: ask the language model, then re-validate.
         const ai = await interpretFreeForm(result.transcript, followUpEnabled, controller.signal);
@@ -113,6 +126,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
         else if (ai.destinationText) {
           heard = `חניה ליד ${ai.destinationText}`;
           found = parseVoiceCommand(heard);
+          prefsRef.current = ai.prefs;
         }
       }
       if (followUp) {
@@ -123,7 +137,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
       }
       setTranscript(heard);
       if (found.ok) {
-        pendingRef.current = { name: found.destination_label, lat: found.latitude, lon: found.longitude };
+        pendingRef.current = { place: { name: found.destination_label, lat: found.latitude, lon: found.longitude }, prefs: prefsRef.current };
         say(voiceHe.detected(found.destination_label), true);
       } else {
         say(found.reason === "unsupported_intent" ? voiceHe.unsupportedCommand : voiceHe.notUnderstood, true);
@@ -196,7 +210,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
                 type="button"
                 disabled={disabled}
                 onClick={() => {
-                  onConfirmDestination({ name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude });
+                  onConfirmDestination({ name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude }, pendingRef.current?.prefs);
                   close();
                 }}
               >

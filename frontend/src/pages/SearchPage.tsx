@@ -6,7 +6,7 @@ import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { useNavigate } from "react-router-dom";
 import { navigateUrl } from "../lib/places";
-import { VoiceSearchPanel, type FollowUpOutcome } from "../components/VoiceSearchPanel";
+import { VoiceSearchPanel, type FollowUpOutcome, type VoicePrefs } from "../components/VoiceSearchPanel";
 import { voiceHe } from "../lib/voice";
 import type { FollowUpIntent } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
@@ -592,21 +592,36 @@ export function SearchPage() {
 
   // Voice has already validated the place against the curated list; apply it exactly like a picked
   // suggestion, then reuse the normal search with the unchanged origin, times, kind and filters.
-  function searchVoiceDestination(place: { name: string; lat: number; lon: number }) {
+  function searchVoiceDestination(place: { name: string; lat: number; lon: number }, prefs?: VoicePrefs) {
     invalidatePendingRoute();
     invalidatePendingSearch();
     if (mapPinTarget === "destination") cancelMapSelection();
-    setForm((f) => ({ ...f, destinationLabel: place.name, destinationLat: place.lat, destinationLon: place.lon }));
+    const minutes = prefs?.durationMinutes
+      ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
+      : form.durationMinutes;
+    const exitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, minutes);
+    const nextForm: SearchFormState = {
+      ...form,
+      destinationLabel: place.name,
+      destinationLat: place.lat,
+      destinationLon: place.lon,
+      durationMinutes: minutes,
+      exitAt,
+      parkingKind: prefs?.privateOnly ? "private" : form.parkingKind,
+    };
+    setForm(() => nextForm);
     void runSearch(
       { lat: place.lat, lon: place.lon },
       form.departureAt,
       form.arrivalAt,
-      form.exitAt,
-      form.parkingKind,
+      exitAt,
+      nextForm.parkingKind,
       origin,
       form.exitTimeFixed,
       // An ETA belongs to the previous destination, so only a manual arrival counts as confirmed.
       form.arrivalIsManual,
+      form.arrivalIsManual,
+      nextForm,
     );
   }
 
