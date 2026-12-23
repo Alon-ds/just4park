@@ -8,7 +8,7 @@ here prints or stores it.
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
 
@@ -33,12 +33,12 @@ COUNTRY = "ישראל"
 ATTACHED_PREFIXES = "בלמהוש"
 # Words that name a kind of place, not a place: sharing one says nothing about a match.
 _GENERIC = frozenset(
-    skeleton(word)
-    for word in (
+    (
         *("רחוב", "שדרות", "כיכר", "ככר", "דרך", "סמטה", "סמטת", "שכונת"),
         *("street", "st", "square", "road", "avenue", "boulevard"),
     )
 )
+_GENERIC_SKELETONS = frozenset(skeleton(word) for word in _GENERIC)
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -68,18 +68,26 @@ class ResolveConfig:
     service_radius_m: int
 
 
+class _Overlap(NamedTuple):
+    """How many query words a text contains. Compares in field order: as said wins."""
+
+    as_said: int
+    stripped: int  # only without the attached prefix letter
+
+
 @dataclass(frozen=True)
 class _Ranked:
     place: PlaceCandidate
     label: str
-    primary: int  # query words found in the place name (before the first comma)
-    secondary: int  # query words found in the rest of the address (the city)
+    primary: _Overlap  # with the place name (before the first comma)
+    secondary: _Overlap  # with the rest of the address (the city)
     number_match: int  # house numbers in the name; a tie-break, never evidence on its own
     in_area: bool
     complete: bool  # every distinctive query word appears somewhere in the address
+    has_numbers: bool  # every spoken house number is in the name
 
     @property
-    def score(self) -> tuple[int, int, int]:
+    def score(self) -> tuple[_Overlap, _Overlap, int]:
         return self.primary, self.secondary, self.number_match
 
     @property
@@ -88,9 +96,10 @@ class _Ranked:
 
     @property
     def confidence(self) -> Confidence:
-        if self.primary == 0 or not self.complete:
+        if not any(self.primary) or not self.complete:
             return "low"
-        return "high" if self.place.place_type in PRECISE_PLACE_TYPES else "medium"
+        precise = self.place.place_type in PRECISE_PLACE_TYPES and self.has_numbers
+        return "high" if precise else "medium"
 
 
 def _label_with_city(address: str) -> str:
@@ -104,9 +113,10 @@ def _label_with_city(address: str) -> str:
 
 @dataclass(frozen=True)
 class _Word:
-    """A query word and its spellings: as said, and without an attached prefix letter."""
+    """A query word as said, and without its first letter when that may be a prefix."""
 
-    forms: frozenset[str]
+    as_said: str  # skeleton: spelling variants meet
+    stripped: str | None  # literal: a guess, so it must not also blur the spelling
     distinctive: bool
 
 
@@ -115,11 +125,10 @@ def _query_words(text: str) -> list[_Word]:
     for token in normalize_text(text).split():
         if len(token) < MIN_WORD_LEN or token.isdigit():
             continue
-        forms = {skeleton(token)}
-        if token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN:
-            forms.add(skeleton(token[1:]))
-        if not forms & _GENERIC:
-            words.append(_Word(frozenset(forms), len(token) >= MIN_DISTINCTIVE_LEN))
+        has_prefix = token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN
+        stripped = token[1:] if has_prefix else None
+        if skeleton(token) not in _GENERIC_SKELETONS and stripped not in _GENERIC:
+            words.append(_Word(skeleton(token), stripped, len(token) >= MIN_DISTINCTIVE_LEN))
     return list(dict.fromkeys(words))
 
 
@@ -127,9 +136,13 @@ def _numbers(text: str) -> set[str]:
     return {token for token in normalize_text(text).split() if token.isdigit()}
 
 
-def _found(words: list[_Word], text: str) -> set[_Word]:
-    tokens = {skeleton(token) for token in normalize_text(text).split()}
-    return {word for word in words if word.forms & tokens}
+def _find(words: list[_Word], text: str) -> tuple[_Overlap, set[_Word]]:
+    """The overlap of the words with the text, and which words were found."""
+    tokens = set(normalize_text(text).split())
+    skeletons = {skeleton(token) for token in tokens}
+    as_said = {word for word in words if word.as_said in skeletons}
+    stripped = {word for word in words if word.stripped in tokens} - as_said
+    return _Overlap(len(as_said), len(stripped)), as_said | stripped
 
 
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
@@ -144,17 +157,20 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
         name, _, rest = place.label.partition(",")
         if not name.strip():
             continue
-        in_name, in_rest = _found(words, name), _found(words, rest)
+        primary, in_name = _find(words, name)
+        secondary, in_rest = _find(words, rest)
+        name_numbers = _numbers(name)
         from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
         ranked.append(
             _Ranked(
                 place=place,
                 label=name.strip(),
-                primary=len(in_name),
-                secondary=len(in_rest),
-                number_match=len(numbers & _numbers(name)),
+                primary=primary,
+                secondary=secondary,
+                number_match=len(numbers & name_numbers),
                 in_area=from_center <= config.service_radius_m,
                 complete=distinctive <= in_name | in_rest,
+                has_numbers=numbers <= name_numbers,
             )
         )
     return sorted(ranked, key=lambda r: (*r.score, r.in_area), reverse=True)
@@ -177,7 +193,9 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     for other in others:
         by_address.setdefault(other.place.label, other)
     others = list(by_address.values())[1:]
-    if best.primary == 0 or not others or not is_rival(others[0]) or not is_apart(best, others[0]):
+    if not any(best.primary) or not others:
+        return []
+    if not is_rival(others[0]) or not is_apart(best, others[0]):
         return []
     distinct = [best]
     for other in others:

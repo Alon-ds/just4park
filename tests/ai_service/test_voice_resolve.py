@@ -311,7 +311,7 @@ async def test_house_number_alone_is_not_evidence():
 
     right = place("רוטשילד, תל אביב - יפו", 32.0645)
     result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong, right]), config(0))
-    assert (result.label, result.latitude, result.confidence) == ("רוטשילד", 32.0645, "high")
+    assert (result.label, result.latitude, result.confidence) == ("רוטשילד", 32.0645, "medium")
 
 
 async def test_named_city_beats_house_number():
@@ -349,3 +349,42 @@ async def test_address_in_another_city_than_named_is_low_confidence():
 
     result = await resolve_destination("רוטשילד 10 תל אביב", FakeSearcher([tel_aviv]), config())
     assert (result.latitude, result.confidence) == (tel_aviv.lat, "high")
+
+
+async def test_stripped_prefix_is_compared_literally():
+    # Without its first letter "בגין" is "גין", whose skeleton equals the word "גן".
+    garden = place("גן העיר, תל אביב - יפו", 32.0815)
+    begin_road = place("דרך מנחם בגין, תל אביב - יפו", 32.07)
+    result = await resolve_destination("דרך בגין", FakeSearcher([garden, begin_road]), config(0))
+    assert (result.label, result.confidence) == ("דרך מנחם בגין", "high")
+
+    result = await resolve_destination("דרך בגין", FakeSearcher([garden]), config(0))
+    assert (result.label, result.confidence) == ("גן העיר", "low")
+
+
+@pytest.mark.parametrize(
+    ("query", "stripped", "as_said"),
+    [
+        ("ברק", "רק, חולון", "ברק, חולון"),
+        ("הרצל ברק", "הרצל, רק", "הרצל, ברק"),
+        # The place name still decides before the city does.
+        ("ברק חולון", "רק, חולון", "ברק, רמת גן"),
+    ],
+)
+async def test_word_as_said_outranks_its_stripped_form(query, stripped, as_said):
+    searcher = FakeSearcher([place(stripped, 32.02), place(as_said, 32.06)])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 32.06)
+
+
+@pytest.mark.parametrize("place_type", ["Street", "PointAddress", "PointOfInterest"])
+async def test_missing_house_number_caps_confidence_at_medium(place_type):
+    searcher = FakeSearcher([place("הרצל 7, תל אביב - יפו", 32.063, place_type=place_type)])
+    result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
+    assert (result.label, result.confidence) == ("הרצל 7", "medium")
+
+
+async def test_house_number_outside_the_place_name_does_not_count():
+    searcher = FakeSearcher([place("הרצל, כניסה 5, תל אביב - יפו", 32.063)])
+    result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
+    assert result.confidence == "medium"
