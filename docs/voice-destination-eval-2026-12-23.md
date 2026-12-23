@@ -142,9 +142,19 @@ The review then found five ways to a wrong or unclear answer that the gold set d
 
 A replay of run 6 on this code gives 50/51 with the same places, labels and confidence for every sentence.
 
+### After round 5
+
+A second review led to three more changes:
+
+- If no city was named and the only result is outside Tel Aviv, the answer is low and names the city. "הרצל 5" with only a Holon result was high, with the label "הרצל 5".
+- "ת"א", "תא" and "תל־אביב" count as Tel Aviv, also in repeat searches. "מס'", "ד"ר" and "לי" no longer lower the confidence.
+- If the first answer is out of the area and the repeat search fails, the request fails with a 503 that can be retried. It no longer says "out of area" without checking Tel Aviv.
+
+A replay of run 6 still gives 50/51, with only Arlozorov missing. No live run has covered this code yet.
+
 ## What is still unverified
 
-- The code after the review, end to end.
+- The code after the review and after round 5, end to end.
 - How Amazon answers mixed text such as "Herzl 5 תל אביב - יפו", the repeat search for a request in English.
 - Latency when Tel Aviv is named but not matched: up to three searches, estimated at 1.7 seconds from the measured time per search.
 - לוינסקי 40 and הברזל 5 are checked against landmarks on the same streets, not their exact addresses.
