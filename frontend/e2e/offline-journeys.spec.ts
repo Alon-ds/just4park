@@ -568,7 +568,7 @@ test("live ETA refreshes after completion but blocks duplicate clicks while pend
   await expect(duration).toContainText(he.arrivalTime.trafficDrivingDuration(15));
   expect(requests).toHaveLength(2);
   expect(requests[1]).not.toHaveProperty("departure_at");
-  await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("2030-01-02T10:16");
+  await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("10:16");
 });
 
 test("the host navigation fits the search page at supported viewport widths", async ({ page }) => {

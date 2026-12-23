@@ -38,6 +38,7 @@ import {
 } from "../lib/navigation-state";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
+import { arrivalFromTime, toTimeValue } from "../lib/timeOfDay";
 import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
 interface Results {
@@ -102,6 +103,17 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
     ...form,
     arrivalAt: form.departureAt,
     exitAt: form.exitTimeFixed ? form.exitAt : computeExitAt(form.departureAt, form.durationMinutes),
+  };
+}
+
+/** Only hours are shown, so a manual arrival hour is always the first one at or after the departure. */
+function withDeparture(form: SearchFormState, departureAt: string): SearchFormState {
+  const arrivalAt = form.arrivalIsManual ? arrivalFromTime(toTimeValue(form.arrivalAt), departureAt) : departureAt;
+  return {
+    ...form,
+    departureAt,
+    arrivalAt,
+    exitAt: form.exitTimeFixed ? form.exitAt : computeExitAt(arrivalAt, form.durationMinutes),
   };
 }
 
@@ -941,8 +953,7 @@ export function SearchPage() {
               invalidatePendingSearch();
               setDepartNow(true);
               const now = toLocalInput(new Date());
-              setForm((f) => ({ ...f, departureAt: now, arrivalAt: f.arrivalIsManual ? f.arrivalAt : now,
-                exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : now, f.durationMinutes) }));
+              setForm((f) => withDeparture(f, now));
             }}
             arrivalAt={form.arrivalAt}
             arrivalIsManual={form.arrivalIsManual}
@@ -956,12 +967,7 @@ export function SearchPage() {
               setDepartNow(false);
               invalidatePendingRoute();
               invalidatePendingSearch();
-              setForm((f) => ({
-                ...f,
-                departureAt: v,
-                arrivalAt: f.arrivalIsManual ? f.arrivalAt : v,
-                exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : v, f.durationMinutes),
-              }));
+              setForm((f) => withDeparture(f, v));
             }}
             onArrivalChange={(v, isManual) => {
               invalidatePendingRoute();
