@@ -181,7 +181,7 @@ async def test_ambiguous_candidate_labels_name_the_city():
 
 async def test_ambiguous_lists_each_place_once_and_at_most_three():
     offsets = [0, 600, 650, 1200, 1800]
-    searcher = FakeSearcher([place("הרצל, עיר", north_of(32.03, m)) for m in offsets])
+    searcher = FakeSearcher([place(f"הרצל, עיר {m}", north_of(32.03, m)) for m in offsets])
     result = await resolve_destination("הרצל", searcher, config())
     assert [c.latitude for c in result.candidates] == [north_of(32.03, m) for m in (0, 600, 1200)]
 
@@ -231,3 +231,74 @@ async def test_search_results_are_not_mutated():
     searcher = FakeSearcher(candidates)
     await resolve_destination("רוטשילד 10 תל אביב", searcher, config())
     assert searcher._candidates == candidates
+
+
+async def test_generic_street_word_is_not_evidence():
+    searcher = FakeSearcher(
+        [
+            place("בן יהודה, תל אביב - יפו", 32.08),
+            place("רחוב יהודה הלוי, תל אביב - יפו", 32.06),
+        ]
+    )
+    result = await resolve_destination("רחוב בן יהודה", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("בן יהודה", 32.08, "high")
+
+
+@pytest.mark.parametrize("query", ["רחוב בוגרשוב", "ברחוב בוגרשוב"])
+async def test_only_generic_word_in_common_is_low_confidence(query):
+    searcher = FakeSearcher([place("רחוב הרצל, חולון", 32.02)])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.status, result.label, result.confidence) == ("resolved", "רחוב הרצל", "low")
+
+
+async def test_street_name_beats_city_name():
+    searcher = FakeSearcher(
+        [
+            place("הרצל 3, תל אביב", 32.063, 34.770, "PointAddress"),
+            place("רוטשילד 10, בת ים", 32.02649, 34.74354, "PointAddress"),
+        ]
+    )
+    result = await resolve_destination("רוטשילד 10 תל אביב", searcher, config())
+    assert (result.label, result.latitude) == ("רוטשילד 10", 32.02649)
+
+
+async def test_house_number_must_match_exactly():
+    searcher = FakeSearcher([place("הרצל 15, תל אביב", 32.05), place("הרצל 5, תל אביב", 32.06)])
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert (result.status, result.label) == ("resolved", "הרצל 5")
+
+
+async def test_attached_prefix_still_matches_the_street():
+    searcher = FakeSearcher([place("הרצל, תל אביב", 32.05), place("בוגרשוב, תל אביב", 32.0761)])
+    result = await resolve_destination("לבוגרשוב", searcher, config(0))
+    assert (result.label, result.confidence) == ("בוגרשוב", "high")
+
+
+async def test_places_without_overlap_are_never_ambiguous():
+    searcher = FakeSearcher([place("הרצל, חולון", 32.02), place("הרצל, רמת גן", 32.08)])
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(0))
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.02, "low")
+
+
+async def test_in_area_place_wins_a_tie():
+    searcher = FakeSearcher(
+        [place("הרצל 5, אילת", 29.5577, 34.9519), place("הרצל 5, חולון", 32.02)]
+    )
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 32.02)
+
+
+async def test_named_far_city_is_still_out_of_area():
+    searcher = FakeSearcher(
+        [place("הרצל 5, חולון", 32.02), place("הרצל 5, אילת", 29.5577, 34.9519)]
+    )
+    result = await resolve_destination("הרצל 5 אילת", searcher, config(0))
+    assert result.status == "out_of_area"
+
+
+async def test_identical_full_labels_are_one_place():
+    label = "הרצל 5, 5245229 רמת גן, ישראל"
+    searcher = FakeSearcher([place(label, 32.03), place(label, north_of(32.03, 600))])
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 32.03)
+    assert result.candidates == []

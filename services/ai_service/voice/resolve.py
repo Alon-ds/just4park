@@ -23,12 +23,21 @@ from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearche
 
 Confidence = Literal["high", "medium", "low"]
 
-MIN_TOKEN_LEN = 3
+MIN_TOKEN_LEN = 2
 SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
+ATTACHED_PREFIXES = "בלמ"
+# Words that name a kind of place, not a place: sharing one says nothing about a match.
+_GENERIC = frozenset(
+    skeleton(word)
+    for word in (
+        *("רחוב", "שדרות", "כיכר", "ככר", "דרך", "סמטה", "סמטת", "שכונת"),
+        *("street", "st", "square", "road", "avenue", "boulevard"),
+    )
+)
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -62,7 +71,13 @@ class ResolveConfig:
 class _Ranked:
     place: PlaceCandidate
     label: str
-    score: int
+    primary: int  # query words found in the place name (before the first comma)
+    secondary: int  # query words found in the rest of the address (the city)
+    in_area: bool
+
+    @property
+    def score(self) -> tuple[int, int]:
+        return self.primary, self.secondary
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -70,12 +85,9 @@ class _Ranked:
 
     @property
     def confidence(self) -> Confidence:
-        if self.score == 0:
+        if self.primary == 0:
             return "low"
         return "high" if self.place.place_type in PRECISE_PLACE_TYPES else "medium"
-
-    def distance_m(self, lat: float, lon: float) -> float:
-        return haversine_m(lat, lon, self.place.lat, self.place.lon)
 
 
 def _label_with_city(address: str) -> str:
@@ -87,22 +99,47 @@ def _label_with_city(address: str) -> str:
     return ", ".join(part for part in (first, *rest) if part)
 
 
-def _match_tokens(text: str) -> frozenset[str]:
-    return frozenset(skeleton(t) for t in normalize_text(text).split() if len(t) >= MIN_TOKEN_LEN)
+def _query_words(text: str) -> list[frozenset[str]]:
+    """The spellings to look for, per distinctive word: as said and without ב/ל/מ attached."""
+    words = []
+    for token in normalize_text(text).split():
+        if len(token) < MIN_TOKEN_LEN and not token.isdigit():
+            continue
+        forms = {skeleton(token)}
+        if token[0] in ATTACHED_PREFIXES and len(token) > 3:
+            forms.add(skeleton(token[1:]))
+        if not forms & _GENERIC:
+            words.append(frozenset(forms))
+    return list(dict.fromkeys(words))
 
 
-def _rank(text: str, places: list[PlaceCandidate]) -> list[_Ranked]:
-    """Best overlap with the query first; ties keep the search order.
+def _overlap(words: list[frozenset[str]], text: str) -> int:
+    found = {skeleton(token) for token in normalize_text(text).split()}
+    return sum(1 for forms in words if forms & found)
+
+
+def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
+    """Best place-name match first, then city match, then in-area; ties keep the search order.
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
-    wanted = _match_tokens(text)
+    words = _query_words(text)
     ranked = []
     for place in places:
-        label = place.label.split(",", 1)[0].strip()
-        if label:
-            ranked.append(_Ranked(place, label, len(wanted & _match_tokens(place.label))))
-    return sorted(ranked, key=lambda r: r.score, reverse=True)
+        name, _, rest = place.label.partition(",")
+        if not name.strip():
+            continue
+        from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
+        ranked.append(
+            _Ranked(
+                place=place,
+                label=name.strip(),
+                primary=_overlap(words, name),
+                secondary=_overlap(words, rest),
+                in_area=from_center <= config.service_radius_m,
+            )
+        )
+    return sorted(ranked, key=lambda r: (r.primary, r.secondary, r.in_area), reverse=True)
 
 
 def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedCandidate]:
@@ -115,9 +152,14 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
         return other.score == best.score and other.label_key == best.label_key
 
     def is_apart(a: _Ranked, b: _Ranked) -> bool:
-        return a.distance_m(b.place.lat, b.place.lon) > SAME_PLACE_M
+        return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
 
-    if not others or not is_rival(others[0]) or not is_apart(best, others[0]):
+    # The search can return one address twice; an identical full label is the same place.
+    by_address: dict[str, _Ranked] = {best.place.label: best}
+    for other in others:
+        by_address.setdefault(other.place.label, other)
+    others = list(by_address.values())[1:]
+    if best.primary == 0 or not others or not is_rival(others[0]) or not is_apart(best, others[0]):
         return []
     distinct = [best]
     for other in others:
@@ -148,18 +190,15 @@ async def resolve_destination(
             confidence="high",
         )
 
-    ranked = _rank(text, await searcher.search(text, config.center_lat, config.center_lon))
+    ranked = _rank(text, await searcher.search(text, config.center_lat, config.center_lon), config)
     if not ranked:
         return Resolution(status="not_found", confidence="low")
 
-    def in_area(r: _Ranked) -> bool:
-        return r.distance_m(config.center_lat, config.center_lon) <= config.service_radius_m
-
     best, *others = ranked
-    if not in_area(best):
+    if not best.in_area:
         return Resolution(status="out_of_area", label=best.label, confidence=best.confidence)
 
-    choices = _same_name_elsewhere(best, [r for r in others if in_area(r)])
+    choices = _same_name_elsewhere(best, [r for r in others if r.in_area])
     if choices:
         return Resolution(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
