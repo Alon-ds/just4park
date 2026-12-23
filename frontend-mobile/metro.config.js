@@ -12,6 +12,8 @@ const TARGET = { host: "127.0.0.1", port: 5199 };
 config.server = {
   ...config.server,
   enhanceMiddleware: (middleware) => (req, res, next) => {
+    // One line per request with the caller's address, so "can the phone reach the Mac?" is answerable from the log.
+    console.log(`[dev-proxy] ${new Date().toISOString().slice(11, 19)} ${req.socket.remoteAddress} ${req.method} ${req.url.slice(0, 80)}`);
     if (!req.url.startsWith("/api/")) return middleware(req, res, next);
     const upstream = http.request(
       { ...TARGET, method: req.method, path: req.url, headers: { ...req.headers, host: `${TARGET.host}:${TARGET.port}` } },

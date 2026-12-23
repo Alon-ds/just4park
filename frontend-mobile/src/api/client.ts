@@ -5,8 +5,12 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
-const BASE_URL: string =
-  (Constants.expoConfig?.extra as any)?.apiBaseUrl ?? "http://10.100.102.14:5199";
+// In development the app talks to the same host:port it loaded its JS from (Metro forwards /api, see
+// metro.config.js), so a changed Mac IP or proxy port needs no config edit. Production builds use extra.apiBaseUrl.
+const devHost: string | undefined = __DEV__ ? (Constants.expoConfig as any)?.hostUri : undefined;
+const BASE_URL: string = devHost
+  ? `http://${devHost}`
+  : ((Constants.expoConfig?.extra as any)?.apiBaseUrl ?? "http://10.100.102.14:5199");
 
 /** Dev only: the backend serves /auth/dev-login only when ENV=dev. Unset in production builds. */
 const DEV_LOGIN_EMAIL: string | undefined = (Constants.expoConfig?.extra as any)?.devLoginEmail;
