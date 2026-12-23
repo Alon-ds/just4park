@@ -188,3 +188,14 @@ describe("relatedPlaces", () => {
     expect(relatedPlaces("בטל חניה ליד שרונה")).toEqual([]);
   });
 });
+
+describe("the square, as transcribers write it after ל and ב", () => {
+  // "לכיכר" is pronounced "le-khikar", which speech to text returns as "לחיכר".
+  it.each(["חיכר דיזנגוף", "לחיכר דיזנגוף", "חניה בחיכר דיזנגוף", "חניה ליד חיכר דיזנגוף"])("understands %s", (text) => {
+    expect(resolveTypedDestination(text)).toMatchObject({ place: { name: "כיכר דיזנגוף" }, confidence: "high" });
+  });
+
+  it("still does not guess which square a bare word means", () => {
+    expect(resolveTypedDestination("חיכר")).toBeNull();
+  });
+});

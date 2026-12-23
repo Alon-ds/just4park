@@ -118,6 +118,40 @@
 .search-layout > .stack .search-form button.search-submit[type="submit"] { min-height: 56px; border-radius: 14px; font-size: 18px; }
 .search-layout > .stack .search-form button.search-reset { min-height: 44px; }
 
+/* "Recording received" is only useful to screen readers: the next line on screen says what happens. */
+.voice-search[data-state="success"] > [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.voice-panel > .voice-result { padding: 14px 16px; border-radius: 14px; background: var(--ds-fill); }
+.voice-result [role="status"] > p { margin: 10px 0 0; font-size: 15px; color: var(--ds-ink-2); }
+.voice-result [role="status"] > p:first-child { font-size: 18px; font-weight: 650; color: var(--ds-ink); }
+.search-layout > .stack .search-form .voice-result [role="status"] > button { width: 100%; min-height: 52px; margin-top: 12px; border-radius: 14px; font-size: 17px; }
+
+/* What a spoken trip is doing, in one glance. */
+.voice-trip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--ds-fill);
+}
+.voice-trip p { margin: 0; }
+.voice-trip .voice-trip-text { font-size: 18px; font-weight: 650; line-height: 1.35; color: var(--ds-ink); }
+.voice-trip .voice-trip-note { margin-top: 4px; font-size: 15px; color: var(--ds-ink-2); }
+.search-layout > .stack .search-form .voice-trip button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
 /* ------------------------------------------------ TIME OF DAY */
 .search-layout .arrival-time-field {
   display: grid;

@@ -6,7 +6,7 @@ import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
 import { useNavigate } from "react-router-dom";
 import { navigateUrl } from "../lib/places";
-import { VoiceSearchPanel, type FollowUpOutcome, type VoicePrefs } from "../components/VoiceSearchPanel";
+import { VoiceSearchPanel, type FollowUpOutcome, type VoiceDestination, type VoicePrefs } from "../components/VoiceSearchPanel";
 import { voiceHe } from "../lib/voice";
 import type { FollowUpIntent } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
@@ -27,6 +27,7 @@ import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { formatParkingPrice } from "../lib/parkingPresentation";
 import { getCurrentPosition, getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
+import type { GeoResult } from "../lib/geolocation";
 import { geoErrorLabel, originFromPosition } from "../lib/originFromPosition";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
@@ -59,7 +60,21 @@ interface Results {
   arrivalUnconfirmed: boolean;
 }
 
+/** A trip asked for by voice: running, or finished with the results it found. */
+type VoiceTrip =
+  | { phase: "searching"; name: string; notes: string[] }
+  | { phase: "done"; text: string; notes: string[]; results: Results };
+
 const DEFAULT_DURATION_MINUTES = 120;
+// The recording already gave the device a few seconds; after this the driver gets results without a position.
+const VOICE_POSITION_WAIT_MS = 4000;
+
+function withinWait(position: Promise<GeoResult | null>): Promise<GeoResult | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), VOICE_POSITION_WAIT_MS);
+    void position.then((pos) => { clearTimeout(timer); resolve(pos); });
+  });
+}
 
 function computeExitAt(arrivalAt: string, durationMinutes: number): string {
   if (!arrivalAt) return "";
@@ -212,11 +227,15 @@ export function SearchPage() {
   const activeEtaKeyRef = useRef<string | null>(null);
   // One action that locates, routes and searches in a row. Any other change to the search ends it.
   const flowRef = useRef({ id: 0, active: false });
+  const [voiceTrip, setVoiceTrip] = useState<VoiceTrip | null>(null);
+  const [voiceCancelSignal, setVoiceCancelSignal] = useState(0);
   const [eta, setEta] = useState<NavigationResult | null>(null);
   const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
   const mountedRef = useRef(true);
   const latestFormRef = useRef(form);
   latestFormRef.current = form;
+  const latestOriginRef = useRef(origin);
+  latestOriginRef.current = origin;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -248,6 +267,7 @@ export function SearchPage() {
 
   function invalidatePendingSearch() {
     endFlow();
+    setVoiceTrip(null);
     clearSearch();
   }
 
@@ -386,6 +406,7 @@ export function SearchPage() {
 
   function confirmMapSelection() {
     if (!pendingPin || !mapPinTarget) return;
+    setVoiceCancelSignal((n) => n + 1);
     if (mapPinTarget === "origin") {
       setOrigin({ ...pendingPin, label: he.origin.mapPinSet });
     } else {
@@ -594,6 +615,7 @@ export function SearchPage() {
 
   function swapOriginDest() {
     if (!confirmedDest) return;
+    setVoiceCancelSignal((n) => n + 1);
     const prevOrigin = origin;
     const prevDest = { lat: confirmedDest.lat, lon: confirmedDest.lon, label: form.destinationLabel };
     setOrigin(prevDest);
@@ -632,41 +654,94 @@ export function SearchPage() {
     );
   }
 
-  // Voice has already validated the place against the curated list; apply it exactly like a picked
-  // suggestion, then reuse the normal search with the unchanged origin, times, kind and filters.
-  function searchVoiceDestination(place: { name: string; lat: number; lon: number }, prefs?: VoicePrefs) {
+  // The whole trip from one recording: destination, current position, route, arrival, search. The panel already
+  // validated the place. Returns the sentence that hands-free mode says, or null when a newer action took over.
+  async function searchVoiceDestination(
+    place: VoiceDestination, prefs: VoicePrefs | undefined, position: Promise<GeoResult | null> | null,
+  ): Promise<string | null> {
     invalidatePendingRoute();
     invalidatePendingSearch();
+    const isCurrent = beginFlow();
     if (mapPinTarget === "destination") cancelMapSelection();
     setVoiceBudget(prefs?.maxPricePerHour ?? null);
-    if (prefs?.maxPricePerHour) setSortBy("price");
+
+    const current = resetAutoArrival(latestFormRef.current);
     const minutes = prefs?.durationMinutes
       ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
-      : form.durationMinutes;
-    const exitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, minutes);
-    const nextForm: SearchFormState = {
-      ...form,
+      : current.durationMinutes;
+    const now = toLocalInput(new Date());
+    const departureAt = departNow ? now : current.departureAt;
+    const arrivalAt = current.arrivalIsManual ? current.arrivalAt : departureAt;
+    const trip: SearchFormState = {
+      ...current,
       destinationLabel: place.name,
       destinationLat: place.lat,
       destinationLon: place.lon,
+      departureAt,
+      arrivalAt,
       durationMinutes: minutes,
-      exitAt,
-      parkingKind: prefs?.privateOnly ? "private" : form.parkingKind,
+      exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(arrivalAt, minutes),
+      parkingKind: prefs?.privateOnly ? "private" : "both",
     };
-    setForm(() => nextForm);
-    void runSearch(
-      { lat: place.lat, lon: place.lon },
-      form.departureAt,
-      form.arrivalAt,
-      exitAt,
-      nextForm.parkingKind,
-      origin,
-      form.exitTimeFixed,
-      // An ETA belongs to the previous destination, so only a manual arrival counts as confirmed.
-      form.arrivalIsManual,
-      form.arrivalIsManual,
-      nextForm,
-    );
+    setForm(trip);
+    const notes = place.note ? [place.note] : [];
+    setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+
+    try {
+      const pos = position ? await withinWait(position) : null;
+      if (!isCurrent()) return null;
+      let from = latestOriginRef.current;
+      if (pos) {
+        from = originFromPosition(pos);
+      } else {
+        // An earlier position may be far from here by now; only a starting point the driver chose still counts.
+        if (from?.fromGps) from = null;
+        notes.push(from ? voiceHe.locationFailedUsing(from.label) : voiceHe.locationFailed);
+        setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+      }
+      setOriginRaw(from);
+
+      const target = { lat: place.lat, lon: place.lon };
+      const route = from ? await fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture) : null;
+      if (!isCurrent()) return null;
+      const searching = route && from
+        ? searchWithRoute(trip, route, from)
+        : runSearch(
+            target, trip.departureAt, trip.arrivalAt, trip.exitAt, trip.parkingKind, from,
+            trip.exitTimeFixed, trip.arrivalIsManual, trip.arrivalIsManual, trip,
+          );
+      // Starting a search resets the sort order, so the spoken budget is applied after it.
+      if (prefs?.maxPricePerHour) setSortBy("price");
+      const found = await searching;
+      if (!isCurrent()) return null;
+      if (!found) {
+        setVoiceTrip(null);
+        return voiceHe.searchFailed;
+      }
+      // Private parking that could not be searched is not "nothing found".
+      const unsearched = found.arrivalUnconfirmed && found.parkingKind === "private";
+      const count = (found.recommendations?.length ?? 0) + found.unknownPriceAlternatives.length + (found.listings?.length ?? 0);
+      setVoiceTrip({
+        phase: "done",
+        text: unsearched ? voiceHe.driving(place.name) : voiceHe.drivingFound(place.name, count),
+        notes,
+        results: found,
+      });
+      return [
+        ...notes,
+        unsearched ? he.search.arrivalUnconfirmed : voiceHe.drivingFoundSpoken(place.name, count),
+      ].join(". ");
+    } finally {
+      if (isCurrent()) endFlow();
+    }
+  }
+
+  /** The driver pressed "cancel": no search runs, but the destination stays and its arrival time is still useful. */
+  function cancelVoiceTrip() {
+    invalidatePendingSearch();
+    if (origin && confirmedDest && !arrivalConfirmed && !routeBusy) {
+      void fetchEta({ lat: origin.lat, lon: origin.lon }, confirmedDest, routeDeparture);
+    }
   }
 
   function resetFilters() {
@@ -794,16 +869,16 @@ export function SearchPage() {
     confirmedArrival: boolean,
     manualArrival: boolean = form.arrivalIsManual,
       searchOptions: SearchFormState = form,
-  ) {
+  ): Promise<Results | null> {
     if (!arrivalLocal || !exitLocal) {
       setError(he.search.invalidRange);
-      return;
+      return null;
     }
     const arrivalMs = new Date(localInputToUtcIso(arrivalLocal)).getTime();
     const exitMs = new Date(localInputToUtcIso(exitLocal)).getTime();
     if (exitMs <= arrivalMs) {
       setError(he.search.exitTimeBeforeArrival);
-      return;
+      return null;
     }
 
     const requestKey = JSON.stringify({
@@ -819,7 +894,7 @@ export function SearchPage() {
       manualArrival,
       options: searchOptions,
     });
-    if (activeSearchKeysRef.current.has(requestKey)) return;
+    if (activeSearchKeysRef.current.has(requestKey)) return null;
     activeSearchKeysRef.current.add(requestKey);
 
     const serial = ++searchSerialRef.current;
@@ -876,7 +951,7 @@ export function SearchPage() {
     activeSearchKeysRef.current.delete(requestKey);
 
     // Discard stale responses.
-    if (!mountedRef.current || searchSerialRef.current !== serial) return;
+    if (!mountedRef.current || searchSerialRef.current !== serial) return null;
 
     setBusy(false);
     const lotsFailed = shouldSearchLots && lotsRes.status === "rejected";
@@ -891,11 +966,11 @@ export function SearchPage() {
             : undefined;
       setError(`${he.search.bothFailed} ${errorMessage(reason)}`);
       setResults(null);
-      return;
+      return null;
     }
 
     const v2Response = lotsRes.status === "fulfilled" ? lotsRes.value : null;
-    setResults({
+    const next: Results = {
       recommendations: v2Response?.recommendations ?? null,
       unknownPriceAlternatives: v2Response?.unknown_price_alternatives ?? [],
       v2Degradations: v2Response ? [...v2Response.degradation_messages, ...v2Response.constraint_messages] : [],
@@ -908,7 +983,9 @@ export function SearchPage() {
       lotsFailed,
       listingsFailed,
       arrivalUnconfirmed,
-    });
+    };
+    setResults(next);
+    return next;
   }
 
   const markers: MapMarker[] = [
@@ -951,6 +1028,11 @@ export function SearchPage() {
       positions: lot.walking.geometry!.map(({ lat, lon }) => [lat, lon] as [number, number]),
     }));
 
+  const voiceSearching = voiceTrip?.phase === "searching";
+  // A finished trip describes one set of results and disappears with it.
+  const shownTrip = voiceTrip?.phase === "done" && voiceTrip.results !== results ? null : voiceTrip;
+  const searching = busy || voiceSearching;
+
   return (
     <div className="search-layout">
       <div className="stack">
@@ -976,6 +1058,7 @@ export function SearchPage() {
               confirmed={confirmedDest !== null}
               value={form.destinationLabel}
               onChange={(label, coords) => {
+                setVoiceCancelSignal((n) => n + 1);
                 invalidatePendingRoute();
                 invalidatePendingSearch();
                 setForm((f) => ({
@@ -990,7 +1073,16 @@ export function SearchPage() {
             />
           </div>
           <div className="destination-tools">
-            <VoiceSearchPanel onConfirmDestination={searchVoiceDestination} followUpEnabled={voiceFollowUpEnabled} onFollowUp={handleVoiceFollowUp} disabled={busy || mapPinTarget === "origin"} />
+            {/* Stays enabled during a search: a new recording replaces the one that is running. */}
+            <VoiceSearchPanel
+              autoSearch
+              onConfirmDestination={searchVoiceDestination}
+              onRecordingStart={() => { if (voiceSearching) invalidatePendingSearch(); }}
+              cancelSignal={voiceCancelSignal}
+              followUpEnabled={voiceFollowUpEnabled}
+              onFollowUp={handleVoiceFollowUp}
+              disabled={mapPinTarget === "origin"}
+            />
             <div className="dest-tools">
               <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
                 {he.search.chooseDestinationOnMap}
@@ -1007,6 +1099,17 @@ export function SearchPage() {
               </button>
             </div>
           </div>
+          {shownTrip && (
+            <div className={`voice-trip${voiceSearching ? " is-searching" : ""}`}>
+              <div role="status">
+                <p className="voice-trip-text">
+                  {shownTrip.phase === "searching" ? voiceHe.drivingSearching(shownTrip.name) : shownTrip.text}
+                </p>
+                {shownTrip.notes.map((note) => <p key={note} className="voice-trip-note">{note}</p>)}
+              </div>
+              {voiceSearching && <button type="button" onClick={cancelVoiceTrip}>{he.common.cancel}</button>}
+            </div>
+          )}
           {routeError && <p className="error" role="status">{routeError}</p>}
           {import.meta.env.DEV && routeDiagnostic && (
             <small data-testid="route-diagnostic">{routeDiagnostic}</small>
@@ -1092,13 +1195,13 @@ export function SearchPage() {
               }}
             />
           </div>
-          <button type="submit" className="search-submit" disabled={busy || !confirmedDest}>
-            {busy ? he.search.searching : he.search.submit}
+          <button type="submit" className="search-submit" disabled={searching || !confirmedDest}>
+            {searching ? he.search.searching : he.search.submit}
           </button>
           <button type="button" className="secondary search-reset" onClick={resetFilters}>
             {he.search.resetFilters}
           </button>
-          {!confirmedDest && !busy && (
+          {!confirmedDest && !searching && (
             <p className="muted small">{he.search.destinationRequired}</p>
           )}
           {error && (
@@ -1119,7 +1222,7 @@ export function SearchPage() {
           </button>
           <div className="mobile-driver-actions">
             <button type="button" className="secondary" onClick={() => startMapSelection("origin")}>מוצא</button>
-            <button type="button" disabled={busy || !confirmedDest} onClick={() => document.querySelector<HTMLFormElement>(".search-form")?.requestSubmit()}>{busy ? he.search.searching : "התחל"}</button>
+            <button type="button" disabled={searching || !confirmedDest} onClick={() => document.querySelector<HTMLFormElement>(".search-form")?.requestSubmit()}>{searching ? he.search.searching : "התחל"}</button>
           </div>
           <details className="mobile-filter-sheet">
             <summary>סינון מתקדם</summary>

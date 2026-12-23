@@ -101,6 +101,8 @@ function containsSequence(haystack: string[], needle: string[]): boolean {
 function skeleton(token: string): string {
   if (!/[\u05d0-\u05ea]/.test(token)) return token;
   const stripped = token.replace(/[יו]/g, "");
+  // "לכיכר" is pronounced "le-khikar" and transcribed as "לחיכר"; "חיכר" is not a word of its own.
+  if (stripped === "חכר") return "ככר";
   return stripped.length > 0 ? stripped : token;
 }
 

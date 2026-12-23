@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { voiceApi } from "../api/services";
+import { getCurrentPosition, type GeoResult } from "../lib/geolocation";
 import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
-import { hasBlockedWord, normalizeTranscript, parseVoiceCommand } from "../lib/voiceCommand";
+import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDestination } from "../lib/voiceCommand";
 import { parseFollowUp, type FollowUpIntent } from "../lib/voiceFollowUp";
 import { parseSpokenAnswer } from "../lib/voiceConfirm";
 import { speak, stopSpeaking } from "../lib/voiceSpeech";
@@ -14,7 +15,7 @@ const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
 
 // The model only suggests; every result is re-checked by the same local allowlist and place list.
 async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal) {
-  const none = { followUp: null as FollowUpIntent | null, destinationText: null as string | null, prefs: {} as VoicePrefs };
+  const none = { followUp: null as FollowUpIntent | null, destinationText: null as string | null, prefs: {} as VoicePrefs, unsure: false };
   try {
     const r = await voiceApi.interpret(transcript, { hasResults, resultCount: hasResults ? 1 : 0 }, signal);
     if (r.reason) return none;
@@ -27,10 +28,18 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
       if (r.filters?.includes("private")) prefs.privateOnly = true;
       if (r.duration_minutes) prefs.durationMinutes = r.duration_minutes;
       if (r.max_price_per_hour) prefs.maxPricePerHour = r.max_price_per_hour;
-      return { ...none, destinationText: r.destination_text, prefs };
+      return { ...none, destinationText: r.destination_text, prefs, unsure: r.confidence === "low" };
     }
   } catch { /* the local result stands */ }
   return none;
+}
+
+/**
+ * Every word of the request belongs to this place. The voice rules alone are looser ("עזריאלי חולון" finds the
+ * Azrieli center in Tel Aviv), which is fine for a question but not for driving there without one.
+ */
+function namesOnly(request: string, placeId: string): boolean {
+  return resolveTypedDestination(request)?.place.id === placeId;
 }
 
 /** Extra preferences the model heard that the search form can honour. */
@@ -38,6 +47,11 @@ export interface VoicePrefs {
   privateOnly?: boolean;
   durationMinutes?: number;
   maxPricePerHour?: number;
+}
+
+export interface VoiceDestination extends Pick<Place, "name" | "lat" | "lon"> {
+  /** What to tell the driver when the place is not exactly what they said. */
+  note?: string;
 }
 
 export interface FollowUpOutcome {
@@ -50,14 +64,27 @@ export interface VoiceSearchPanelProps {
   /** True only while there are live results to refer to ("the first one", "cheaper"). */
   followUpEnabled?: boolean;
   onFollowUp?: (intent: FollowUpIntent) => FollowUpOutcome;
-  /** Called only after the user confirms a validated place. */
-  onConfirmDestination: (place: Pick<Place, "name" | "lat" | "lon">, prefs?: VoicePrefs) => void;
+  /**
+   * Called with a validated place: after the user confirms it or, with `autoSearch`, right away when it was
+   * clearly understood. `position` was requested when the recording started (null without `autoSearch`) and
+   * resolves to null when it is unavailable. May resolve to a sentence that hands-free mode says aloud.
+   */
+  onConfirmDestination: (
+    place: VoiceDestination, prefs: VoicePrefs | undefined, position: Promise<GeoResult | null> | null,
+  ) => void | Promise<string | null>;
+  /** Pressing the microphone also asks for the current position, and a clear destination needs no confirmation. */
+  autoSearch?: boolean;
+  onRecordingStart?: () => void;
+  /** Increment to drop whatever is being processed or asked, e.g. when the destination was changed by hand. */
+  cancelSignal?: number;
   disabled?: boolean;
 }
 
-// Records, transcribes and parses a voice request. It never searches by itself: the user
-// reviews/edits the transcript and confirms the detected destination first.
-export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false, onFollowUp, disabled }: VoiceSearchPanelProps) {
+// Records, transcribes and parses a voice request. Anything that was not clearly understood is reviewed
+// and confirmed by the user first.
+export function VoiceSearchPanel({
+  onConfirmDestination, autoSearch = false, onRecordingStart, cancelSignal = 0, followUpEnabled = false, onFollowUp, disabled,
+}: VoiceSearchPanelProps) {
   const [transcript, setTranscript] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +104,33 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
   const pendingRef = useRef<{ place: Pick<Place, "name" | "lat" | "lon">; prefs?: VoicePrefs } | null>(null);
   const prefsRef = useRef<VoicePrefs | undefined>(undefined);
 
-  useEffect(() => () => { abortRef.current?.abort(); stopSpeaking(); }, []);
+  const positionRef = useRef<Promise<GeoResult | null> | null>(null);
+  // A recording is processed for seconds; the page must be called with its state at the end, not at the start.
+  const confirmRef = useRef(onConfirmDestination);
+  confirmRef.current = onConfirmDestination;
+
+  useEffect(() => () => { serialRef.current += 1; abortRef.current?.abort(); stopSpeaking(); }, []);
+
+  useEffect(() => {
+    if (cancelSignal > 0) close();
+  }, [cancelSignal]);
+
+  function handleStart() {
+    // An answer to a question belongs to the recording that raised it, so its position is kept.
+    if (autoSearch && !(pendingRef.current && positionRef.current)) {
+      positionRef.current = getCurrentPosition().catch(() => null);
+    }
+    onRecordingStart?.();
+  }
+
+  /** Hand a validated place to the page. */
+  async function search(place: VoiceDestination, prefs?: VoicePrefs) {
+    close();
+    const serial = serialRef.current;
+    say(place.note ?? voiceHe.searching(place.name), false);
+    const summary = await confirmRef.current(place, prefs, positionRef.current);
+    if (summary && serial === serialRef.current) say(summary, false);
+  }
 
   // Hands-free: say it, then listen again for the answer.
   function say(text: string, thenListen: boolean) {
@@ -107,10 +160,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
       const answer = pending ? parseSpokenAnswer(result.transcript) : null;
       if (pending && answer) {
         if (answer === "yes") {
-          pendingRef.current = null;
-          onConfirmDestination(pending.place, pending.prefs);
-          close();
-          say(voiceHe.searching(pending.place.name), false);
+          void search(pending.place, pending.prefs);
         } else if (answer === "no") {
           pendingRef.current = null;
           close();
@@ -122,16 +172,20 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
       }
       pendingRef.current = null;
       // A recognised follow-up acts on current results; a spoken search always takes precedence.
-      const search = parseVoiceCommand(result.transcript);
-      let followUp = search.ok ? null : parseFollowUp(result.transcript);
+      const local = parseVoiceCommand(result.transcript);
+      let followUp = local.ok ? null : parseFollowUp(result.transcript);
       let heard = result.transcript;
-      let found = search;
+      let found = local;
+      let unsure = false;
       prefsRef.current = undefined;
-      if (!search.ok && !followUp && search.reason !== "empty_transcript" && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
+      // Without a confirmation, words the local rules skipped ("for three hours", another city) must be understood too.
+      const needsModel = local.ok ? autoSearch && !namesOnly(heard, local.place_id) : local.reason !== "empty_transcript";
+      if (needsModel && !followUp && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
         // Free-form speech the local rules did not catch: ask the language model, then re-validate.
         const ai = await interpretFreeForm(result.transcript, followUpEnabled, controller.signal);
         if (serial !== serialRef.current) return;
-        if (ai.followUp) followUp = ai.followUp;
+        unsure = ai.unsure;
+        if (ai.followUp && !local.ok) followUp = ai.followUp;
         else if (ai.destinationText) {
           heard = `חניה ליד ${ai.destinationText.replace(/^\s*(ליד|near|by)\s+/i, "")}`;
           found = parseVoiceCommand(heard);
@@ -154,7 +208,11 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
           if (serial !== serialRef.current) return;
           if (r.status === "resolved" && r.label && r.latitude !== null && r.longitude !== null) {
             const place = { name: r.label, lat: r.latitude, lon: r.longitude };
-            const note = r.source === "snapped" && r.spoken_as ? voiceHe.snapped(r.spoken_as, r.label) : null;
+            const note = r.source === "snapped" && r.spoken_as && r.spoken_as !== r.label ? voiceHe.snapped(r.spoken_as, r.label) : null;
+            if (autoSearch && !unsure && r.confidence !== "low") {
+              void search(note ? { ...place, note } : place, prefsRef.current);
+              return;
+            }
             pendingRef.current = { place, prefs: prefsRef.current };
             setRes({ kind: "resolved", place, note });
             setTranscript(heard);
@@ -179,6 +237,10 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
           if (serial !== serialRef.current) return;
           // Resolver unavailable or failed: the manual path below still applies.
         }
+      }
+      if (found.ok && autoSearch && !unsure && namesOnly(heard, found.place_id)) {
+        void search({ name: found.destination_label, lat: found.latitude, lon: found.longitude }, prefsRef.current);
+        return;
       }
       setTranscript(heard);
       if (found.ok) {
@@ -220,13 +282,14 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
 
   return (
     <div className="voice-panel">
-      <VoiceSearchButton onRecordingComplete={(a) => void handleAudio(a)} onError={handleError} busy={busy} disabled={disabled} autoStartSignal={listenSignal} autoStop={handsFree} />
+      <VoiceSearchButton onRecordingComplete={(a) => void handleAudio(a)} onError={handleError} onRecordingStart={handleStart} busy={busy} disabled={disabled} autoStartSignal={listenSignal} autoStop={handsFree} />
       <label className="small">
         <input
           type="checkbox"
           checked={handsFree}
           onChange={(e) => {
             setHandsFree(e.target.checked);
+            handsFreeRef.current = e.target.checked; // `say` runs before the next render
             if (e.target.checked) say(voiceHe.handsFreeOn, true); else stopSpeaking();
           }}
         />{" "}
@@ -258,7 +321,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => { onConfirmDestination(res.place, pendingRef.current?.prefs); close(); }}
+                    onClick={() => void search(res.place, pendingRef.current?.prefs)}
                   >
                     {voiceHe.confirmSearch}
                   </button>
@@ -270,7 +333,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
                   <ul className="voice-candidates">
                     {res.options.map((o) => (
                       <li key={`${o.name}-${o.lat}-${o.lon}`}>
-                        <button type="button" className="tool-btn" disabled={disabled} onClick={() => { onConfirmDestination(o, prefsRef.current); close(); }}>
+                        <button type="button" className="tool-btn" disabled={disabled} onClick={() => void search(o, prefsRef.current)}>
                           {o.name}
                         </button>
                       </li>
@@ -286,10 +349,9 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
               <button
                 type="button"
                 disabled={disabled}
-                onClick={() => {
-                  onConfirmDestination({ name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude }, pendingRef.current?.prefs);
-                  close();
-                }}
+                onClick={() => void search(
+                  { name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude }, pendingRef.current?.prefs,
+                )}
               >
                 {voiceHe.confirmSearch}
               </button>

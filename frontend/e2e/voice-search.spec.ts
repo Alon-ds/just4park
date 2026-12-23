@@ -61,29 +61,50 @@ async function speak(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: voiceHe.stop }).click();
 }
 
-test("Hebrew voice command finds parking near Sarona", async ({ page }) => {
+test("one recording locates the driver, routes to Sarona and searches public and private parking", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 32.0853, longitude: 34.7818 });
   let uploaded = "";
   await page.route("**/api/assistant/v1/voice/transcriptions", async (route) => {
     uploaded = route.request().headers()["content-type"] ?? "";
     await route.fulfill({ json: { request_id: "voice-e2e", transcript: "תמצא לי חניה ליד שרונה", language: "he-IL" } });
   });
-  let searchBody: { destination: { lat: number; lon: number } } | null = null;
+  const arrival = new Date(Date.now() + 12 * 60_000).toISOString();
+  await page.route("**/api/lots/v1/navigation/driving-eta", (route) => route.fulfill({
+    json: { departure_at: new Date().toISOString(), arrival_at: arrival, duration_seconds: 720, source: "fixture" },
+  }));
+  let listingSearches = 0;
+  await page.route("**/api/marketplace/v1/listings/search**", (route) => {
+    listingSearches += 1;
+    return route.fulfill({ json: [] });
+  });
+  let searchBody: { destination: { lat: number; lon: number }; origin: { lat: number; lon: number } } | null = null;
   await page.route("**/api/lots/v1/lots/search/v2", async (route) => {
     searchBody = route.request().postDataJSON();
     await route.fulfill({ json: searchResponse });
   });
 
   await speak(page);
-  await expect(page.getByLabel(voiceHe.transcriptLabel)).toHaveValue("תמצא לי חניה ליד שרונה");
-  expect(uploaded).toContain("multipart/form-data");
-  expect(searchBody).toBeNull(); // nothing searches before confirmation
-
-  await expect(page.getByText(voiceHe.detected("שרונה"))).toBeVisible();
-  await page.getByRole("button", { name: voiceHe.confirmSearch }).click();
-
   await expect(page.getByTestId("recommended-lot-card")).toContainText(lot.name);
+  await expect(page.getByText(voiceHe.drivingFound("שרונה", 1))).toBeVisible();
+  await expect(page.getByRole("button", { name: voiceHe.confirmSearch })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: he.search.listingsHeading })).toBeVisible();
+  expect(uploaded).toContain("multipart/form-data");
   expect(searchBody!.destination).toEqual(SARONA);
+  expect(searchBody!.origin).toMatchObject({ lat: 32.0853, lon: 34.7818 });
+  expect(listingSearches).toBe(1);
   await expect(page.getByPlaceholder(he.search.addressPlaceholder)).toHaveValue("שרונה");
+});
+
+test("without a position the public results come with the private parking card", async ({ page }) => {
+  await page.route("**/api/assistant/v1/voice/transcriptions", (route) => route.fulfill({
+    json: { request_id: "voice-e2e", transcript: "חניה ליד שרונה", language: "he-IL" },
+  }));
+  await page.route("**/api/lots/v1/lots/search/v2", (route) => route.fulfill({ json: searchResponse }));
+  await speak(page);
+  await expect(page.getByTestId("recommended-lot-card")).toContainText(lot.name);
+  await expect(page.getByText(voiceHe.locationFailed)).toBeVisible();
+  await expect(page.getByRole("button", { name: he.search.useMyLocation })).toBeVisible();
 });
 
 test("an unknown destination does not search and manual search still works", async ({ page }) => {
