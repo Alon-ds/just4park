@@ -18,13 +18,13 @@
 .address-field { position: relative; }
 .address-field > input { width: 100%; }
 
+/* The same height while editing and once chosen, so nothing below moves. */
 .search-layout .destination-field .address-field > input {
-  min-height: 56px;
+  height: 60px;
   padding-inline: 16px;
   font-size: 17px;
 }
 .search-layout .destination-field .is-chosen .address-field > input {
-  min-height: 64px;
   padding-inline: 50px 86px;
   border-color: var(--ds-ok);
   background: var(--ds-ok-soft);
@@ -214,6 +214,19 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.search-layout .stack .arrival-time-field button.calculate-arrival {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.search-layout .stack .arrival-time-field button.calculate-arrival:hover:not(:disabled) { border-color: var(--ds-ink); }
 @media (max-width: 374px) {
   .search-layout .arrival-time-field { gap: 8px; }
   .search-layout .arrival-time-field > .time-tile { padding-inline: 10px; }

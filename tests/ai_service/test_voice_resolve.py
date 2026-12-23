@@ -946,3 +946,120 @@ async def test_cancelling_the_whole_request_is_not_swallowed():
 async def test_complete_answer_is_not_provisional():
     result = await resolve_destination("הרצל 5 תל אביב", FakeSearcher([TEL_AVIV]), config(0))
     assert not result.is_provisional
+
+
+# Rulings after the re-review.
+
+
+async def test_only_result_in_a_city_that_was_not_named_is_a_guess():
+    searcher = ScriptedSearcher({"הרצל 5": [HOLON]})
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert searcher.calls == ["הרצל 5", "הרצל 5 תל אביב - יפו"]
+    assert (result.status, result.label, result.confidence) == ("resolved", "הרצל 5, חולון", "low")
+    assert not result.is_provisional
+
+
+@pytest.mark.parametrize(
+    ("query", "label", "confidence"),
+    [
+        # The name shares a word with its city, or the street is named like it: not said as a city.
+        ("השרון 5", "השרון 5, רמת השרון", "low"),
+        ("הרצליה 5", "הרצליה 5, הרצליה", "low"),
+        ("הרצליה 5 הרצליה", "הרצליה 5, הרצליה", "high"),
+        ("הרצל 5 רמת גן", "הרצל 5, רמת גן", "high"),
+        ("הרצל 5 בבת ים", "הרצל 5, בת ים", "high"),
+    ],
+)
+async def test_confidence_outside_tel_aviv_needs_the_city_to_be_said(query, label, confidence):
+    searcher = FakeSearcher([place(f"{label}, ישראל", 32.05, place_type="PointAddress")])
+    result = await resolve_destination(query, searcher, config(0))
+    assert result.confidence == confidence
+    assert result.label == (label if confidence == "low" else label.split(",")[0])
+
+
+async def test_word_from_the_street_of_a_place_does_not_name_its_city():
+    cafe = place("קפה נגה, ביאליק 3, רמת גן", 32.08, place_type="PointOfInterest")
+    result = await resolve_destination("קפה נגה ביאליק", FakeSearcher([cafe]), config(0))
+    assert (result.label, result.confidence) == ("קפה נגה, ביאליק 3, רמת גן", "low")
+
+
+@pytest.mark.parametrize(
+    ("query", "label", "place_type"),
+    [
+        ("חולון", "חולון, ישראל", "Locality"),
+        ("מוזיאון העיצוב חולון", "מוזיאון העיצוב חולון, פנחס אילון 8, חולון", "PointOfInterest"),
+    ],
+)
+async def test_city_said_in_the_name_of_a_place_is_said(query, label, place_type):
+    searcher = FakeSearcher([place(label, 32.02, place_type=place_type)])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.label, result.confidence) == (query, "medium")
+
+
+DIZENGOFF_50 = place("דיזנגוף 50, 64332 תל אביב - יפו, ישראל", 32.0751, 34.7757, "PointAddress")
+DIZENGOFF = place("דיזנגוף, תל אביב - יפו, ישראל", 32.0858, 34.7745, "Street")
+
+
+@pytest.mark.parametrize(
+    "city",
+    ['ת"א', "ת״א", "ת''א", "תא", 'בת"א', "תל-אביב", "תל־אביב", "תל אביב יפו", "תל־אביב־יפו"],
+)
+@pytest.mark.parametrize(
+    ("said", "found"), [("דיזנגוף 50", DIZENGOFF_50), ("רחוב דיזנגוף", DIZENGOFF)]
+)
+async def test_every_way_to_say_tel_aviv_is_the_home_city(said, found, city):
+    ramat_gan = place(found.label.split(",")[0] + ", רמת גן", 32.08, 34.82, found.place_type)
+    searcher = FakeSearcher([ramat_gan, found])
+    result = await resolve_destination(f"{said} {city}", searcher, config(0))
+    assert (result.latitude, result.confidence) == (found.lat, "high")
+    assert len(searcher.calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("city", "searched"),
+    [
+        ('ת"א', "תל אביב - יפו"),
+        ("ת״א", "תל אביב - יפו"),
+        ("תא", "תל אביב - יפו"),
+        ('בת"א', "בתל אביב - יפו"),
+        ("תל־אביב", "תל אביב - יפו"),
+    ],
+)
+async def test_short_name_is_searched_by_its_official_name(city, searched):
+    searcher = ScriptedSearcher({f"הרצל 5 {city}": [HOLON]})
+    await resolve_destination(f"הרצל 5 {city}", searcher, config(0))
+    assert searcher.calls[1:] == [f"הרצל 5 {searched}", f"הרצל {searched}"]
+
+
+async def test_letters_of_the_short_name_inside_a_word_are_not_the_city():
+    searcher = ScriptedSearcher({"תאשור 5": [HOLON]})
+    await resolve_destination("תאשור 5", searcher, config(0))
+    assert searcher.calls[1:] == ["תאשור 5 תל אביב - יפו"]
+
+
+@pytest.mark.parametrize(
+    "query", ["דיזנגוף מס' 50 תל אביב", 'ד"ר דיזנגוף 50', "ד״ר דיזנגוף 50", "לי דיזנגוף 50"]
+)
+async def test_abbreviations_and_small_words_do_not_lower_confidence(query):
+    searcher = FakeSearcher([DIZENGOFF_50])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.label, result.confidence) == ("דיזנגוף 50", "high")
+    assert len(searcher.calls) == 1
+
+
+HAIFA = place("הרצל 5, חיפה, ישראל", 32.81, 35.0, "PointAddress")
+
+
+@pytest.mark.parametrize("hang", [False, True])
+@pytest.mark.parametrize("query", ["הרצל 5", "הרצל 5 תל אביב"])
+async def test_out_of_area_is_not_answered_when_tel_aviv_was_not_checked(query, hang, monkeypatch):
+    monkeypatch.setattr("services.ai_service.voice.resolve.REPEAT_SEARCH_TIMEOUT_S", 0.01)
+    with pytest.raises(PlaceSearchError):
+        await resolve_destination(query, FailingRepeatSearcher([HAIFA], hang), config(0))
+
+
+@pytest.mark.parametrize(("query", "calls"), [("הרצל 5", 2), ("הרצל 5 חיפה", 1)])
+async def test_checked_out_of_area_answer_stays_out_of_area(query, calls):
+    searcher = ScriptedSearcher({query: [HAIFA]})
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.status, len(searcher.calls)) == ("out_of_area", calls)

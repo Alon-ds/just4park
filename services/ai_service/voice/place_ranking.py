@@ -30,10 +30,13 @@ COUNTRIES = frozenset({"ישראל", "israel"})
 # The short name is also Amazon's administrative district.
 HOME_CITY_NAMES = frozenset({"תל אביב", "tel aviv"})
 # Short words that name no place. Any other short word counts: "בת ים" is made of two.
-FILLER_WORDS = frozenset((*("שד", "רח", "של", "על", "את"), *("in", "at", "on", "of", "to", "rd")))
+FILLER_WORDS = frozenset(
+    (*("שד", "רח", "מס", "דר", "של", "על", "את", "לי"), *("in", "at", "on", "of", "to", "rd"))
+)
 ATTACHED_PREFIXES = "בלמהוש"
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
-_HOME_CITY = re.compile(r"תל ?אביב( יפו)?\b|\btel ?aviv( (yafo|jaffa))?\b")  # normalized text
+# In normalized text, where ת"א is "תא" and a Hebrew hyphen joins the words around it.
+_HOME_CITY = re.compile(r"תל ?אביב( ?יפו)?\b|\b[במל]?תא\b|\btel ?aviv( (yafo|jaffa))?\b")
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,7 @@ class RankedPlace:
     complete: bool
     has_numbers: bool  # every spoken house number is in the name
     is_named_city: bool  # a city, and its name is all that was said
+    city_was_said: bool  # the city of this place, and not only a name that resembles it
 
     @property
     def full_match(self) -> bool:
@@ -111,7 +115,9 @@ class RankedPlace:
 
     @property
     def confidence(self) -> Confidence:
-        if self.primary == 0 or not self.complete:
+        # Nobody asked for another city than Tel Aviv, so being there is a guess.
+        elsewhere_unasked = not self.in_home_city and not self.city_was_said
+        if self.primary == 0 or not self.complete or elsewhere_unasked:
             return "low"
         precise = self.place.place_type in PRECISE_PLACE_TYPES and self.has_numbers
         return "high" if precise else "medium"
@@ -203,6 +209,24 @@ def _count_beyond_name(words: list[_Word], name: str, in_rest: AbstractSet[_Word
     return len(beyond)
 
 
+def _is_city_said(words: list[_Word], place: PlaceCandidate) -> bool:
+    """Whether the words name the city of the place, beside or inside its own name.
+
+    Streets are often named after cities, so for them only a word beside the name counts.
+    """
+    name, _ = _address_parts(place.label)
+    city = _city(place).split()
+    in_city = {word for word in words if word.is_in(set(city))}
+    if _count_beyond_name(words, name, in_city) > 0:
+        return True
+    is_street = place.place_type not in NAMED_PLACE_TYPES | {CITY}
+    return (
+        not is_street
+        and bool(city)
+        and all(any(word.is_in({token}) for word in words) for token in city)
+    )
+
+
 def _home_city_words(text: str) -> set[str]:
     """The words of the text that say Tel Aviv, with any attached prefix letter."""
     text = normalize_text(text)
@@ -262,6 +286,7 @@ def rank_places(
                 complete=distinctive <= in_name | in_rest and (not home_city_words or in_home_city),
                 has_numbers=numbers <= name_numbers,
                 is_named_city=place.place_type == CITY and _is_whole_query(text, name),
+                city_was_said=_is_city_said(said, place),
             )
         )
     return sorted(ranked, key=lambda r: (*r.score, r.in_area, r.as_said), reverse=True)

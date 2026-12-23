@@ -156,3 +156,17 @@ async def test_answer_after_a_failed_repeat_search_is_served_but_not_cached(
         assert (r.status_code, r.json()["label"]) == (200, "הרצל 5, חולון")
         assert set(r.json()) == {*Resolution.model_fields, "request_id"}
         assert searcher.calls == calls
+
+
+async def test_out_of_area_guess_after_a_failed_repeat_search_returns_503(
+    client: httpx.AsyncClient, searcher: FakeSearcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    haifa = PlaceCandidate("raw", "הרצל 5, חיפה, ישראל", "PointAddress", 32.81, 35.0)
+
+    async def search(text: str, *_args: object) -> list[PlaceCandidate]:
+        if text != "הרצל 5":
+            raise PlaceSearchError("place search failed")
+        return [haifa]
+
+    monkeypatch.setattr(searcher, "search", search)
+    assert (await client.post(URL, json={"text": "הרצל 5"})).status_code == 503

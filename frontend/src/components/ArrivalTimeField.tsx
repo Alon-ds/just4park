@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import type { NavigationStatus } from "../lib/navigation-state";
 import { he } from "../i18n/he";
 import { toLocalInput } from "../lib/time";
@@ -21,6 +21,8 @@ export interface ArrivalTimeFieldProps {
   etaSeconds?: number | null;
   etaSource?: string;
   navStatus?: NavigationStatus;
+  /** Control shown inside the arrival tile, such as "calculate arrival". */
+  arrivalAction?: ReactNode;
 }
 
 export function ArrivalTimeField({
@@ -40,6 +42,7 @@ export function ArrivalTimeField({
   etaSeconds,
   etaSource,
   navStatus,
+  arrivalAction,
 }: ArrivalTimeFieldProps) {
   // Parking duration is a pricing input, not a search filter. It is edited in
   // the parking details surface after results are available.
@@ -125,6 +128,7 @@ export function ArrivalTimeField({
             </span>
           )}
         </div>
+        {arrivalAction}
       </div>
       {/* Exit time and duration remain internal pricing inputs. They are edited
           only inside parking pricing details after results are available. */}

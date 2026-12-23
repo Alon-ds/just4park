@@ -336,6 +336,19 @@ describe("AddressInput autoResolve", () => {
     expect(onChange).toHaveBeenLastCalledWith("בוגרשו", null);
   });
 
+  it("announces the lookup and its result politely", async () => {
+    let answer!: (value: unknown) => void;
+    resolveSpy.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<Harness />);
+    const status = screen.getByTestId("destination-status");
+    expect(status).toHaveAttribute("aria-live", "polite");
+    type("בוגרשוב");
+    await enter();
+    expect(status).toHaveTextContent(he.search.searching);
+    await act(async () => answer(resolution()));
+    expect(status).toHaveTextContent(he.search.destinationSet("בוגרשוב, תל אביב"));
+  });
+
   it("ignores a response for text that was replaced", async () => {
     let answer!: (value: unknown) => void;
     resolveSpy.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));

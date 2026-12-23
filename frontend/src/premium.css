@@ -227,14 +227,6 @@ input:focus, select:focus, textarea:focus {
   .mobile-driver-search input::placeholder { color: var(--text-tertiary); }
 }
 
-/* ============================================================ Price on lot card = Tesla-style stat ============================================================ */
-
-.recommended-lot .facts .price {
-  font-size: 24px;
-  letter-spacing: -0.028em;
-  color: var(--text);
-}
-
 /* ============================================================ Focus ring = iOS blue inner glow ============================================================ */
 
 :focus-visible {

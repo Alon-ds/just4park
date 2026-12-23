@@ -259,8 +259,13 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           </button>
         )}
       </div>
-      {autoResolve && <span className="sr-only" aria-live="polite">{chosen ? he.search.destinationSet(text) : ""}</span>}
-      {hint?.kind === "searching" && <p className="address-hint">{he.search.searching}</p>}
+      {/* Always present, so that screen readers announce every change of its text. */}
+      {autoResolve && (
+        <span className="sr-only" aria-live="polite" data-testid="destination-status">
+          {hint?.kind === "searching" ? he.search.searching : chosen ? he.search.destinationSet(text) : ""}
+        </span>
+      )}
+      {hint?.kind === "searching" && <p className="address-hint" aria-hidden="true">{he.search.searching}</p>}
       {hint?.kind === "note" && <p className="address-hint" aria-live="polite">{hint.text}</p>}
       {hint?.kind === "guess" && (
         <div className="address-guess" role="group" aria-label={he.search.destination}>

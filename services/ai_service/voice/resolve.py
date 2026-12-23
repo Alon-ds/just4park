@@ -42,7 +42,10 @@ HOME_CITY_OFFICIAL = "תל אביב - יפו"
 # Amazon's Hebrew search finds "פלורנטין" but not "רחוב פלורנטין".
 _STREET_WORD = re.compile(r"\b[בלמהוש]?רחוב\b")
 _HOME_CITY_SAID = re.compile(
-    r"תל[\s־-]*אביב([\s־-]*יפו)?\b|\btel[\s-]*aviv([\s-]*(yafo|jaffa))?\b", re.IGNORECASE
+    r"תל[\s־-]*אביב([\s־-]*יפו)?\b|\btel[\s-]*aviv([\s-]*(yafo|jaffa))?\b"
+    # ת"א and תא, alone or after an attached prefix letter.
+    r"|(?:(?<!\w)|(?<=\b[במל]))ת[\"'״׳“”’]{0,2}א(?!\w)",
+    re.IGNORECASE,
 )
 
 
@@ -191,7 +194,8 @@ async def _search(
 ) -> tuple[list[RankedPlace], bool]:
     """Ranked places, and whether every search that was needed has answered.
 
-    Only the first search may fail the request; the repeats are there to improve its answer.
+    The repeats are there to improve the first answer, so their failure is not the request's. The
+    exception is an answer out of the area: Tel Aviv was not checked, and trying again may find it.
     """
     places = await searcher.search(text, config.center_lat, config.center_lon)
     ranked = rank_places(text, places, config)
@@ -201,6 +205,8 @@ async def _search(
         async with asyncio.timeout(REPEAT_SEARCH_TIMEOUT_S):
             return await _search_home_city(text, ranked, searcher, config), True
     except (PlaceSearchError, TimeoutError):
+        if not ranked[0].in_area:
+            raise PlaceSearchError("repeat place search failed") from None
         return ranked, False
 
 
@@ -209,7 +215,7 @@ async def resolve_destination(
 ) -> Resolution:
     """Resolve what was said to one place.
 
-    `PlaceSearchError` propagates to the caller only when there is no answer at all.
+    `PlaceSearchError` propagates to the caller only when there is no usable answer.
     """
     landmark = match_landmark(text)
     if landmark is not None:

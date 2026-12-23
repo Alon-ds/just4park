@@ -963,6 +963,12 @@ export function SearchPage() {
             etaSeconds={eta?.key === currentEtaKey ? eta.durationSeconds : null}
             etaSource={eta?.key === currentEtaKey ? eta.source : undefined}
             navStatus={navStatus}
+            // Arrival is recalculated automatically; this is a manual refresh.
+            arrivalAction={
+              <button type="button" className="secondary calculate-arrival" onClick={() => void calculateArrival()} disabled={routeBusy}>
+                {routeBusy ? he.common.loading : he.search.calculateArrival}
+              </button>
+            }
             onDepartureChange={(v) => {
               setDepartNow(false);
               invalidatePendingRoute();
@@ -1000,12 +1006,6 @@ export function SearchPage() {
               }));
             }}
           />
-          {/* Arrival is recalculated automatically; this is a manual refresh. */}
-          <div className="dest-tools">
-            <button type="button" className="tool-btn" onClick={() => void calculateArrival()} disabled={routeBusy}>
-              {routeBusy ? he.common.loading : he.search.calculateArrival}
-            </button>
-          </div>
           {/* Radius */}
           <div className="radius-field">
             <div className="radius-header">
