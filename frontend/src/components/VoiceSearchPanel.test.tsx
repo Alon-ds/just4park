@@ -187,15 +187,53 @@ describe("VoiceSearchPanel", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("does not call the resolver for blocked words or when the local match succeeds", async () => {
+  it("does not call the resolver when the local match succeeds", async () => {
+    transcribe.mockResolvedValue(reply("חניה ליד שרונה"));
     const user = userEvent.setup();
     render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
-    transcribe.mockResolvedValueOnce(reply("חניה ליד שרונה"));
     await user.click(screen.getByText("mic"));
     await screen.findByRole("button", { name: voiceHe.confirmSearch });
-    transcribe.mockResolvedValueOnce(reply("בטל חניה ליד שרונה"));
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("does not call the resolver for blocked words with an unknown destination", async () => {
+    transcribe.mockResolvedValue(reply("בטל חניה ליד בוגרשוב"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
     await user.click(screen.getByText("mic"));
     await screen.findByText(voiceHe.unsupportedCommand);
     expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("editing the transcript drops a shown resolution and falls back to the local parse", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    resolve.mockResolvedValue({ ...base, status: "resolved", source: "snapped", label: "כיכר דיזנגוף", latitude: 32.0777, longitude: 34.7745, spoken_as: "רחוב בוגרשוב" });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByText("mic"));
+    await screen.findByText(voiceHe.snapped("רחוב בוגרשוב", "כיכר דיזנגוף"));
+    const input = screen.getByLabelText(voiceHe.transcriptLabel);
+    await user.clear(input);
+    await user.type(input, "חניה ליד שרונה");
+    expect(screen.queryByText(voiceHe.snapped("רחוב בוגרשוב", "כיכר דיזנגוף"))).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: voiceHe.confirmSearch }));
+    expect(onConfirm).toHaveBeenCalledWith({ name: "שרונה", lat: 32.0719, lon: 34.7872 }, undefined);
+  });
+
+  it("a spoken yes after an out-of-area result confirms nothing", async () => {
+    transcribe.mockResolvedValueOnce(reply("חניה ליד שרונה")).mockResolvedValueOnce(reply("חניה ברחוב בוגרשוב")).mockResolvedValueOnce(reply("כן"));
+    resolve.mockResolvedValue({ ...base, status: "out_of_area" });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByLabelText(voiceHe.handsFree));
+    await user.click(screen.getByText("mic"));
+    await screen.findByRole("button", { name: voiceHe.confirmSearch });
+    await user.click(screen.getByText("mic"));
+    await screen.findByText(voiceHe.outOfArea);
+    await user.click(screen.getByText("mic"));
+    await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(3));
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

@@ -162,12 +162,14 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
             return;
           }
           if (r.status === "ambiguous" && r.candidates.length > 0) {
+            pendingRef.current = null;
             setRes({ kind: "ambiguous", options: r.candidates.map((c) => ({ name: c.label, lat: c.latitude, lon: c.longitude })) });
             setTranscript(heard);
             say(voiceHe.pickOne, false);
             return;
           }
           if (r.status === "out_of_area") {
+            pendingRef.current = null;
             setRes({ kind: "out_of_area" });
             setTranscript(heard);
             say(voiceHe.outOfArea, false);
@@ -245,7 +247,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
         <div className="voice-result">
           <label>
             {voiceHe.transcriptLabel}
-            <input type="text" dir="auto" value={transcript} onChange={(e) => setTranscript(e.target.value)} />
+            <input type="text" dir="auto" value={transcript} onChange={(e) => { setRes(null); pendingRef.current = null; setTranscript(e.target.value); }} />
           </label>
           {res ? (
             <div role="status">
