@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     VOICE_INTERPRET_MODEL: str = "us.anthropic.claude-haiku-5-5"
     VOICE_MAX_AUDIO_BYTES: int = Field(default=2_000_000, gt=0, le=10_000_000)
     VOICE_TIMEOUT_SECONDS: float = Field(default=15, gt=0, le=60)
+    # Destination resolution (Amazon Location). Off by default (paid).
+    VOICE_RESOLVE_ENABLED: bool = False
+    VOICE_SNAP_RADIUS_M: int = Field(default=500, gt=0)
+    VOICE_SERVICE_CENTER_LAT: float = 32.0780
+    VOICE_SERVICE_CENTER_LON: float = 34.7740
+    VOICE_SERVICE_RADIUS_M: int = Field(default=25000, gt=0)
+    VOICE_RESOLVE_CACHE_TTL_S: int = Field(default=86400, gt=0)
+    VOICE_RESOLVE_CACHE_MAX: int = Field(default=1000, gt=0)
     ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)
     LANGFUSE_PUBLIC_KEY: str = ""
     LANGFUSE_SECRET_KEY: str = ""
