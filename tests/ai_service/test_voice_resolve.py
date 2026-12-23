@@ -1,0 +1,210 @@
+"""Destination resolution rules, fed with captured Amazon Location responses (no AWS)."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearchError
+from services.ai_service.voice.resolve import ResolveConfig, resolve_destination
+
+FIXTURES = json.loads(
+    (Path(__file__).parent / "fixtures" / "location_places_samples.json").read_text(
+        encoding="utf-8"
+    )
+)
+CENTER_LAT, CENTER_LON = 32.0780, 34.7740
+METERS_PER_DEGREE_LAT = 111_195
+
+
+def fixture_candidates(query: str) -> list[PlaceCandidate]:
+    return [
+        PlaceCandidate(
+            title=item["Title"],
+            label=item["Address"]["Label"],
+            place_type=item["PlaceType"],
+            lat=item["Position"][1],
+            lon=item["Position"][0],
+        )
+        for item in FIXTURES[query]
+    ]
+
+
+def place(label: str, lat: float, lon: float = 34.80, place_type: str = "Street") -> PlaceCandidate:
+    return PlaceCandidate(title="raw title", label=label, place_type=place_type, lat=lat, lon=lon)
+
+
+def north_of(lat: float, meters: float) -> float:
+    return lat + meters / METERS_PER_DEGREE_LAT
+
+
+def config(snap_radius_m: int = 500) -> ResolveConfig:
+    return ResolveConfig(
+        snap_radius_m=snap_radius_m,
+        center_lat=CENTER_LAT,
+        center_lon=CENTER_LON,
+        service_radius_m=25_000,
+    )
+
+
+class FakeSearcher:
+    def __init__(self, candidates=(), error: Exception | None = None):
+        self.calls: list[tuple[str, float, float]] = []
+        self._candidates = list(candidates)
+        self._error = error
+
+    async def search(self, text, bias_lat, bias_lon, max_results=5):
+        self.calls.append((text, bias_lat, bias_lon))
+        if self._error:
+            raise self._error
+        return self._candidates
+
+
+async def test_landmark_name_skips_search():
+    searcher = FakeSearcher()
+    result = await resolve_destination("כיכר דיזינגוף", searcher, config())
+    assert (result.status, result.source, result.confidence) == ("resolved", "landmark", "high")
+    assert result.label == "כיכר דיזנגוף"
+    assert (result.latitude, result.longitude) == (32.0777, 34.7745)
+    assert searcher.calls == []
+
+
+async def test_street_snaps_to_nearby_landmark():
+    searcher = FakeSearcher(fixture_candidates("רחוב בוגרשוב"))
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(500))
+    assert searcher.calls == [("רחוב בוגרשוב", CENTER_LAT, CENTER_LON)]
+    assert (result.status, result.source) == ("resolved", "snapped")
+    assert result.label == "כיכר דיזנגוף"
+    assert (result.latitude, result.longitude) == (32.0777, 34.7745)
+    assert result.spoken_as.startswith("רחוב בוגרשוב")
+    assert 300 <= result.distance_to_landmark_m <= 400
+
+
+async def test_street_beyond_snap_radius_is_geocoded():
+    searcher = FakeSearcher(fixture_candidates("רחוב בוגרשוב"))
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(200))
+    assert (result.status, result.source) == ("resolved", "geocoded")
+    assert result.label == "רחוב בוגרשוב"
+    assert (result.latitude, result.longitude) == (32.0761, 34.77109)
+    assert result.spoken_as is None
+    assert result.distance_to_landmark_m is None
+
+
+@pytest.mark.parametrize(
+    ("place_type", "confidence"),
+    [("PointAddress", "high"), ("Street", "high"), ("PointOfInterest", "medium")],
+)
+async def test_geocoded_confidence_follows_place_type(place_type, confidence):
+    searcher = FakeSearcher([place("בוגרשוב, תל אביב", 32.0761, place_type=place_type)])
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(0))
+    assert (result.source, result.confidence) == ("geocoded", confidence)
+
+
+async def test_city_in_query_beats_amazon_order():
+    candidates = fixture_candidates("רוטשילד 10 תל אביב")
+    assert "בת ים" in candidates[0].label
+    # Snapping is off: this address is about 130 m from the "Rothschild 1" landmark.
+    result = await resolve_destination("רוטשילד 10 תל אביב", FakeSearcher(candidates), config(0))
+    assert result.status == "resolved"
+    assert "תל אביב" in candidates[2].label
+    assert (result.latitude, result.longitude) == (candidates[2].lat, candidates[2].lon)
+    assert result.label == "שדרות רוטשילד 10"
+
+
+async def test_city_in_query_settles_same_named_streets():
+    # Ramat Gan first, then Tel Aviv; both shorten to the same label, 4 km apart.
+    candidates = fixture_candidates("הרצל 5 תל אביב")
+    result = await resolve_destination("הרצל 5 תל אביב", FakeSearcher(candidates), config(0))
+    assert result.status == "resolved"
+    assert (result.latitude, result.longitude) == (candidates[1].lat, candidates[1].lon)
+
+
+async def test_raw_title_never_used_as_label(monkeypatch):
+    monkeypatch.setattr("services.ai_service.voice.resolve.match_landmark", lambda text: None)
+    candidates = fixture_candidates("כיכר דיזנגוף")
+    assert "זנגף שתפת" in candidates[0].title
+    assert "זנגף שתפת" in candidates[0].label
+    result = await resolve_destination("כיכר דיזנגוף", FakeSearcher(candidates), config(0))
+    assert result.label == "כיכר דיזנגוף"
+    assert (result.latitude, result.longitude) == (32.07805, 34.77376)
+
+
+async def test_label_without_query_token_ranks_last():
+    searcher = FakeSearcher([place("זנגף שתפת, חיפה", 32.05), place("בוגרשוב, תל אביב", 32.06)])
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(0))
+    assert result.label == "בוגרשוב"
+    assert result.confidence == "high"
+
+
+@pytest.mark.parametrize(("snap_radius_m", "source"), [(0, "geocoded"), (500, "snapped")])
+async def test_only_candidate_without_overlap_is_low_confidence(snap_radius_m, source):
+    searcher = FakeSearcher([place("זנגף שתפת, חיפה", 32.0761, 34.77109)])
+    result = await resolve_destination("רחוב בוגרשוב", searcher, config(snap_radius_m))
+    assert (result.status, result.source, result.confidence) == ("resolved", source, "low")
+
+
+async def test_two_same_name_places_far_apart_is_ambiguous():
+    lats = [32.03, north_of(32.03, 600)]
+    searcher = FakeSearcher([place("הרצל 5, רמת גן", lats[0]), place("הרצל 5, חולון", lats[1])])
+    result = await resolve_destination("הרצל 5", searcher, config())
+    assert result.status == "ambiguous"
+    assert [(c.label, c.latitude) for c in result.candidates] == [
+        ("הרצל 5", lats[0]),
+        ("הרצל 5", lats[1]),
+    ]
+    assert result.latitude is None
+    assert result.longitude is None
+
+
+async def test_ambiguous_lists_each_place_once_and_at_most_three():
+    offsets = [0, 600, 650, 1200, 1800]
+    searcher = FakeSearcher([place("הרצל, עיר", north_of(32.03, m)) for m in offsets])
+    result = await resolve_destination("הרצל", searcher, config())
+    assert [c.latitude for c in result.candidates] == [north_of(32.03, m) for m in (0, 600, 1200)]
+
+
+async def test_two_same_name_places_close_are_one_place():
+    searcher = FakeSearcher([place("הרצל 5, א", 32.03), place("הרצל 5, ב", north_of(32.03, 80))])
+    result = await resolve_destination("הרצל 5", searcher, config())
+    assert result.status == "resolved"
+    assert result.latitude == 32.03
+    assert result.candidates == []
+
+
+async def test_same_name_place_outside_area_is_not_ambiguous():
+    searcher = FakeSearcher([place("הרצל 5, א", 32.03), place("הרצל 5, אילת", 29.5577, 34.9519)])
+    result = await resolve_destination("הרצל 5", searcher, config())
+    assert result.status == "resolved"
+
+
+async def test_out_of_area():
+    searcher = FakeSearcher([place("אילת, ישראל", 29.5577, 34.9519, "Locality")])
+    result = await resolve_destination("אילת", searcher, config())
+    assert (result.status, result.label) == ("out_of_area", "אילת")
+    assert result.latitude is None
+    assert result.source is None
+
+
+async def test_no_results():
+    result = await resolve_destination("רחוב בוגרשוב", FakeSearcher(), config())
+    assert result.status == "not_found"
+    assert result.label is None
+    assert result.candidates == []
+
+
+async def test_candidate_without_label_never_falls_back_to_title():
+    result = await resolve_destination("רחוב בוגרשוב", FakeSearcher([place("", 32.05)]), config())
+    assert result.status == "not_found"
+
+
+async def test_searcher_error_propagates():
+    searcher = FakeSearcher(error=PlaceSearchError("place search failed"))
+    with pytest.raises(PlaceSearchError):
+        await resolve_destination("רחוב בוגרשוב", searcher, config())
+
+
+async def test_search_results_are_not_mutated():
+    candidates = fixture_candidates("רוטשילד 10 תל אביב")
+    searcher = FakeSearcher(candidates)
+    await resolve_destination("רוטשילד 10 תל אביב", searcher, config())
+    assert searcher._candidates == candidates
