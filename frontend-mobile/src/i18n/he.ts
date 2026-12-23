@@ -94,6 +94,26 @@ export const he = {
     resend: "שלח שוב",
   },
 
+  voice: {
+    tapToSpeak: "לחץ ודבר",
+    listening: "מקשיב… לחץ שוב כדי לסיים",
+    thinking: "מבין מה ביקשת…",
+    permissionDenied: "צריך הרשאת מיקרופון כדי לחפש בקול",
+    unavailable: "החיפוש הקולי אינו זמין כרגע. אפשר לחפש ידנית",
+    notHeard: "לא שמעתי. נסה שוב",
+    unsupported: "אפשר לחפש חניה בקול, למשל: חניה זולה ליד הבימה לשלוש שעות",
+    blocked: "הזמנה, תשלום, ביטול וערעור לא נעשים בקול. אפשר לעשות אותם במסך",
+    placeNotFound: (p: string) => `לא מצאתי את "${p}". נסה לומר כתובת מלאה`,
+    needDestination: "לאן אתה צריך חניה?",
+    confirmAsk: (p: string) => `להציג חניות ליד ${p}?`,
+    confirmYes: "חפש",
+    confirmNo: "ביטול",
+    searching: (p: string) => `מחפש חניה ליד ${p}`,
+    found: (n: number, p: string) => `מצאתי ${n} חניות ליד ${p}`,
+    foundBudget: (within: number, n: number, max: number) => `${within} מתוך ${n} עד ${max} שקלים לשעה`,
+    none: "לא מצאתי חניות באזור הזה",
+  },
+
   common: {
     loading: "טוען…",
     error: "שגיאה",

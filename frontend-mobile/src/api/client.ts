@@ -31,7 +31,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     Accept: "application/json",
     ...(init.headers as Record<string, string> | undefined),
   };
-  if (init.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  if (init.body && !(init.body instanceof FormData) && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const res = await fetch(`${BASE_URL}${path}`, { ...init, headers });
@@ -53,6 +53,7 @@ export const api = {
   get: <T>(path: string) => request<T>(path, { method: "GET" }),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body != null ? JSON.stringify(body) : undefined }),
+  postForm: <T>(path: string, body: FormData) => request<T>(path, { method: "POST", body }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body != null ? JSON.stringify(body) : undefined }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
@@ -109,4 +110,43 @@ export const bookings = {
 export const appeals = {
   list: () => api.get<{ appeals: unknown[] }>("/api/appeals"),
   extract: (imageUri: string) => api.post<{ fields: Record<string, string> }>("/api/appeals/extract", { imageUri }),
+};
+
+/* ------------------------------------------------------------------
+ * Voice — ai-service (/api/assistant). Mirrors frontend/src/api/services.ts.
+ * The server only returns a closed-schema instruction; it never books, pays or cancels.
+ * ------------------------------------------------------------------ */
+
+export type VoiceInterpretation = {
+  request_id: string;
+  intent: "search_parking" | "refine_search" | "select_result" | "read_results" | "navigate" | "unsupported";
+  confidence: "high" | "medium" | "low";
+  destination_text: string | null;
+  start_at: string | null;
+  duration_minutes: number | null;
+  max_price_per_hour: number | null;
+  filters: ("covered" | "private" | "ev" | "accessible")[];
+  follow_up: "cheaper" | "closer" | "next" | "previous" | "select_first" | "repeat" | null;
+  needs_confirmation: boolean;
+  reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
+};
+
+export const voice = {
+  /** `audioUri` is a local m4a file produced by expo-av. Audio is never stored on the server. */
+  transcribe: (audioUri: string, language: "he-IL" | "en-US" = "he-IL") => {
+    const body = new FormData();
+    body.append("audio", { uri: audioUri, name: "voice.m4a", type: "audio/mp4" } as any);
+    body.append("language", language);
+    return api.postForm<{ request_id: string; transcript: string; language: string }>(
+      "/api/assistant/v1/voice/transcriptions",
+      body,
+    );
+  },
+  interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number }) =>
+    api.post<VoiceInterpretation>("/api/assistant/v1/voice/interpret", {
+      transcript,
+      has_results: ctx.hasResults,
+      result_count: ctx.resultCount,
+      language: "he",
+    }),
 };

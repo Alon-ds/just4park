@@ -13,6 +13,9 @@ import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/t
 import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
+import { VoiceButton } from "@/components/VoiceButton";
+import { useVoiceSearch, type SearchOutcome } from "@/voice/useVoiceSearch";
+import { countWithinBudget, DEFAULT_DURATION_MINUTES, type VoiceSearch } from "@/voice/plan";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
 
 // Tel Aviv default region (White City — matches the user's screenshot)
@@ -57,7 +60,11 @@ export default function HomeScreen() {
     })();
   }, []);
 
-  const runSearch = useCallback(async (dest: LatLng, label: string) => {
+  const runSearch = useCallback(async (
+    dest: LatLng,
+    label: string,
+    opts: { durationMinutes?: number; departAt?: string | null; privateOnly?: boolean; sortKey?: SortKey } = {},
+  ): Promise<Lot[]> => {
     setDestination(dest);
     setDestinationLabel(label);
     setLoading(true);
@@ -65,14 +72,18 @@ export default function HomeScreen() {
       const { results } = await lotsApi.search({
         destination: dest,
         origin,
-        departAt: null,
-        durationMinutes: 120,
+        departAt: opts.departAt ?? null,
+        durationMinutes: opts.durationMinutes ?? DEFAULT_DURATION_MINUTES,
         radiusMeters: 800,
       });
-      setResults(sortLots(results, sort));
+      const shown = sortLots(opts.privateOnly ? results.filter((l) => l.isPrivate) : results, opts.sortKey ?? sort);
+      if (opts.sortKey) setSort(opts.sortKey);
+      setResults(shown);
       sheetRef.current?.snapToIndex(1);
+      return shown;
     } catch (err) {
       setResults([]);
+      throw err;
     } finally {
       setLoading(false);
     }
@@ -82,6 +93,40 @@ export default function HomeScreen() {
     setSort(k);
     setResults((prev) => sortLots(prev, k));
   };
+
+  // Voice: speak a destination, resolve it and run the same search as typing it.
+  const voiceSearch = useCallback(async (v: VoiceSearch): Promise<SearchOutcome> => {
+    let hit: { latitude: number; longitude: number } | undefined;
+    try {
+      [hit] = await Location.geocodeAsync(`${v.destinationText}, Israel`);
+    } catch { /* treated as not found */ }
+    if (!hit) return { ok: false, reason: "place_not_found" };
+    try {
+      const shown = await runSearch({ lat: hit.latitude, lng: hit.longitude }, v.destinationText, {
+        durationMinutes: v.durationMinutes,
+        departAt: v.departAt,
+        privateOnly: v.privateOnly,
+        sortKey: v.maxPricePerHour !== null ? "price" : undefined,
+      });
+      mapRef.current?.animateCamera({ center: { latitude: hit.latitude, longitude: hit.longitude }, zoom: 15 }, { duration: 500 });
+      return {
+        ok: true,
+        count: shown.length,
+        label: v.destinationText,
+        withinBudget: v.maxPricePerHour !== null ? countWithinBudget(shown, v.durationMinutes, v.maxPricePerHour) : null,
+      };
+    } catch {
+      return { ok: false, reason: "failed" };
+    }
+  }, [runSearch]);
+
+  const voiceSort = useCallback((by: "price" | "distance") => onSortChange(by), []);
+  const voice = useVoiceSearch({
+    hasResults: results.length > 0,
+    resultCount: results.length,
+    onSearch: voiceSearch,
+    onSort: voiceSort,
+  });
 
   const recenter = () => {
     if (!origin) return;
@@ -203,6 +248,17 @@ export default function HomeScreen() {
           )}
         />
       </BottomSheet>
+
+      {/* Voice search: one tap, say the destination, results appear */}
+      <View style={styles.voiceDock} pointerEvents="box-none">
+        <VoiceButton
+          status={voice.status}
+          message={voice.message}
+          onToggle={voice.toggle}
+          onConfirm={voice.confirm}
+          onDismiss={voice.dismiss}
+        />
+      </View>
     </View>
   );
 }
@@ -268,6 +324,8 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
     ...shadow.card,
   },
+
+  voiceDock: { position: "absolute", left: 0, right: 0, bottom: "17%", alignItems: "center" },
 
   // Bottom sheet
   sheetBg: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },
