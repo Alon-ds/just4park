@@ -8,7 +8,7 @@ import { useNavigate } from "react-router-dom";
 import { navigateUrl } from "../lib/places";
 import { VoiceSearchPanel, type FollowUpOutcome, type VoiceDestination, type VoicePrefs } from "../components/VoiceSearchPanel";
 import { voiceHe } from "../lib/voice";
-import type { FollowUpIntent } from "../lib/voiceFollowUp";
+import type { FollowUpIntent, SortPreference } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
 import { summarizeBudget } from "../lib/voiceBudget";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
@@ -149,6 +149,26 @@ type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | 
 // Voice follow-ups only make sense for a short while after the results were shown.
 const VOICE_CONTEXT_TTL_MS = 10 * 60_000;
 
+/** Same validity rules as the price shown on the card; unknown prices go last. */
+function knownPrice(lot: RecommendedLot): number {
+  return formatParkingPriceShort(lot) === he.lot.unknownCost ? Infinity : lot.price.total_agorot ?? Infinity;
+}
+
+/** Private parking has no route or forecast, so only the price and the distance can order it. */
+function sortListings(listings: ListingSearchItem[], key: LotSortKey): ListingSearchItem[] {
+  if (key === "price") return [...listings].sort((a, b) => Number(a.total) - Number(b.total));
+  if (key === "walkDistance") return [...listings].sort((a, b) => a.distance_m - b.distance_m);
+  return listings;
+}
+
+/** What to tell the driver about the order they asked for: nothing when there are no results to order. */
+function sortNote(found: Results, by: SortPreference): string | null {
+  const lots = found.recommendations ?? [];
+  if (lots.length === 0) return found.listings?.length ? voiceHe.sortedNote[by] : null;
+  const isKnown = lots.some((lot) => (by === "price" ? knownPrice(lot) !== Infinity : lot.walking.distance_meters != null));
+  return isKnown ? voiceHe.sortedNote[by] : voiceHe.notSorted(by);
+}
+
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
   const sorted = lots.map((lot, index) => ({ lot, index }));
@@ -179,9 +199,7 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       return bp - ap;
     }
     if (key === "price") {
-      // Same validity rules as the price shown on the card; unknown prices go last.
-      const priced = (l: RecommendedLot) => (formatParkingPriceShort(l) === he.lot.unknownCost ? Infinity : l.price.total_agorot ?? Infinity);
-      return priced(a) - priced(b) || ai - bi;
+      return knownPrice(a) - knownPrice(b) || ai - bi;
     }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
@@ -740,14 +758,17 @@ export function SearchPage() {
             target, trip.departureAt, trip.arrivalAt, trip.exitAt, trip.parkingKind, from,
             trip.exitTimeFixed, trip.arrivalIsManual, trip.arrivalIsManual, trip,
           );
-      // Starting a search resets the sort order, so the spoken budget is applied after it.
-      if (prefs?.maxPricePerHour) setSortBy("price");
+      // Starting a search resets the sort order, so the spoken one is applied after it. A budget needs prices first.
+      if (prefs?.sortBy === "distance") setSortBy("walkDistance");
+      else if (prefs?.sortBy === "price" || prefs?.maxPricePerHour) setSortBy("price");
       const found = await searching;
       if (!isCurrent()) return null;
       if (!found) {
         setVoiceTrip(null);
         return voiceHe.searchFailed;
       }
+      const order = prefs?.sortBy ? sortNote(found, prefs.sortBy) : null;
+      if (order) notes.push(order);
       const missing = missingSources(found).join(". ");
       const count = (found.recommendations?.length ?? 0) + found.unknownPriceAlternatives.length + (found.listings?.length ?? 0);
       setVoiceTrip({
@@ -1412,7 +1433,7 @@ export function SearchPage() {
               {import.meta.env.DEV && <a className="btn secondary" href="/demo-listings">כל שמונה חניות ההדגמה</a>}
               {results.listings.length === 0 && <p className="muted">{he.search.noListings}</p>}
               <div className="cards">
-                {results.listings.map((l) => (
+                {sortListings(results.listings, sortBy).map((l) => (
                   <ListingCard
                     key={l.id}
                     listing={l}

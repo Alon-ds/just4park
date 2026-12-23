@@ -5,7 +5,7 @@ import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
 import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDestination } from "../lib/voiceCommand";
 import { spokenArrival } from "../lib/voiceArrival";
-import { parseFollowUp, placeSignal, type FollowUpIntent } from "../lib/voiceFollowUp";
+import { parseFollowUp, placeSignal, sortPreference, type FollowUpIntent, type SortPreference } from "../lib/voiceFollowUp";
 import { parseSpokenAnswer } from "../lib/voiceConfirm";
 import { speak, stopSpeaking } from "../lib/voiceSpeech";
 import { VoiceSearchButton } from "./VoiceSearchButton";
@@ -48,6 +48,8 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
       if (r.filters?.includes("private")) prefs.privateOnly = true;
       if (r.duration_minutes) prefs.durationMinutes = r.duration_minutes;
       if (r.max_price_per_hour) prefs.maxPricePerHour = r.max_price_per_hour;
+      if (r.follow_up === "cheaper") prefs.sortBy = "price";
+      if (r.follow_up === "closer") prefs.sortBy = "distance";
       const ignored: string[] = [];
       const arrival = r.start_at ? spokenArrival(r.start_at, new Date()) : null;
       if (arrival?.kind === "at") prefs.arrivalAt = arrival.arrivalAt;
@@ -73,6 +75,7 @@ export interface VoicePrefs {
   privateOnly?: boolean;
   durationMinutes?: number;
   maxPricePerHour?: number;
+  sortBy?: SortPreference;
   /** Jerusalem wall-clock time, as in the search form. Always the first such hour from now. */
   arrivalAt?: string;
 }
@@ -237,6 +240,8 @@ export function VoiceSearchPanel({
           notes = ai.ignored;
         }
       }
+      const sortBy = sortPreference(result.transcript);
+      if (sortBy) prefsRef.current = { ...prefsRef.current, sortBy };
       if (followUp) {
         const out = followUpEnabled && onFollowUp ? onFollowUp(followUp) : { message: voiceHe.noContext };
         setOutcome(out);
@@ -363,7 +368,8 @@ export function VoiceSearchPanel({
               setRes(null);
               setIgnored([]);
               pendingRef.current = null;
-              prefsRef.current = undefined;
+              const sortBy = sortPreference(e.target.value);
+              prefsRef.current = sortBy ? { sortBy } : undefined;
               setTranscript(e.target.value);
             }} />
           </label>

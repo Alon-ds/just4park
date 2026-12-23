@@ -54,6 +54,8 @@ export const voiceHe = {
   transcriptionFailed: "שירות הקול אינו זמין כרגע. אפשר להשתמש בחיפוש הידני",
   dismiss: "סגור",
   sortPriceOption: "מחיר (מהזול)",
+  sortedNote: { price: "ממוין לפי מחיר", distance: "ממוין לפי מרחק" },
+  notSorted: (by: "price" | "distance") => `אין מספיק נתונים כדי למיין לפי ${by === "price" ? "מחיר" : "מרחק"}`,
   noContext: "אין תוצאות פעילות. אפשר לבקש חיפוש חניה חדש",
   noLots: "אין חניונים להצגה",
   selectedLot: (name: string) => `נבחר: ${name}`,

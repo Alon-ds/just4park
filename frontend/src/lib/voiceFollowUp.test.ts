@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFollowUp, placeSignal } from "./voiceFollowUp";
+import { parseFollowUp, placeSignal, sortPreference } from "./voiceFollowUp";
 
 describe("parseFollowUp", () => {
   it.each([
@@ -26,6 +26,21 @@ describe("parseFollowUp", () => {
     for (const text of ["הזמן את הראשון", "בטל את ההזמנות שלי", "שלם על החניון הפרטי", "book the first one", "cancel my bookings", "ערער על הדוח"]) {
       expect(parseFollowUp(text), text).toBeNull();
     }
+  });
+});
+
+describe("sortPreference", () => {
+  it.each([
+    ["אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה", "price"],
+    ["חניה זולה ליד שרונה", "price"],
+    ["the cheapest parking near Sarona", "price"],
+    ["חניה הכי קרובה לשרונה", "distance"],
+    ["החניה הקרובה ביותר לשרונה", "distance"],
+    ["closest parking to Sarona", "distance"],
+    ["חניה קרובה לשרונה", null],
+    ["חניה ליד שרונה", null],
+  ])("%s -> %s", (text, sort) => {
+    expect(sortPreference(text)).toBe(sort);
   });
 });
 

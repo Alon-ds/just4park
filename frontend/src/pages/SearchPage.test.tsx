@@ -1177,6 +1177,64 @@ describe("SearchPage one-tap voice trip", () => {
     });
   });
 
+  describe("with a sort order", () => {
+    const priced = (id: string, agorot: number, meters: number) => makeRecommendedLot(id, {
+      price: { ...makeRecommendedLot(id).price, status: "exact", total_agorot: agorot, tariff_confidence: "verified" },
+      walking: { duration_seconds: meters, distance_meters: meters, status: "exact", provider: null },
+    });
+    const order = () => screen.getAllByText(/^Lot [ab]$/).map((n) => n.textContent);
+    const hear = (transcript: string) => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript, language: "he-IL" });
+      interpretSpy.mockResolvedValue({ intent: "search_parking", confidence: "high", destination_text: "כיכר דיזנגוף", reason: null, follow_up: null, needs_confirmation: false });
+    };
+    beforeEach(() => { searchV2Spy.mockResolvedValue(makeV2Response([priced("a", 3000, 100), priced("b", 900, 400)])); });
+
+    it("sorts the results of the new destination by price and says so", async () => {
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      expect(await screen.findByText("ממוין לפי מחיר")).toBeInTheDocument();
+      expect(order()).toEqual(["Lot b", "Lot a"]);
+      expect(screen.getByRole("combobox", { name: he.search.sortBy })).toHaveValue("price");
+    });
+
+    it("sorts by walking distance and says so", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([priced("b", 900, 400), priced("a", 3000, 100)]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי קרובה");
+      await speakTrip();
+      expect(await screen.findByText("ממוין לפי מרחק")).toBeInTheDocument();
+      expect(order()).toEqual(["Lot a", "Lot b"]);
+    });
+
+    it("sorts private parking as well", async () => {
+      const listing = (id: string, total: string) => ({
+        id, lat: 32.07, lon: 34.77, city: "tel_aviv", access_type: "open", package_type: "hourly", distance_m: 100, total,
+        listing_metadata: { title: `Private ${id}` }, images: [],
+      });
+      searchListings.mockResolvedValue([listing("x", "40.00"), listing("y", "9.50")]);
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      await screen.findByText("ממוין לפי מחיר");
+      const titles = screen.getAllByText(/^Private [xy]$/).map((n) => n.textContent);
+      expect(titles).toEqual(["Private y", "Private x"]);
+    });
+
+    it("does not claim an order that the data cannot give", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("a"), makeRecommendedLot("b")]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.notSorted("price"))).toBeInTheDocument();
+      expect(screen.queryByText("ממוין לפי מחיר")).not.toBeInTheDocument();
+    });
+
+    it("says nothing about order without results or without a request for one", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      await screen.findByText(voiceHe.drivingFound("כיכר דיזנגוף", 0));
+      expect(screen.queryByText(/ממוין|למיין/)).not.toBeInTheDocument();
+    });
+  });
+
   it("falls back to public parking and the card when the route fails", async () => {
     drivingEta.mockRejectedValue(new Error("down"));
     await speakTrip();

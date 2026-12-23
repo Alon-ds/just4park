@@ -33,6 +33,15 @@ export function parseFollowUp(transcript: string): FollowUpIntent | null {
   return null;
 }
 
+export type SortPreference = "price" | "distance";
+
+/** The order a search was asked for: "the cheapest parking near X". Only "near X" is not an order. */
+export function sortPreference(transcript: string): SortPreference | null {
+  const normalized = normalizeTranscript(transcript);
+  if (/(^| )(ה?זול|cheap)/.test(normalized)) return "price";
+  return /((הכי|יותר) קרוב|קרוב\S* (יותר|ביותר)|closer|closest|nearest)/.test(normalized) ? "distance" : null;
+}
+
 const DRIVING = /(נוסע|נוסעת|נוסעים|ניסע|הולך|הולכת|הולכים|נלך|בדרך ל|קח אותי|קחי אותי|תיקח אותי|driving|going|heading|on my way|take me)/;
 
 // Words of a follow-up, of the results on screen and of driving there. None of them is a place.

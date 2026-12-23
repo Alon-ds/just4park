@@ -329,7 +329,7 @@ describe("VoiceSearchPanel automatic search", () => {
 
     it.each([
       ["אני נוסע לכיכר דיזנגוף תמצא לי חניה פרטית", ["private"], { privateOnly: true }],
-      ["אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה", [], {}],
+      ["אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה", [], { sortBy: "price" }],
       ["אני נוסע לכיכר דיזנגוף כמה עולה שם חניה", [], {}],
       ["take me to Dizengoff Square", [], {}],
     ])("searches there: %s", async (text, filters, prefs) => {
@@ -340,6 +340,21 @@ describe("VoiceSearchPanel automatic search", () => {
       await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
       expect(onConfirm.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ name: "כיכר דיזנגוף" }), prefs]);
       expect(onFollowUp).not.toHaveBeenCalled();
+    });
+
+    it("takes the sort order from the model too", async () => {
+      transcribe.mockResolvedValue(reply("אני נוסע לכיכר דיזנגוף ולא רוצה ללכת הרבה"));
+      interpret.mockResolvedValue({ ...heard, follow_up: "closer" });
+      const { onConfirm } = await record();
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+      expect(onConfirm.mock.calls[0][1]).toEqual({ sortBy: "distance" });
+    });
+
+    it("keeps the sort order through a question when the model is unavailable", async () => {
+      transcribe.mockResolvedValue(reply("חניה הכי זולה ליד שרונה"));
+      const { user, onConfirm } = await record();
+      await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
+      expect(onConfirm.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ name: "שרונה" }), { sortBy: "price" }]);
     });
 
     it.each(["אני נוסע לכיכר דיזנגוף תמצא לי חניה פרטית", "תמצא לי חניה פרטית בחולון"])(
