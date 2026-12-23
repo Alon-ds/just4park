@@ -4,7 +4,8 @@ import { getCurrentPosition, type GeoResult } from "../lib/geolocation";
 import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
 import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDestination } from "../lib/voiceCommand";
-import { parseFollowUp, type FollowUpIntent } from "../lib/voiceFollowUp";
+import { spokenArrival } from "../lib/voiceArrival";
+import { parseFollowUp, placeSignal, type FollowUpIntent } from "../lib/voiceFollowUp";
 import { parseSpokenAnswer } from "../lib/voiceConfirm";
 import { speak, stopSpeaking } from "../lib/voiceSpeech";
 import { VoiceSearchButton } from "./VoiceSearchButton";
@@ -13,12 +14,31 @@ const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
   cheaper: "sort_cheaper", closer: "sort_closer", select_first: "select_first",
 };
 
+// The voice trip shows this position as the driver's, so an answer that took longer needs a new one. The browser
+// may already return a position that is up to a minute old.
+const MAX_POSITION_AGE_MS = 60_000;
+
+const requestPosition = () => ({ requestedAt: Date.now(), position: getCurrentPosition().catch(() => null) });
+
+interface Heard {
+  /** False when the model could not be asked, so nothing may be concluded from what is missing here. */
+  answered: boolean;
+  followUp: FollowUpIntent | null;
+  destinationText: string | null;
+  /** Null unless the model heard a parking search. */
+  prefs: VoicePrefs | null;
+  /** What was asked for and will not be respected, in words for the driver. */
+  ignored: string[];
+  unsure: boolean;
+}
+
 // The model only suggests; every result is re-checked by the same local allowlist and place list.
-async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal) {
-  const none = { followUp: null as FollowUpIntent | null, destinationText: null as string | null, prefs: {} as VoicePrefs, unsure: false };
+async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal): Promise<Heard> {
+  const nothing: Heard = { answered: false, followUp: null, destinationText: null, prefs: null, ignored: [], unsure: false };
   try {
     const r = await voiceApi.interpret(transcript, { hasResults, resultCount: hasResults ? 1 : 0 }, signal);
-    if (r.reason) return none;
+    if (r.reason) return nothing;
+    const none = { ...nothing, answered: true };
     if (r.intent === "navigate") return { ...none, followUp: "navigate" as const };
     if (r.intent === "refine_search" || r.intent === "select_result") {
       return { ...none, followUp: (r.follow_up && AI_FOLLOW_UP[r.follow_up]) || null };
@@ -28,15 +48,21 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
       if (r.filters?.includes("private")) prefs.privateOnly = true;
       if (r.duration_minutes) prefs.durationMinutes = r.duration_minutes;
       if (r.max_price_per_hour) prefs.maxPricePerHour = r.max_price_per_hour;
-      return { ...none, destinationText: r.destination_text, prefs, unsure: r.confidence === "low" };
+      const ignored: string[] = [];
+      const arrival = r.start_at ? spokenArrival(r.start_at, new Date()) : null;
+      if (arrival?.kind === "at") prefs.arrivalAt = arrival.arrivalAt;
+      if (arrival?.kind === "unsupported") ignored.push(voiceHe.timeIgnored);
+      for (const filter of r.filters ?? []) if (filter !== "private") ignored.push(voiceHe.filterIgnored[filter]);
+      return { ...none, destinationText: r.destination_text, prefs, ignored, unsure: r.needs_confirmation || r.confidence === "low" };
     }
+    return none;
   } catch { /* the local result stands */ }
-  return none;
+  return nothing;
 }
 
 /**
- * Every word of the request belongs to this place. The voice rules alone are looser ("עזריאלי חולון" finds the
- * Azrieli center in Tel Aviv), which is fine for a question but not for driving there without one.
+ * Every word of the request belongs to this place. The voice rules alone skip what comes before "near" ("a cheap
+ * spot near Sarona"), which is fine for a question but not for driving there without one.
  */
 function namesOnly(request: string, placeId: string): boolean {
   return resolveTypedDestination(request)?.place.id === placeId;
@@ -47,6 +73,8 @@ export interface VoicePrefs {
   privateOnly?: boolean;
   durationMinutes?: number;
   maxPricePerHour?: number;
+  /** Jerusalem wall-clock time, as in the search form. Always the first such hour from now. */
+  arrivalAt?: string;
 }
 
 export interface VoiceDestination extends Pick<Place, "name" | "lat" | "lon"> {
@@ -104,7 +132,10 @@ export function VoiceSearchPanel({
   const pendingRef = useRef<{ place: Pick<Place, "name" | "lat" | "lon">; prefs?: VoicePrefs } | null>(null);
   const prefsRef = useRef<VoicePrefs | undefined>(undefined);
 
-  const positionRef = useRef<Promise<GeoResult | null> | null>(null);
+  // Parts of the last request that a search will ignore; the driver decides.
+  const [ignored, setIgnored] = useState<string[]>([]);
+
+  const positionRef = useRef<ReturnType<typeof requestPosition> | null>(null);
   // A recording is processed for seconds; the page must be called with its state at the end, not at the start.
   const confirmRef = useRef(onConfirmDestination);
   confirmRef.current = onConfirmDestination;
@@ -118,7 +149,7 @@ export function VoiceSearchPanel({
   function handleStart() {
     // An answer to a question belongs to the recording that raised it, so its position is kept.
     if (autoSearch && !(pendingRef.current && positionRef.current)) {
-      positionRef.current = getCurrentPosition().catch(() => null);
+      positionRef.current = requestPosition();
     }
     onRecordingStart?.();
   }
@@ -128,7 +159,11 @@ export function VoiceSearchPanel({
     close();
     const serial = serialRef.current;
     say(place.note ?? voiceHe.searching(place.name), false);
-    const summary = await confirmRef.current(place, prefs, positionRef.current);
+    // The driver may have answered a question long after the recording, from somewhere else.
+    if (positionRef.current && Date.now() - positionRef.current.requestedAt > MAX_POSITION_AGE_MS) {
+      positionRef.current = requestPosition();
+    }
+    const summary = await confirmRef.current(place, prefs, positionRef.current?.position ?? null);
     if (summary && serial === serialRef.current) say(summary, false);
   }
 
@@ -153,6 +188,7 @@ export function VoiceSearchPanel({
     setOutcome(null);
     setTranscript(null);
     setRes(null);
+    setIgnored([]);
     try {
       const result = await voiceApi.transcribe(audio, "he-IL", controller.signal);
       if (serial !== serialRef.current) return;
@@ -173,10 +209,15 @@ export function VoiceSearchPanel({
       pendingRef.current = null;
       // A recognised follow-up acts on current results; a spoken search always takes precedence.
       const local = parseVoiceCommand(result.transcript);
-      let followUp = local.ok ? null : parseFollowUp(result.transcript);
+      const localFollowUp = local.ok ? null : parseFollowUp(result.transcript);
+      // "I'm driving to X, find me private parking" is about X and not about the results on screen.
+      const signal = localFollowUp ? placeSignal(result.transcript) : "none";
+      let followUp = signal === "none" ? localFollowUp : null;
       let heard = result.transcript;
       let found = local;
       let unsure = false;
+      let notes: string[] = [];
+      let modelDestination: string | null = null;
       prefsRef.current = undefined;
       // Without a confirmation, words the local rules skipped ("for three hours", another city) must be understood too.
       const needsModel = local.ok ? autoSearch && !namesOnly(heard, local.place_id) : local.reason !== "empty_transcript";
@@ -184,12 +225,16 @@ export function VoiceSearchPanel({
         // Free-form speech the local rules did not catch: ask the language model, then re-validate.
         const ai = await interpretFreeForm(result.transcript, followUpEnabled, controller.signal);
         if (serial !== serialRef.current) return;
-        unsure = ai.unsure;
+        unsure = ai.unsure || ai.ignored.length > 0;
         if (ai.followUp && !local.ok) followUp = ai.followUp;
         else if (ai.destinationText) {
-          heard = `חניה ליד ${ai.destinationText.replace(/^\s*(ליד|near|by)\s+/i, "")}`;
+          modelDestination = ai.destinationText.replace(/^\s*(ליד|near|by)\s+/i, "");
+          heard = `חניה ליד ${modelDestination}`;
           found = parseVoiceCommand(heard);
+        } else if (ai.answered && signal === "maybe") followUp = localFollowUp;
+        if (ai.prefs && !followUp) {
           prefsRef.current = ai.prefs;
+          notes = ai.ignored;
         }
       }
       if (followUp) {
@@ -198,9 +243,11 @@ export function VoiceSearchPanel({
         say(out.message, false);
         return;
       }
+      setIgnored(notes);
+      const ask = (question: string) => say([...notes, question].join(". "), true);
       let resolverText: string | null = null;
       if (!found.ok && found.reason === "unknown_destination" && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
-        resolverText = (prefsRef.current ? heard.replace(/^חניה ליד /, "") : null) || found.destination_text || null;
+        resolverText = modelDestination || found.destination_text || null;
       }
       if (resolverText) {
         try {
@@ -216,14 +263,14 @@ export function VoiceSearchPanel({
             pendingRef.current = { place, prefs: prefsRef.current };
             setRes({ kind: "resolved", place, note });
             setTranscript(heard);
-            say(note ? `${note}. ${voiceHe.detected(r.label)}` : voiceHe.detected(r.label), true);
+            ask(note ? `${note}. ${voiceHe.detected(r.label)}` : voiceHe.detected(r.label));
             return;
           }
           if (r.status === "ambiguous" && r.candidates.length > 0) {
             pendingRef.current = null;
             setRes({ kind: "ambiguous", options: r.candidates.map((c) => ({ name: c.label, lat: c.latitude, lon: c.longitude })) });
             setTranscript(heard);
-            say(voiceHe.pickOne, false);
+            say([...notes, voiceHe.pickOne].join(". "), false);
             return;
           }
           if (r.status === "out_of_area") {
@@ -245,7 +292,7 @@ export function VoiceSearchPanel({
       setTranscript(heard);
       if (found.ok) {
         pendingRef.current = { place: { name: found.destination_label, lat: found.latitude, lon: found.longitude }, prefs: prefsRef.current };
-        say(voiceHe.detected(found.destination_label), true);
+        ask(voiceHe.detected(found.destination_label));
       } else {
         say(found.reason === "unsupported_intent" ? voiceHe.unsupportedCommand : voiceHe.notUnderstood, true);
       }
@@ -270,6 +317,7 @@ export function VoiceSearchPanel({
     abortRef.current?.abort();
     setTranscript(null);
     setRes(null);
+    setIgnored([]);
     setError(null);
     setOutcome(null);
     setBusy(false);
@@ -310,8 +358,16 @@ export function VoiceSearchPanel({
         <div className="voice-result">
           <label>
             {voiceHe.transcriptLabel}
-            <input type="text" dir="auto" value={transcript} onChange={(e) => { setRes(null); pendingRef.current = null; setTranscript(e.target.value); }} />
+            <input type="text" dir="auto" value={transcript} onChange={(e) => {
+              // Rewritten text is a new request: nothing heard before applies to it.
+              setRes(null);
+              setIgnored([]);
+              pendingRef.current = null;
+              prefsRef.current = undefined;
+              setTranscript(e.target.value);
+            }} />
           </label>
+          {ignored.length > 0 && <div role="status">{ignored.map((note) => <p key={note}>{note}</p>)}</div>}
           {res ? (
             <div role="status">
               {res.kind === "resolved" && (
@@ -321,7 +377,7 @@ export function VoiceSearchPanel({
                   <button
                     type="button"
                     disabled={disabled}
-                    onClick={() => void search(res.place, pendingRef.current?.prefs)}
+                    onClick={() => void search(res.place, prefsRef.current)}
                   >
                     {voiceHe.confirmSearch}
                   </button>
@@ -350,7 +406,7 @@ export function VoiceSearchPanel({
                 type="button"
                 disabled={disabled}
                 onClick={() => void search(
-                  { name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude }, pendingRef.current?.prefs,
+                  { name: parsed.destination_label, lat: parsed.latitude, lon: parsed.longitude }, prefsRef.current,
                 )}
               >
                 {voiceHe.confirmSearch}

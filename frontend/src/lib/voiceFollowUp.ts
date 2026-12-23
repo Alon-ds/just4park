@@ -1,4 +1,4 @@
-import { hasBlockedWord, normalizeTranscript } from "./voiceCommand";
+import { hasBlockedWord, hasDestinationMarker, isNeutralWord, normalizeTranscript, relatedPlaces } from "./voiceCommand";
 
 export type FollowUpIntent =
   | "select_first"
@@ -31,4 +31,35 @@ export function parseFollowUp(transcript: string): FollowUpIntent | null {
     if (pattern.test(normalized)) return intent;
   }
   return null;
+}
+
+const DRIVING = /(נוסע|נוסעת|נוסעים|ניסע|בדרך ל|קח אותי|קחי אותי|תיקח אותי|driving|going|heading|on my way|take me)/;
+
+// Words of a follow-up, of the results on screen and of driving there. None of them is a place.
+const FOLLOW_UP_WORDS = new Set([
+  "הזמנות", "פרטי", "פרטית", "פרטיים", "פרטיות", "נווט", "ניווט", "לנווט", "תנווט", "בחר", "תבחר", "סמן", "ראשון", "ראשונה",
+  "מחיר", "עולה", "עלות", "זול", "זולה", "זולים", "זולות", "קרוב", "קרובה", "קרובים", "קרובות", "יותר", "הכי", "כמה", "מה",
+  "איפה", "איפו", "הצג", "תציג", "שלי", "שלו", "שלה", "שלהם", "זה", "זאת", "זו", "שם", "לשם", "אותי", "אליי", "אלי", "אותו",
+  "אותה", "רק", "גם", "עם", "יש", "יעד", "נוסע", "נוסעת", "נוסעים", "ניסע", "בדרך", "קח", "קחי", "תיקח", "בוא",
+  "bookings", "private", "navigate", "take", "select", "choose", "first", "how", "much", "price", "cost", "cheaper",
+  "cheapest", "closer", "closest", "nearest", "is", "it", "its", "what", "whats", "one", "ones", "options", "results", "my", "there",
+  "this", "that", "those", "only", "more", "does", "driving", "going", "heading", "way", "im", "lets", "go", "destination",
+]);
+
+function belongsToFollowUp(word: string): boolean {
+  const known = (w: string) => isNeutralWord(w) || FOLLOW_UP_WORDS.has(w);
+  return known(word) || (word.length > 3 && /^[הולבשמ]/.test(word) && known(word.slice(1)));
+}
+
+/**
+ * Whether the request names a place of its own, so that it is not about the results on screen.
+ * "named": a driving phrase, "near" or a known name with it. "maybe": only words that a follow-up does not need.
+ */
+export function placeSignal(transcript: string): "none" | "maybe" | "named" {
+  const normalized = normalizeTranscript(transcript);
+  const tokens = normalized.split(" ").filter(Boolean);
+  const others = tokens.filter((word) => !belongsToFollowUp(word));
+  if (others.length === 0) return "none";
+  const isNamed = DRIVING.test(normalized) || hasDestinationMarker(tokens) || relatedPlaces(others.join(" ")).length > 0;
+  return isNamed ? "named" : "maybe";
 }
