@@ -24,6 +24,19 @@ describe("parseVoiceCommand", () => {
     expectPlace("תמצא חניון ליד כיכר רבין", "rabin", "he");
   });
 
+  it("tolerates Hebrew plene/defective spelling that the transcriber may choose", () => {
+    // Amazon Transcribe wrote "דיזינגוף" (extra yod); the curated name is "דיזנגוף".
+    expectPlace("חניה ליד כיכר דיזינגוף", "dizengoff", "he");
+    expectPlace("חניה ליד דיזנגוף", "dizengoff", "he");
+    expectPlace("תמצא חניה ליד כיכר רבין", "rabin", "he");
+    expectPlace("חניה ליד איכילוב", "ichilov", "he");
+  });
+
+  it("does not match unrelated places through the spelling tolerance", () => {
+    const r = parseVoiceCommand("חניה ליד כיכר ציון");
+    expect(r.ok).toBe(false);
+  });
+
   it("parses English commands", () => {
     expectPlace("Find parking near Sarona", "sarona", "en");
     expectPlace("Parking near Dizengoff Square", "dizengoff", "en");

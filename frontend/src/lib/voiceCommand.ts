@@ -94,12 +94,24 @@ function containsSequence(haystack: string[], needle: string[]): boolean {
   return needle.length > 0 && indexOfSequence(haystack, needle) >= 0;
 }
 
+/**
+ * Hebrew can be spelled with or without the vowel letters י and ו ("דיזנגוף" / "דיזינגוף"), and a transcriber
+ * picks either. Matching compares this consonant skeleton, so both spellings meet. Non-Hebrew words are untouched.
+ */
+function skeleton(token: string): string {
+  if (!/[\u05d0-\u05ea]/.test(token)) return token;
+  const stripped = token.replace(/[יו]/g, "");
+  return stripped.length > 0 ? stripped : token;
+}
+
+const skeletonTokens = (tokens: string[]) => tokens.map(skeleton);
+
 type Labeled = { place: Place; tokens: string[] };
 
 const LABELS: Labeled[] = PLACES.flatMap((place) =>
   [place.name, ...(place.aliases ?? [])].map((label) => ({
     place,
-    tokens: normalizeTranscript(label).split(" ").filter(Boolean),
+    tokens: skeletonTokens(normalizeTranscript(label).split(" ").filter(Boolean)),
   })),
 );
 
@@ -113,10 +125,10 @@ type Match =
   | { kind: "none" };
 
 function matchOne(dest: string): Match {
-  const tokens = dest.split(" ").filter(Boolean);
+  const tokens = skeletonTokens(dest.split(" ").filter(Boolean));
   if (tokens.length === 0) return { kind: "none" };
 
-  const exact = LABELS.filter((l) => l.tokens.join(" ") === dest);
+  const exact = LABELS.filter((l) => l.tokens.join(" ") === tokens.join(" "));
   const exactPlaces = uniquePlaces(exact);
   if (exactPlaces.length === 1) return { kind: "match", place: exactPlaces[0], confidence: "high" };
   if (exactPlaces.length > 1) return { kind: "ambiguous", candidates: exactPlaces };
