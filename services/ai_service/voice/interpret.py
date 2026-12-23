@@ -150,9 +150,12 @@ async def interpret_transcript(
         return _unsupported("blocked_action")
     try:
         raw = await model.complete(transcript, context)
-    except Exception:
-        # Never log the transcript or the model reply.
-        logger.warning("voice interpretation model call failed")
+    except Exception as exc:
+        # Never log the transcript or the model reply; the exception class name only.
+        logger.warning(
+            "voice interpretation model call failed",
+            extra={"stage": "model", "error_type": type(exc).__name__},
+        )
         return _unsupported("model_unavailable")
     try:
         payload = _extract_json(raw)

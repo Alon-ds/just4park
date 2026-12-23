@@ -177,6 +177,24 @@ async def test_model_failure_degrades_to_unsupported() -> None:
     assert result.reason == "model_unavailable"
 
 
+async def test_model_failure_logs_only_stage_and_error_class(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class Boom:
+        async def complete(self, transcript: str, context: InterpretContext) -> str:
+            raise RuntimeError("secret provider message")
+
+    with caplog.at_level("WARNING"):
+        await interpret_transcript("חניה ליד הבימה", InterpretContext(), Boom())
+    record = next(
+        r for r in caplog.records if r.getMessage() == "voice interpretation model call failed"
+    )
+    assert record.stage == "model"  # type: ignore[attr-defined]
+    assert record.error_type == "RuntimeError"  # type: ignore[attr-defined]
+    assert "secret provider message" not in caplog.text
+    assert "הבימה" not in caplog.text
+
+
 async def test_empty_transcript_is_unsupported_without_model_call() -> None:
     model = FakeModel(_reply())
     result = await interpret_transcript("   ", InterpretContext(), model)
