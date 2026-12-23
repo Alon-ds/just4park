@@ -1,12 +1,20 @@
 import asyncio
 import logging
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from services.ai_service.voice.amazon_client import AmazonTranscribeClient
+from services.ai_service.voice.bedrock_model import BedrockLanguageModel, make_bedrock_client
 from services.ai_service.voice.ffmpeg_decoder import FfmpegDecoder
+from services.ai_service.voice.interpret import (
+    InterpretContext,
+    LanguageModel,
+    VoiceInterpretation,
+    interpret_transcript,
+)
 from services.ai_service.voice.provider import (
     Transcriber,
     TranscriptionError,
@@ -81,3 +89,41 @@ async def create_transcription(
     if not transcript:
         raise AppError(VOICE_BAD_AUDIO, "לא זוהה דיבור", 422, {"request_id": request_id})
     return TranscriptionResponse(request_id=request_id, transcript=transcript, language=language)
+
+
+class InterpretRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=500)
+    has_results: bool = False
+    result_count: int = Field(default=0, ge=0, le=100)
+    language: Literal["he", "en"] = "he"
+
+
+class InterpretResponse(VoiceInterpretation):
+    request_id: str
+
+
+def get_language_model() -> LanguageModel:
+    return BedrockLanguageModel(make_bedrock_client(), settings.BEDROCK_MODEL)
+
+
+@router.post("/interpret", response_model=InterpretResponse)
+async def interpret(
+    body: InterpretRequest,
+    _user: User = Depends(get_current_user),
+    model: LanguageModel = Depends(get_language_model),
+) -> InterpretResponse:
+    request_id = f"voice-{uuid.uuid4()}"
+    if not settings.VOICE_INTERPRET_ENABLED:
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        )
+    context = InterpretContext(
+        has_results=body.has_results, result_count=body.result_count, language=body.language
+    )
+    try:
+        result = await asyncio.wait_for(
+            interpret_transcript(body.transcript, context, model), settings.VOICE_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        result = VoiceInterpretation(intent="unsupported", reason="model_unavailable")
+    return InterpretResponse(**result.model_dump(), request_id=request_id)
