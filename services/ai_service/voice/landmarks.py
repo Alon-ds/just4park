@@ -71,6 +71,11 @@ _PLACE_KINDS = frozenset(
 )
 _NAMELESS = frozenset(skeleton(word) for word in GENERIC_WORDS | _PLACE_KINDS)
 
+# "התחנה" is also the first word of other places (the central bus station), so inside a longer
+# sentence it counts only next to these words.
+_COMMON_NOUN_LABEL = _tokens("התחנה")
+_COMMON_NOUN_COMPANY = frozenset(_tokens("מתחם תל אביב יפו"))
+
 _LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
     (lm, _tokens(normalize_text(label))) for lm in LANDMARKS for label in (lm.name, *lm.aliases)
 )
@@ -79,6 +84,12 @@ _LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
 def _contains(hay: tuple[str, ...], needle: tuple[str, ...]) -> bool:
     n = len(needle)
     return n > 0 and any(hay[i : i + n] == needle for i in range(len(hay) - n + 1))
+
+
+def _names(tokens: tuple[str, ...], label: tuple[str, ...]) -> bool:
+    if not _contains(tokens, label):
+        return False
+    return label != _COMMON_NOUN_LABEL or _COMMON_NOUN_COMPANY.issuperset(set(tokens) - set(label))
 
 
 def _unique(items: list[tuple[Landmark, tuple[str, ...]]]) -> list[Landmark]:
@@ -92,7 +103,7 @@ def _match_one(dest: str) -> Landmark | None:
     exact = _unique([x for x in _LABELS if x[1] == tokens])
     if exact:
         return exact[0] if len(exact) == 1 else None
-    contained = [x for x in _LABELS if _contains(tokens, x[1])]
+    contained = [x for x in _LABELS if _names(tokens, x[1])]
     if contained:
         longest = max(len(t) for _, t in contained)
         found = _unique([x for x in contained if len(x[1]) == longest])

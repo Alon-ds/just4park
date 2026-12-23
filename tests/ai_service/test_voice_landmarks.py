@@ -74,3 +74,13 @@ def test_generic_word_alone_is_not_a_landmark(query):
 )
 def test_distinctive_part_of_a_name_still_matches(query, landmark_id):
     assert match_landmark(query).id == landmark_id
+
+
+@pytest.mark.parametrize("query", ["התחנה המרכזית תל אביב", "התחנה המרכזית", "התחנה הסופית"])
+def test_common_noun_landmark_does_not_swallow_another_place(query):
+    assert match_landmark(query) is None
+
+
+@pytest.mark.parametrize("query", ["התחנה", "בהתחנה", "מתחם התחנה", "התחנה תל אביב", "The Station"])
+def test_common_noun_landmark_still_matches_itself(query):
+    assert match_landmark(query).id == "hatachana"

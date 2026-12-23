@@ -481,3 +481,122 @@ async def test_far_same_name_place_is_offered_past_a_differently_named_one():
     result = await resolve_destination("הרצל", searcher, config(0))
     assert result.status == "ambiguous"
     assert [c.label for c in result.candidates] == ["הרצל, חולון", "הרצל, רמת גן"]
+
+
+class ScriptedSearcher:
+    """Answers each query text with its own candidates."""
+
+    def __init__(self, answers: dict[str, list[PlaceCandidate]]):
+        self.calls: list[str] = []
+        self._answers = answers
+
+    async def search(self, text, bias_lat, bias_lon, max_results=5):
+        self.calls.append(text)
+        return self._answers.get(text, [])
+
+
+# From the live gold run of 2026-12-23: Amazon lists nearby streets named after far cities.
+JERUSALEM = place("ירושלים, ישראל", 31.78011, 35.21846, "Locality")
+JERUSALEM_STREET = place("ירושלים, בת ים, ישראל", 32.02584, 34.75117)
+EILAT = place("אילת, דרום, ישראל", 29.55002, 34.95305, "Locality")
+EILAT_STREETS = [
+    place("אילת, תל אביב - יפו, ישראל", 32.05775, 34.76352),
+    place("אילת, גבעתיים, ישראל", 32.06776, 34.80627),
+]
+
+
+@pytest.mark.parametrize(
+    ("query", "places"),
+    [
+        ("ירושלים", [JERUSALEM, JERUSALEM_STREET]),
+        ("בירושלים", [JERUSALEM_STREET, JERUSALEM]),
+        ("אילת", [*EILAT_STREETS, EILAT]),
+    ],
+)
+async def test_bare_city_name_means_the_city_not_a_street(query, places):
+    result = await resolve_destination(query, FakeSearcher(places), config())
+    assert (result.status, result.latitude, result.candidates) == ("out_of_area", None, [])
+
+
+async def test_street_named_after_a_city_is_still_reachable():
+    searcher = FakeSearcher([JERUSALEM, JERUSALEM_STREET])
+    result = await resolve_destination("רחוב ירושלים", searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 32.02584)
+
+
+@pytest.mark.parametrize(
+    ("query", "label", "lat", "lon"),
+    [
+        ("דיזנגוף סנטר", "דיזנגוף סנטר, מאיר דיזנגוף 50, תל אביב - יפו", 32.07514, 34.77571),
+        (
+            "מוזיאון תל אביב לאמנות",
+            "מוזיאון תל אביב לאמנות, שדרות שאול המלך 27, תל אביב - יפו",
+            32.07736,
+            34.78675,
+        ),
+    ],
+)
+async def test_place_found_by_its_own_name_is_not_snapped(query, label, lat, lon):
+    searcher = FakeSearcher([place(label, lat, lon, "PointOfInterest")])
+    result = await resolve_destination(query, searcher, config(500))
+    assert (result.source, result.label, result.latitude) == ("geocoded", query, lat)
+
+
+async def test_poorly_matching_place_is_still_snapped():
+    shop = place("חנות אחרת, תל אביב - יפו", 32.07514, 34.77571, "PointOfInterest")
+    result = await resolve_destination("דיזנגוף סנטר", FakeSearcher([shop]), config(500))
+    assert (result.source, result.confidence) == ("snapped", "low")
+
+
+FAR_STREET = place("אבן גבירול, ראשון לציון, ישראל", 31.97646, 34.77598)
+HOME_STREET = place("אבן גבירול, תל אביב - יפו, ישראל", 32.0865, 34.7820)
+
+
+async def test_street_missing_from_the_home_city_is_searched_there():
+    searcher = ScriptedSearcher(
+        {"רחוב אבן גבירול": [FAR_STREET], "רחוב אבן גבירול תל אביב": [HOME_STREET]}
+    )
+    result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
+    assert searcher.calls == ["רחוב אבן גבירול", "רחוב אבן גבירול תל אביב"]
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.0865, "high")
+
+
+async def test_unrelated_result_triggers_a_home_city_search():
+    garbled = place("ת תל אבב מגל נה, אילת 61, תל אביב - יפו", 32.05945, 34.76733)
+    home = place("פלורנטין, תל אביב - יפו", 32.0563, 34.7700)
+    searcher = ScriptedSearcher({"רחוב פלורנטין": [garbled], "רחוב פלורנטין תל אביב": [home]})
+    result = await resolve_destination("רחוב פלורנטין", searcher, config(0))
+    assert (result.label, result.confidence) == ("פלורנטין", "high")
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        [],
+        [place("תל אביב - יפו, ישראל", 32.08, place_type="Locality")],
+        [place("אבן גבירול, חולון", 32.02)],
+    ],
+)
+async def test_home_city_search_without_a_full_match_keeps_the_first_answer(second):
+    searcher = ScriptedSearcher(
+        {"רחוב אבן גבירול": [FAR_STREET], "רחוב אבן גבירול תל אביב": second}
+    )
+    result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
+    assert (result.status, result.latitude) == ("resolved", 31.97646)
+
+
+@pytest.mark.parametrize(
+    ("query", "places"),
+    [
+        ("אבן גבירול ראשון לציון", [FAR_STREET]),
+        ("אבן גבירול תל אביב", [FAR_STREET]),
+        ("אבן גבירול", [HOME_STREET]),
+        ("אילת", [EILAT]),
+        ("הכותל המערבי", [place("הכותל המערבי, ירושלים", 31.7767, 35.2345, "PointOfInterest")]),
+        ("גלגבלוש פרנטיקס", []),
+    ],
+)
+async def test_no_second_search_when_the_first_one_settles_it(query, places):
+    searcher = ScriptedSearcher({query: places})
+    await resolve_destination(query, searcher, config(0))
+    assert searcher.calls == [query]

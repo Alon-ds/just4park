@@ -2,7 +2,7 @@
 
 Known landmarks win without any network call. Everything else goes through place search,
 is re-ranked against what was said, checked against the service area and, when close enough,
-snapped to a landmark (exact addresses never are). The spoken text is personal data: nothing
+snapped to a landmark (exact addresses and places found by name never are). The spoken text is personal data: nothing
 here prints or stores it.
 """
 
@@ -31,8 +31,10 @@ MIN_FUZZY_STRIPPED_LEN = 4
 SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
+CITY = "Locality"
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
+HOME_CITY = "תל אביב"
 ATTACHED_PREFIXES = "בלמהוש"
 # House numbers may carry an entrance letter: "12א", "5b".
 _NUMBER = re.compile(r"\d+[א-תa-z]?")
@@ -76,12 +78,39 @@ class _Ranked:
     as_said: int  # matches that did not need a prefix letter removed; the last tie-break
     complete: bool  # every distinctive query word appears somewhere in the address
     has_numbers: bool  # every spoken house number is in the name
+    is_named_city: bool  # a city, and its name is all that was said
 
     @property
-    def score(self) -> tuple[bool, int, int, int]:
-        # Completeness first: a two-word city matches more words than the street that was asked for.
-        full_match = self.complete and self.primary > 0
-        return full_match, self.primary, self.secondary, self.number_match
+    def full_match(self) -> bool:
+        return self.complete and self.primary > 0
+
+    @property
+    def score(self) -> tuple[bool, int, int, int, bool]:
+        # Full match first: a two-word city matches more words than the street that was asked for.
+        # The named city last: "Jerusalem" is the city, not Jerusalem Street in Bat Yam.
+        return (
+            self.full_match,
+            self.primary,
+            self.secondary,
+            self.number_match,
+            self.is_named_city,
+        )
+
+    @property
+    def in_home_city(self) -> bool:
+        return HOME_CITY in normalize_text(self.place.label)
+
+    @property
+    def is_exact_place(self) -> bool:
+        """Moving it to a landmark would only lose accuracy.
+
+        A house number, or a place found by its own name. Streets are long, so they do move, also
+        when the search lists them as a point of interest called "רחוב ...".
+        """
+        if self.place.place_type == EXACT_ADDRESS:
+            return True
+        is_street = any(token in GENERIC_WORDS for token in normalize_text(self.label).split())
+        return self.place.place_type == "PointOfInterest" and self.full_match and not is_street
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -150,9 +179,15 @@ def _numbers(text: str) -> set[str]:
     return {token for token in normalize_text(text).split() if _is_number(token)}
 
 
+def _is_whole_query(text: str, name: str) -> bool:
+    """The name is everything that was said, give or take an attached prefix letter."""
+    said, name = normalize_text(text), normalize_text(name)
+    return name in (said, said[1:] if said[:1] in ATTACHED_PREFIXES else said)
+
+
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
-    """Places matching every spoken word first, then by name, city, house number, in-area
-    and words matched as said.
+    """Places matching every spoken word first, then by name, city, house number, the bare
+    name of a city, in-area and words matched as said.
 
     Remaining ties keep the search order.
 
@@ -182,6 +217,7 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
                 as_said=len(as_said),
                 complete=distinctive <= in_name | in_rest,
                 has_numbers=numbers <= name_numbers,
+                is_named_city=place.place_type == CITY and _is_whole_query(text, name),
             )
         )
     return sorted(ranked, key=lambda r: (*r.score, r.in_area, r.as_said), reverse=True)
@@ -223,6 +259,32 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     ]
 
 
+def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
+    """Whether the search may have overlooked the home city.
+
+    It sometimes returns only a same-named street in another city, or something unrelated.
+    """
+    best = ranked[0]
+    if HOME_CITY in normalize_text(text) or best.is_named_city or best.secondary > 0:
+        return False
+    if any(r.full_match and r.in_home_city for r in ranked):
+        return False
+    return not best.full_match or best.place.place_type in PRECISE_PLACE_TYPES
+
+
+async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> list[_Ranked]:
+    """Ranked places; a second search in the home city counts only when it matches fully."""
+    center = config.center_lat, config.center_lon
+    ranked = _rank(text, await searcher.search(text, *center), config)
+    if not ranked or not _may_be_missing_from_home_city(text, ranked):
+        return ranked
+    at_home = _rank(text, await searcher.search(f"{text} {HOME_CITY}", *center), config)
+    at_home = [r for r in at_home if r.full_match and r.in_home_city]
+    if at_home and at_home[0].number_match >= ranked[0].number_match:
+        return at_home
+    return ranked
+
+
 async def resolve_destination(
     text: str, searcher: PlaceSearcher, config: ResolveConfig
 ) -> Resolution:
@@ -238,7 +300,7 @@ async def resolve_destination(
             confidence="high",
         )
 
-    ranked = _rank(text, await searcher.search(text, config.center_lat, config.center_lon), config)
+    ranked = await _search(text, searcher, config)
     if not ranked:
         return Resolution(status="not_found", confidence="low")
 
@@ -252,10 +314,9 @@ async def resolve_destination(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
         )
 
-    # A house number is already as precise as it gets; moving it would only lose accuracy.
     nearby = (
         None
-        if best.place.place_type == EXACT_ADDRESS
+        if best.is_exact_place
         else nearest_landmark(best.place.lat, best.place.lon, config.snap_radius_m)
     )
     if nearby is not None:
