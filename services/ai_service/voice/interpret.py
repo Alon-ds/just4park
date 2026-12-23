@@ -32,7 +32,6 @@ _BLOCKED_STEMS = frozenset(
         "תזמיני",
         "אזמין",
         "להזמין",
-        "זמן",
         "בטל",
         "תבטל",
         "תבטלי",
@@ -91,6 +90,23 @@ _BLOCKED_STEMS = frozenset(
         "החזרתי",
         "זיכויים",
         "ערעורי",
+        "להחזיר",
+        "תחזיר",
+        "תחזירי",
+        "נחזיר",
+        "אחזיר",
+        "יחזיר",
+        "אחייב",
+        "תחייב",
+        "תחייבי",
+        "נחייב",
+        "יחייב",
+        "לחייב",
+        "חיוב",
+        "חיובים",
+        "ביטולים",
+        "תשלומים",
+        "בוק",
         "book",
         "booking",
         "reserve",
@@ -127,17 +143,29 @@ def _is_blocked_stem_with_prefix(token: str) -> bool:
     return len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS
 
 
+_FINAL_FORMS = {"מ": "ם", "נ": "ן", "כ": "ך", "צ": "ץ", "פ": "ף"}
+
+
+def _is_blocked_form(token: str) -> bool:
+    if _is_blocked_stem_with_prefix(token):
+        return True
+    return (
+        len(token) > 3 and token[0] in _FUTURE_PREFIXES and _is_blocked_stem_with_prefix(token[1:])
+    )
+
+
 def contains_blocked_action(transcript: str) -> bool:
     for token in normalize(transcript).split():
-        if token in _BLOCKED_STEMS:
+        if _is_blocked_form(token):
             return True
-        if len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS:
-            return True
+        # Plural suffixes (בטלו, תבטלו, ביטולים): strip only when the rest is a blocked form.
         if (
             len(token) > 3
-            and token[0] in _FUTURE_PREFIXES
-            and _is_blocked_stem_with_prefix(token[1:])
+            and token[-1] == "ו"
+            and _is_blocked_form(token[:-1][:-1] + _FINAL_FORMS.get(token[-2], token[-2]))
         ):
+            return True
+        if len(token) > 4 and token[-2:] in ("ים", "ות") and _is_blocked_form(token[:-2]):
             return True
     return False
 
