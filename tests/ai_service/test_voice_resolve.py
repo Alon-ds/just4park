@@ -157,33 +157,32 @@ async def test_only_candidate_without_overlap_is_low_confidence(snap_radius_m, s
     assert (result.status, result.source, result.confidence) == ("resolved", source, "low")
 
 
-async def test_two_same_name_places_far_apart_is_ambiguous():
+async def test_two_same_name_places_far_apart_resolve_to_the_one_nearest_the_center():
     lats = [32.03, north_of(32.03, 600)]
-    searcher = FakeSearcher([place("הרצל 5, רמת גן", lats[0]), place("הרצל 5, חולון", lats[1])])
-    result = await resolve_destination("הרצל 5", searcher, config())
-    assert result.status == "ambiguous"
-    assert [(c.label, c.latitude) for c in result.candidates] == [
-        ("הרצל 5, רמת גן", lats[0]),
-        ("הרצל 5, חולון", lats[1]),
-    ]
-    assert result.latitude is None
-    assert result.longitude is None
+    searcher = FakeSearcher([place("הרצל 5, חולון", lats[0]), place("הרצל 5, רמת גן", lats[1])])
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert (result.status, result.latitude, result.confidence) == ("resolved", lats[1], "low")
+    assert result.candidates == []
 
 
 async def test_ambiguous_candidate_labels_name_the_city():
-    # Without a city in the query both real addresses score the same.
-    searcher = FakeSearcher(fixture_candidates("הרצל 5 תל אביב"))
-    result = await resolve_destination("הרצל 5", searcher, config())
-    assert result.status == "ambiguous"
-    assert result.label == "הרצל 5"
-    assert [c.label for c in result.candidates] == ["הרצל 5, רמת גן", "הרצל 5, תל אביב - יפו"]
+    # The named city itself has two such streets, so only the user can tell which one.
+    searcher = FakeSearcher(
+        [
+            place("הרצל 5, 5245229 רמת גן, ישראל", 32.08),
+            place("הרצל 5, 5245230 רמת גן, ישראל", north_of(32.08, 600)),
+        ]
+    )
+    result = await resolve_destination("הרצל 5 רמת גן", searcher, config())
+    assert (result.status, result.label, result.latitude) == ("ambiguous", "הרצל 5", None)
+    assert [c.label for c in result.candidates] == ["הרצל 5, רמת גן", "הרצל 5, רמת גן"]
 
 
 async def test_ambiguous_lists_each_place_once_and_at_most_three():
     offsets = [0, 600, 650, 1200, 1800]
-    searcher = FakeSearcher([place(f"הרצל, עיר {m}", north_of(32.03, m)) for m in offsets])
-    result = await resolve_destination("הרצל", searcher, config())
-    assert [c.latitude for c in result.candidates] == [north_of(32.03, m) for m in (0, 600, 1200)]
+    searcher = FakeSearcher([place(f"הרצל, חולון {m}", north_of(32.01, m)) for m in offsets])
+    result = await resolve_destination("הרצל חולון", searcher, config())
+    assert [c.latitude for c in result.candidates] == [north_of(32.01, m) for m in (0, 600, 1200)]
 
 
 async def test_two_same_name_places_close_are_one_place():
@@ -459,18 +458,17 @@ async def test_house_number_with_a_letter_is_not_street_evidence(query, wrong, r
     assert (result.latitude, result.confidence) == (32.0645, "medium")
 
 
-async def test_far_same_name_place_is_offered_even_when_the_runner_up_is_close():
+async def test_far_same_name_place_counts_even_when_the_runner_up_is_close():
     lats = [32.03, north_of(32.03, 80), north_of(32.03, 3000)]
     cities = ["חולון", "בת ים", "רמת גן"]
     searcher = FakeSearcher(
         [place(f"הרצל 5, {c}", lat) for c, lat in zip(cities, lats, strict=True)]
     )
     result = await resolve_destination("הרצל 5", searcher, config(0))
-    assert result.status == "ambiguous"
-    assert [c.label for c in result.candidates] == ["הרצל 5, חולון", "הרצל 5, רמת גן"]
+    assert (result.status, result.latitude, result.confidence) == ("resolved", lats[2], "low")
 
 
-async def test_far_same_name_place_is_offered_past_a_differently_named_one():
+async def test_far_same_name_place_counts_past_a_differently_named_one():
     searcher = FakeSearcher(
         [
             place("הרצל, חולון", 32.02),
@@ -479,8 +477,7 @@ async def test_far_same_name_place_is_offered_past_a_differently_named_one():
         ]
     )
     result = await resolve_destination("הרצל", searcher, config(0))
-    assert result.status == "ambiguous"
-    assert [c.label for c in result.candidates] == ["הרצל, חולון", "הרצל, רמת גן"]
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.08, "low")
 
 
 class ScriptedSearcher:
@@ -558,7 +555,8 @@ async def test_street_missing_from_the_home_city_is_searched_there():
     )
     result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
     assert searcher.calls == ["רחוב אבן גבירול", "אבן גבירול תל אביב"]
-    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.0865, "high")
+    # Low: the same street in Rishon LeZion is in the area too, so the client asks.
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.0865, "low")
 
 
 async def test_unrelated_result_triggers_a_home_city_search():
@@ -625,3 +623,41 @@ async def test_word_found_only_in_the_address_does_not_stop_the_home_city_search
     searcher = ScriptedSearcher({"רחוב ארלוזורוב": [charity], "ארלוזורוב תל אביב": [street]})
     result = await resolve_destination("רחוב ארלוזורוב", searcher, config(0))
     assert (result.label, result.latitude, result.confidence) == ("ארלוזורוב", 32.08769, "high")
+
+
+HERZL_5 = [
+    place("הרצל 5, 5245229 רמת גן, ישראל", 32.08053, 34.81925, "PointAddress"),
+    place("הרצל 5, חולון, ישראל", 32.02, 34.775, "PointAddress"),
+    place("הרצל 5, 6688216 תל אביב - יפו, ישראל", 32.06315, 34.77002, "PointAddress"),
+]
+
+
+@pytest.mark.parametrize(("query", "confidence"), [("הרצל 5", "low"), ("הרצל 5 תל אביב", "high")])
+@pytest.mark.parametrize("snap_radius_m", [0, 500])
+async def test_address_in_several_cities_means_the_central_one(query, confidence, snap_radius_m):
+    result = await resolve_destination(query, FakeSearcher(HERZL_5), config(snap_radius_m))
+    assert (result.status, result.label, result.latitude) == ("resolved", "הרצל 5", 32.06315)
+    assert (result.source, result.confidence) == ("geocoded", confidence)
+
+
+@pytest.mark.parametrize("tel_aviv_first", [True, False])
+async def test_street_word_in_one_label_does_not_hide_the_same_address(tel_aviv_first):
+    tel_aviv = place("שדרות רוטשילד 10, תל אביב - יפו", 32.06273, 34.77022, "PointAddress")
+    bat_yam = place("רוטשילד 10, בת ים", 32.02649, 34.74354, "PointAddress")
+    places = [tel_aviv, bat_yam] if tel_aviv_first else [bat_yam, tel_aviv]
+    result = await resolve_destination("רוטשילד 10", FakeSearcher(places), config())
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.06273, "low")
+
+
+async def test_address_seen_only_in_the_first_search_still_lowers_confidence():
+    # Live: "רחוב הרצל 5" found only Rishon LeZion, then Ramat Gan and Tel Aviv.
+    rishon = place("הרצל 5, ראשון לציון", 31.97311, 34.80685, "PointAddress")
+    searcher = ScriptedSearcher({"רחוב הרצל 5": [rishon], "הרצל 5 תל אביב": HERZL_5[::2]})
+    result = await resolve_destination("רחוב הרצל 5", searcher, config())
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.06315, "low")
+
+
+async def test_snapped_street_in_several_cities_keeps_low_confidence():
+    streets = [place("בוגרשוב, חולון", 32.02), place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)]
+    result = await resolve_destination("בוגרשוב", FakeSearcher(streets), config())
+    assert (result.source, result.label, result.confidence) == ("snapped", "כיכר דיזנגוף", "low")

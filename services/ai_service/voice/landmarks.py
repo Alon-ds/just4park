@@ -31,6 +31,8 @@ _NIQQUD = re.compile("[\u0591-\u05c7]")
 _QUOTES = re.compile("[\u05f3\u05f4'\u2019\"\u201c\u201d]")
 _PUNCT = re.compile(r"[^\w\s]|_")
 _HEBREW = re.compile("[\u05d0-\u05ea]")
+# House numbers may carry an entrance letter: "12א", "5b".
+_NUMBER = re.compile(r"\d+[א-תa-z]?")
 
 
 def normalize_text(text: str) -> str:
@@ -47,6 +49,10 @@ def skeleton(token: str) -> str:
         return token
     stripped = token.replace("י", "").replace("ו", "")
     return stripped or token
+
+
+def number_tokens(text: str) -> set[str]:
+    return {token for token in normalize_text(text).split() if _NUMBER.fullmatch(token)}
 
 
 def _tokens(text: str) -> tuple[str, ...]:
@@ -79,6 +85,9 @@ _COMMON_NOUN_COMPANY = frozenset(_tokens("מתחם תל אביב יפו"))
 _LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
     (lm, _tokens(normalize_text(label))) for lm in LANDMARKS for label in (lm.name, *lm.aliases)
 )
+_NUMBERS_BY_ID: dict[str, set[str]] = {
+    lm.id: number_tokens(" ".join((lm.name, *lm.aliases))) for lm in LANDMARKS
+}
 
 
 def _contains(hay: tuple[str, ...], needle: tuple[str, ...]) -> bool:
@@ -100,16 +109,19 @@ def _match_one(dest: str) -> Landmark | None:
     tokens = _tokens(dest)
     if not tokens:
         return None
-    exact = _unique([x for x in _LABELS if x[1] == tokens])
+    # "גורדון 12" is an address on Gordon Street, not Gordon Beach.
+    numbers = number_tokens(dest)
+    labels = [x for x in _LABELS if numbers <= _NUMBERS_BY_ID[x[0].id]]
+    exact = _unique([x for x in labels if x[1] == tokens])
     if exact:
         return exact[0] if len(exact) == 1 else None
-    contained = [x for x in _LABELS if _names(tokens, x[1])]
+    contained = [x for x in labels if _names(tokens, x[1])]
     if contained:
         longest = max(len(t) for _, t in contained)
         found = _unique([x for x in contained if len(x[1]) == longest])
         return found[0] if len(found) == 1 else None
     if len(dest) >= 3 and not _NAMELESS.issuperset(tokens):
-        partial = _unique([x for x in _LABELS if _contains(x[1], tokens)])
+        partial = _unique([x for x in labels if _contains(x[1], tokens)])
         if len(partial) == 1:
             return partial[0]
     return None

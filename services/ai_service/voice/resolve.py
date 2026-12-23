@@ -19,6 +19,7 @@ from services.ai_service.voice.landmarks import (
     match_landmark,
     nearest_landmark,
     normalize_text,
+    number_tokens,
     skeleton,
 )
 from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearcher
@@ -37,8 +38,6 @@ PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
 HOME_CITY = "תל אביב"
 ATTACHED_PREFIXES = "בלמהוש"
-# House numbers may carry an entrance letter: "12א", "5b".
-_NUMBER = re.compile(r"\d+[א-תa-z]?")
 # Amazon's Hebrew search finds "פלורנטין" but not "רחוב פלורנטין".
 _STREET_WORD = re.compile(r"\b[בלמהוש]?רחוב\b")
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
@@ -120,6 +119,12 @@ class _Ranked:
         return tuple(skeleton(t) for t in normalize_text(self.label).split())
 
     @property
+    def name_key(self) -> tuple[str, ...]:
+        """The label without its street word: "שדרות רוטשילד 10" is also "רוטשילד 10"."""
+        tokens = normalize_text(self.label).split()
+        return tuple(skeleton(t) for t in tokens if t not in GENERIC_WORDS)
+
+    @property
     def confidence(self) -> Confidence:
         if self.primary == 0 or not self.complete:
             return "low"
@@ -161,14 +166,10 @@ class _Word:
         return skeleton(self.stripped) in {skeleton(token) for token in tokens}
 
 
-def _is_number(token: str) -> bool:
-    return _NUMBER.fullmatch(token) is not None
-
-
 def _query_words(text: str) -> list[_Word]:
-    words = []
+    words, numbers = [], number_tokens(text)
     for token in normalize_text(text).split():
-        if len(token) < MIN_WORD_LEN or _is_number(token):
+        if len(token) < MIN_WORD_LEN or token in numbers:
             continue
         has_prefix = token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN
         stripped = token[1:] if has_prefix else None
@@ -176,10 +177,6 @@ def _query_words(text: str) -> list[_Word]:
         if not word.is_in(GENERIC_WORDS):
             words.append(word)
     return list(dict.fromkeys(words))
-
-
-def _numbers(text: str) -> set[str]:
-    return {token for token in normalize_text(text).split() if _is_number(token)}
 
 
 def _is_whole_query(text: str, name: str) -> bool:
@@ -196,7 +193,7 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
-    words, numbers = _query_words(text), _numbers(text)
+    words, numbers = _query_words(text), number_tokens(text)
     distinctive = {word for word in words if word.distinctive}
     ranked = []
     for place in places:
@@ -207,7 +204,7 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
         in_name = {word for word in words if word.is_in(name_tokens)}
         in_rest = {word for word in words if word.is_in(rest_tokens)}
         as_said = [w for w in words for part in (name_tokens, rest_tokens) if w.is_as_said_in(part)]
-        name_numbers = _numbers(name)
+        name_numbers = number_tokens(name)
         from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
         ranked.append(
             _Ranked(
@@ -226,8 +223,34 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
     return sorted(ranked, key=lambda r: (*r.score, r.in_area, r.as_said), reverse=True)
 
 
+def _is_apart(a: _Ranked, b: _Ranked) -> bool:
+    return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
+
+
+def _most_central(best: _Ranked, others: list[_Ranked], config: ResolveConfig) -> _Ranked | None:
+    """When no city was named and the name exists in several, the one nearest the center.
+
+    None when there is nothing to choose from.
+    """
+    if best.primary == 0 or best.secondary > 0 or best.is_named_city:
+        return None
+    rivals = [
+        other
+        for other in others
+        if other.name_key == best.name_key
+        and other.place.label != best.place.label
+        and _is_apart(best, other)
+    ]
+    if not rivals:
+        return None
+    return min(
+        (best, *rivals),
+        key=lambda r: haversine_m(config.center_lat, config.center_lon, r.place.lat, r.place.lon),
+    )
+
+
 def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedCandidate]:
-    """The places to choose from when another place far away has the same name.
+    """The places to choose from when the named city has the same name twice, far apart.
 
     A better score settles it: "Herzl 5 Tel Aviv" names the city, so Ramat Gan is no rival.
     """
@@ -235,9 +258,6 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     def is_rival(other: _Ranked) -> bool:
         same_score = (other.score, other.as_said) == (best.score, best.as_said)
         return same_score and other.label_key == best.label_key
-
-    def is_apart(a: _Ranked, b: _Ranked) -> bool:
-        return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
 
     # The search can return one address twice; an identical full label is the same place.
     by_address: dict[str, _Ranked] = {best.place.label: best}
@@ -248,7 +268,7 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
         return []
     distinct = [best]
     for other in others:
-        if is_rival(other) and all(is_apart(other, kept) for kept in distinct):
+        if is_rival(other) and all(_is_apart(other, kept) for kept in distinct):
             distinct.append(other)
     if len(distinct) == 1:
         return []
@@ -278,16 +298,19 @@ def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
 
 
 async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> list[_Ranked]:
-    """Ranked places; a second search in the home city counts only when it matches fully."""
+    """Ranked places; a second search in the home city counts only when it matches fully.
+
+    Its home results then lead, and the rest stay so that same-named places are still noticed.
+    """
     center = config.center_lat, config.center_lon
     ranked = _rank(text, await searcher.search(text, *center), config)
     if not ranked or not _may_be_missing_from_home_city(text, ranked):
         return ranked
     at_home_text = " ".join(f"{_STREET_WORD.sub('', text)} {HOME_CITY}".split())
-    at_home = _rank(text, await searcher.search(at_home_text, *center), config)
-    at_home = [r for r in at_home if r.full_match and r.in_home_city]
+    second = _rank(text, await searcher.search(at_home_text, *center), config)
+    at_home = [r for r in second if r.full_match and r.in_home_city]
     if at_home and at_home[0].number_match >= ranked[0].number_match:
-        return at_home
+        return [*at_home, *(r for r in (*second, *ranked) if r not in at_home)]
     return ranked
 
 
@@ -314,8 +337,13 @@ async def resolve_destination(
     if not best.in_area:
         return Resolution(status="out_of_area", label=best.label, confidence=best.confidence)
 
-    choices = _same_name_elsewhere(best, [r for r in others if r.in_area])
-    if choices:
+    others = [r for r in others if r.in_area]
+    confidence = best.confidence
+    central = _most_central(best, others, config)
+    if central is not None:
+        # A guess, however exact the address: low makes every client ask before searching.
+        best, confidence = central, "low"
+    elif choices := _same_name_elsewhere(best, others):
         return Resolution(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
         )
@@ -335,7 +363,7 @@ async def resolve_destination(
             source="snapped",
             spoken_as=best.label,
             distance_to_landmark_m=round(distance),
-            confidence=best.confidence,
+            confidence=confidence,
         )
     return Resolution(
         status="resolved",
@@ -343,5 +371,5 @@ async def resolve_destination(
         latitude=best.place.lat,
         longitude=best.place.lon,
         source="geocoded",
-        confidence=best.confidence,
+        confidence=confidence,
     )

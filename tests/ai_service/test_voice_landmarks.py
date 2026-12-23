@@ -84,3 +84,24 @@ def test_common_noun_landmark_does_not_swallow_another_place(query):
 @pytest.mark.parametrize("query", ["התחנה", "בהתחנה", "מתחם התחנה", "התחנה תל אביב", "The Station"])
 def test_common_noun_landmark_still_matches_itself(query):
     assert match_landmark(query).id == "hatachana"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["גורדון 12 תל אביב", "גורדון 12א", "לוינסקי 40", "בלוינסקי 40", "הברזל 5", "רוטשילד 1א"],
+)
+def test_numbered_address_is_not_the_landmark_on_that_street(query):
+    assert match_landmark(query) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "landmark_id"),
+    [
+        ("רוטשילד 1", "rothschild-1"),
+        ("ברוטשילד 1 תל אביב", "rothschild-1"),
+        ("גורדון", "gordon-beach"),
+        ("הברזל 20", "barzel-20"),
+    ],
+)
+def test_landmark_with_its_own_number_still_matches(query, landmark_id):
+    assert match_landmark(query).id == landmark_id
