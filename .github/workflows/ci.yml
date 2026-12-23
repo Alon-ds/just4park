@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main-1]
+    branches: [main1]
   push:
-    branches: [devloper, main-1]
+    branches: [devloper, main1]
   workflow_dispatch:
 
 permissions:
