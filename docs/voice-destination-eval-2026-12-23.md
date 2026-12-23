@@ -1,6 +1,6 @@
 # Voice destination evaluation, 2026-12-23
 
-**Result: the quality gate passes, as of live run 4.** That run got 49 of 51 in-area sentences right (96.1%, the gate is 95%), refused all 5 blocked requests, and handled all 7 out-of-area and gibberish sentences. The resolver changed again after run 4, for one of the two misses. That change has unit tests but no live run.
+**Result: the quality gate passes, in live runs 4 and 5.** Both got 49 of 51 in-area sentences right (96.1%, the gate is 95%), refused all 5 blocked requests, and handled all 7 out-of-area and gibberish sentences. Run 5 also exposed a wrong answer for "גורדון 12 תל אביב", which was fixed afterwards and tested on real Amazon answers, but not in a full live run.
 
 ## What was run
 
@@ -11,19 +11,21 @@ AWS_PROFILE=default J4P_LIVE_VOICE=1 .venv/bin/python -m pytest \
   tests/ai_service/test_voice_destinations_live.py -m live_voice -s
 ```
 
-| | Gate | Run 1 | Run 2 | Run 3 | Run 4 (controller) |
-|---|---|---|---|---|---|
-| In-area correct | 95% | 38/48 (79.2%) | 42/48 (87.5%) | 42/48 (87.5%) | 49/51 (96.1%) |
-| Blocked requests refused | 100% | 4/5 | 4/5 | 4/5 | 5/5 |
-| Out of area and gibberish | 100% | 5/7 | 7/7 | 7/7 | 7/7 |
-| Median resolve time, searches only | under 600 ms | 560.5 ms | 560 ms | 555 ms | 562 ms |
-| Correct but low confidence | | 0 | 0 | 0 | 3 |
-| Amazon Location searches | | 28 | 30 | 31 | 35 |
-| Haiku calls | | 56 | 56 | 56 | 58 |
+| | Gate | Run 1 | Run 2 | Run 3 | Run 4 (controller) | Run 5 (controller) |
+|---|---|---|---|---|---|---|
+| In-area correct | 95% | 38/48 (79.2%) | 42/48 (87.5%) | 42/48 (87.5%) | 49/51 (96.1%) | 49/51 (96.1%) |
+| Blocked requests refused | 100% | 4/5 | 4/5 | 4/5 | 5/5 | 5/5 |
+| Out of area and gibberish | 100% | 5/7 | 7/7 | 7/7 | 7/7 | 7/7 |
+| Median resolve time, searches only | under 600 ms | 560.5 ms | 560 ms | 555 ms | 562 ms | 555.5 ms |
+| Correct but low confidence | | 0 | 0 | 0 | 3 | 3 |
+| Amazon Location searches | | 28 | 30 | 31 | 35 | 37 |
+| Haiku calls | | 56 | 56 | 56 | 58 | 58 |
 
 Run 1 used the resolver at `dc03036`, run 2 at `46b2214`. Run 3 used the working tree that became `8c8725a`, without its last two fixes (see below). Usage for runs 1 to 3: 168 Haiku calls and 89 Location searches. No prices were looked up. In runs 1 to 3, four blocked sentences per run never reached the model.
 
 Run 4 was made by the controller on `0a9538f`, the final code of the first fix round, which includes Task 7's first commit (`d246fd2`). It used the 63-item gold set and took 94 seconds. The median over all destinations, landmarks included, was 545.5 ms. The run was reported as 56 Haiku calls, but the recorded results show 58: 63 sentences less the 5 blocked ones.
+
+Run 5 was made by the controller on the code after the second fix round. It took 92 seconds, and the median including landmarks was 539 ms.
 
 A second search happens when the first one seems to have missed Tel Aviv. Those destinations took about 1.1 seconds.
 
@@ -80,7 +82,7 @@ The two open decisions were ruled on by the controller, along with a third point
 
 The gold set now has 63 items, 51 of them in-area. The three new ones must not come from the landmark list (`not_source`). Their exact locations are not known, so the expected point is the landmark on the same street with a 500 m tolerance. If one misses only on distance, check the point first.
 
-No gold item was edited after run 4.
+No gold item was edited after run 3. Real data now shows that the Gordon 12 point is sound: the address, "י. ל. גורדון 12, תל אביב - יפו" (32.08242, 34.76967), is 210 m from it, inside the 500 m tolerance.
 
 ## Run 4: the two misses
 
@@ -89,18 +91,37 @@ No gold item was edited after run 4.
 - When Tel Aviv is named and no result there matches, the resolver searches again without the house number ("גורדון תל אביב"). A matching street in Tel Aviv now beats the right number in another city, with medium confidence at most.
 - If that finds nothing either, the label names the other city ("גורדון 12, גבעתיים"), so the confirmation is honest.
 
-It is not known what Amazon returns for "גורדון תל אביב", so whether this item now passes needs a live run.
+Run 5 showed that this was not enough. See the next section.
 
 **חניה ברחוב ארלוזורוב: a known miss.** The right street in Tel Aviv is found, with low confidence because other cities have one too. It is a long street, and Amazon's point is at the western end, 884 m from the gold midpoint (limit 600 m). The gold item stays as it is. The gate allows 2 misses out of 51, so with this one there is room for one more.
 
 Correct with low confidence: אבן גבירול, הרצל 5 and רוטשילד 10, all because of decision D1.
 
+## Run 5: why Gordon 12 got worse
+
+The misses were the same two. Arlozorov was unchanged, but Gordon 12 went to a neighbourhood in Herzliya, 11.6 km away, with medium confidence.
+
+**Cause.** The second search, "גורדון תל אביב", returned five places, none of them in the city of Tel Aviv. One was labelled `גורדון, הרצליה, תל אביב, ישראל` (District, 32.15983, 34.85075). Here "תל אביב" is the administrative district and the city is Herzliya. The resolver looked for "תל אביב" anywhere in the label, so it counted this as a full match in Tel Aviv. Only the missing house number kept the confidence at medium instead of high.
+
+**The address was there all along.** Amazon spells the city "תל אביב - יפו". Searching "גורדון 12 תל אביב - יפו" returns "י. ל. גורדון 12" as the first result, while "גורדון 12 תל אביב" returns five other cities.
+
+**Changed:**
+
+- The city is read from its own place in the label, and the district is ignored.
+- If the user says Tel Aviv and the result is in another city, confidence is always low and the label names that city. A match in Tel Aviv always wins.
+- Repeat searches use Amazon's spelling: first with the house number, then the street alone.
+
+On the captured answers, "גורדון 12 תל אביב" now gives "י. ל. גורדון 12" with high confidence. Tel Aviv also has an "אהרון דוד גורדון 12" about 500 m away; the resolver follows Amazon's order and does not ask.
+
+This investigation used 5 Amazon searches and no Haiku calls. The answers are stored in `tests/ai_service/fixtures/location_places_samples.json`.
+
 ## What is still unverified
 
-- The changes made after run 4. A replay of run 4's recordings still gives 49 correct, with Gordon 12 undetermined.
-- Any interpretation change made after `d246fd2`.
-- The three numbered addresses were tried live only once. לוינסקי 40 (77 m from the expected point) and הברזל 5 (290 m) came back as Tel Aviv addresses, but the expected points are landmarks on the same streets, not the exact addresses.
-- The margin is thin: one miss more than the two in run 4 fails the gate, and the model's wording varies between runs.
+- The code after run 5, end to end. A replay of run 5's recordings gives 49 correct without Gordon 12, whose new search was not in the recording; its captured answers pass in the unit tests.
+- The new city spelling was tried live only for Gordon and Ibn Gabirol. "רחוב הרצל 5" and "רחוב ארלוזורוב" may also need the repeat search.
+- Latency when Tel Aviv is named but not matched: up to three searches, estimated at 1.7 seconds from the measured time per search.
+- לוינסקי 40 and הברזל 5 are checked against landmarks on the same streets, not their exact addresses.
+- The margin is thin: with Arlozorov a known miss, the gate has room for one more, and the model's wording varies between runs.
 
 ## For the interpretation work (Task 7)
 
