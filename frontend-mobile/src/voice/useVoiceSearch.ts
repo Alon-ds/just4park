@@ -44,6 +44,13 @@ function speakAsync(text: string): Promise<void> {
   });
 }
 
+/** In development the real cause is appended to the spoken/visible message; in production it stays generic. */
+function withDetail(base: string, e: any): string {
+  const detail = e?.status ?? e?.code ?? e?.message ?? String(e);
+  console.warn("[voice] failed:", detail, e?.body ?? "");
+  return __DEV__ ? `${base} [${detail}]` : base;
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function describeLot(lot: LotBrief, rank: number): string {
@@ -219,7 +226,7 @@ export function useVoiceSearch(options: Options) {
           await say(he.voice.notHeard);
           return true;
         }
-        await say(he.voice.unavailable);
+        await say(withDetail(he.voice.unavailable, e));
         return false;
       }
     },
@@ -260,7 +267,7 @@ export function useVoiceSearch(options: Options) {
         if (!(await handleUtterance(uri))) break;
       }
     } catch (e: any) {
-      setMessage(e?.code === "permission" ? he.voice.permissionDenied : he.voice.unavailable);
+      setMessage(e?.code === "permission" ? he.voice.permissionDenied : withDetail(he.voice.unavailable, e));
     } finally {
       if (session.current === id) {
         setHandsFree(false);
@@ -278,7 +285,7 @@ export function useVoiceSearch(options: Options) {
       if (uri) await handleUtterance(uri);
       else await say(he.voice.notHeard);
     } catch (e: any) {
-      await say(e?.code === "permission" ? he.voice.permissionDenied : he.voice.unavailable);
+      await say(e?.code === "permission" ? he.voice.permissionDenied : withDetail(he.voice.unavailable, e));
     } finally {
       busy.current = false;
       setStatus((s) => (s === "confirm" ? s : "idle"));
