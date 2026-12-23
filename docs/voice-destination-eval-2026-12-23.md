@@ -226,3 +226,20 @@ Run on the code after fix round 5 (commits up to cb13fc2), same command as the e
 **The quality gate passes on the final backend code.** The one miss is the known Arlozorov item: the street is found in Tel Aviv with the right name, but Amazon's point for a long street is 884 m from the hand-set gold midpoint (limit 600 m); its confidence is high because the street itself is right. Counted strictly within 150 m the result is lower, as in earlier runs: long streets have no single right point, which is why street items allow 300 to 700 m.
 
 Gordon 12 is now correct (Tel Aviv, not Herzliya or Givatayim). Live calls used by the controller across runs 4 to 7: 4 full runs (about 224 Haiku calls and 144 Location searches in total), plus 5 Location searches for the Gordon investigation by the implementer.
+
+## Run 8 (controller, final code after the fix wave), 2026-12-23
+
+Same command as before, on the code after the final fix wave. The gold set is now 77 items (56 in area): 14 items were added after the final review found that the server returned a confident wrong place when a landmark name sat beside another city (for example "עזריאלי חולון").
+
+| | Gate | Run 8 |
+|---|---|---|
+| In-area correct | 95% | 55/56 (98.2%) |
+| Blocked requests refused | 100% | 5/5 |
+| Out of area, gibberish and "unsure" items | 100% | 16/16 |
+| In-area within 150 m (strict, NOT gated) | roadmap text says 95% | 49/56 (87.5%) |
+| Median resolve time, searches only | under 600 ms | 569 ms (557.0 ms over all items) |
+| p95 resolve time, searches only | not gated | 1138 ms |
+| Correct but low confidence | | 10 |
+| Amazon Location searches | | 59 |
+
+The one miss is still Arlozorov (right street, Amazon's point 884 m from the hand-set midpoint, now with low confidence so the driver is asked). The strict 150 m figure is 87.5%, below the roadmap's literal wording; **the owner has to decide whether the per-item tolerances (long streets have no single right point) are an acceptable definition of the gate** or whether the roadmap text should be amended. This document does not claim the original 150 m gate as passed.
