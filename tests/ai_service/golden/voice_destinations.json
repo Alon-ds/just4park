@@ -16,7 +16,7 @@
   {"say": "חניה ברחוב אלנבי", "expect": "resolved", "lat": 32.0675, "lon": 34.7705, "tolerance_m": 500, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
   {"say": "חניה ברחוב דיזנגוף", "expect": "resolved", "lat": 32.081, "lon": 34.774, "tolerance_m": 600, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
   {"say": "חניה בשדרות רוטשילד", "expect": "resolved", "lat": 32.065, "lon": 34.774, "tolerance_m": 700, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
-  {"say": "חניה ברחוב אבן גבירול", "expect": "resolved", "lat": 32.0807, "lon": 34.7806, "tolerance_m": 500, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
+  {"say": "חניה ברחוב אבן גבירול", "expect": "resolved", "lat": 32.083, "lon": 34.7815, "tolerance_m": 500, "note": "midpoint between Marmorek St (32.0715) and the Yarkon end (32.0945), by hand; corrected after run 2, was Rabin Square"},
   {"say": "חניה ברחוב ארלוזורוב", "expect": "resolved", "lat": 32.0868, "lon": 34.7805, "tolerance_m": 600, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
   {"say": "חניה ברחוב המלך ג'ורג'", "expect": "resolved", "lat": 32.0735, "lon": 34.7735, "tolerance_m": 400, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},
   {"say": "חניה ברחוב פלורנטין", "expect": "resolved", "lat": 32.0563, "lon": 34.77, "tolerance_m": 350, "note": "street midpoint by hand; tolerance covers part of a long street and a snap to a landmark on it"},

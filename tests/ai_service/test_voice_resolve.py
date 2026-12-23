@@ -554,17 +554,17 @@ HOME_STREET = place("אבן גבירול, תל אביב - יפו, ישראל", 3
 
 async def test_street_missing_from_the_home_city_is_searched_there():
     searcher = ScriptedSearcher(
-        {"רחוב אבן גבירול": [FAR_STREET], "רחוב אבן גבירול תל אביב": [HOME_STREET]}
+        {"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב": [HOME_STREET]}
     )
     result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
-    assert searcher.calls == ["רחוב אבן גבירול", "רחוב אבן גבירול תל אביב"]
+    assert searcher.calls == ["רחוב אבן גבירול", "אבן גבירול תל אביב"]
     assert (result.status, result.latitude, result.confidence) == ("resolved", 32.0865, "high")
 
 
 async def test_unrelated_result_triggers_a_home_city_search():
     garbled = place("ת תל אבב מגל נה, אילת 61, תל אביב - יפו", 32.05945, 34.76733)
     home = place("פלורנטין, תל אביב - יפו", 32.0563, 34.7700)
-    searcher = ScriptedSearcher({"רחוב פלורנטין": [garbled], "רחוב פלורנטין תל אביב": [home]})
+    searcher = ScriptedSearcher({"רחוב פלורנטין": [garbled], "פלורנטין תל אביב": [home]})
     result = await resolve_destination("רחוב פלורנטין", searcher, config(0))
     assert (result.label, result.confidence) == ("פלורנטין", "high")
 
@@ -578,9 +578,7 @@ async def test_unrelated_result_triggers_a_home_city_search():
     ],
 )
 async def test_home_city_search_without_a_full_match_keeps_the_first_answer(second):
-    searcher = ScriptedSearcher(
-        {"רחוב אבן גבירול": [FAR_STREET], "רחוב אבן גבירול תל אביב": second}
-    )
+    searcher = ScriptedSearcher({"רחוב אבן גבירול": [FAR_STREET], "אבן גבירול תל אביב": second})
     result = await resolve_destination("רחוב אבן גבירול", searcher, config(0))
     assert (result.status, result.latitude) == ("resolved", 31.97646)
 
@@ -600,3 +598,30 @@ async def test_no_second_search_when_the_first_one_settles_it(query, places):
     searcher = ScriptedSearcher({query: places})
     await resolve_destination(query, searcher, config(0))
     assert searcher.calls == [query]
+
+
+@pytest.mark.parametrize("query", ["רחוב פלורנטין", "ברחוב פלורנטין", "פלורנטין"])
+async def test_home_city_search_leaves_out_the_word_street(query):
+    # Live, "רחוב פלורנטין" and "רחוב פלורנטין תל אביב" both returned one garbled shop.
+    garbled = place("ת תל אבב מגל נה, אילת 61, תל אביב - יפו", 32.05945, 34.76733)
+    searcher = ScriptedSearcher({query: [garbled]})
+    await resolve_destination(query, searcher, config(0))
+    assert searcher.calls == [query, "פלורנטין תל אביב"]
+
+
+async def test_neighbourhood_found_by_name_is_not_snapped():
+    # Live: Florentin was moved 463 m to the Levinsky market.
+    florentin = place("פלורנטין, תל אביב - יפו, תל אביב, ישראל", 32.05721, 34.76897, "District")
+    result = await resolve_destination("פלורנטין", FakeSearcher([florentin]), config(500))
+    assert (result.source, result.label, result.latitude) == ("geocoded", "פלורנטין", 32.05721)
+
+
+async def test_word_found_only_in_the_address_does_not_stop_the_home_city_search():
+    # Live: a charity whose name holds the word "street" was the only result.
+    charity = place(
+        "אד ר - ארגון דרי רחוב, ארלוזורוב 200, תל אביב - יפו", 32.08247, 34.79425, "PointOfInterest"
+    )
+    street = place("ארלוזורוב, תל אביב - יפו", 32.08769, 34.77118)
+    searcher = ScriptedSearcher({"רחוב ארלוזורוב": [charity], "ארלוזורוב תל אביב": [street]})
+    result = await resolve_destination("רחוב ארלוזורוב", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("ארלוזורוב", 32.08769, "high")

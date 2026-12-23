@@ -32,12 +32,15 @@ SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
 CITY = "Locality"
+NAMED_PLACE_TYPES = frozenset({"PointOfInterest", "District"})
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
 HOME_CITY = "תל אביב"
 ATTACHED_PREFIXES = "בלמהוש"
 # House numbers may carry an entrance letter: "12א", "5b".
 _NUMBER = re.compile(r"\d+[א-תa-z]?")
+# Amazon's Hebrew search finds "פלורנטין" but not "רחוב פלורנטין".
+_STREET_WORD = re.compile(r"\b[בלמהוש]?רחוב\b")
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -110,7 +113,7 @@ class _Ranked:
         if self.place.place_type == EXACT_ADDRESS:
             return True
         is_street = any(token in GENERIC_WORDS for token in normalize_text(self.label).split())
-        return self.place.place_type == "PointOfInterest" and self.full_match and not is_street
+        return self.place.place_type in NAMED_PLACE_TYPES and self.full_match and not is_street
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -265,7 +268,9 @@ def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
     It sometimes returns only a same-named street in another city, or something unrelated.
     """
     best = ranked[0]
-    if HOME_CITY in normalize_text(text) or best.is_named_city or best.secondary > 0:
+    if HOME_CITY in normalize_text(text) or best.is_named_city:
+        return False
+    if best.primary > 0 and best.secondary > 0:  # another city was named
         return False
     if any(r.full_match and r.in_home_city for r in ranked):
         return False
@@ -278,7 +283,8 @@ async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> 
     ranked = _rank(text, await searcher.search(text, *center), config)
     if not ranked or not _may_be_missing_from_home_city(text, ranked):
         return ranked
-    at_home = _rank(text, await searcher.search(f"{text} {HOME_CITY}", *center), config)
+    at_home_text = " ".join(f"{_STREET_WORD.sub('', text)} {HOME_CITY}".split())
+    at_home = _rank(text, await searcher.search(at_home_text, *center), config)
     at_home = [r for r in at_home if r.full_match and r.in_home_city]
     if at_home and at_home[0].number_match >= ranked[0].number_match:
         return at_home

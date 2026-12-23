@@ -1,7 +1,7 @@
 """Live quality gate: spoken sentence -> Haiku -> Amazon Location, against a hand-checked gold set.
 
 Paid and opt-in: J4P_LIVE_VOICE=1 pytest tests/ai_service/test_voice_destinations_live.py -s
-Each run makes at most one Haiku and one SearchText call per gold item. Every result, with the
+Each run makes at most one Haiku and two SearchText calls per gold item. Every result, with the
 candidates Amazon returned, is written to J4P_LIVE_VOICE_RESULTS (default: the system temp
 folder), so failures can be analysed without paying for another run.
 """
@@ -48,19 +48,20 @@ def _results_path() -> Path:
 
 
 class RecordingSearcher:
-    """The real searcher, keeping what Amazon returned for the last destination."""
+    """The real searcher, keeping what Amazon returned for each search of one destination."""
 
     def __init__(self) -> None:
         self._searcher = AmazonPlaceSearcher(settings.AWS_REGION)
         self.calls = 0
-        self.candidates: list[PlaceCandidate] | None = None
+        self.searches: list[list[PlaceCandidate]] = []
 
     async def search(
         self, text: str, bias_lat: float, bias_lon: float, max_results: int = 5
     ) -> list[PlaceCandidate]:
         self.calls += 1
-        self.candidates = await self._searcher.search(text, bias_lat, bias_lon, max_results)
-        return self.candidates
+        candidates = await self._searcher.search(text, bias_lat, bias_lon, max_results)
+        self.searches.append(candidates)
+        return candidates
 
 
 async def _run_item(
@@ -76,13 +77,13 @@ async def _run_item(
         "status": None,
         "distance_m": None,
         "resolve_ms": None,
-        "candidates": None,
+        "searches": [],
     }
     if heard.intent == "unsupported" or not heard.destination_text:
         row["status"] = heard.reason or "no_destination"
         return row
 
-    searcher.candidates = None
+    searcher.searches = []
     started = time.perf_counter()
     try:
         result = await resolve_destination(heard.destination_text, searcher, config)
@@ -92,8 +93,7 @@ async def _run_item(
     row["resolve_ms"] = round((time.perf_counter() - started) * 1000)
     row.update(result.model_dump(exclude={"candidates"}))
     row["choices"] = [c.label for c in result.candidates]
-    if searcher.candidates is not None:
-        row["candidates"] = [vars(c) for c in searcher.candidates]
+    row["searches"] = [[vars(c) for c in found] for found in searcher.searches]
     if item["lat"] is not None and result.latitude is not None and result.longitude is not None:
         row["distance_m"] = round(
             haversine_m(item["lat"], item["lon"], result.latitude, result.longitude)
@@ -163,7 +163,7 @@ async def test_live_voice_destinations() -> None:
     in_area, blocked, rejected = rate(IN_AREA), rate({"blocked"}), rate(REJECTED)
     all_ms = [row["resolve_ms"] for row in rows if row["resolve_ms"] is not None]
     # Landmarks resolve locally in under a millisecond; only searches say anything about latency.
-    search_ms = [row["resolve_ms"] for row in rows if row["candidates"] is not None]
+    search_ms = [row["resolve_ms"] for row in rows if row["searches"]]
     low = [row for row in rows if row["passed"] and row.get("confidence") == "low"]
     low = [row for row in low if row["status"] == "resolved"]
 
