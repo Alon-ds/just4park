@@ -302,3 +302,38 @@ async def test_identical_full_labels_are_one_place():
     result = await resolve_destination("הרצל 5", searcher, config(0))
     assert (result.status, result.latitude) == ("resolved", 32.03)
     assert result.candidates == []
+
+
+async def test_house_number_alone_is_not_evidence():
+    wrong = place("הרצל 10, תל אביב - יפו", 32.063)
+    result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong]), config(0))
+    assert (result.status, result.label, result.confidence) == ("resolved", "הרצל 10", "low")
+
+    right = place("רוטשילד, תל אביב - יפו", 32.0645)
+    result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong, right]), config(0))
+    assert (result.label, result.latitude, result.confidence) == ("רוטשילד", 32.0645, "high")
+
+
+async def test_house_number_breaks_a_tie_before_the_city():
+    searcher = FakeSearcher([place("הרצל 7, תל אביב", 32.06), place("הרצל 5, חולון", 32.02)])
+    result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
+    assert (result.label, result.latitude) == ("הרצל 5", 32.02)
+
+
+async def test_partly_matching_street_name_is_low_confidence():
+    wrong = place("בן גוריון, תל אביב - יפו", 32.083)
+    result = await resolve_destination("רחוב בן יהודה", FakeSearcher([wrong]), config(0))
+    assert (result.status, result.label, result.confidence) == ("resolved", "בן גוריון", "low")
+
+    right = place("בן יהודה, תל אביב - יפו", 32.08)
+    result = await resolve_destination("רחוב בן יהודה", FakeSearcher([wrong, right]), config(0))
+    assert (result.label, result.latitude, result.confidence) == ("בן יהודה", 32.08, "high")
+
+
+async def test_address_in_another_city_than_named_is_low_confidence():
+    bat_yam, _, tel_aviv = fixture_candidates("רוטשילד 10 תל אביב")
+    result = await resolve_destination("רוטשילד 10 תל אביב", FakeSearcher([bat_yam]), config())
+    assert (result.latitude, result.confidence) == (bat_yam.lat, "low")
+
+    result = await resolve_destination("רוטשילד 10 תל אביב", FakeSearcher([tel_aviv]), config())
+    assert (result.latitude, result.confidence) == (tel_aviv.lat, "high")

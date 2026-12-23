@@ -23,7 +23,8 @@ from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearche
 
 Confidence = Literal["high", "medium", "low"]
 
-MIN_TOKEN_LEN = 2
+MIN_WORD_LEN = 2
+MIN_DISTINCTIVE_LEN = 3
 SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
 EXACT_ADDRESS = "PointAddress"
@@ -72,12 +73,14 @@ class _Ranked:
     place: PlaceCandidate
     label: str
     primary: int  # query words found in the place name (before the first comma)
+    number_match: int  # house numbers found there; a tie-break, never evidence on its own
     secondary: int  # query words found in the rest of the address (the city)
     in_area: bool
+    complete: bool  # every distinctive query word appears somewhere in the address
 
     @property
-    def score(self) -> tuple[int, int]:
-        return self.primary, self.secondary
+    def score(self) -> tuple[int, int, int]:
+        return self.primary, self.number_match, self.secondary
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -85,7 +88,7 @@ class _Ranked:
 
     @property
     def confidence(self) -> Confidence:
-        if self.primary == 0:
+        if self.primary == 0 or not self.complete:
             return "low"
         return "high" if self.place.place_type in PRECISE_PLACE_TYPES else "medium"
 
@@ -99,47 +102,62 @@ def _label_with_city(address: str) -> str:
     return ", ".join(part for part in (first, *rest) if part)
 
 
-def _query_words(text: str) -> list[frozenset[str]]:
-    """The spellings to look for, per distinctive word: as said and without ב/ל/מ attached."""
+@dataclass(frozen=True)
+class _Word:
+    """A query word and its spellings: as said, and without an attached ב/ל/מ."""
+
+    forms: frozenset[str]
+    distinctive: bool
+
+
+def _query_words(text: str) -> list[_Word]:
     words = []
     for token in normalize_text(text).split():
-        if len(token) < MIN_TOKEN_LEN and not token.isdigit():
+        if len(token) < MIN_WORD_LEN or token.isdigit():
             continue
         forms = {skeleton(token)}
         if token[0] in ATTACHED_PREFIXES and len(token) > 3:
             forms.add(skeleton(token[1:]))
         if not forms & _GENERIC:
-            words.append(frozenset(forms))
+            words.append(_Word(frozenset(forms), len(token) >= MIN_DISTINCTIVE_LEN))
     return list(dict.fromkeys(words))
 
 
-def _overlap(words: list[frozenset[str]], text: str) -> int:
-    found = {skeleton(token) for token in normalize_text(text).split()}
-    return sum(1 for forms in words if forms & found)
+def _numbers(text: str) -> set[str]:
+    return {token for token in normalize_text(text).split() if token.isdigit()}
+
+
+def _found(words: list[_Word], text: str) -> set[_Word]:
+    tokens = {skeleton(token) for token in normalize_text(text).split()}
+    return {word for word in words if word.forms & tokens}
 
 
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
-    """Best place-name match first, then city match, then in-area; ties keep the search order.
+    """Best place name first, then house number, city and in-area; ties keep the search order.
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
-    words = _query_words(text)
+    words, numbers = _query_words(text), _numbers(text)
+    distinctive = {word for word in words if word.distinctive}
     ranked = []
     for place in places:
         name, _, rest = place.label.partition(",")
         if not name.strip():
             continue
+        in_name, in_rest = _found(words, name), _found(words, rest)
         from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
         ranked.append(
             _Ranked(
                 place=place,
                 label=name.strip(),
-                primary=_overlap(words, name),
-                secondary=_overlap(words, rest),
+                primary=len(in_name),
+                number_match=len(numbers & _numbers(name)),
+                secondary=len(in_rest),
                 in_area=from_center <= config.service_radius_m,
+                complete=distinctive <= in_name | in_rest,
             )
         )
-    return sorted(ranked, key=lambda r: (r.primary, r.secondary, r.in_area), reverse=True)
+    return sorted(ranked, key=lambda r: (*r.score, r.in_area), reverse=True)
 
 
 def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedCandidate]:
