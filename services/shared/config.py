@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     VOICE_PROVIDER: str = "disabled"
     # Bedrock-backed interpretation of transcripts. Off by default (paid).
     VOICE_INTERPRET_ENABLED: bool = False
+    # Small, cheap model by design: it only maps a sentence to JSON. Independent of BEDROCK_MODEL.
+    VOICE_INTERPRET_MODEL: str = "us.anthropic.claude-haiku-5-5"
     VOICE_MAX_AUDIO_BYTES: int = Field(default=2_000_000, gt=0, le=10_000_000)
     VOICE_TIMEOUT_SECONDS: float = Field(default=15, gt=0, le=60)
     ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)

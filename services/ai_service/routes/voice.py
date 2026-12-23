@@ -103,7 +103,7 @@ class InterpretResponse(VoiceInterpretation):
 
 
 def get_language_model() -> LanguageModel:
-    return BedrockLanguageModel(make_bedrock_client(), settings.BEDROCK_MODEL)
+    return BedrockLanguageModel(make_bedrock_client(), settings.VOICE_INTERPRET_MODEL)
 
 
 @router.post("/interpret", response_model=InterpretResponse)

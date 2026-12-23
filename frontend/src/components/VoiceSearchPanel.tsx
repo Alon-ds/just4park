@@ -126,7 +126,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
         if (serial !== serialRef.current) return;
         if (ai.followUp) followUp = ai.followUp;
         else if (ai.destinationText) {
-          heard = `חניה ליד ${ai.destinationText}`;
+          heard = `חניה ליד ${ai.destinationText.replace(/^\s*(ליד|near|by)\s+/i, "")}`;
           found = parseVoiceCommand(heard);
           prefsRef.current = ai.prefs;
         }
