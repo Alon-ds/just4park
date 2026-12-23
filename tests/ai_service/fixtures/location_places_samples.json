@@ -1,0 +1,1422 @@
+{
+  "כיכר דיזנגוף": [
+    {
+      "PlaceId": "AQAAAFUAFc2stQ39P4TfEkvDe7NET-5rDH9qBXJmsJJy6z6vENoyeqIYXSsiiEDYHvrWBW7RsBVjdR3iF_eG1dqDjGXgMhztG4yG5ZOSto4333Ijhxyf2SVfZZ3qTtF78kRK5mxLVvhmbzH99QjJRx_h34fWNc8dj8wA",
+      "PlaceType": "PointOfInterest",
+      "Title": "ת ככ זנגף שתפת מגבלת (כיכר דיזנגוף)",
+      "Address": {
+        "Label": "ת ככ זנגף שתפת מגבלת, מאיר דיזנגוף, 6439601 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "6439601",
+        "Street": "מאיר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "מאיר דיזנגוף",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77391,
+        32.07849
+      ],
+      "Distance": 104,
+      "Categories": [
+        {
+          "Id": "landmark-attraction",
+          "Name": "Landmark-Attraction",
+          "LocalizedName": "ציון דרך או מוקד משיכה",
+          "Primary": true
+        },
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": false
+        },
+        {
+          "Id": "residential_area-building",
+          "Name": "Residential Area-Building",
+          "LocalizedName": "בניין מגורים",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAEIABSvWtEuoMT_MINNMjWFlc6XlcV8T1qW10GhLQ8EekZTt0LjevCLAdoKcvMxdT8RjWs39ehQobjYKpk-9tQLoUP5jRCRtSDxkKjU_XTdME5o85mumhcwcsvVIZb5YA6TOMr0",
+      "PlaceType": "Street",
+      "Title": "כיכר דיזנגוף, 60000 תל אביב - יפו, ישראל",
+      "Address": {
+        "Label": "כיכר דיזנגוף, 60000 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "60000",
+        "Street": "כיכר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "דיזנגוף",
+            "Type": "כיכר",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77376,
+        32.07805
+      ],
+      "Distance": 80,
+      "MapView": [
+        34.77375,
+        32.07759,
+        34.77459,
+        32.07838
+      ]
+    }
+  ],
+  "כיכר דיזינגוף": [
+    {
+      "PlaceId": "AQAAAFUAFc2stQ39P4TfEkvDe7NET-5rDH9qBXJmsJJy6z6vENoyeqIYXSsiiEDYHvrWBW7RsBVjdR3iF_eG1dqDjGXgMhztG4yG5ZOSto4333Ijhxyf2SVfZZ3qTtF78kRK5mxLVvhmbzH99QjJRx_h34fWNc8dj8wA",
+      "PlaceType": "PointOfInterest",
+      "Title": "ת ככ זנגף שתפת מגבלת (כיכר דיזנגוף)",
+      "Address": {
+        "Label": "ת ככ זנגף שתפת מגבלת, מאיר דיזנגוף, 6439601 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "6439601",
+        "Street": "מאיר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "מאיר דיזנגוף",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77391,
+        32.07849
+      ],
+      "Distance": 104,
+      "Categories": [
+        {
+          "Id": "landmark-attraction",
+          "Name": "Landmark-Attraction",
+          "LocalizedName": "ציון דרך או מוקד משיכה",
+          "Primary": true
+        },
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": false
+        },
+        {
+          "Id": "residential_area-building",
+          "Name": "Residential Area-Building",
+          "LocalizedName": "בניין מגורים",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAEIABSvWtEuoMT_MINNMjWFlc6XlcV8T1qW10GhLQ8EekZTt0LjevCLAdoKcvMxdT8RjWs39ehQobjYKpk-9tQLoUP5jRCRtSDxkKjU_XTdME5o85mumhcwcsvVIZb5YA6TOMr0",
+      "PlaceType": "Street",
+      "Title": "כיכר דיזנגוף, 60000 תל אביב - יפו, ישראל",
+      "Address": {
+        "Label": "כיכר דיזנגוף, 60000 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "60000",
+        "Street": "כיכר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "דיזנגוף",
+            "Type": "כיכר",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77376,
+        32.07805
+      ],
+      "Distance": 80,
+      "MapView": [
+        34.77375,
+        32.07759,
+        34.77459,
+        32.07838
+      ]
+    }
+  ],
+  "רחוב בוגרשוב": [
+    {
+      "PlaceId": "AQAAAFUAGgJlvP3Eqw8dKtZ1W5n94qLWnWleFlJ06TAxu_SNmsgWWgpp8DYJrTmqvaEq8SrrSK2wsEtO2KS6tCiAFeM_y33FWANb5DdHN6jMBMUNrvvNLFWGHzab_G8CGulv1zIn_TtcoWMqgcmbMs6cvqs2FDJauCvx",
+      "PlaceType": "PointOfInterest",
+      "Title": "רחוב בוגרשוב",
+      "Address": {
+        "Label": "רחוב בוגרשוב, בוגרשוב, 6314508 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "6314508",
+        "Street": "בוגרשוב",
+        "StreetComponents": [
+          {
+            "BaseName": "בוגרשוב",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77109,
+        32.0761
+      ],
+      "Distance": 367,
+      "Categories": [
+        {
+          "Id": "outdoor-recreation",
+          "Name": "Outdoor-Recreation",
+          "LocalizedName": "פארק ציבורי",
+          "Primary": true
+        }
+      ]
+    }
+  ],
+  "בוגרשוב תל אביב": [
+    {
+      "PlaceId": "AQAAAEIADRADHuKgfv1myf9tgEXtTLrWz2ltvySp5yMd1OPAMb1GaSVCjoWUpBFMRfPaJ9uDWMl4ogBvXqN3Nw4bBXTxRq_0Mq-iCo93nB0b3aBCXNVgvSFQby0W5vSkmXNjt5F5IqU",
+      "PlaceType": "Street",
+      "Title": "בוגרשוב, תל אביב - יפו, ישראל",
+      "Address": {
+        "Label": "בוגרשוב, תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "Street": "בוגרשוב",
+        "StreetComponents": [
+          {
+            "BaseName": "בוגרשוב",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77126,
+        32.07617
+      ],
+      "Distance": 349,
+      "MapView": [
+        34.76754,
+        32.074,
+        34.77539,
+        32.07808
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAc7hRmqiyfA1z5hUBKn5nvheLRllYaN5t8btBRR_b1laWJdwFvAGDfvjkH2keTsSeUJvDe53-7S_qAtNOCvy-frLw-ozwBNT4sJ7JvBb6KFcn_ZYTZeQeDsOD4Wr99_ThamSiqE6l5MpD8npHaLU7OUcx4IGw",
+      "PlaceType": "PointOfInterest",
+      "Title": "חוף בוגרשוב",
+      "Address": {
+        "Label": "חוף בוגרשוב, טיילת שלמה להט, 63303 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "63303",
+        "Street": "טיילת שלמה להט",
+        "StreetComponents": [
+          {
+            "BaseName": "טיילת שלמה להט",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.76632,
+        32.07778
+      ],
+      "Distance": 771,
+      "Categories": [
+        {
+          "Id": "beach",
+          "Name": "Beach",
+          "LocalizedName": "חוף",
+          "Primary": true
+        },
+        {
+          "Id": "sporting_instruction_and_camps",
+          "Name": "Sporting Instruction and Camps",
+          "LocalizedName": "מחנה אימוני ספורט",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAhc8gS-gR5JqEdL9-9RhIurwtDEkAWVideJGRMtRS_xKnH4IUMEbuC43zrVXQcBR7QHQX_ng7gA53bQ21B6eHDeqG4MUAG4M_P9nnoBpFCGJTHzypikgWgf85jfgBSh22YFDSk6oxTN6swwMS-lL9mZVuqzNU",
+      "PlaceType": "PointOfInterest",
+      "Title": "בוגרשוב",
+      "Address": {
+        "Label": "בוגרשוב, סמטת גן מאיר, 67132 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "67132",
+        "Street": "סמטת גן מאיר",
+        "StreetComponents": [
+          {
+            "BaseName": "גן מאיר",
+            "Type": "סמטת",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77261,
+        32.07216
+      ],
+      "Distance": 641,
+      "Categories": [
+        {
+          "Id": "parking_lot",
+          "Name": "Parking Lot",
+          "LocalizedName": "חניון",
+          "Primary": true
+        }
+      ]
+    }
+  ],
+  "הבימה": [
+    {
+      "PlaceId": "AQAAAFUAIqOUNgFsL6WWYLULjqaga64XoNPXcCzdv9l-DodINYs0NMvdGmKLOk3PP7tV-XSu06CeP2SvZLN_nIyw4vjiaEkB9jx8uVavxErIkOkQ0_dFzE6dmKFFmycCGcZyE4_PGRaqZMx3BCiOVMGMxgO7Ry9XP4K0",
+      "PlaceType": "PointOfInterest",
+      "Title": "כיכר הבימה",
+      "Address": {
+        "Label": "כיכר הבימה, כיכר הבימה, 60000 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "60000",
+        "Street": "כיכר הבימה",
+        "StreetComponents": [
+          {
+            "BaseName": "הבימה",
+            "Type": "כיכר",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77929,
+        32.07227
+      ],
+      "Distance": 754,
+      "Categories": [
+        {
+          "Id": "tourist_attraction",
+          "Name": "Tourist Attraction",
+          "LocalizedName": "אטרקציה תיירותית",
+          "Primary": true
+        },
+        {
+          "Id": "theatre,_music_and_culture",
+          "Name": "Theatre, Music and Culture",
+          "LocalizedName": "תיאטרון, מוסיקה ותרבות",
+          "Primary": false
+        },
+        {
+          "Id": "garden",
+          "Name": "Garden",
+          "LocalizedName": "גן",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAV6xC2b4upmIBsaKDf0Tt_QgaSxf56iDGwEGMPYohnPZP51Q6dOn1FVnSiAar2YLJPhgTiNLRluLefGc27frF0OQpJzfAFRk_sbITOeIVxzbVjiJgHnkwd5pw1sMh8TkRpUBbCXxBemwpHt_yHtBq1oB-ULhL",
+      "PlaceType": "PointOfInterest",
+      "Title": "ארקפה הבימה",
+      "Address": {
+        "Label": "ארקפה הבימה, שדרות תרס\"ט 4, 64283 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "64283",
+        "Street": "שדרות תרס\"ט",
+        "StreetComponents": [
+          {
+            "BaseName": "תרס\"ט",
+            "Type": "שדרות",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "4"
+      },
+      "Position": [
+        34.77904,
+        32.07333
+      ],
+      "Distance": 647,
+      "Categories": [
+        {
+          "Id": "coffee_shop",
+          "Name": "Coffee Shop",
+          "LocalizedName": "בית קפה",
+          "Primary": true
+        },
+        {
+          "Id": "restaurant",
+          "Name": "Restaurant",
+          "LocalizedName": "מסעדות",
+          "Primary": false
+        }
+      ],
+      "FoodTypes": [
+        {
+          "LocalizedName": "טבעי/בריא",
+          "Id": "natural/healthy",
+          "Primary": true
+        },
+        {
+          "LocalizedName": "יהודי/כשר",
+          "Id": "jewish/kosher",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAipGSDGgdA8ty-ntRw1iQMUO-HEiEWucQgPcMDb4sbXjhq5-fYtgTKOUD4u9yyg-OoNibifnUeoy8wn-CfAh33kYHKKRgp7RH670oSsJlM-RKWHHCwPAFM5ixji8leuIAPHR1eVgQkEfNQB8b_J7CkoT6PUr2",
+      "PlaceType": "PointOfInterest",
+      "Title": "ככר הבימה",
+      "Address": {
+        "Label": "ככר הבימה, הוברמן, 64075 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "64075",
+        "Street": "הוברמן",
+        "StreetComponents": [
+          {
+            "BaseName": "הוברמן",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.78021,
+        32.07306
+      ],
+      "Distance": 745,
+      "Categories": [
+        {
+          "Id": "historical_monument",
+          "Name": "Historical Monument",
+          "LocalizedName": "אתר היסטורי",
+          "Primary": true
+        },
+        {
+          "Id": "performing_arts",
+          "Name": "Performing Arts",
+          "LocalizedName": "מרכז לאמנויות הבמה",
+          "Primary": false
+        },
+        {
+          "Id": "record,_cd_and_video",
+          "Name": "Record, CD and Video",
+          "LocalizedName": "מכירת תקליטים, תקליטורים וסרטי וידאו",
+          "Primary": false
+        },
+        {
+          "Id": "civic-community_center",
+          "Name": "Civic-Community Center",
+          "LocalizedName": "מרכז אזרחי או קהילתי",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAKkPJu6IK38u_CzkOz86Q4VVCJy1at1jwLrRilHmgG472eG0F9YJUD1c2ECXWJIhj2CGsjdlKqz7tpjd4D3qFWaFNNR9-c1q5Kd3S-LoNYqyatBdzgRpGj9-F3Uk4BfWHs_h1EFMebsmQ7tYJtR96GEeO3zgg",
+      "PlaceType": "PointOfInterest",
+      "Title": "פרוטי (כיכר הבימה)",
+      "Address": {
+        "Label": "פרוטי, המלך ג'ורג' 53, 6433704 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "6433704",
+        "Street": "המלך ג'ורג'",
+        "StreetComponents": [
+          {
+            "BaseName": "המלך ג'ורג'",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "53"
+      },
+      "Position": [
+        34.77544,
+        32.07434
+      ],
+      "Distance": 384,
+      "Categories": [
+        {
+          "Id": "restaurant",
+          "Name": "Restaurant",
+          "LocalizedName": "מסעדות",
+          "Primary": true
+        },
+        {
+          "Id": "landmark-attraction",
+          "Name": "Landmark-Attraction",
+          "LocalizedName": "ציון דרך או מוקד משיכה",
+          "Primary": false
+        },
+        {
+          "Id": "outdoor-recreation",
+          "Name": "Outdoor-Recreation",
+          "LocalizedName": "פארק ציבורי",
+          "Primary": false
+        }
+      ],
+      "FoodTypes": [
+        {
+          "LocalizedName": "גלידה",
+          "Id": "ice_cream",
+          "Primary": true
+        },
+        {
+          "LocalizedName": "איטלקי",
+          "Id": "italian",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUACpQs3OZWCdY5WTLHf92c8DJaV5WiZx7uEFAqSQyEffajQBvOmm9IW6S8bTb681gzrZibTTzrUYUHc0ezCuI4KC77Qne1_lYwBqKkfoUWBjHKEjud9OOH9MG-3bsiqeqg9eoUpmobNWv1zzrSYfJP6Ti7s0Sj",
+      "PlaceType": "PointOfInterest",
+      "Title": "הבימה התיאטרון הלאומי",
+      "Address": {
+        "Label": "הבימה התיאטרון הלאומי, שדרות תרס\"ט 2, 6428302 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "6428302",
+        "Street": "שדרות תרס\"ט",
+        "StreetComponents": [
+          {
+            "BaseName": "תרס\"ט",
+            "Type": "שדרות",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "2"
+      },
+      "Position": [
+        34.77888,
+        32.07279
+      ],
+      "Distance": 684,
+      "Categories": [
+        {
+          "Id": "performing_arts",
+          "Name": "Performing Arts",
+          "LocalizedName": "מרכז לאמנויות הבמה",
+          "Primary": true
+        },
+        {
+          "Id": "museum",
+          "Name": "Museum",
+          "LocalizedName": "מוזיאון",
+          "Primary": false
+        }
+      ]
+    }
+  ],
+  "שוק הכרמל": [
+    {
+      "PlaceId": "AQAAAFUAMDpn9MqRaNA1pTq9NC5vBZdb25irQrhTY77iDIO3MMs3dTxA5fu_nTY0dW3bug4SPftzhqIesCKMKYFIEGOKvXJneGy1L3QQEsf1z73WRTCcOAuK7z8BjegnrJUs7f_VLs2hemJv967jmmN9pUJYu8TRc9d1",
+      "PlaceType": "PointOfInterest",
+      "Title": "שוק הכרמל",
+      "Address": {
+        "Label": "שוק הכרמל, הכרמל, 65603 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "65603",
+        "Street": "הכרמל",
+        "StreetComponents": [
+          {
+            "BaseName": "הכרמל",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.76713,
+        32.06727
+      ],
+      "Distance": 1352,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        },
+        {
+          "Id": "bakery_and_baked_goods_store",
+          "Name": "Bakery and Baked Goods Store",
+          "LocalizedName": "מאפיה",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUADU1igNVIXeMOqO4zN4pKxWgVnerCGRAId0GUEQzlgGgFFDvx__NvDHsr63UmycwY5hJzyOWTRSeRPp9cTHIXb6qkdwR0MZK8xPT2QkCOvHUz4S_n7V90e_JtZoSdLUJCI5CPKlv5zOv_vOIjrFHCb4i3dWqj",
+      "PlaceType": "PointOfInterest",
+      "Title": "קטש הכמל (שוק הכרמל)",
+      "Address": {
+        "Label": "קטש הכמל, הכרמל 15, 6560457 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "כרם התימנים",
+        "PostalCode": "6560457",
+        "Street": "הכרמל",
+        "StreetComponents": [
+          {
+            "BaseName": "הכרמל",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "15"
+      },
+      "Position": [
+        34.76858,
+        32.06848
+      ],
+      "Distance": 1167,
+      "Categories": [
+        {
+          "Id": "convenience_store",
+          "Name": "Convenience Store",
+          "LocalizedName": "חנות נוחות",
+          "Primary": true
+        },
+        {
+          "Id": "restaurant",
+          "Name": "Restaurant",
+          "LocalizedName": "מסעדות",
+          "Primary": false
+        },
+        {
+          "Id": "bar_or_pub",
+          "Name": "Bar or Pub",
+          "LocalizedName": "בר או פאב",
+          "Primary": false
+        },
+        {
+          "Id": "specialty_food_store",
+          "Name": "Specialty Food Store",
+          "LocalizedName": "מעדניה/מזון ייחודי",
+          "Primary": false
+        },
+        {
+          "Id": "bakery_and_baked_goods_store",
+          "Name": "Bakery and Baked Goods Store",
+          "LocalizedName": "מאפיה",
+          "Primary": false
+        },
+        {
+          "Id": "sweet_shop",
+          "Name": "Sweet Shop",
+          "LocalizedName": "חנות ממתקים",
+          "Primary": false
+        },
+        {
+          "Id": "market",
+          "Name": "Market",
+          "LocalizedName": "שוק",
+          "Primary": false
+        }
+      ],
+      "FoodTypes": [
+        {
+          "LocalizedName": "מזרח תיכוני",
+          "Id": "middle_eastern",
+          "Primary": true
+        },
+        {
+          "LocalizedName": "הודי",
+          "Id": "indian",
+          "Primary": false
+        },
+        {
+          "LocalizedName": "מרק",
+          "Id": "soup",
+          "Primary": false
+        }
+      ]
+    }
+  ],
+  "קניון עזריאלי": [
+    {
+      "PlaceId": "AQAAAFUAPRtZB8QD9mWDE5N6v8r2w6jb_7NM6smUhH2pLzjnBFRbfiBFQWyNwK5-Y-ezXfkCj4AxWfypwHX5atxWcNAam4VIkKZ4f68o8ozaqcetlcnIogd3cG2KeiSOLdRA6PxH0M9ai5rJVCxhhQNRrU8Tq9ET7SM6",
+      "PlaceType": "PointOfInterest",
+      "Title": "קניון עזריאלי",
+      "Address": {
+        "Label": "קניון עזריאלי, דרך מנחם בגין 132, 6701101 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "מונטיפיורי",
+        "PostalCode": "6701101",
+        "Street": "דרך מנחם בגין",
+        "StreetComponents": [
+          {
+            "BaseName": "מנחם בגין",
+            "Type": "דרך",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "132"
+      },
+      "Position": [
+        34.79132,
+        32.07394
+      ],
+      "Distance": 1639,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        },
+        {
+          "Id": "restaurant",
+          "Name": "Restaurant",
+          "LocalizedName": "מסעדות",
+          "Primary": false
+        },
+        {
+          "Id": "gallery",
+          "Name": "Gallery",
+          "LocalizedName": "גלריה",
+          "Primary": false
+        },
+        {
+          "Id": "residential_area-building",
+          "Name": "Residential Area-Building",
+          "LocalizedName": "בניין מגורים",
+          "Primary": false
+        }
+      ],
+      "FoodTypes": [
+        {
+          "LocalizedName": "ברזילאי",
+          "Id": "brazilian",
+          "Primary": true
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAyfezubDp0LwXU96EBE4hAoZxkVaYjJv4HAuHApo1m5dLMREQb-w55uPfK4ftGm23U3ZpGUmLL0PaM43wyKBbK1QpkNSZiCmJK8qB_D47HBc621LeFwGcHEZarQrUrLnhu4vSMsPEATaVVg2GE1aPN74QAhp_",
+      "PlaceType": "PointOfInterest",
+      "Title": "ארקפה קניון עזריאלי",
+      "Address": {
+        "Label": "ארקפה קניון עזריאלי, דרך מנחם בגין, 6701103 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "מונטיפיורי",
+        "PostalCode": "6701103",
+        "Street": "דרך מנחם בגין",
+        "StreetComponents": [
+          {
+            "BaseName": "מנחם בגין",
+            "Type": "דרך",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.79196,
+        32.07448
+      ],
+      "Distance": 1684,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        },
+        {
+          "Id": "leisure",
+          "Name": "Leisure",
+          "LocalizedName": "פארק שעשועים",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUA-EytwysyAX8ngnwHE-9NdR1kPzRzyPbqBqCYNTp-z53yOiGoovModWFfIh3se6m0ExQTK2OZKrIdQocsfuFvSibKznkckrsfEmjjZMkw2TJxtWu9mXLHa1sVrPAaDQ5hfSBmcI6fqLpTNHrsvznVjNunI4Tv",
+      "PlaceType": "PointOfInterest",
+      "Title": "קניון עזריאלי הרצליה אאוטלט",
+      "Address": {
+        "Label": "קניון עזריאלי הרצליה אאוטלט, מדינת היהודים, 46000 הרצליה, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "הרצליה",
+        "District": "הרצליה פיתוח",
+        "PostalCode": "46000",
+        "Street": "מדינת היהודים",
+        "StreetComponents": [
+          {
+            "BaseName": "מדינת היהודים",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.80933,
+        32.16681
+      ],
+      "Distance": 10437,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        },
+        {
+          "Id": "discount_store",
+          "Name": "Discount Store",
+          "LocalizedName": "חנות מוזלת",
+          "Primary": false
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAf6JtaKyt5asRLGM0yPKDvgFm9umbEPs52ok-CwDpZK1CI21w1xyavG0Shsb_2aQpKmP_aO4LFgGge7B1CNtLgBpValDlZlEZ0o6JxGiK1dSNbfnWyqdX5rbcohR7I0aGvJtDraAqB0nlt5mx-0Aohl3oduJh",
+      "PlaceType": "PointOfInterest",
+      "Title": "קניון עזריאלי הוד השרון",
+      "Address": {
+        "Label": "קניון עזריאלי הוד השרון, ז'בוטינסקי 3, 4535017 הוד השרון, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "M",
+          "Name": "מרכז"
+        },
+        "SubRegion": {
+          "Name": "פתח תקווה"
+        },
+        "Locality": "הוד השרון",
+        "PostalCode": "4535017",
+        "Street": "ז'בוטינסקי",
+        "StreetComponents": [
+          {
+            "BaseName": "ז'בוטינסקי",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "3"
+      },
+      "Position": [
+        34.8918,
+        32.14352
+      ],
+      "Distance": 13252,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUALFD64dKt2bJFqvKFCZTZyqkiGUPKEVQwZ0w4R128GlcwH2T0J1xPCbafxzSLs0H79aYOGJ5gwayx-xik3es_S-vsrMv9WOT-ZjQ6Sn1PVLmNIFxeMgIt0CYVTt7AB_-VAY99KBAEvqr_tQPdOuCNXTwGBcyM",
+      "PlaceType": "PointOfInterest",
+      "Title": "קניון עזריאלי רמלה",
+      "Address": {
+        "Label": "קניון עזריאלי רמלה, 72000 רמלה, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "M",
+          "Name": "מרכז"
+        },
+        "SubRegion": {
+          "Name": "רמלה"
+        },
+        "Locality": "רמלה",
+        "PostalCode": "72000"
+      },
+      "Position": [
+        34.86486,
+        31.9251
+      ],
+      "Distance": 18988,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        }
+      ]
+    }
+  ],
+  "דיזנגוף סנטר": [
+    {
+      "PlaceId": "AQAAAFUA48GXCALLxsVmFllPppO3ngxCnzCyQ9LZ07i5tPJ2TWL5EZaFIVSkEoAR9j7OUpV4GuCFkuIAqtoUcmWfL22fvxAA261sLOyTx8Xywvs408e8SNQDCIINVo9ovm7ggSTtO8yrlr8-RJV-pI9y-mAIQC7RNCZH",
+      "PlaceType": "PointOfInterest",
+      "Title": "דיזנגוף סנטר",
+      "Address": {
+        "Label": "דיזנגוף סנטר, מאיר דיזנגוף 50, 64332 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "64332",
+        "Street": "מאיר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "מאיר דיזנגוף",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "50"
+      },
+      "Position": [
+        34.77571,
+        32.07514
+      ],
+      "Distance": 307,
+      "Categories": [
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": true
+        }
+      ]
+    },
+    {
+      "PlaceId": "AQAAAFUAYqfDg_Ti9VCBCmTwJFLc8dt9Sz_dq3QGuxSNnb3zkv5TExA-vYfVvENG-gd3rP9pxlO5KueJynzfgAhaD0ow-_v5-7A_CjzXZV--CkFEXoiAcwGykRwI2qlhAD4WxuaUoTc8UyX2uqeQH3cFkZFgBJ0-k9O0",
+      "PlaceType": "PointOfInterest",
+      "Title": "דיזנגוף סנטר",
+      "Address": {
+        "Label": "דיזנגוף סנטר, מאיר דיזנגוף, 64332 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "הצפון הישן-האזור הדרומי",
+        "PostalCode": "64332",
+        "Street": "מאיר דיזנגוף",
+        "StreetComponents": [
+          {
+            "BaseName": "מאיר דיזנגוף",
+            "Language": "he"
+          }
+        ]
+      },
+      "Position": [
+        34.77504,
+        32.07511
+      ],
+      "Distance": 292,
+      "Categories": [
+        {
+          "Id": "specialty_store",
+          "Name": "Specialty Store",
+          "LocalizedName": "חנות מתמחה",
+          "Primary": true
+        },
+        {
+          "Id": "bus_stop",
+          "Name": "Bus Stop",
+          "LocalizedName": "תחנת אוטובוס",
+          "Primary": false
+        },
+        {
+          "Id": "shopping_mall",
+          "Name": "Shopping Mall",
+          "LocalizedName": "קניון או מרכז קניות",
+          "Primary": false
+        },
+        {
+          "Id": "mobile_retailer",
+          "Name": "Mobile Retailer",
+          "LocalizedName": "קמעונאי טלפונים ניידים",
+          "Primary": false
+        },
+        {
+          "Id": "gift,_antique_and_art",
+          "Name": "Gift, Antique and Art",
+          "LocalizedName": "מתנות, עתיקות ואמנות",
+          "Primary": false
+        }
+      ]
+    }
+  ],
+  "רוטשילד 10 תל אביב": [
+    {
+      "PlaceId": "AQAAAF4Aabn_t8LcUXP5vLBnvWycbR6V8Gw_sXxSB2Kp1PA2V1Mym8MBpsAvlHZed_DTNS9lpWzWUZprGIYm99GuOfkDXgzcLLdNbbCPIR_HxBDdcpxAbQmQEA2JjR949kMKcVFGXfTEo5kuaGD5JH5ukoHO_TFITjxWbJShUsCv67XV",
+      "PlaceType": "PointAddress",
+      "Title": "רוטשילד 10, 59326 בת ים, ישראל",
+      "Address": {
+        "Label": "רוטשילד 10, 59326 בת ים, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "בת ים",
+        "District": "צפון מערב העיר",
+        "PostalCode": "59326",
+        "Street": "רוטשילד",
+        "StreetComponents": [
+          {
+            "BaseName": "רוטשילד",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "10"
+      },
+      "Position": [
+        34.74354,
+        32.02649
+      ],
+      "Distance": 6398,
+      "MapView": [
+        34.74334,
+        32.02667,
+        34.74416,
+        32.0267
+      ]
+    },
+    {
+      "PlaceId": "AQAAAF4AJ4Axxf7kGz7d1yBgTnpmcqXlhufdArVpb4iZY0cskZFdygAxhGbGbtKhlgjlKy0alNlq-zupJ_5eumpTwMBKdGRPQ6vdJV3YfDlKkS98eL-oiXKZKoK-Hgm46vtIZQfM9dI7x6jdTXhQbX7WpOtU-WXoookkzZInqr1bj9Yf",
+      "PlaceType": "PointAddress",
+      "Title": "רוטשילד 10, 5825677 חולון, ישראל",
+      "Address": {
+        "Label": "רוטשילד 10, 5825677 חולון, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "חולון",
+        "PostalCode": "5825677",
+        "Street": "רוטשילד",
+        "StreetComponents": [
+          {
+            "BaseName": "רוטשילד",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "10"
+      },
+      "Position": [
+        34.77193,
+        32.02386
+      ],
+      "Distance": 5992,
+      "MapView": [
+        34.77119,
+        32.02317,
+        34.77243,
+        32.02462
+      ]
+    },
+    {
+      "PlaceId": "AQAAAGAA3JmnardUOHUorKQpZLDdb4XqHaGRUvWGwTUxKQklen91wmykUS4rSuKigi6KgzhUnjOcULb9c8dRPs3_zEiOADLb8hFXeivpBtX1lbmLsKStKBHJRjA-YCT371tdp-0H_0APk3_v2J8eKJuuQnGZAuIsMTXjL_x83FvLLz7rXYg",
+      "PlaceType": "PointAddress",
+      "Title": "שדרות רוטשילד 10, 6688113 תל אביב - יפו, ישראל",
+      "Address": {
+        "Label": "שדרות רוטשילד 10, 6688113 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "6688113",
+        "Street": "שדרות רוטשילד",
+        "StreetComponents": [
+          {
+            "BaseName": "רוטשילד",
+            "Type": "שדרות",
+            "TypePlacement": "BeforeBaseName",
+            "TypeSeparator": " ",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "10"
+      },
+      "Position": [
+        34.77022,
+        32.06273
+      ],
+      "Distance": 1713,
+      "MapView": [
+        34.76874,
+        32.06269,
+        34.77939,
+        32.07212
+      ]
+    }
+  ],
+  "הרצל 5 תל אביב": [
+    {
+      "PlaceId": "AQAAAF0ANUKedAV6nESZrXx0OJVAOHSSt3F0qeMZCwhGgef-5UNVtxRet4CGHDGGVRRQWNxDzOYgne8cDrNeKeKEQIHHGd8xnZoV33JWK4cAZ4YPrA0wD4FZsbA5_hveBrrAv3zZuEWjQoZcYr-Ls32Wf7iz9tiydGUM8EYctBW8B9w",
+      "PlaceType": "PointAddress",
+      "Title": "הרצל 5, 5245229 רמת גן, ישראל",
+      "Address": {
+        "Label": "הרצל 5, 5245229 רמת גן, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "רמת גן",
+        "District": "מרכז העיר ב",
+        "PostalCode": "5245229",
+        "Street": "הרצל",
+        "StreetComponents": [
+          {
+            "BaseName": "הרצל",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "5"
+      },
+      "Position": [
+        34.81925,
+        32.08053
+      ],
+      "Distance": 4228,
+      "MapView": [
+        34.81544,
+        32.08034,
+        34.82002,
+        32.08377
+      ]
+    },
+    {
+      "PlaceId": "AQAAAF0Az7ZPDFJQGiV84Adp8vHg8W6W3EJxmklNE0ad1s7XvJm2HRfyEW-XEg1wOfaC2zE_REEYKLXCw3rD3uskHD2qKmg7FnMCONoEkZE202c76jmCfqj7HvPMXZaN4rqxUBszRP7LG46KBkSOPy4lkRoJHj_i_-uC1d7RfO88hho",
+      "PlaceType": "PointAddress",
+      "Title": "הרצל 5, 6688216 תל אביב - יפו, ישראל",
+      "Address": {
+        "Label": "הרצל 5, 6688216 תל אביב - יפו, ישראל",
+        "Country": {
+          "Code2": "IL",
+          "Code3": "ISR",
+          "Name": "ישראל"
+        },
+        "Region": {
+          "Code": "TA",
+          "Name": "תל אביב"
+        },
+        "SubRegion": {
+          "Name": "תל אביב"
+        },
+        "Locality": "תל אביב - יפו",
+        "District": "לב תל אביב",
+        "PostalCode": "6688216",
+        "Street": "הרצל",
+        "StreetComponents": [
+          {
+            "BaseName": "הרצל",
+            "Language": "he"
+          }
+        ],
+        "AddressNumber": "5"
+      },
+      "Position": [
+        34.77002,
+        32.06315
+      ],
+      "Distance": 1672,
+      "MapView": [
+        34.76982,
+        32.06153,
+        34.77023,
+        32.06364
+      ]
+    }
+  ]
+}
