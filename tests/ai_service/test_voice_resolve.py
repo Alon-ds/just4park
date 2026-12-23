@@ -258,7 +258,7 @@ async def test_street_name_beats_city_name():
         ]
     )
     result = await resolve_destination("רוטשילד 10 תל אביב", searcher, config())
-    assert (result.label, result.latitude) == ("רוטשילד 10", 32.02649)
+    assert (result.label, result.latitude) == ("רוטשילד 10, בת ים", 32.02649)
 
 
 async def test_house_number_must_match_exactly():
@@ -636,7 +636,9 @@ HERZL_5 = [
 @pytest.mark.parametrize("snap_radius_m", [0, 500])
 async def test_address_in_several_cities_means_the_central_one(query, confidence, snap_radius_m):
     result = await resolve_destination(query, FakeSearcher(HERZL_5), config(snap_radius_m))
-    assert (result.status, result.label, result.latitude) == ("resolved", "הרצל 5", 32.06315)
+    # The client asks about a guess, so its label says which city.
+    label = "הרצל 5, תל אביב - יפו" if confidence == "low" else "הרצל 5"
+    assert (result.status, result.label, result.latitude) == ("resolved", label, 32.06315)
     assert (result.source, result.confidence) == ("geocoded", confidence)
 
 
@@ -661,3 +663,34 @@ async def test_snapped_street_in_several_cities_keeps_low_confidence():
     streets = [place("בוגרשוב, חולון", 32.02), place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)]
     result = await resolve_destination("בוגרשוב", FakeSearcher(streets), config())
     assert (result.source, result.label, result.confidence) == ("snapped", "כיכר דיזנגוף", "low")
+
+
+# Live run 4: five addresses, none in the city that was named.
+GORDON_12 = [
+    place("גורדון 12, 5323518 גבעתיים, ישראל", 32.07625, 34.80803, "PointAddress"),
+    place("גורדון 12, 5158816 בני ברק, ישראל", 32.0774, 34.83061, "PointAddress"),
+    place("גורדון 12, 5843040 חולון, ישראל", 32.01264, 34.76578, "PointAddress"),
+]
+
+
+async def test_number_missing_in_the_named_home_city_falls_back_to_its_street():
+    street = place("גורדון, תל אביב - יפו, ישראל", 32.0825, 34.7715)
+    searcher = ScriptedSearcher(
+        {"גורדון 12 תל אביב": GORDON_12, "גורדון תל אביב": [GORDON_12[0], street]}
+    )
+    result = await resolve_destination("גורדון 12 תל אביב", searcher, config(0))
+    assert searcher.calls == ["גורדון 12 תל אביב", "גורדון תל אביב"]
+    assert (result.status, result.label, result.latitude) == ("resolved", "גורדון", 32.0825)
+    assert result.confidence == "medium"
+
+
+async def test_place_outside_the_named_home_city_says_where_it_is():
+    searcher = ScriptedSearcher({"גורדון 12 תל אביב": GORDON_12})
+    result = await resolve_destination("גורדון 12 תל אביב", searcher, config(0))
+    assert (result.label, result.confidence) == ("גורדון 12, גבעתיים", "low")
+
+
+async def test_home_city_search_keeps_the_spelling_that_was_said():
+    searcher = ScriptedSearcher({"רחוב המלך ג'ורג' 53, תל אביב": GORDON_12})
+    await resolve_destination("רחוב המלך ג'ורג' 53, תל אביב", searcher, config(0))
+    assert searcher.calls[1:] == ["המלך ג'ורג' תל אביב"]

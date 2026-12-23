@@ -282,17 +282,30 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     ]
 
 
+def _names_home_city(text: str) -> bool:
+    return HOME_CITY in normalize_text(text)
+
+
+def _home_city_query(text: str) -> str:
+    """What to search in the home city when the text as said did not find it there."""
+    words = _STREET_WORD.sub("", text).split()
+    if _names_home_city(text):
+        # The number may be what is missing there: its street beats the number in another city.
+        return " ".join(word for word in words if not number_tokens(word))
+    return " ".join((*words, HOME_CITY))
+
+
 def _may_be_missing_from_home_city(text: str, ranked: list[_Ranked]) -> bool:
     """Whether the search may have overlooked the home city.
 
     It sometimes returns only a same-named street in another city, or something unrelated.
     """
     best = ranked[0]
-    if HOME_CITY in normalize_text(text) or best.is_named_city:
+    if best.is_named_city or any(r.full_match and r.in_home_city for r in ranked):
         return False
+    if _names_home_city(text):
+        return True
     if best.primary > 0 and best.secondary > 0:  # another city was named
-        return False
-    if any(r.full_match and r.in_home_city for r in ranked):
         return False
     return not best.full_match or best.place.place_type in PRECISE_PLACE_TYPES
 
@@ -306,10 +319,12 @@ async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> 
     ranked = _rank(text, await searcher.search(text, *center), config)
     if not ranked or not _may_be_missing_from_home_city(text, ranked):
         return ranked
-    at_home_text = " ".join(f"{_STREET_WORD.sub('', text)} {HOME_CITY}".split())
+    at_home_text = _home_city_query(text)
+    if normalize_text(at_home_text) == normalize_text(text):
+        return ranked
     second = _rank(text, await searcher.search(at_home_text, *center), config)
     at_home = [r for r in second if r.full_match and r.in_home_city]
-    if at_home and at_home[0].number_match >= ranked[0].number_match:
+    if at_home and (_names_home_city(text) or at_home[0].number_match >= ranked[0].number_match):
         return [*at_home, *(r for r in (*second, *ranked) if r not in at_home)]
     return ranked
 
@@ -338,11 +353,14 @@ async def resolve_destination(
         return Resolution(status="out_of_area", label=best.label, confidence=best.confidence)
 
     others = [r for r in others if r.in_area]
-    confidence = best.confidence
+    label, confidence = best.label, best.confidence
+    if _names_home_city(text) and not best.in_home_city:
+        label = _label_with_city(best.place.label)
     central = _most_central(best, others, config)
     if central is not None:
         # A guess, however exact the address: low makes every client ask before searching.
         best, confidence = central, "low"
+        label = _label_with_city(best.place.label)
     elif choices := _same_name_elsewhere(best, others):
         return Resolution(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
@@ -367,7 +385,7 @@ async def resolve_destination(
         )
     return Resolution(
         status="resolved",
-        label=best.label,
+        label=label,
         latitude=best.place.lat,
         longitude=best.place.lon,
         source="geocoded",
