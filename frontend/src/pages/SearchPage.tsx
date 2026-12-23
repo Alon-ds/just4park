@@ -18,6 +18,7 @@ import { Map, MARKER_COLORS } from "../components/Map";
 import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
 import type { OriginCoords } from "../components/OriginSelector";
+import { PrivateParkingCard } from "../components/PrivateParkingCard";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
@@ -25,7 +26,8 @@ import { he } from "../i18n/he";
 import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { formatParkingPrice } from "../lib/parkingPresentation";
-import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
+import { getCurrentPosition, getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
+import { geoErrorLabel, originFromPosition } from "../lib/originFromPosition";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
   abortInflight,
@@ -208,6 +210,8 @@ export function SearchPage() {
   // Stale-request guard for GPS acquisition.
   const gpsSerialRef = useRef(0);
   const activeEtaKeyRef = useRef<string | null>(null);
+  // One action that locates, routes and searches in a row. Any other change to the search ends it.
+  const flowRef = useRef({ id: 0, active: false });
   const [eta, setEta] = useState<NavigationResult | null>(null);
   const [navStatus, setNavStatus] = useState<NavigationStatus>("idle");
   const mountedRef = useRef(true);
@@ -220,16 +224,34 @@ export function SearchPage() {
     const etaSerial = etaSerialRef;
     const gpsSerial = gpsSerialRef;
     const activeEtaKey = activeEtaKeyRef;
+    const flow = flowRef;
     return () => {
       mountedRef.current = false;
       searchSerial.current++;
       etaSerial.current++;
       gpsSerial.current++;
+      flow.current = { id: flow.current.id + 1, active: false };
       if (activeEtaKey.current) abortInflight(activeEtaKey.current);
     };
   }, []);
 
+  /** Start a locate-route-search flow. The returned check turns false once anything newer replaced it. */
+  function beginFlow() {
+    const id = flowRef.current.id + 1;
+    flowRef.current = { id, active: true };
+    return () => flowRef.current.id === id;
+  }
+
+  function endFlow() {
+    flowRef.current = { id: flowRef.current.id + 1, active: false };
+  }
+
   function invalidatePendingSearch() {
+    endFlow();
+    clearSearch();
+  }
+
+  function clearSearch() {
     searchSerialRef.current++;
     // Abandoned requests must stop deduping: without this an identical resubmit is dropped and
     // the driver is left with no results and no error while the stale response is discarded.
@@ -257,6 +279,7 @@ export function SearchPage() {
     const previous = lastUserIdRef.current;
     lastUserIdRef.current = user?.id ?? null;
     if (previous !== null && previous !== (user?.id ?? null)) invalidatePendingSearch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
   const voiceFollowUpEnabled = results !== null && !voiceContextExpired;
 
@@ -388,7 +411,7 @@ export function SearchPage() {
     loc: { lat: number; lon: number },
     dest: { lat: number; lon: number },
     departureLocal: string,
-  ) {
+  ): Promise<NavigationResult | null> {
     const serial = ++etaSerialRef.current;
     const key = etaRequestKey(loc, dest, departureLocal);
     latestEtaKeyRef.current = key;
@@ -406,18 +429,19 @@ export function SearchPage() {
       try {
         const result = existing.promise;
         const nav = await result;
-        if (isStale()) return;
+        if (isStale()) return null;
         applyEtaResult(nav);
+        return nav;
       } catch (err) {
-        if (isStale()) return;
+        if (isStale()) return null;
         handleEtaError(err);
+        return null;
       } finally {
         if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
           activeEtaKeyRef.current = null;
         }
         if (etaSerialRef.current === serial) setRouteBusy(false);
       }
-      return;
     }
 
     setRouteBusy(true);
@@ -451,11 +475,13 @@ export function SearchPage() {
 
     try {
       const nav = await promise;
-      if (isStale()) return;
+      if (isStale()) return null;
       applyEtaResult(nav);
+      return nav;
     } catch (err) {
-      if (isStale()) return;
+      if (isStale()) return null;
       handleEtaError(err);
+      return null;
     } finally {
       removeInflight(key, entry);
       if (etaSerialRef.current === serial && activeEtaKeyRef.current === key) {
@@ -469,7 +495,8 @@ export function SearchPage() {
     const latestForm = latestFormRef.current;
     if (!latestForm.arrivalIsManual &&
         (latestForm.arrivalAt !== nav.arrivalAt || !arrivalConfirmedRef.current)) {
-      invalidatePendingSearch();
+      // Not a change made by the driver: a flow that is waiting for this route goes on.
+      clearSearch();
     }
     setEta(nav);
     setNavStatus("success");
@@ -504,7 +531,8 @@ export function SearchPage() {
     // Use existing origin coords (from GPS, map pin, or saved location) if available
     const loc = origin ? { lat: origin.lat, lon: origin.lon } : null;
     if (loc && confirmedDest) {
-      return fetchEta(loc, confirmedDest, routeDeparture);
+      await fetchEta(loc, confirmedDest, routeDeparture);
+      return;
     }
     // Fall back to GPS via shared geolocation module
     const gpsSerial = ++gpsSerialRef.current;
@@ -555,8 +583,8 @@ export function SearchPage() {
   // Auto-refresh ETA when origin, destination or departure changes
   useEffect(() => {
     if (!origin || !confirmedDest || form.arrivalIsManual) return;
-    // Skip if we already have a valid result for these exact inputs
-    if (arrivalConfirmedRef.current) return;
+    // Skip if we already have a valid result for these exact inputs, or a flow is calculating it
+    if (arrivalConfirmedRef.current || flowRef.current.active) return;
     const timer = setTimeout(() => {
       if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, routeDeparture);
     }, 500);
@@ -713,6 +741,45 @@ export function SearchPage() {
       form.exitTimeFixed,
       true,
       true,
+    );
+  }
+
+  // One tap on "use my location": the same search again with a real origin and arrival, so that private
+  // parking can be searched too. Returns why it could not, or null.
+  async function searchWithMyLocation(): Promise<string | null> {
+    if (!confirmedDest || mapPinTarget !== null) return he.search.chooseSuggestedDestination;
+    const isCurrent = beginFlow();
+    try {
+      const pos = await getCurrentPosition();
+      if (!isCurrent()) return null;
+      const from = originFromPosition(pos);
+      setOriginRaw(from);
+      const route = await fetchEta({ lat: from.lat, lon: from.lon }, confirmedDest, routeDeparture);
+      if (!isCurrent()) return null;
+      if (!route) return he.search.arrivalFailed;
+      await searchWithRoute(latestFormRef.current, route, from);
+      return null;
+    } catch (err) {
+      return isCurrent() ? geoErrorLabel(err) : null;
+    } finally {
+      if (isCurrent()) endFlow();
+    }
+  }
+
+  /** Search with the calculated arrival of `route`, which replaces an arrival entered by hand. */
+  function searchWithRoute(base: SearchFormState, route: NavigationResult, from: OriginCoords) {
+    const next: SearchFormState = {
+      ...base,
+      departureAt: route.departureAt ?? base.departureAt,
+      arrivalAt: route.arrivalAt,
+      arrivalIsManual: false,
+      exitAt: base.exitTimeFixed ? base.exitAt : computeExitAt(route.arrivalAt, base.durationMinutes),
+    };
+    setForm(next);
+    return runSearch(
+      { lat: next.destinationLat!, lon: next.destinationLon! },
+      next.departureAt, next.arrivalAt, next.exitAt, next.parkingKind, from,
+      next.exitTimeFixed, true, false, next,
     );
   }
 
@@ -1109,6 +1176,9 @@ export function SearchPage() {
               {results.lotsFailed ? he.search.v2Failed : he.search.partialListings}
             </p>
           )}
+          {results.arrivalUnconfirmed && (
+            <PrivateParkingCard onUseLocation={searchWithMyLocation} onUseDeparture={searchWithDepartureAsArrival} disabled={busy} />
+          )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
               <div className="row results-head">
@@ -1201,19 +1271,6 @@ export function SearchPage() {
                 ))}
               </div>
             </section>
-          )}
-          {results.arrivalUnconfirmed && (
-            <div className="private-notice" role="status">
-              <p>{he.search.arrivalUnconfirmed}</p>
-              <button
-                type="button"
-                className="secondary"
-                disabled={busy}
-                onClick={searchWithDepartureAsArrival}
-              >
-                {he.search.useDepartureAsArrival}
-              </button>
-            </div>
           )}
           {results.parkingKind !== "public" && results.listings !== null && (
             <section>

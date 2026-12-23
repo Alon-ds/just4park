@@ -567,6 +567,82 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(departure.value).toBe("16:00");
   });
 
+  it("adds the private parking with one tap on 'use my location'", async () => {
+    const { user, arrival } = await ready();
+    await click(user, he.search.submit);
+    await user.click(await screen.findByRole("button", { name: he.search.useMyLocation }));
+    expect(await screen.findByRole("heading", { name: he.search.listingsHeading })).toBeInTheDocument();
+    await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+    expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
+    expect(drivingEta).toHaveBeenCalledOnce();
+    expect(drivingEta.mock.calls[0][0]).toEqual({ lat: 31.9, lon: 34.8 });
+    // The same search again, now with the driver's real origin.
+    expect(searchV2Spy).toHaveBeenCalledTimes(2);
+    expect(searchV2Spy.mock.calls[1][0]).toMatchObject({
+      destination: searchV2Spy.mock.calls[0][0].destination,
+      origin: { lat: 31.9, lon: 34.8, fromGps: true },
+    });
+    expect(arrival).toHaveValue("16:45");
+    await waitFor(() => expect(screen.queryByText(he.search.arrivalUnconfirmed)).not.toBeInTheDocument());
+  });
+
+  it("does not lose the calculated arrival when the route is slower than the automatic refresh", async () => {
+    let finish!: (v: unknown) => void;
+    drivingEta.mockReturnValue(new Promise((r) => { finish = r; }));
+    const { user } = await ready();
+    await click(user, he.search.submit);
+    await user.click(await screen.findByRole("button", { name: he.search.useMyLocation }));
+    await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    await act(async () => finish({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
+    await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+    expect(drivingEta).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the public results and the other button when location is denied", async () => {
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true,
+      value: { getCurrentPosition: (_ok: PositionCallback, fail: PositionErrorCallback) =>
+        fail({ code: 1, message: "no" } as GeolocationPositionError) },
+    });
+    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("a")]));
+    const { user } = await ready();
+    await click(user, he.search.submit);
+    await user.click(await screen.findByRole("button", { name: he.search.useMyLocation }));
+    expect(await screen.findByText(he.origin.permissionDenied)).toBeInTheDocument();
+    expect(screen.getByText("Lot a")).toBeInTheDocument();
+    expect(drivingEta).not.toHaveBeenCalled();
+    expect(searchListings).not.toHaveBeenCalled();
+    await click(user, he.search.useDepartureAsArrival);
+    await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+  });
+
+  it("says the route failed and searches nothing with a made-up arrival", async () => {
+    drivingEta.mockRejectedValue(new Error("down"));
+    const { user } = await ready();
+    await click(user, he.search.submit);
+    await user.click(await screen.findByRole("button", { name: he.search.useMyLocation }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(he.search.arrivalFailed);
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expect(drivingEta).toHaveBeenCalledOnce();
+    expect(searchV2Spy).toHaveBeenCalledOnce();
+    expect(searchListings).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late position after the driver changed the destination", async () => {
+    let locate!: PositionCallback;
+    Object.defineProperty(navigator, "geolocation", {
+      configurable: true, value: { getCurrentPosition: (ok: PositionCallback) => { locate = ok; } },
+    });
+    const { user } = await ready();
+    await click(user, he.search.submit);
+    await user.click(await screen.findByRole("button", { name: he.search.useMyLocation }));
+    await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "x");
+    await act(async () => locate({ coords: { latitude: 31.9, longitude: 34.8 } } as GeolocationPosition));
+    expect(drivingEta).not.toHaveBeenCalled();
+    expect(searchV2Spy).toHaveBeenCalledOnce();
+  });
+
   it("searches private parking with a calculated arrival", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
