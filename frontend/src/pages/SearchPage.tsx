@@ -10,6 +10,7 @@ import { VoiceSearchPanel, type FollowUpOutcome, type VoicePrefs } from "../comp
 import { voiceHe } from "../lib/voice";
 import type { FollowUpIntent } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
+import { summarizeBudget } from "../lib/voiceBudget";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
 import { ListingCover } from "../components/ListingCover";
@@ -232,6 +233,7 @@ export function SearchPage() {
   // Follow-up voice context = the live results. It dies with them (new search, changed destination,
   // logout) and after a timeout, so "the first one" can never refer to something stale.
   const [voiceContextExpired, setVoiceContextExpired] = useState(false);
+  const [voiceBudget, setVoiceBudget] = useState<number | null>(null);
   useEffect(() => {
     setVoiceContextExpired(false);
     if (!results) return;
@@ -596,6 +598,8 @@ export function SearchPage() {
     invalidatePendingRoute();
     invalidatePendingSearch();
     if (mapPinTarget === "destination") cancelMapSelection();
+    setVoiceBudget(prefs?.maxPricePerHour ?? null);
+    if (prefs?.maxPricePerHour) setSortBy("price");
     const minutes = prefs?.durationMinutes
       ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
       : form.durationMinutes;
@@ -1126,6 +1130,14 @@ export function SearchPage() {
               {results.recommendations.length === 0 && (
                 <p className="muted">{he.search.noRecommendations}</p>
               )}
+              {voiceBudget !== null && results.recommendations.length > 0 && (() => {
+                const b = summarizeBudget(results.recommendations, voiceBudget);
+                return (
+                  <p className="muted small" role="status">
+                    {voiceHe.budgetSummary(b.within, b.total, voiceBudget, b.unknown)}
+                  </p>
+                );
+              })()}
               <div className="cards">
                 {sortLots(results.recommendations, sortBy).slice(0, showAllLots ? undefined : 3).map((r, i) => (
                   <RecommendedLotCard

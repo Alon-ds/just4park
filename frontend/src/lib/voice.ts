@@ -61,4 +61,6 @@ export const voiceHe = {
   handsFreeOn: "אני מקשיב. אמור לאן לחפש חניה",
   askAgain: "בסדר. לאן לחפש חניה?",
   searching: (name: string) => `מחפש חניה ליד ${name}`,
+  budgetSummary: (within: number, total: number, max: number, unknown: number) =>
+    `${within} מתוך ${total} חניונים עד ${max} ₪ לשעה${unknown > 0 ? ` (ל-${unknown} אין מחיר מאומת)` : ""}`,
 } as const;

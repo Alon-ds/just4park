@@ -26,6 +26,7 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
       const prefs: VoicePrefs = {};
       if (r.filters?.includes("private")) prefs.privateOnly = true;
       if (r.duration_minutes) prefs.durationMinutes = r.duration_minutes;
+      if (r.max_price_per_hour) prefs.maxPricePerHour = r.max_price_per_hour;
       return { ...none, destinationText: r.destination_text, prefs };
     }
   } catch { /* the local result stands */ }
@@ -36,6 +37,7 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
 export interface VoicePrefs {
   privateOnly?: boolean;
   durationMinutes?: number;
+  maxPricePerHour?: number;
 }
 
 export interface FollowUpOutcome {

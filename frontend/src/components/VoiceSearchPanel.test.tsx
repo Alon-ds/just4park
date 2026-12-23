@@ -118,14 +118,14 @@ describe("VoiceSearchPanel", () => {
     transcribe.mockResolvedValue(reply("אני צריך מקום לאוטו ליד שרונה לשלוש שעות"));
     interpret.mockResolvedValue({
       intent: "search_parking", destination_text: "שרונה", reason: null, follow_up: null,
-      filters: ["private"], duration_minutes: 180,
+      filters: ["private"], duration_minutes: 180, max_price_per_hour: 15,
     });
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
     await user.click(screen.getByText("mic"));
     await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
-    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "שרונה" }), { privateOnly: true, durationMinutes: 180 });
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "שרונה" }), { privateOnly: true, durationMinutes: 180, maxPricePerHour: 15 });
   });
 
   it("ignores a model answer that names an unknown place", async () => {
