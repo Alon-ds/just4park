@@ -1,6 +1,6 @@
 /**
  * API client — talks to the existing just4park backend.
- * Base URL from app.json extra.apiBaseUrl, overridable via env.
+ * Base URL from app.config.ts extra.apiBaseUrl, overridable via env.
  */
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
@@ -10,10 +10,10 @@ import * as SecureStore from "expo-secure-store";
 const devHost: string | undefined = __DEV__ ? (Constants.expoConfig as any)?.hostUri : undefined;
 const BASE_URL: string = devHost
   ? `http://${devHost}`
-  : ((Constants.expoConfig?.extra as any)?.apiBaseUrl ?? "http://10.100.102.14:5199");
+  : ((Constants.expoConfig?.extra as any)?.apiBaseUrl ?? (__DEV__ ? "http://10.100.102.14:5199" : ""));
 
-/** Dev only: the backend serves /auth/dev-login only when ENV=dev. Unset in production builds. */
-const DEV_LOGIN_EMAIL: string | undefined = (Constants.expoConfig?.extra as any)?.devLoginEmail;
+/** Dev only: the backend serves /auth/dev-login only when ENV=dev. Never read outside __DEV__; app.config.ts omits it for non-development profiles. */
+const DEV_LOGIN_EMAIL: string | undefined = !__DEV__ ? undefined : (Constants.expoConfig?.extra as any)?.devLoginEmail;
 
 const TOKEN_KEY = "just4park.token";
 
