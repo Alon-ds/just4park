@@ -72,7 +72,6 @@ export const voiceHe = {
   drivingSearching: (name: string) => `נוסע ל${name} · מחפש חניה…`,
   drivingFound: (name: string, count: number) => `נוסע ל${name} · ${foundParking(count)}`,
   drivingFoundSpoken: (name: string, count: number) => `נוסע ל${name}, ${foundParking(count)}`,
-  driving: (name: string) => `נוסע ל${name}`,
   drivingMissing: (name: string, missing: string) => `נוסע ל${name} · ${missing}`,
   drivingMissingSpoken: (name: string, missing: string) => `נוסע ל${name}, ${missing}`,
   lotsNotChecked: "לא הצלחנו לבדוק חניונים ציבוריים",

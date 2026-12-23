@@ -41,7 +41,7 @@ import {
 } from "../lib/navigation-state";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
-import { arrivalFromTime, toTimeValue } from "../lib/timeOfDay";
+import { arrivalFromTime, isNextDay, toTimeValue } from "../lib/timeOfDay";
 import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
 interface Results {
@@ -74,6 +74,15 @@ function withinWait(position: Promise<GeoResult | null>): Promise<GeoResult | nu
     const timer = setTimeout(() => resolve(null), VOICE_POSITION_WAIT_MS);
     void position.then((pos) => { clearTimeout(timer); resolve(pos); });
   });
+}
+
+/** The requested sources that did not answer, in words for the driver. Without them "nothing found" is not true. */
+function missingSources(found: Results): string[] {
+  const missing: string[] = [];
+  if (found.lotsFailed) missing.push(voiceHe.lotsNotChecked);
+  if (found.listingsFailed) missing.push(voiceHe.privateNotChecked);
+  if (found.arrivalUnconfirmed) missing.push(voiceHe.privateNeedsArrival);
+  return missing;
 }
 
 function computeExitAt(arrivalAt: string, durationMinutes: number): string {
@@ -227,6 +236,8 @@ export function SearchPage() {
   const activeEtaKeyRef = useRef<string | null>(null);
   // One action that locates, routes and searches in a row. Any other change to the search ends it.
   const flowRef = useRef({ id: 0, active: false });
+  // An arrival that was only spoken belongs to that trip, unlike one the driver entered.
+  const spokenArrivalRef = useRef<string | null>(null);
   const [voiceTrip, setVoiceTrip] = useState<VoiceTrip | null>(null);
   const [voiceCancelSignal, setVoiceCancelSignal] = useState(0);
   const [eta, setEta] = useState<NavigationResult | null>(null);
@@ -665,13 +676,21 @@ export function SearchPage() {
     if (mapPinTarget === "destination") cancelMapSelection();
     setVoiceBudget(prefs?.maxPricePerHour ?? null);
 
-    const current = resetAutoArrival(latestFormRef.current);
+    const latest = latestFormRef.current;
+    const wasSpoken = latest.arrivalIsManual && latest.arrivalAt === spokenArrivalRef.current;
+    const current = resetAutoArrival(wasSpoken ? { ...latest, arrivalIsManual: false } : latest);
+    spokenArrivalRef.current = prefs?.arrivalAt ?? null;
     const minutes = prefs?.durationMinutes
       ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
       : current.durationMinutes;
     const now = toLocalInput(new Date());
-    const departureAt = departNow ? now : current.departureAt;
-    const arrivalAt = current.arrivalIsManual ? current.arrivalAt : departureAt;
+    // The hours on screen must mean the spoken time, so a later departure set by hand gives way to it.
+    const leavesNow = departNow
+      || (prefs?.arrivalAt !== undefined && arrivalFromTime(toTimeValue(prefs.arrivalAt), current.departureAt) !== prefs.arrivalAt);
+    if (leavesNow && !departNow) setDepartNow(true);
+    const departureAt = leavesNow ? now : current.departureAt;
+    const arrivalAt = prefs?.arrivalAt ?? (current.arrivalIsManual ? current.arrivalAt : departureAt);
+    const exitTimeFixed = current.exitTimeFixed && (!prefs?.arrivalAt || current.exitAt > arrivalAt);
     const trip: SearchFormState = {
       ...current,
       destinationLabel: place.name,
@@ -679,12 +698,15 @@ export function SearchPage() {
       destinationLon: place.lon,
       departureAt,
       arrivalAt,
+      arrivalIsManual: current.arrivalIsManual || prefs?.arrivalAt !== undefined,
       durationMinutes: minutes,
-      exitAt: current.exitTimeFixed ? current.exitAt : computeExitAt(arrivalAt, minutes),
+      exitTimeFixed,
+      exitAt: exitTimeFixed ? current.exitAt : computeExitAt(arrivalAt, minutes),
       parkingKind: prefs?.privateOnly ? "private" : "both",
     };
     setForm(trip);
     const notes = place.note ? [place.note] : [];
+    if (prefs?.arrivalAt) notes.push(voiceHe.arrivalAt(toTimeValue(prefs.arrivalAt), isNextDay(prefs.arrivalAt, now)));
     setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
 
     try {
@@ -702,7 +724,8 @@ export function SearchPage() {
       setOriginRaw(from);
 
       const target = { lat: place.lat, lon: place.lon };
-      const route = from ? await fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture) : null;
+      // A spoken arrival is the driver's decision, so the calculated one is not needed.
+      const route = from && !prefs?.arrivalAt ? await fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture) : null;
       if (!isCurrent()) return null;
       const searching = route && from
         ? searchWithRoute(trip, route, from)
@@ -718,18 +741,19 @@ export function SearchPage() {
         setVoiceTrip(null);
         return voiceHe.searchFailed;
       }
-      // Private parking that could not be searched is not "nothing found".
-      const unsearched = found.arrivalUnconfirmed && found.parkingKind === "private";
+      const missing = missingSources(found).join(". ");
       const count = (found.recommendations?.length ?? 0) + found.unknownPriceAlternatives.length + (found.listings?.length ?? 0);
       setVoiceTrip({
         phase: "done",
-        text: unsearched ? voiceHe.driving(place.name) : voiceHe.drivingFound(place.name, count),
+        text: missing && count === 0 ? voiceHe.drivingMissing(place.name, missing) : voiceHe.drivingFound(place.name, count),
         notes,
         results: found,
       });
       return [
         ...notes,
-        unsearched ? he.search.arrivalUnconfirmed : voiceHe.drivingFoundSpoken(place.name, count),
+        ...(missing && count === 0
+          ? [voiceHe.drivingMissingSpoken(place.name, missing)]
+          : [voiceHe.drivingFoundSpoken(place.name, count), ...(missing ? [missing] : [])]),
       ].join(". ");
     } finally {
       if (isCurrent()) endFlow();

@@ -15,6 +15,7 @@ const searchListings = vi.fn();
 const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
 const transcribeSpy = vi.fn();
+const interpretSpy = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -28,7 +29,7 @@ vi.mock("../api/services", () => ({
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
-  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a) },
+  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a), interpret: (...a: unknown[]) => interpretSpy(...a) },
 }));
 vi.mock("../components/VoiceSearchButton", () => ({
   VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, disabled }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; disabled?: boolean }) => (
@@ -786,6 +787,7 @@ describe("SearchPage voice search", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
+    interpretSpy.mockReset().mockRejectedValue(new Error("off"));
     transcribeSpy.mockReset();
   });
 
@@ -836,6 +838,7 @@ describe("SearchPage voice follow-ups", () => {
     listSavedLocations.mockReset().mockResolvedValue([]);
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response([lotA, lotB]));
     searchListings.mockReset().mockResolvedValue([]);
+    interpretSpy.mockReset().mockRejectedValue(new Error("off"));
     transcribeSpy.mockReset();
   });
 
@@ -927,6 +930,7 @@ describe("SearchPage one-tap voice trip", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response([makeRecommendedLot("a"), makeRecommendedLot("b")]));
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset().mockResolvedValue({ departure_at: "2026-12-02T14:00:00Z", arrival_at: "2026-12-02T14:12:00Z", duration_seconds: 720 });
+    interpretSpy.mockReset().mockRejectedValue(new Error("off"));
     transcribeSpy.mockReset().mockResolvedValue({ request_id: "r", transcript: "חניה ליד כיכר דיזנגוף", language: "he-IL" });
     geolocate = vi.fn(granted);
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: { getCurrentPosition: geolocate } });
@@ -1048,6 +1052,66 @@ describe("SearchPage one-tap voice trip", () => {
     await act(async () => finishFirst(makeV2Response([makeRecommendedLot("late")])));
     expect(screen.queryByText("Lot late")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
+  });
+
+  describe("when nothing was found but not everything was checked", () => {
+    it("does not say so when private parking was not searched", async () => {
+      geolocate.mockImplementation(denied);
+      searchV2Spy.mockResolvedValue(makeV2Response([]));
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.drivingMissing("כיכר דיזנגוף", voiceHe.privateNeedsArrival))).toBeInTheDocument();
+      expect(screen.queryByText(/לא נמצאו חניות/)).not.toBeInTheDocument();
+    });
+
+    it("names public parking when that search failed", async () => {
+      searchV2Spy.mockRejectedValue(new Error("down"));
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.drivingMissing("כיכר דיזנגוף", voiceHe.lotsNotChecked))).toBeInTheDocument();
+    });
+
+    it("names private parking when that search failed", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([]));
+      searchListings.mockRejectedValue(new Error("down"));
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.drivingMissing("כיכר דיזנגוף", voiceHe.privateNotChecked))).toBeInTheDocument();
+    });
+
+    it("says that nothing was found when both searches answered", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([]));
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.drivingFound("כיכר דיזנגוף", 0))).toBeInTheDocument();
+    });
+  });
+
+  describe("with a spoken arrival time", () => {
+    // It is 16:00 in Jerusalem.
+    const heard = { intent: "search_parking", confidence: "high", destination_text: "כיכר דיזנגוף", reason: null, follow_up: null, needs_confirmation: false };
+    beforeEach(() => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה ליד כיכר דיזנגוף מחר בשמונה בבוקר", language: "he-IL" });
+      interpretSpy.mockResolvedValue({ ...heard, start_at: "2026-12-03T08:00:00+02:00", duration_minutes: 60 });
+    });
+
+    it("searches public and private parking for that time and says so", async () => {
+      await speakTrip();
+      await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+      expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-03T06:00:00.000Z", end_at: "2026-12-03T07:00:00.000Z" });
+      expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ arrival_at: "2026-12-03T06:00:00.000Z", duration_minutes: 60 });
+      expect(await screen.findByText(voiceHe.arrivalAt("08:00", true))).toBeInTheDocument();
+      expect(screen.getByLabelText(he.arrivalTime.arrival)).toHaveValue("08:00");
+      await settle(700);
+      expect(searchListings).toHaveBeenCalledOnce();
+    });
+
+    it("does not keep that time for the next trip, also without a position", async () => {
+      const user = await speakTrip();
+      await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+      geolocate.mockImplementation(denied);
+      transcribeSpy.mockResolvedValue({ request_id: "r2", transcript: "חניה ליד שרונה", language: "he-IL" });
+      await user.click(screen.getByText("fake-mic"));
+      await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(2));
+      expect(searchV2Spy.mock.calls[1][0].arrival_at).toBeUndefined();
+      expect(searchListings).toHaveBeenCalledOnce();
+    });
   });
 
   it("falls back to public parking and the card when the route fails", async () => {
