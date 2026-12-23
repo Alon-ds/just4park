@@ -15,7 +15,7 @@ export type VoiceSearch = {
 };
 
 export type VoicePlan =
-  | { kind: "search"; search: VoiceSearch; needsConfirmation: boolean }
+  | { kind: "search"; search: VoiceSearch; needsConfirmation: boolean; ignoredNotes: string[] }
   | { kind: "sort"; by: "price" | "distance" }
   | { kind: "read"; action: "first" | "next" | "previous" | "repeat" }
   | { kind: "navigate" }
@@ -42,9 +42,15 @@ export function planFromInterpretation(i: VoiceInterpretation): VoicePlan {
   if (i.intent === "search_parking" || i.intent === "refine_search") {
     const dest = i.destination_text?.trim();
     if (!dest) return { kind: "message", message: he.voice.needDestination };
+    // The app cannot filter by these yet: never search silently, ask and say what will be ignored.
+    const ignoredNotes: string[] = [];
+    if (i.filters.includes("accessible")) ignoredNotes.push(he.voice.ignoredAccessible);
+    if (i.filters.includes("covered")) ignoredNotes.push(he.voice.ignoredCovered);
+    if (i.filters.includes("ev")) ignoredNotes.push(he.voice.ignoredEv);
     return {
       kind: "search",
-      needsConfirmation: i.needs_confirmation || i.confidence === "low",
+      ignoredNotes,
+      needsConfirmation: i.needs_confirmation || i.confidence === "low" || ignoredNotes.length > 0,
       search: {
         destinationText: dest,
         durationMinutes: i.duration_minutes ?? DEFAULT_DURATION_MINUTES,

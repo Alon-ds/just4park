@@ -26,3 +26,8 @@ export function decideAfterResolve(r: VoiceResolution, alreadyConfirmedResolved:
   if (alreadyConfirmedResolved) return "search";
   return r.confidence === "low" ? "ask" : "search";
 }
+
+/** The yes/no question for a place, followed by one line per requested filter the app cannot honour yet. */
+export function confirmPrompt(place: string, ignoredNotes: string[]): string {
+  return [he.voice.confirmAsk(place), ...ignoredNotes].join(". ");
+}

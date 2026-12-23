@@ -64,3 +64,9 @@ test("decideAfterResolve: resolved low asks unless the resolved place was alread
   assert.equal(decideAfterResolve(r({ confidence: "low" }), false), "ask");
   assert.equal(decideAfterResolve(r({ confidence: "low" }), true), "search");
 });
+
+import { confirmPrompt } from "./announce.ts";
+test("confirmPrompt appends the one-line notes after the question", () => {
+  assert.equal(confirmPrompt("הבימה", []), he.voice.confirmAsk("הבימה"));
+  assert.equal(confirmPrompt("הבימה", [he.voice.ignoredEv]), `${he.voice.confirmAsk("הבימה")}. ${he.voice.ignoredEv}`);
+});

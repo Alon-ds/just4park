@@ -49,3 +49,17 @@ test("a confident destination does not", () => {
   const p = planFromInterpretation(make({ destination_text: "הבימה" }));
   assert.equal(p.kind === "search" && p.needsConfirmation, false);
 });
+
+test("accessible, covered and ev filters ask first and name what is ignored", () => {
+  const p = planFromInterpretation(make({ destination_text: "הבימה", filters: ["accessible", "covered", "ev"] }));
+  assert.equal(p.kind, "search");
+  if (p.kind !== "search") return;
+  assert.equal(p.needsConfirmation, true);
+  assert.deepEqual(p.ignoredNotes, [he.voice.ignoredAccessible, he.voice.ignoredCovered, he.voice.ignoredEv]);
+});
+
+test("a private filter alone is honoured, with no question and no note", () => {
+  const p = planFromInterpretation(make({ destination_text: "הבימה", filters: ["private"] }));
+  assert.equal(p.kind === "search" && p.needsConfirmation, false);
+  assert.deepEqual(p.kind === "search" && p.ignoredNotes, []);
+});

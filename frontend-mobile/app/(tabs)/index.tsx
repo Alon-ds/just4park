@@ -41,6 +41,7 @@ export default function HomeScreen() {
     originRef.current = o;
     setOriginState(o);
   }, []);
+  const startOrigin = useRef<{ value: LatLng; at: number } | null>(null); // the app-start fix, handed to voice
   /** Foreground position read; null when denied or failed. */
   const readPosition = useCallback(async (): Promise<LatLng | null> => {
     try {
@@ -73,6 +74,7 @@ export default function HomeScreen() {
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         const o: LatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setOrigin(o);
+        startOrigin.current = { value: o, at: Date.now() };
         mapRef.current?.animateCamera({ center: { latitude: o.lat, longitude: o.lng }, zoom: 15 }, { duration: 500 });
       } catch { /* silent */ }
     })();
@@ -142,6 +144,7 @@ export default function HomeScreen() {
   const voice = useVoiceSearch({
     resolve: voiceApi.resolve,
     refreshOrigin: readPosition,
+    initialOrigin: startOrigin.current,
     setOrigin,
     onSearch: voiceSearch,
     onSort: voiceSort,
