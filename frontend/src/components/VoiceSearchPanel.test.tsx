@@ -274,10 +274,17 @@ describe("VoiceSearchPanel automatic search", () => {
   });
 
   it("understands a driving phrase through the language model", async () => {
-    transcribe.mockResolvedValue(reply("אני נוסע לכיכר דיזנגוף"));
+    transcribe.mockResolvedValue(reply("אני רוצה להגיע לכיכר דיזנגוף"));
     interpret.mockResolvedValue({ intent: "search_parking", confidence: "high", destination_text: "כיכר דיזנגוף", reason: null, follow_up: null });
     const { onConfirm } = await record();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "כיכר דיזנגוף" }), {}, expect.any(Promise)));
+  });
+
+  it("searches a whole driving sentence to a known place without the model", async () => {
+    transcribe.mockResolvedValue(reply("אני נוסע לכיכר דיזנגוף"));
+    const { onConfirm } = await record();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "כיכר דיזנגוף" }), undefined, expect.any(Promise)));
+    expect(interpret).not.toHaveBeenCalled();
   });
 
   it("hands over null when the location is denied", async () => {
@@ -345,7 +352,7 @@ describe("VoiceSearchPanel automatic search", () => {
       });
 
     it("still acts on them when the model found no place in the unfamiliar words", async () => {
-      transcribe.mockResolvedValue(reply("תראה לי עכשיו חניונים פרטיים"));
+      transcribe.mockResolvedValue(reply("תראה לי פשוט חניונים פרטיים"));
       interpret.mockResolvedValue({ ...heard, destination_text: null, filters: ["private"], needs_confirmation: true });
       const onFollowUp = vi.fn(() => ({ message: "ok" }));
       await record(vi.fn(), { followUpEnabled: true, onFollowUp });
