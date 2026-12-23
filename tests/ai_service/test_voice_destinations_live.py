@@ -1,7 +1,7 @@
 """Live quality gate: spoken sentence -> Haiku -> Amazon Location, against a hand-checked gold set.
 
 Paid and opt-in: J4P_LIVE_VOICE=1 pytest tests/ai_service/test_voice_destinations_live.py -s
-Each run makes at most one Haiku and two SearchText calls per gold item. Every result, with the
+Each run makes at most one Haiku and three SearchText calls per gold item. Every result, with the
 candidates Amazon returned, is written to J4P_LIVE_VOICE_RESULTS (default: the system temp
 folder), so failures can be analysed without paying for another run.
 """
@@ -12,7 +12,7 @@ import tempfile
 import time
 from collections import Counter
 from pathlib import Path
-from statistics import median
+from statistics import median, quantiles
 from typing import Any
 
 import pytest
@@ -180,6 +180,7 @@ async def test_live_voice_destinations() -> None:
     print(f"in-area {in_area[0]}/{in_area[1]}, blocked {blocked[0]}/{blocked[1]}, ", end="")
     print(f"out-of-area and gibberish {rejected[0]}/{rejected[1]}, low confidence {len(low)}")
     print(f"resolve median: {median(search_ms)} ms with search, {median(all_ms)} ms overall")
+    print(f"resolve p95: {quantiles(search_ms, n=20, method='inclusive')[-1]:.0f} ms with search")
     print(f"SearchText calls: {searcher.calls}")
 
     assert in_area[0] / in_area[1] >= MIN_IN_AREA_ACCURACY

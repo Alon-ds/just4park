@@ -29,7 +29,7 @@
   {"say": "חניה בהמלך ג'ורג' 53 תל אביב", "expect": "resolved", "lat": 32.07434, "lon": 34.77544, "tolerance_m": 150, "note": "from the captured Amazon fixture"},
   {"say": "חניה באבן גבירול 69 תל אביב", "expect": "resolved", "lat": 32.0818, "lon": 34.781, "tolerance_m": 150, "note": "city hall, by hand"},
   {"say": "חניה בשאול המלך 27 תל אביב", "expect": "resolved", "lat": 32.0772, "lon": 34.787, "tolerance_m": 150, "note": "Tel Aviv Museum of Art, by hand"},
-  {"say": "חניה בגורדון 12 תל אביב", "expect": "resolved", "lat": 32.0831606, "lon": 34.7676192, "tolerance_m": 500, "not_source": "landmark", "note": "must be the address, not the landmark; the point is the landmark on the same street, the exact address is not known"},
+  {"say": "חניה בגורדון 12 תל אביב", "expect": "resolved", "lat": 32.08242, "lon": 34.76967, "tolerance_m": 150, "not_source": "landmark", "note": "must be the address, not the landmark; from the captured Amazon fixture"},
   {"say": "חניה בלוינסקי 40", "expect": "resolved", "lat": 32.0594465, "lon": 34.7731156, "tolerance_m": 500, "not_source": "landmark", "note": "must be the address, not the landmark; the point is the landmark on the same street, the exact address is not known"},
   {"say": "חניה בהברזל 5", "expect": "resolved", "lat": 32.1078053, "lon": 34.838592, "tolerance_m": 500, "not_source": "landmark", "note": "must be the address, not the landmark; the point is the landmark on the same street, the exact address is not known"},
   {"say": "חניה ליד עזריאלי", "expect": "resolved", "lat": 32.0747036, "lon": 34.7919705, "tolerance_m": 150},
