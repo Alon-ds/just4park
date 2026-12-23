@@ -248,7 +248,24 @@ export interface VoiceInterpretation {
   reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
 }
 
+export interface VoiceResolution {
+  status: "resolved" | "ambiguous" | "not_found" | "out_of_area";
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  source: "landmark" | "geocoded" | "snapped" | null;
+  spoken_as: string | null;
+  distance_to_landmark_m: number | null;
+  confidence: "high" | "medium" | "low";
+  candidates: { label: string; latitude: number; longitude: number }[];
+  request_id: string;
+}
+
 export const voiceApi = {
+  resolve: (text: string, signal?: AbortSignal) =>
+    http
+      .post<VoiceResolution>(`${API.assistant}/v1/voice/resolve-destination`, { text }, { timeout: 20_000, signal })
+      .then((r) => r.data),
   interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number; language?: "he" | "en" }, signal?: AbortSignal) =>
     http
       .post<VoiceInterpretation>(

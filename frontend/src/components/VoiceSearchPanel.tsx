@@ -62,6 +62,12 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<FollowUpOutcome | null>(null);
+  const [res, setRes] = useState<
+    | { kind: "resolved"; place: Pick<Place, "name" | "lat" | "lon">; note: string | null }
+    | { kind: "ambiguous"; options: Pick<Place, "name" | "lat" | "lon">[] }
+    | { kind: "out_of_area" }
+    | null
+  >(null);
   const abortRef = useRef<AbortController | null>(null);
   const serialRef = useRef(0);
   const [handsFree, setHandsFree] = useState(false);
@@ -93,6 +99,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
     setError(null);
     setOutcome(null);
     setTranscript(null);
+    setRes(null);
     try {
       const result = await voiceApi.transcribe(audio, "he-IL", controller.signal);
       if (serial !== serialRef.current) return;
@@ -137,6 +144,40 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
         say(out.message, false);
         return;
       }
+      let resolverText: string | null = null;
+      if (!found.ok && found.reason === "unknown_destination" && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
+        resolverText = (prefsRef.current ? heard.replace(/^חניה ליד /, "") : null) || found.destination_text || null;
+      }
+      if (resolverText) {
+        try {
+          const r = await voiceApi.resolve(resolverText, controller.signal);
+          if (serial !== serialRef.current) return;
+          if (r.status === "resolved" && r.label && r.latitude !== null && r.longitude !== null) {
+            const place = { name: r.label, lat: r.latitude, lon: r.longitude };
+            const note = r.source === "snapped" && r.spoken_as ? voiceHe.snapped(r.spoken_as, r.label) : null;
+            pendingRef.current = { place, prefs: prefsRef.current };
+            setRes({ kind: "resolved", place, note });
+            setTranscript(heard);
+            say(note ? `${note}. ${voiceHe.detected(r.label)}` : voiceHe.detected(r.label), true);
+            return;
+          }
+          if (r.status === "ambiguous" && r.candidates.length > 0) {
+            setRes({ kind: "ambiguous", options: r.candidates.map((c) => ({ name: c.label, lat: c.latitude, lon: c.longitude })) });
+            setTranscript(heard);
+            say(voiceHe.pickOne, false);
+            return;
+          }
+          if (r.status === "out_of_area") {
+            setRes({ kind: "out_of_area" });
+            setTranscript(heard);
+            say(voiceHe.outOfArea, false);
+            return;
+          }
+        } catch {
+          if (serial !== serialRef.current) return;
+          // Resolver unavailable or failed: the manual path below still applies.
+        }
+      }
       setTranscript(heard);
       if (found.ok) {
         pendingRef.current = { place: { name: found.destination_label, lat: found.latitude, lon: found.longitude }, prefs: prefsRef.current };
@@ -164,6 +205,7 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
     serialRef.current += 1;
     abortRef.current?.abort();
     setTranscript(null);
+    setRes(null);
     setError(null);
     setOutcome(null);
     setBusy(false);
@@ -205,7 +247,38 @@ export function VoiceSearchPanel({ onConfirmDestination, followUpEnabled = false
             {voiceHe.transcriptLabel}
             <input type="text" dir="auto" value={transcript} onChange={(e) => setTranscript(e.target.value)} />
           </label>
-          {parsed.ok ? (
+          {res ? (
+            <div role="status">
+              {res.kind === "resolved" && (
+                <>
+                  <p>{voiceHe.detected(res.place.name)}</p>
+                  {res.note && <p>{res.note}</p>}
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => { onConfirmDestination(res.place, pendingRef.current?.prefs); close(); }}
+                  >
+                    {voiceHe.confirmSearch}
+                  </button>
+                </>
+              )}
+              {res.kind === "ambiguous" && (
+                <>
+                  <p>{voiceHe.pickOne}</p>
+                  <ul className="voice-candidates">
+                    {res.options.map((o) => (
+                      <li key={`${o.name}-${o.lat}-${o.lon}`}>
+                        <button type="button" className="tool-btn" disabled={disabled} onClick={() => { onConfirmDestination(o, prefsRef.current); close(); }}>
+                          {o.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {res.kind === "out_of_area" && <p>{voiceHe.outOfArea}</p>}
+            </div>
+          ) : parsed.ok ? (
             <div role="status">
               <p>{voiceHe.detected(parsed.destination_label)}</p>
               <button

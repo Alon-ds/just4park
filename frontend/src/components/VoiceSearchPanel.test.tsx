@@ -6,7 +6,8 @@ import { VoiceSearchPanel } from "./VoiceSearchPanel";
 
 const transcribe = vi.hoisted(() => vi.fn());
 const interpret = vi.hoisted(() => vi.fn());
-vi.mock("../api/services", () => ({ voiceApi: { transcribe: (...a: unknown[]) => transcribe(...a), interpret: (...a: unknown[]) => interpret(...a) } }));
+const resolve = vi.hoisted(() => vi.fn());
+vi.mock("../api/services", () => ({ voiceApi: { transcribe: (...a: unknown[]) => transcribe(...a), interpret: (...a: unknown[]) => interpret(...a), resolve: (...a: unknown[]) => resolve(...a) } }));
 vi.mock("./VoiceSearchButton", () => ({
   VoiceSearchButton: ({ onRecordingComplete }: { onRecordingComplete: (b: Blob) => void }) => (
     <button type="button" onClick={() => onRecordingComplete(new Blob(["a"]))}>mic</button>
@@ -22,7 +23,7 @@ vi.mock("../lib/voiceSpeech", () => ({
 const reply = (transcript: string) => ({ request_id: "r", transcript, language: "he-IL" });
 
 describe("VoiceSearchPanel", () => {
-  beforeEach(() => { transcribe.mockReset(); interpret.mockReset(); interpret.mockRejectedValue(new Error("off")); });
+  beforeEach(() => { transcribe.mockReset(); interpret.mockReset(); interpret.mockRejectedValue(new Error("off")); resolve.mockReset(); resolve.mockRejectedValue(new Error("503")); });
 
   it("confirms a detected destination exactly once with validated coordinates", async () => {
     transcribe.mockResolvedValue(reply("חניה ליד שרונה"));
@@ -135,5 +136,66 @@ describe("VoiceSearchPanel", () => {
     await userEvent.setup().click(screen.getByText("mic"));
     await screen.findByDisplayValue("חניה ליד הירח");
     expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
+  });
+
+  const base = { request_id: "r", distance_to_landmark_m: null, confidence: "high", candidates: [], spoken_as: null, source: null, label: null, latitude: null, longitude: null };
+
+  it("falls back to resolver when local match fails", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    resolve.mockResolvedValue({ ...base, status: "resolved", source: "snapped", label: "כיכר דיזנגוף", latitude: 32.0777, longitude: 34.7745, spoken_as: "רחוב בוגרשוב" });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(voiceHe.detected("כיכר דיזנגוף"))).toBeInTheDocument();
+    expect(screen.getByText(voiceHe.snapped("רחוב בוגרשוב", "כיכר דיזנגוף"))).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: voiceHe.confirmSearch }));
+    expect(onConfirm).toHaveBeenCalledWith({ name: "כיכר דיזנגוף", lat: 32.0777, lon: 34.7745 }, undefined);
+  });
+
+  it("ambiguous resolution shows candidate buttons", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    resolve.mockResolvedValue({ ...base, status: "ambiguous", candidates: [{ label: "בוגרשוב, תל אביב", latitude: 32.07, longitude: 34.77 }, { label: "בוגרשוב, חיפה", latitude: 32.8, longitude: 34.99 }] });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(voiceHe.pickOne)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "בוגרשוב, תל אביב" }));
+    expect(onConfirm).toHaveBeenCalledWith({ name: "בוגרשוב, תל אביב", lat: 32.07, lon: 34.77 }, undefined);
+  });
+
+  it("out of area shows message and no search", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    resolve.mockResolvedValue({ ...base, status: "out_of_area" });
+    const onConfirm = vi.fn();
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={onConfirm} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(voiceHe.outOfArea)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("resolver unavailable keeps the manual flow", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(new RegExp(voiceHe.notUnderstood))).toBeInTheDocument();
+    expect(resolve).toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("does not call the resolver for blocked words or when the local match succeeds", async () => {
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    transcribe.mockResolvedValueOnce(reply("חניה ליד שרונה"));
+    await user.click(screen.getByText("mic"));
+    await screen.findByRole("button", { name: voiceHe.confirmSearch });
+    transcribe.mockResolvedValueOnce(reply("בטל חניה ליד שרונה"));
+    await user.click(screen.getByText("mic"));
+    await screen.findByText(voiceHe.unsupportedCommand);
+    expect(resolve).not.toHaveBeenCalled();
   });
 });
