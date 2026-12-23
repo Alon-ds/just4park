@@ -3,7 +3,7 @@ import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
 import { voice, type VoiceResolution } from "@/api/client";
 import { he } from "@/i18n/he";
-import { announceResolution } from "./announce.ts";
+import { announceResolution, decideAfterResolve } from "./announce.ts";
 import { parseSpokenAnswer } from "./answer.ts";
 import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan.ts";
 import { createEndpointDetector } from "./vad.ts";
@@ -152,19 +152,24 @@ export function useVoiceSearch(options: Options) {
   );
 
   const runSearch = useCallback(
-    async (s: PendingSearch, confirmed = false) => {
+    async (s: PendingSearch) => {
+      const id = session.current; // stop or dismiss bumps it; a search that outlives it must go quiet
+      const stale = () => session.current !== id;
       setStatus("processing");
-      let resolved = s.resolved;
+      let resolved = s.resolved; // present only when the user already said yes to this resolved place
       if (!resolved) {
         setMessage(he.voice.searching(s.destinationText));
         let res: VoiceResolution;
         try {
           res = await opts.current.resolve(s.destinationText);
         } catch (e: any) {
+          if (stale()) return;
           return say(withDetail(he.voice.unavailable, e));
         }
-        const { message: text, needsConfirmation } = announceResolution(res);
-        if (res.status === "out_of_area" || res.status === "not_found") return say(text);
+        if (stale()) return;
+        const { message: text } = announceResolution(res);
+        const decision = decideAfterResolve(res, false);
+        if (decision === "stop") return say(text);
         if (res.status === "ambiguous") {
           // Only the first candidate is asked about; "no" starts over.
           const c = res.candidates[0];
@@ -174,17 +179,20 @@ export function useVoiceSearch(options: Options) {
           if (res.latitude == null || res.longitude == null || !res.label) return say(he.voice.notFound);
           resolved = { label: res.label, lat: res.latitude, lng: res.longitude };
         }
-        if (needsConfirmation && !confirmed) {
+        if (decision === "ask") {
           setPending({ ...s, resolved });
           setStatus("confirm");
           setMessage(text);
           return speakAsync(text);
         }
-        if (res.source === "snapped") await say(text); // the user hears that we searched near a known place
-        else setMessage(text);
+        if (res.source === "snapped") {
+          await say(text); // the user hears that we searched near a known place
+          if (stale()) return;
+        } else setMessage(text);
       }
       setStatus("processing");
       const r = await opts.current.onSearch({ ...s, resolved });
+      if (stale()) return;
       if (!r.ok) {
         return say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);
       }
@@ -195,6 +203,7 @@ export function useVoiceSearch(options: Options) {
           ? `${base}. ${he.voice.foundBudget(r.withinBudget, r.count, s.maxPricePerHour)}`
           : base,
       );
+      if (stale()) return;
       await readLot(0);
     },
     [readLot, say],
@@ -245,7 +254,7 @@ export function useVoiceSearch(options: Options) {
           const answer = parseSpokenAnswer(transcript);
           if (answer === "yes") {
             setPending(null);
-            await runSearch(pendingSearch, true);
+            await runSearch(pendingSearch);
             return true;
           }
           if (answer === "no") {
@@ -352,11 +361,12 @@ export function useVoiceSearch(options: Options) {
   const confirm = useCallback(() => {
     const p = pendingRef.current;
     setPending(null);
-    if (p) void runSearch(p, true).finally(() => setStatus("idle"));
+    if (p) void runSearch(p).finally(() => setStatus("idle"));
   }, [runSearch]);
 
   const dismiss = useCallback(() => {
     if (handsFree) return stopAll();
+    session.current += 1; // cancels a manual-mode search that is still resolving or running
     Speech.stop();
     setPending(null);
     setMessage(null);

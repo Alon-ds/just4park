@@ -43,3 +43,24 @@ test("out_of_area", () => {
 test("not_found", () => {
   assert.deepEqual(announceResolution(r({ status: "not_found" })), { message: he.voice.notFound, needsConfirmation: false });
 });
+
+import { decideAfterResolve } from "./announce.ts";
+
+test("decideAfterResolve: out_of_area and not_found stop", () => {
+  for (const status of ["out_of_area", "not_found"] as const)
+    for (const flag of [false, true]) assert.equal(decideAfterResolve(r({ status }), flag), "stop");
+});
+
+test("decideAfterResolve: ambiguous always asks", () => {
+  for (const flag of [false, true]) assert.equal(decideAfterResolve(r({ status: "ambiguous" }), flag), "ask");
+});
+
+test("decideAfterResolve: resolved high and medium search", () => {
+  for (const confidence of ["high", "medium"] as const)
+    for (const flag of [false, true]) assert.equal(decideAfterResolve(r({ confidence }), flag), "search");
+});
+
+test("decideAfterResolve: resolved low asks unless the resolved place was already confirmed", () => {
+  assert.equal(decideAfterResolve(r({ confidence: "low" }), false), "ask");
+  assert.equal(decideAfterResolve(r({ confidence: "low" }), true), "search");
+});

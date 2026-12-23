@@ -18,3 +18,11 @@ export function announceResolution(r: VoiceResolution): { message: string; needs
     }
   }
 }
+
+/** What to do with a server result. Only a "yes" to the resolved place itself may skip the question for low confidence. */
+export function decideAfterResolve(r: VoiceResolution, alreadyConfirmedResolved: boolean): "stop" | "ask" | "search" {
+  if (r.status === "out_of_area" || r.status === "not_found") return "stop";
+  if (r.status === "ambiguous") return "ask";
+  if (alreadyConfirmedResolved) return "search";
+  return r.confidence === "low" ? "ask" : "search";
+}
