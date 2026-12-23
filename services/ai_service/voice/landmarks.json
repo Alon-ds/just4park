@@ -1,0 +1,222 @@
+[
+  {
+    "id": "dizengoff",
+    "name": "כיכר דיזנגוף",
+    "lat": 32.0777,
+    "lon": 34.7745,
+    "aliases": [
+      "Dizengoff Square"
+    ]
+  },
+  {
+    "id": "rabin",
+    "name": "כיכר רבין",
+    "lat": 32.0807,
+    "lon": 34.7806,
+    "aliases": [
+      "Rabin Square"
+    ]
+  },
+  {
+    "id": "habima",
+    "name": "תיאטרון הבימה",
+    "lat": 32.0728,
+    "lon": 34.7794,
+    "aliases": [
+      "Habima",
+      "Habima Theater"
+    ]
+  },
+  {
+    "id": "carmel",
+    "name": "שוק הכרמל",
+    "lat": 32.0687,
+    "lon": 34.7683,
+    "aliases": [
+      "Carmel Market"
+    ]
+  },
+  {
+    "id": "sarona",
+    "name": "שרונה",
+    "lat": 32.0719,
+    "lon": 34.7872,
+    "aliases": [
+      "Sarona"
+    ]
+  },
+  {
+    "id": "jaffa",
+    "name": "נמל יפו",
+    "lat": 32.0524,
+    "lon": 34.7506,
+    "aliases": [
+      "Jaffa Port"
+    ]
+  },
+  {
+    "id": "hatachana",
+    "name": "התחנה",
+    "lat": 32.0553,
+    "lon": 34.7594,
+    "aliases": [
+      "Hatachana",
+      "The Station"
+    ]
+  },
+  {
+    "id": "tel-aviv-port",
+    "name": "נמל תל אביב",
+    "lat": 32.0964,
+    "lon": 34.7736,
+    "aliases": [
+      "נמל תא",
+      "Tel Aviv Port",
+      "Namal Tel Aviv"
+    ]
+  },
+  {
+    "id": "medinat-hakikar",
+    "name": "כיכר המדינה",
+    "lat": 32.0868637,
+    "lon": 34.7898471,
+    "aliases": [
+      "כיכר מדינה",
+      "Kikar Hamedina"
+    ]
+  },
+  {
+    "id": "ichilov",
+    "name": "בית חולים איכילוב",
+    "lat": 32.080381,
+    "lon": 34.790155,
+    "aliases": [
+      "איכילוב",
+      "Ichilov",
+      "Ichilov Hospital"
+    ]
+  },
+  {
+    "id": "azrieli",
+    "name": "מרכז עזריאלי",
+    "lat": 32.0747036,
+    "lon": 34.7919705,
+    "aliases": [
+      "עזריאלי",
+      "Azrieli",
+      "Azrieli Center"
+    ]
+  },
+  {
+    "id": "gordon-beach",
+    "name": "חוף גורדון",
+    "lat": 32.0831606,
+    "lon": 34.7676192,
+    "aliases": [
+      "גורדון",
+      "Gordon Beach"
+    ]
+  },
+  {
+    "id": "rothschild-1",
+    "name": "שדרות רוטשילד 1",
+    "lat": 32.0631234,
+    "lon": 34.7689027,
+    "aliases": [
+      "רוטשילד 1",
+      "Rothschild 1"
+    ]
+  },
+  {
+    "id": "levinsky-market",
+    "name": "שוק לוינסקי",
+    "lat": 32.0594465,
+    "lon": 34.7731156,
+    "aliases": [
+      "לוינסקי",
+      "Levinsky Market"
+    ]
+  },
+  {
+    "id": "blumfield",
+    "name": "אצטדיון בלומפילד",
+    "lat": 32.0500976,
+    "lon": 34.7636999,
+    "aliases": [
+      "בלומפילד",
+      "Bloomfield Stadium"
+    ]
+  },
+  {
+    "id": "menora-mivtachim",
+    "name": "היכל מנורה מבטחים",
+    "lat": 32.0611271,
+    "lon": 34.7913062,
+    "aliases": [
+      "מנורה",
+      "Menora Mivtachim Arena"
+    ]
+  },
+  {
+    "id": "ramat-aviv-mall",
+    "name": "קניון רמת אביב",
+    "lat": 32.1121687,
+    "lon": 34.795753,
+    "aliases": [
+      "רמת אביב",
+      "Ramat Aviv Mall"
+    ]
+  },
+  {
+    "id": "tel-aviv-university",
+    "name": "אוניברסיטת תל אביב",
+    "lat": 32.1123577,
+    "lon": 34.8050129,
+    "aliases": [
+      "אוניברסיטה",
+      "Tel Aviv University"
+    ]
+  },
+  {
+    "id": "expo-tel-aviv",
+    "name": "אקספו תל אביב",
+    "lat": 32.1054141,
+    "lon": 34.8084224,
+    "aliases": [
+      "מרכז הירידים",
+      "Expo Tel Aviv"
+    ]
+  },
+  {
+    "id": "barzel-20",
+    "name": "הברזל 20, רמת החייל",
+    "lat": 32.1078053,
+    "lon": 34.838592,
+    "aliases": [
+      "הברזל",
+      "רמת החייל",
+      "Barzel 20",
+      "Ramat Hahayal"
+    ]
+  },
+  {
+    "id": "shuster-center",
+    "name": "מרכז מסחרי שוסטר",
+    "lat": 32.125016,
+    "lon": 34.801487,
+    "aliases": [
+      "שוסטר",
+      "Shuster Center"
+    ]
+  },
+  {
+    "id": "menachem-begin-park",
+    "name": "פארק מנחם בגין",
+    "lat": 32.039254,
+    "lon": 34.8028537,
+    "aliases": [
+      "פארק דרום",
+      "Menachem Begin Park"
+    ]
+  }
+]

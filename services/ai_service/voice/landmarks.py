@@ -1,0 +1,115 @@
+"""Known Tel Aviv landmarks with fuzzy Hebrew/English matching.
+
+Port of the matching rules in frontend/src/lib/voiceCommand.ts.
+"""
+
+import json
+import math
+import re
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass(frozen=True)
+class Landmark:
+    id: str
+    name: str
+    lat: float
+    lon: float
+    aliases: tuple[str, ...]
+
+
+def _load() -> tuple[Landmark, ...]:
+    raw = json.loads((Path(__file__).with_name("landmarks.json")).read_text("utf-8"))
+    return tuple(Landmark(e["id"], e["name"], e["lat"], e["lon"], tuple(e["aliases"])) for e in raw)
+
+
+LANDMARKS: tuple[Landmark, ...] = _load()
+
+_NIQQUD = re.compile("[\u0591-\u05c7]")
+_QUOTES = re.compile("[\u05f3\u05f4'\u2019\"\u201c\u201d]")
+_PUNCT = re.compile(r"[^\w\s]|_")
+_HEBREW = re.compile("[\u05d0-\u05ea]")
+
+
+def normalize_text(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = _NIQQUD.sub("", text)
+    text = _QUOTES.sub("", text)
+    text = _PUNCT.sub(" ", text).lower()
+    return " ".join(text.split())
+
+
+def skeleton(token: str) -> str:
+    """Drop the vowel letters י and ו from Hebrew tokens so spelling variants meet."""
+    if not _HEBREW.search(token):
+        return token
+    stripped = token.replace("י", "").replace("ו", "")
+    return stripped or token
+
+
+def _tokens(text: str) -> tuple[str, ...]:
+    return tuple(skeleton(t) for t in text.split())
+
+
+_LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
+    (lm, _tokens(normalize_text(label))) for lm in LANDMARKS for label in (lm.name, *lm.aliases)
+)
+
+
+def _contains(hay: tuple[str, ...], needle: tuple[str, ...]) -> bool:
+    n = len(needle)
+    return n > 0 and any(hay[i : i + n] == needle for i in range(len(hay) - n + 1))
+
+
+def _unique(items: list[tuple[Landmark, tuple[str, ...]]]) -> list[Landmark]:
+    return list({lm.id: lm for lm, _ in items}.values())
+
+
+def _match_one(dest: str) -> Landmark | None:
+    tokens = _tokens(dest)
+    if not tokens:
+        return None
+    exact = _unique([x for x in _LABELS if x[1] == tokens])
+    if exact:
+        return exact[0] if len(exact) == 1 else None
+    contained = [x for x in _LABELS if _contains(tokens, x[1])]
+    if contained:
+        longest = max(len(t) for _, t in contained)
+        found = _unique([x for x in contained if len(x[1]) == longest])
+        return found[0] if len(found) == 1 else None
+    if len(dest) >= 3:
+        partial = _unique([x for x in _LABELS if _contains(x[1], tokens)])
+        if len(partial) == 1:
+            return partial[0]
+    return None
+
+
+def match_landmark(text: str) -> Landmark | None:
+    """The single landmark the text names, or None when absent or ambiguous."""
+    dest = normalize_text(text)
+    direct = _match_one(dest)
+    if direct is not None:
+        return direct
+    parts = dest.split(" ")
+    if parts[0] and parts[0][0] in "בלמ" and len(parts[0]) > 3:
+        return _match_one(" ".join([parts[0][1:], *parts[1:]]))
+    return None
+
+
+def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp, dl = p2 - p1, math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def nearest_landmark(lat: float, lon: float, max_m: float) -> tuple[Landmark, float] | None:
+    best: tuple[Landmark, float] | None = None
+    for lm in LANDMARKS:
+        d = haversine_m(lat, lon, lm.lat, lm.lon)
+        if d <= max_m and (best is None or d < best[1]):
+            best = (lm, d)
+    return best
