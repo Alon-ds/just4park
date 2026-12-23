@@ -66,7 +66,7 @@
   - `def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float`
 
 - [ ] **Step 1: Verify Amazon Location access with the project's credentials** (not the MCP session): run `aws geo-places search-text --query-text "כיכר דיזנגוף" --language he --filter '{"IncludeCountries":["ISR"]}' --bias-position 34.7745 32.0777 --region us-east-1 --profile default`. Expected: JSON with `ResultItems`. If `AccessDeniedException`, stop and report the missing permission `geo-places:SearchText` to the owner.
-- [ ] **Step 2: Create `landmarks.json`** from the 25 entries of `PLACES` in `frontend/src/lib/places.ts` (same ids, names, coordinates, aliases).
+- [ ] **Step 2: Create `landmarks.json`** from all 22 entries of `PLACES` in `frontend/src/lib/places.ts` (same ids, names, coordinates, aliases).
 - [ ] **Step 3: Write failing tests** in `test_voice_landmarks.py`:
   - `test_match_exact_name`: `match_landmark("כיכר דיזנגוף").id == "dizengoff"`
   - `test_match_defective_and_plene_spelling`: `match_landmark("כיכר דיזינגוף").id == "dizengoff"`; `match_landmark("דיזנגוף").id == "dizengoff"`
