@@ -112,6 +112,11 @@ export const he = {
     found: (n: number, p: string) => `מצאתי ${n} חניות ליד ${p}`,
     foundBudget: (within: number, n: number, max: number) => `${within} מתוך ${n} עד ${max} שקלים לשעה`,
     none: "לא מצאתי חניות באזור הזה",
+    navigating: "פותח ניווט",
+    handsFree: "מצב ללא יד",
+    handsFreeOn: "אני מקשיב. אמור לאן לחפש חניה",
+    handsFreeOff: "מפסיק להקשיב. לחץ על המיקרופון כדי להמשיך",
+    askAgain: "בסדר. לאן לחפש חניה?",
   },
 
   common: {

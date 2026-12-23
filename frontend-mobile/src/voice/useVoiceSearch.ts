@@ -3,144 +3,321 @@ import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
 import { voice } from "@/api/client";
 import { he } from "@/i18n/he";
+import { parseSpokenAnswer } from "./answer";
 import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan";
+import { createEndpointDetector } from "./vad";
 
-export type VoiceStatus = "idle" | "recording" | "processing" | "confirm";
+export type VoiceStatus = "idle" | "recording" | "processing" | "speaking" | "confirm";
 
 export type SearchOutcome =
   | { ok: true; count: number; label: string; withinBudget: number | null }
   | { ok: false; reason: "place_not_found" | "failed" };
 
+/** What the hook needs to know about a result in order to read it aloud. */
+export type LotBrief = { name: string; total?: number | null; walkMinutes?: number | null };
+
 type Options = {
-  hasResults: boolean;
-  resultCount: number;
   /** Resolve the place, run the search and report what came back. */
   onSearch: (s: VoiceSearch) => Promise<SearchOutcome>;
   onSort: (by: "price" | "distance") => void;
+  /** Always the live, currently displayed results (read through a ref, never a stale render). */
+  getLots: () => LotBrief[];
+  onSelectLot: (index: number) => void;
+  onNavigate: (index: number) => void;
 };
 
 const MAX_RECORDING_MS = 15_000; // server caps uploads at 2 MB; ~15 s of AAC is well under it
+const MAX_IDLE_ROUNDS = 2; // hands-free stops itself after this many rounds of silence
+const METERING_INTERVAL_MS = 100;
 
-export function useVoiceSearch({ hasResults, resultCount, onSearch, onSort }: Options) {
+const RECORDING_OPTIONS = { ...Audio.RecordingOptionsPresets.HIGH_QUALITY, isMeteringEnabled: true };
+
+function speakAsync(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    Speech.stop();
+    Speech.speak(text, {
+      language: "he-IL",
+      onDone: () => resolve(),
+      onStopped: () => resolve(),
+      onError: () => resolve(),
+    });
+  });
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function describeLot(lot: LotBrief, rank: number): string {
+  const parts = [`${rank}. ${lot.name}`];
+  if (typeof lot.total === "number") parts.push(`${Math.round(lot.total)} שקלים`);
+  if (typeof lot.walkMinutes === "number") parts.push(`${Math.round(lot.walkMinutes)} דקות הליכה`);
+  return parts.join(", ");
+}
+
+export function useVoiceSearch(options: Options) {
+  const opts = useRef(options);
+  opts.current = options;
+
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState<VoiceSearch | null>(null);
-  const recording = useRef<Audio.Recording | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [handsFree, setHandsFree] = useState(false);
+  const [pending, setPendingState] = useState<VoiceSearch | null>(null);
 
-  const say = useCallback((text: string) => {
+  const pendingRef = useRef<VoiceSearch | null>(null);
+  const recording = useRef<Audio.Recording | null>(null);
+  const finishRecording = useRef<(() => void) | null>(null); // resolves the current listen early (manual stop)
+  const session = useRef(0); // bumping it cancels any hands-free loop in flight
+  const lotIndex = useRef(0);
+  const busy = useRef(false);
+
+  const setPending = (v: VoiceSearch | null) => {
+    pendingRef.current = v;
+    setPendingState(v);
+  };
+
+  const say = useCallback(async (text: string) => {
     setMessage(text);
-    Speech.stop();
-    Speech.speak(text, { language: "he-IL" });
+    setStatus("speaking");
+    await speakAsync(text);
   }, []);
+
+  /** Records one utterance. Resolves with the file, or null when nothing was said or it was cancelled. */
+  const listen = useCallback(async (auto: boolean, id: number): Promise<string | null> => {
+    const perm = await Audio.requestPermissionsAsync();
+    if (!perm.granted) throw Object.assign(new Error("permission"), { code: "permission" });
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+
+    const detector = createEndpointDetector({ maxMs: MAX_RECORDING_MS });
+    let outcome = "end" as "end" | "no_speech" | "manual";
+    let done!: () => void;
+    const ended = new Promise<void>((r) => (done = r));
+    finishRecording.current = () => {
+      outcome = "manual";
+      done();
+    };
+
+    const { recording: rec } = await Audio.Recording.createAsync(
+      RECORDING_OPTIONS,
+      (st) => {
+        if (!st.isRecording) return;
+        const verdict = detector.push(st.metering ?? -160, st.durationMillis);
+        if (verdict === "continue") return;
+        // Manual mode is "tap to stop"; only hands-free ends on silence.
+        if (auto || verdict === "no_speech") {
+          outcome = verdict === "no_speech" ? "no_speech" : "end";
+          done();
+        }
+      },
+      METERING_INTERVAL_MS,
+    );
+    recording.current = rec;
+    setStatus("recording");
+    setMessage(he.voice.listening);
+    await ended;
+
+    finishRecording.current = null;
+    recording.current = null;
+    await rec.stopAndUnloadAsync().catch(() => {});
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false }); // let speech use the speaker
+    if (session.current !== id && auto) return null;
+    return outcome === "no_speech" ? null : rec.getURI();
+  }, []);
+
+  const readLot = useCallback(
+    async (index: number) => {
+      const lots = opts.current.getLots();
+      if (lots.length === 0) return say(he.voice.none);
+      const i = Math.min(Math.max(index, 0), lots.length - 1);
+      lotIndex.current = i;
+      opts.current.onSelectLot(i);
+      const edge = i !== index ? (index < 0 ? " זו הראשונה" : " זו האחרונה") : "";
+      await say(describeLot(lots[i], i + 1) + edge);
+    },
+    [say],
+  );
 
   const runSearch = useCallback(
     async (s: VoiceSearch) => {
       setStatus("processing");
       setMessage(he.voice.searching(s.destinationText));
-      const r = await onSearch(s);
-      setStatus("idle");
+      const r = await opts.current.onSearch(s);
       if (!r.ok) {
-        say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);
-        return;
+        return say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);
       }
       if (r.count === 0) return say(he.voice.none);
       const base = he.voice.found(r.count, r.label);
-      say(
+      await say(
         r.withinBudget !== null && s.maxPricePerHour !== null
           ? `${base}. ${he.voice.foundBudget(r.withinBudget, r.count, s.maxPricePerHour)}`
           : base,
       );
+      await readLot(0);
     },
-    [onSearch, say],
+    [readLot, say],
   );
 
   const execute = useCallback(
     async (plan: VoicePlan) => {
-      if (plan.kind === "message") {
-        setStatus("idle");
-        return say(plan.message);
+      switch (plan.kind) {
+        case "message":
+          return say(plan.message);
+        case "sort":
+          opts.current.onSort(plan.by);
+          await say(plan.by === "price" ? "ממיין לפי מחיר" : "ממיין לפי מרחק");
+          return readLot(0);
+        case "read":
+          return readLot(
+            plan.action === "first" ? 0
+              : plan.action === "next" ? lotIndex.current + 1
+              : plan.action === "previous" ? lotIndex.current - 1
+              : lotIndex.current,
+          );
+        case "navigate":
+          if (opts.current.getLots().length === 0) return say(he.voice.none);
+          opts.current.onNavigate(lotIndex.current);
+          return say(he.voice.navigating);
+        case "search":
+          if (plan.needsConfirmation) {
+            setPending(plan.search);
+            setStatus("confirm");
+            setMessage(he.voice.confirmAsk(plan.search.destinationText));
+            return speakAsync(he.voice.confirmAsk(plan.search.destinationText));
+          }
+          return runSearch(plan.search);
       }
-      if (plan.kind === "sort") {
-        setStatus("idle");
-        onSort(plan.by);
-        return say(plan.by === "price" ? "ממיין לפי מחיר" : "ממיין לפי מרחק");
-      }
-      if (plan.needsConfirmation) {
-        setPending(plan.search);
-        setStatus("confirm");
-        return say(he.voice.confirmAsk(plan.search.destinationText));
-      }
-      await runSearch(plan.search);
     },
-    [onSort, runSearch, say],
+    [readLot, runSearch, say],
   );
 
-  const finish = useCallback(async () => {
-    const rec = recording.current;
-    recording.current = null;
-    if (timer.current) clearTimeout(timer.current);
-    if (!rec) return;
-    setStatus("processing");
-    setMessage(he.voice.thinking);
-    try {
-      await rec.stopAndUnloadAsync();
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: false }); // let speech use the speaker
-      const uri = rec.getURI();
-      if (!uri) throw new Error("no audio");
-      const { transcript } = await voice.transcribe(uri);
-      const interpretation = await voice.interpret(transcript, { hasResults, resultCount });
-      await execute(planFromInterpretation(interpretation));
-    } catch (e: any) {
-      setStatus("idle");
-      // 422 = no speech detected; anything else (503, network) = service unavailable.
-      say(e?.status === 422 ? he.voice.notHeard : he.voice.unavailable);
-    }
-  }, [execute, hasResults, resultCount, say]);
+  /** One utterance in, one action out. Returns false when voice should stop (service down, no permission). */
+  const handleUtterance = useCallback(
+    async (uri: string): Promise<boolean> => {
+      setStatus("processing");
+      setMessage(he.voice.thinking);
+      try {
+        const { transcript } = await voice.transcribe(uri);
+        const pendingSearch = pendingRef.current;
+        if (pendingSearch) {
+          const answer = parseSpokenAnswer(transcript);
+          if (answer === "yes") {
+            setPending(null);
+            await runSearch(pendingSearch);
+            return true;
+          }
+          if (answer === "no") {
+            setPending(null);
+            await say(he.voice.askAgain);
+            return true;
+          }
+          setPending(null); // anything else is a new request
+        }
+        const lots = opts.current.getLots();
+        const interpretation = await voice.interpret(transcript, { hasResults: lots.length > 0, resultCount: lots.length });
+        await execute(planFromInterpretation(interpretation));
+        return true;
+      } catch (e: any) {
+        if (e?.status === 422) {
+          await say(he.voice.notHeard);
+          return true;
+        }
+        await say(he.voice.unavailable);
+        return false;
+      }
+    },
+    [execute, runSearch, say],
+  );
 
-  const start = useCallback(async () => {
+  const stopAll = useCallback(() => {
+    session.current += 1;
     Speech.stop();
+    finishRecording.current?.();
+    void recording.current?.stopAndUnloadAsync().catch(() => {});
+    busy.current = false;
+    setHandsFree(false);
     setPending(null);
-    const perm = await Audio.requestPermissionsAsync();
-    if (!perm.granted) return say(he.voice.permissionDenied);
+    setStatus("idle");
+  }, []);
+
+  const runHandsFree = useCallback(async () => {
+    const id = ++session.current;
+    setHandsFree(true);
+    let idle = 0;
     try {
-      await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
-      const { recording: rec } = await Audio.Recording.createAsync(Audio.RecordingOptionsPresets.HIGH_QUALITY);
-      recording.current = rec;
-      setStatus("recording");
-      setMessage(he.voice.listening);
-      timer.current = setTimeout(() => void finish(), MAX_RECORDING_MS);
-    } catch {
-      setStatus("idle");
-      say(he.voice.unavailable);
+      await say(he.voice.handsFreeOn);
+      while (session.current === id) {
+        await sleep(250); // let the tail of our own speech die out before opening the mic
+        const uri = await listen(true, id);
+        if (session.current !== id) break;
+        if (!uri) {
+          idle += 1;
+          if (idle >= MAX_IDLE_ROUNDS) {
+            await say(he.voice.handsFreeOff);
+            break;
+          }
+          await say(pendingRef.current ? he.voice.confirmAsk(pendingRef.current.destinationText) : he.voice.askAgain);
+          continue;
+        }
+        idle = 0;
+        if (!(await handleUtterance(uri))) break;
+      }
+    } catch (e: any) {
+      setMessage(e?.code === "permission" ? he.voice.permissionDenied : he.voice.unavailable);
+    } finally {
+      if (session.current === id) {
+        setHandsFree(false);
+        setPending(null);
+        setStatus("idle");
+      }
     }
-  }, [finish, say]);
+  }, [handleUtterance, listen, say]);
+
+  /** Manual mode: tap to start, tap again to stop and send. */
+  const runManual = useCallback(async () => {
+    const id = ++session.current;
+    try {
+      const uri = await listen(false, id);
+      if (uri) await handleUtterance(uri);
+      else await say(he.voice.notHeard);
+    } catch (e: any) {
+      await say(e?.code === "permission" ? he.voice.permissionDenied : he.voice.unavailable);
+    } finally {
+      busy.current = false;
+      setStatus((s) => (s === "confirm" ? s : "idle"));
+    }
+  }, [handleUtterance, listen, say]);
 
   const toggle = useCallback(() => {
-    if (status === "recording") void finish();
-    else if (status === "idle" || status === "confirm") void start();
-  }, [finish, start, status]);
+    if (handsFree) return stopAll();
+    if (status === "recording") return finishRecording.current?.();
+    if (busy.current) return;
+    busy.current = true;
+    Speech.stop();
+    void runManual();
+  }, [handsFree, runManual, status, stopAll]);
+
+  const toggleHandsFree = useCallback(() => {
+    if (handsFree) return stopAll();
+    if (busy.current) return;
+    busy.current = true;
+    void runHandsFree().finally(() => {
+      busy.current = false;
+    });
+  }, [handsFree, runHandsFree, stopAll]);
 
   const confirm = useCallback(() => {
-    if (pending) void runSearch(pending);
+    const p = pendingRef.current;
     setPending(null);
-  }, [pending, runSearch]);
+    if (p) void runSearch(p).finally(() => setStatus("idle"));
+  }, [runSearch]);
 
   const dismiss = useCallback(() => {
+    if (handsFree) return stopAll();
     Speech.stop();
     setPending(null);
     setMessage(null);
     setStatus("idle");
-  }, []);
+  }, [handsFree, stopAll]);
 
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-      Speech.stop();
-      void recording.current?.stopAndUnloadAsync().catch(() => {});
-    },
-    [],
-  );
+  useEffect(() => () => stopAll(), [stopAll]);
 
-  return { status, message, pending, toggle, confirm, dismiss };
+  return { status, message, pending, handsFree, toggle, toggleHandsFree, confirm, dismiss };
 }

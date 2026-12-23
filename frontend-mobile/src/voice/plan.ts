@@ -17,6 +17,8 @@ export type VoiceSearch = {
 export type VoicePlan =
   | { kind: "search"; search: VoiceSearch; needsConfirmation: boolean }
   | { kind: "sort"; by: "price" | "distance" }
+  | { kind: "read"; action: "first" | "next" | "previous" | "repeat" }
+  | { kind: "navigate" }
   | { kind: "message"; message: string };
 
 export const DEFAULT_DURATION_MINUTES = 120;
@@ -28,6 +30,14 @@ export function planFromInterpretation(i: VoiceInterpretation): VoicePlan {
 
   if (i.intent === "refine_search" && i.follow_up === "cheaper") return { kind: "sort", by: "price" };
   if (i.intent === "refine_search" && i.follow_up === "closer") return { kind: "sort", by: "distance" };
+
+  if (i.intent === "navigate") return { kind: "navigate" };
+  const refersToResults = !i.destination_text?.trim(); // a spoken place always means a new search
+  if (refersToResults && i.follow_up === "next") return { kind: "read", action: "next" };
+  if (refersToResults && i.follow_up === "previous") return { kind: "read", action: "previous" };
+  if (refersToResults && i.follow_up === "repeat") return { kind: "read", action: "repeat" };
+  if (refersToResults && i.follow_up === "select_first") return { kind: "read", action: "first" };
+  if (refersToResults && (i.intent === "read_results" || i.intent === "select_result")) return { kind: "read", action: "first" };
 
   if (i.intent === "search_parking" || i.intent === "refine_search") {
     const dest = i.destination_text?.trim();

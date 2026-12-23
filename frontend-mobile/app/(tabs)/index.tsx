@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions,
+  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions, Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
@@ -38,6 +38,7 @@ export default function HomeScreen() {
   const [destination, setDestination] = useState<LatLng | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string>("");
   const [results, setResults] = useState<Lot[]>([]);
+  const resultsRef = useRef<Lot[]>([]); // always the displayed order, readable from async voice code
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sort, setSort] = useState<SortKey>("recommended");
@@ -78,10 +79,12 @@ export default function HomeScreen() {
       });
       const shown = sortLots(opts.privateOnly ? results.filter((l) => l.isPrivate) : results, opts.sortKey ?? sort);
       if (opts.sortKey) setSort(opts.sortKey);
+      resultsRef.current = shown;
       setResults(shown);
       sheetRef.current?.snapToIndex(1);
       return shown;
     } catch (err) {
+      resultsRef.current = [];
       setResults([]);
       throw err;
     } finally {
@@ -91,7 +94,8 @@ export default function HomeScreen() {
 
   const onSortChange = (k: SortKey) => {
     setSort(k);
-    setResults((prev) => sortLots(prev, k));
+    resultsRef.current = sortLots(resultsRef.current, k);
+    setResults(resultsRef.current);
   };
 
   // Voice: speak a destination, resolve it and run the same search as typing it.
@@ -122,10 +126,22 @@ export default function HomeScreen() {
 
   const voiceSort = useCallback((by: "price" | "distance") => onSortChange(by), []);
   const voice = useVoiceSearch({
-    hasResults: results.length > 0,
-    resultCount: results.length,
     onSearch: voiceSearch,
     onSort: voiceSort,
+    getLots: () =>
+      resultsRef.current.map((l) => ({ name: l.name, total: l.price?.total, walkMinutes: l.walkMinutes })),
+    onSelectLot: (i) => {
+      const lot = resultsRef.current[i];
+      if (!lot) return;
+      setSelectedId(lot.id);
+      mapRef.current?.animateCamera({ center: { latitude: lot.lat, longitude: lot.lng }, zoom: 16 }, { duration: 400 });
+    },
+    onNavigate: (i) => {
+      const lot = resultsRef.current[i];
+      if (!lot) return;
+      const q = `${lot.lat},${lot.lng}`;
+      void Linking.openURL(Platform.OS === "ios" ? `http://maps.apple.com/?daddr=${q}` : `google.navigation:q=${q}`);
+    },
   });
 
   const recenter = () => {
@@ -254,7 +270,9 @@ export default function HomeScreen() {
         <VoiceButton
           status={voice.status}
           message={voice.message}
+          handsFree={voice.handsFree}
           onToggle={voice.toggle}
+          onToggleHandsFree={voice.toggleHandsFree}
           onConfirm={voice.confirm}
           onDismiss={voice.dismiss}
         />

@@ -9,15 +9,17 @@ import type { VoiceStatus } from "@/voice/useVoiceSearch";
 type Props = {
   status: VoiceStatus;
   message: string | null;
+  handsFree: boolean;
   onToggle: () => void;
+  onToggleHandsFree: () => void;
   onConfirm: () => void;
   onDismiss: () => void;
 };
 
 /** One large mic button plus a status line. While recording it turns red; a second tap ends the recording. */
-export function VoiceButton({ status, message, onToggle, onConfirm, onDismiss }: Props) {
+export function VoiceButton({ status, message, handsFree, onToggle, onToggleHandsFree, onConfirm, onDismiss }: Props) {
   const recording = status === "recording";
-  const busy = status === "processing";
+  const busy = status === "processing" && !handsFree; // in hands-free the button always stops the session
   return (
     <View style={styles.wrap} pointerEvents="box-none">
       {message ? (
@@ -41,12 +43,28 @@ export function VoiceButton({ status, message, onToggle, onConfirm, onDismiss }:
       ) : null}
       <Pressable
         onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          onToggleHandsFree();
+        }}
+        accessibilityRole="switch"
+        accessibilityState={{ checked: handsFree }}
+        accessibilityLabel={he.voice.handsFree}
+        style={[styles.handsFree, handsFree && styles.handsFreeOn]}
+      >
+        <Ionicons name="car-outline" size={16} color={handsFree ? colors.primaryOnText : colors.text} />
+        <Text style={[styles.handsFreeText, handsFree && { color: colors.primaryOnText }]}>
+          {handsFree ? "מקשיב ברציפות · לחץ לעצירה" : he.voice.handsFree}
+        </Text>
+      </Pressable>
+      <Pressable
+        onPress={() => {
           void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
           onToggle();
         }}
         disabled={busy}
         accessibilityRole="button"
         accessibilityLabel={recording ? he.voice.listening : he.voice.tapToSpeak}
+        accessibilityHint={handsFree ? he.voice.handsFreeOff : undefined}
         style={({ pressed }) => [styles.mic, recording && styles.micRecording, pressed && { opacity: 0.85 }]}
       >
         {busy ? <ActivityIndicator color={colors.primaryOnText} /> : (
@@ -65,6 +83,13 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
     ...shadow.floating,
   },
+  handsFree: {
+    flexDirection: "row-reverse", alignItems: "center", gap: space[2],
+    paddingHorizontal: space[4], paddingVertical: space[2],
+    borderRadius: radius.pill, backgroundColor: colors.bg, ...shadow.card,
+  },
+  handsFreeOn: { backgroundColor: colors.primary },
+  handsFreeText: { fontSize: 13, color: colors.text, fontWeight: "500" },
   micRecording: { backgroundColor: colors.full },
   bubble: {
     maxWidth: 320,
