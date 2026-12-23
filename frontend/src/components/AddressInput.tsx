@@ -50,6 +50,8 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   // Text that needs no lookup when the driver leaves the field.
   const settledRef = useRef(value);
   const lastChosenRef = useRef<{ label: string; coords: Coords } | null>(null);
+  // What a pause replaced, in case the driver was only pausing.
+  const rewrittenRef = useRef<{ typed: string; label: string } | null>(null);
   const focusChangeRef = useRef(false);
 
   const chosen = autoResolve && confirmed && text !== "";
@@ -94,10 +96,16 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     setText(next);
     setActiveIndex(-1);
     setChanging(false);
+    rewrittenRef.current = null;
   }
 
-  function handleChange(next: string) {
+  function handleChange(input: string) {
     cancelPending();
+    const rewritten = rewrittenRef.current;
+    // Continuing after a pause extends the driver's own words, not the name that replaced them.
+    const next = rewritten && input.startsWith(rewritten.label)
+      ? rewritten.typed + input.slice(rewritten.label.length)
+      : input;
     update(next);
     setOpen(true);
     setHint(null);
@@ -105,7 +113,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     settledRef.current = "";
     onChange(next, null);
     if (autoResolve) {
-      timerRef.current = setTimeout(() => { if (!applyKnownPlace()) setPaused(true); }, AUTO_RESOLVE_PAUSE_MS);
+      timerRef.current = setTimeout(() => { if (!applyKnownPlace(true)) setPaused(true); }, AUTO_RESOLVE_PAUSE_MS);
     }
   }
 
@@ -119,22 +127,25 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     onChange(name, { lat, lon });
   }
 
-  function applyKnownPlace(): boolean {
+  /** While the driver may still be typing only a full name is applied; a part of a name waits until they are done. */
+  function applyKnownPlace(stillTyping: boolean): boolean {
+    const typed = textRef.current;
     const last = lastChosenRef.current;
     if (last && last.label === textRef.current) {
       handleSelect(last.label, last.coords.lat, last.coords.lon);
       return true;
     }
-    const found = resolveTypedDestination(textRef.current);
-    if (!found) return false;
+    const found = resolveTypedDestination(typed);
+    if (!found || (stillTyping && found.confidence !== "high")) return false;
     handleSelect(found.place.name, found.place.lat, found.place.lon);
+    if (stillTyping) rewrittenRef.current = { typed, label: found.place.name };
     return true;
   }
 
   /** The driver is done typing (Enter, or left the field). */
   function finishTyping() {
     cancelPending();
-    if (!applyKnownPlace()) void lookUp();
+    if (!applyKnownPlace(false)) void lookUp();
   }
 
   async function lookUp() {

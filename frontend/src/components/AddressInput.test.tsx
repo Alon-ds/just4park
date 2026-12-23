@@ -204,6 +204,38 @@ describe("AddressInput autoResolve", () => {
     expect(change()).not.toBeInTheDocument();
   });
 
+  it("does not rewrite part of a name on a pause, only once the driver is done", async () => {
+    render(<Harness />);
+    fireEvent.focus(input());
+    type("רוטשילד");
+    await pause(1000);
+    expect(input()).toHaveValue("רוטשילד");
+    expect(onChange).toHaveBeenLastCalledWith("רוטשילד", null);
+    await enter();
+    expect(input()).toHaveValue("שדרות רוטשילד 1");
+    expect(change()).toBeInTheDocument();
+  });
+
+  it("keeps the driver's words when they continue after a pause", async () => {
+    render(<Harness />);
+    type("דיזנגוף");
+    await pause();
+    type(`${input().value} סנטר`);
+    expect(input()).toHaveValue("דיזנגוף סנטר");
+    fireEvent.blur(input());
+    expect(resolveSpy).toHaveBeenCalledWith("דיזנגוף סנטר", expect.any(AbortSignal));
+  });
+
+  it("gives back the typed words when they continue after a full name was applied", async () => {
+    render(<Harness />);
+    type("עזריאלי");
+    await pause();
+    expect(input()).toHaveValue("מרכז עזריאלי");
+    type(`${input().value} חולון`);
+    expect(input()).toHaveValue("עזריאלי חולון");
+    expect(onChange).toHaveBeenLastCalledWith("עזריאלי חולון", null);
+  });
+
   it("does not take the list away while the driver is choosing from it", async () => {
     render(<Harness />);
     fireEvent.focus(input());
