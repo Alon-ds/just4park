@@ -1,6 +1,9 @@
 """Known Tel Aviv landmarks with fuzzy Hebrew/English matching.
 
-Port of the matching rules in frontend/src/lib/voiceCommand.ts.
+A landmark is answered without a search and without a question, so every word that was said must
+belong to it: "עזריאלי חולון" is another mall and "רחוב גורדון" is a street, not the beach.
+frontend/src/lib/voiceCommand.ts follows the same rules. matcher_cases.json is the table both are
+tested against; change them together.
 """
 
 import json
@@ -48,6 +51,9 @@ def skeleton(token: str) -> str:
     if not _HEBREW.search(token):
         return token
     stripped = token.replace("י", "").replace("ו", "")
+    # "לכיכר" is pronounced "le-khikar" and transcribed as "לחיכר"; "חיכר" is not a word.
+    if stripped == "חכר":
+        return "ככר"
     return stripped or token
 
 
@@ -66,76 +72,102 @@ GENERIC_WORDS = frozenset(
         *("street", "st", "square", "road", "avenue", "boulevard"),
     )
 )
-# Kinds of place in the landmark names: alone they name no landmark ("קניון" is not one mall).
-# Kept apart because place search does rank by them: "קניון X" is the mall, not the street X.
-_PLACE_KINDS = frozenset(
+# Words around a destination that say nothing about which place it is.
+_FILLER_WORDS = frozenset(
     (
-        *("מרכז", "מסחרי", "שוק", "קניון", "פארק", "חוף", "נמל", "בית", "חולים", "תיאטרון"),
-        *("אצטדיון", "היכל", "אוניברסיטת", "center", "market", "mall", "park", "beach", "port"),
-        *("hospital", "theater", "stadium", "arena", "university", "station", "the"),
+        *("חניה", "חנייה", "חניון", "חניות", "חניונים", "לחנות", "ליד", "בקרבת", "באזור"),
+        *("תמצא", "תמצאי", "מצא", "מצאי", "לי", "לנו", "אני", "רוצה", "צריך", "צריכה"),
+        *("חפש", "תחפש", "תחפשי", "לחפש", "בבקשה", "את", "איזה", "משהו", "אפשר", "תראה", "הראה"),
+        *("של", "על"),
+        *("parking", "park", "lot", "lots", "garage", "spot", "near", "around", "by", "in", "at"),
+        *("next", "close", "find", "me", "a", "an", "the", "search", "for", "please", "i", "need"),
+        *("want", "show", "to", "some", "of", "on"),
     )
 )
-_NAMELESS = frozenset(skeleton(word) for word in GENERIC_WORDS | _PLACE_KINDS)
+# Kinds of place that people add to a landmark although its name does not have them.
+_FITTING_KINDS: dict[str, tuple[str, ...]] = {
+    "azrieli": ("קניון", "מגדל", "מגדלי", "mall", "tower", "towers"),
+    "habima": ("כיכר", "ככר", "square"),
+    "hatachana": ("מתחם",),
+    "sarona": ("מתחם", "שוק", "market"),
+}
+# The only parts of a name that stand for the whole landmark. Any other part goes to place search:
+# "בגין" is usually the road and not the park, and "יפו" is not only its port.
+_SHORT_NAMES: dict[str, tuple[str, ...]] = {
+    "dizengoff": ("דיזנגוף", "dizengoff"),
+    "habima": ("הבימה",),
+    "carmel": ("הכרמל",),
+    "expo-tel-aviv": ("אקספו", "expo"),
+    "blumfield": ("bloomfield",),
+}
+# In normalized text, where ת"א is "תא" and a Hebrew hyphen joins the words around it.
+_HOME_CITY = re.compile(r"תל ?אביב( ?יפו)?\b|\b[במל]?תא\b|\btel ?aviv( (yafo|jaffa))?\b")
 
-# "התחנה" is also the first word of other places (the central bus station), so inside a longer
-# sentence it counts only next to these words.
-_COMMON_NOUN_LABEL = _tokens("התחנה")
-_COMMON_NOUN_COMPANY = frozenset(_tokens("מתחם תל אביב יפו"))
+
+def home_city_positions(tokens: list[str]) -> set[int]:
+    """Which of the normalized words say Tel Aviv, with any attached prefix letter."""
+    said, positions, start = list(_HOME_CITY.finditer(" ".join(tokens))), set(), 0
+    for i, token in enumerate(tokens):
+        end = start + len(token)
+        if any(start < m.end() and end > m.start() for m in said):
+            positions.add(i)
+        start = end + 1
+    return positions
+
 
 _LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
-    (lm, _tokens(normalize_text(label))) for lm in LANDMARKS for label in (lm.name, *lm.aliases)
+    (lm, _tokens(normalize_text(label)))
+    for lm in LANDMARKS
+    for label in (lm.name, *lm.aliases, *_SHORT_NAMES.get(lm.id, ()))
 )
-_NUMBERS_BY_ID: dict[str, set[str]] = {
-    lm.id: number_tokens(" ".join((lm.name, *lm.aliases))) for lm in LANDMARKS
+# Beside a label of the landmark these add nothing new: "איכילוב בית חולים", "קניון עזריאלי".
+_OWN_WORDS: dict[str, frozenset[str]] = {
+    lm.id: frozenset(
+        (
+            *(token for other, label in _LABELS if other.id == lm.id for token in label),
+            *(skeleton(word) for word in _FITTING_KINDS.get(lm.id, ())),
+        )
+    )
+    for lm in LANDMARKS
 }
 
 
-def _contains(hay: tuple[str, ...], needle: tuple[str, ...]) -> bool:
-    n = len(needle)
-    return n > 0 and any(hay[i : i + n] == needle for i in range(len(hay) - n + 1))
+def _names(lm: Landmark, label: tuple[str, ...], words: list[str], neutral: set[int]) -> bool:
+    """The label is in the words, and every other word is neutral or belongs to the landmark."""
+    tokens, n = _tokens(" ".join(words)), len(label)
+    own = _OWN_WORDS[lm.id]
+    return any(
+        tokens[i : i + n] == label
+        and all(i <= j < i + n or j in neutral or token in own for j, token in enumerate(tokens))
+        for i in range(len(tokens) - n + 1)
+    )
 
 
-def _names(tokens: tuple[str, ...], label: tuple[str, ...]) -> bool:
-    if not _contains(tokens, label):
-        return False
-    return label != _COMMON_NOUN_LABEL or _COMMON_NOUN_COMPANY.issuperset(set(tokens) - set(label))
-
-
-def _unique(items: list[tuple[Landmark, tuple[str, ...]]]) -> list[Landmark]:
-    return list({lm.id: lm for lm, _ in items}.values())
-
-
-def _match_one(dest: str) -> Landmark | None:
-    tokens = _tokens(dest)
-    if not tokens:
-        return None
-    # "גורדון 12" is an address on Gordon Street, not Gordon Beach.
-    numbers = number_tokens(dest)
-    labels = [x for x in _LABELS if numbers <= _NUMBERS_BY_ID[x[0].id]]
-    exact = _unique([x for x in labels if x[1] == tokens])
-    if exact:
-        return exact[0] if len(exact) == 1 else None
-    contained = [x for x in labels if _names(tokens, x[1])]
-    if contained:
-        longest = max(len(t) for _, t in contained)
-        found = _unique([x for x in contained if len(x[1]) == longest])
-        return found[0] if len(found) == 1 else None
-    if len(dest) >= 3 and not _NAMELESS.issuperset(tokens):
-        partial = _unique([x for x in labels if _contains(x[1], tokens)])
-        if len(partial) == 1:
-            return partial[0]
-    return None
+def _variants(text: str) -> list[list[str]]:
+    """The words as said and without filler, each also without a letter attached to the first."""
+    said = normalize_text(text).split()
+    variants = [said, [word for word in said if word not in _FILLER_WORDS]]
+    for words in variants[:]:
+        if words and len(words[0]) > 3 and words[0][0] in "בלמ":
+            variants.append([words[0][1:], *words[1:]])
+    return [words for words in variants if words]
 
 
 def match_landmark(text: str) -> Landmark | None:
-    """The single landmark the text names, or None when absent or ambiguous."""
-    dest = normalize_text(text)
-    direct = _match_one(dest)
-    if direct is not None:
-        return direct
-    parts = dest.split(" ")
-    if parts[0] and parts[0][0] in "בלמ" and len(parts[0]) > 3:
-        return _match_one(" ".join([parts[0][1:], *parts[1:]]))
+    """The single landmark the text names, or None when absent, ambiguous or something else."""
+    variants = _variants(text)
+    # The text as said comes first: "park" is filler, and also part of "Menachem Begin Park".
+    for words in variants:
+        tokens = _tokens(" ".join(words))
+        exact = {lm.id: lm for lm, label in _LABELS if label == tokens}
+        if exact:
+            return next(iter(exact.values())) if len(exact) == 1 else None
+    for words in variants:
+        neutral = home_city_positions(words)
+        neutral |= {i for i, word in enumerate(words) if word in _FILLER_WORDS}
+        named = {lm.id: lm for lm, label in _LABELS if _names(lm, label, words, neutral)}
+        if named:
+            return next(iter(named.values())) if len(named) == 1 else None
     return None
 
 

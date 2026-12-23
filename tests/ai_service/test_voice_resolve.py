@@ -319,13 +319,17 @@ async def test_house_number_alone_is_not_evidence():
 
     right = place("רוטשילד, תל אביב - יפו", 32.0645)
     result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong, right]), config(0))
-    assert (result.label, result.latitude, result.confidence) == ("רוטשילד", 32.0645, "medium")
+    assert (result.label, result.latitude, result.confidence) == (
+        "רוטשילד, תל אביב - יפו",
+        32.0645,
+        "low",
+    )
 
 
 async def test_named_city_beats_house_number():
     searcher = FakeSearcher([place("הרצל 5, חולון", 32.02), place("הרצל 7, תל אביב - יפו", 32.063)])
     result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
-    assert (result.label, result.latitude) == ("הרצל 7", 32.063)
+    assert (result.label, result.latitude) == ("הרצל 7, תל אביב - יפו", 32.063)
 
 
 async def test_prefix_on_a_short_city_word_keeps_confidence():
@@ -390,16 +394,16 @@ async def test_word_as_said_breaks_a_tie_with_its_stripped_form(query, stripped,
 
 
 @pytest.mark.parametrize("place_type", ["Street", "PointAddress", "PointOfInterest"])
-async def test_missing_house_number_caps_confidence_at_medium(place_type):
+async def test_missing_house_number_is_a_guess(place_type):
     searcher = FakeSearcher([place("הרצל 7, תל אביב - יפו", 32.063, place_type=place_type)])
     result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
-    assert (result.label, result.confidence) == ("הרצל 7", "medium")
+    assert (result.label, result.confidence) == ("הרצל 7, תל אביב - יפו", "low")
 
 
 async def test_house_number_outside_the_place_name_does_not_count():
     searcher = FakeSearcher([place("הרצל, כניסה 5, תל אביב - יפו", 32.063)])
     result = await resolve_destination("הרצל 5 תל אביב", searcher, config(0))
-    assert result.confidence == "medium"
+    assert result.confidence == "low"
 
 
 async def test_street_with_a_prefix_beats_the_bare_city():
@@ -457,6 +461,7 @@ async def test_complete_street_beats_a_two_word_city(query, right, wrong, right_
 async def test_house_number_with_a_letter_is_a_number():
     searcher = FakeSearcher([place("הרצל 12, תל אביב", 32.063, place_type="PointAddress")])
     result = await resolve_destination("הרצל 12א", searcher, config(0))
+    # The entrance is not in the data, but it is the same building.
     assert (result.label, result.confidence) == ("הרצל 12", "medium")
 
 
@@ -470,7 +475,7 @@ async def test_house_number_with_a_letter_is_a_number():
 async def test_house_number_with_a_letter_is_not_street_evidence(query, wrong, right):
     searcher = FakeSearcher([place(wrong, 32.063), place(right, 32.0645)])
     result = await resolve_destination(query, searcher, config(0))
-    assert (result.latitude, result.confidence) == (32.0645, "medium")
+    assert (result.latitude, result.confidence) == (32.0645, "low")
 
 
 async def test_far_same_name_place_counts_even_when_the_runner_up_is_close():
@@ -704,8 +709,8 @@ async def test_number_missing_in_the_named_home_city_falls_back_to_its_street():
         "גורדון 12 תל אביב - יפו",
         "גורדון תל אביב - יפו",
     ]
-    assert (result.status, result.label, result.latitude) == ("resolved", "י. ל. גורדון", 32.0817)
-    assert result.confidence == "medium"
+    assert (result.status, result.latitude) == ("resolved", 32.0817)
+    assert (result.label, result.confidence) == ("י. ל. גורדון, תל אביב - יפו", "low")
 
 
 async def test_place_outside_the_named_home_city_says_where_it_is():
@@ -1078,3 +1083,69 @@ async def test_region_after_a_city_is_not_its_city():
 
     result = await resolve_destination("חולון תל אביב", FakeSearcher([holon]), config(0))
     assert result.confidence == "low"
+
+
+# Final review: a landmark name with something else beside it, and missing house numbers.
+
+
+@pytest.mark.parametrize("snap_radius_m", [0, 500])
+@pytest.mark.parametrize("query", ["אבן גבירול 999 תל אביב", "אבן גבירול 999"])
+async def test_street_without_the_spoken_house_number_is_a_guess(query, snap_radius_m):
+    result = await resolve_destination(query, FakeSearcher([HOME_STREET]), config(snap_radius_m))
+    assert (result.status, result.confidence) == ("resolved", "low")
+
+
+async def test_snapped_street_without_the_spoken_house_number_is_a_guess():
+    street = place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)
+    result = await resolve_destination("בוגרשוב 955", FakeSearcher([street]), config(500))
+    assert (result.source, result.spoken_as, result.confidence) == ("snapped", "בוגרשוב", "low")
+
+
+def captured(*queries: str) -> ScriptedSearcher:
+    return ScriptedSearcher({query: fixture_candidates(query) for query in queries})
+
+
+async def test_mall_of_the_same_chain_in_another_city_is_that_mall():
+    result = await resolve_destination("עזריאלי חולון", captured("עזריאלי חולון"), config())
+    assert (result.source, result.label) == ("geocoded", "מרכז עזריאלי חולון")
+    assert result.latitude == 32.00709
+
+
+@pytest.mark.parametrize(
+    "query", ["עזריאלי ירושלים", "קניון עזריאלי חיפה", "כיכר רבין ירושלים", "שרונה נתניה"]
+)
+async def test_landmark_name_with_a_far_city_is_never_a_confident_tel_aviv_answer(query):
+    repeat = f"{query} תל אביב - יפו"
+    searcher = captured(query, *([repeat] if repeat in FIXTURES else []))
+    result = await resolve_destination(query, searcher, config())
+    if result.status == "resolved":
+        # Amazon knows no such place there. The question has to say that this one is in Tel Aviv.
+        assert (result.source, result.confidence) == ("geocoded", "low")
+        assert "תל אביב" in result.label
+    else:
+        assert result.status == "out_of_area"
+
+
+async def test_street_of_a_landmark_alias_is_the_street():
+    result = await resolve_destination("גורדון גבעתיים", captured("גורדון גבעתיים"), config())
+    assert (result.source, result.latitude, result.confidence) == ("geocoded", 32.07686, "high")
+
+    searcher = captured("רחוב גורדון", "גורדון תל אביב - יפו")
+    result = await resolve_destination("רחוב גורדון", searcher, config())
+    assert (result.source, result.spoken_as, result.confidence) == (
+        "snapped",
+        "י. ל. גורדון",
+        "low",
+    )
+
+
+async def test_part_of_a_landmark_name_that_is_a_road_is_not_the_park():
+    result = await resolve_destination("מנחם בגין", captured("מנחם בגין"), config())
+    assert (result.spoken_as, result.confidence) == ("דרך מנחם בגין", "low")
+    assert result.label == "מרכז עזריאלי"
+
+
+async def test_existing_house_number_is_still_exact():
+    query = "אבן גבירול 200 תל אביב"
+    result = await resolve_destination(query, captured(query), config())
+    assert (result.label, result.confidence) == ("אבן גבירול 200", "high")

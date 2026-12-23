@@ -11,6 +11,7 @@ from typing import Literal
 from services.ai_service.voice.landmarks import (
     GENERIC_WORDS,
     haversine_m,
+    home_city_positions,
     normalize_text,
     number_tokens,
     skeleton,
@@ -35,8 +36,6 @@ FILLER_WORDS = frozenset(
 )
 ATTACHED_PREFIXES = "בלמהוש"
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
-# In normalized text, where ת"א is "תא" and a Hebrew hyphen joins the words around it.
-_HOME_CITY = re.compile(r"תל ?אביב( ?יפו)?\b|\b[במל]?תא\b|\btel ?aviv( (yafo|jaffa))?\b")
 
 
 @dataclass(frozen=True)
@@ -60,6 +59,7 @@ class RankedPlace:
     # Every word that names something is in the address, and Tel Aviv, if said, is its city.
     complete: bool
     has_numbers: bool  # every spoken house number is in the name
+    is_same_building: bool  # ... or is, apart from the entrance letter: "12א" at "12"
     is_named_city: bool  # a city, and its name is all that was said
     city_was_said: bool  # the city of this place, and not only a name that resembles it
 
@@ -117,7 +117,9 @@ class RankedPlace:
     def confidence(self) -> Confidence:
         # Nobody asked for another city than Tel Aviv, so being there is a guess.
         elsewhere_unasked = not self.in_home_city and not self.city_was_said
-        if self.primary == 0 or not self.complete or elsewhere_unasked:
+        # A street can be far from a house number that was not found on it, so that is a guess too.
+        number_missing = not self.has_numbers and not self.is_same_building
+        if self.primary == 0 or not self.complete or elsewhere_unasked or number_missing:
             return "low"
         precise = self.place.place_type in PRECISE_PLACE_TYPES and self.has_numbers
         return "high" if precise else "medium"
@@ -146,7 +148,7 @@ def _city(place: PlaceCandidate) -> str:
 
 
 def _is_in_home_city(place: PlaceCandidate) -> bool:
-    return _HOME_CITY.match(_city(place)) is not None
+    return 0 in home_city_positions(_city(place).split())
 
 
 def label_with_city(address: str) -> str:
@@ -231,12 +233,12 @@ def _is_city_said(words: list[_Word], place: PlaceCandidate) -> bool:
 
 def _home_city_words(text: str) -> set[str]:
     """The words of the text that say Tel Aviv, with any attached prefix letter."""
-    text = normalize_text(text)
-    said = _HOME_CITY.search(text)
-    if said is None:
-        return set()
-    tokens = re.finditer(r"\S+", text)
-    return {t.group() for t in tokens if t.start() < said.end() and t.end() > said.start()}
+    tokens = normalize_text(text).split()
+    return {tokens[i] for i in home_city_positions(tokens)}
+
+
+def _without_entrance(numbers: set[str]) -> set[str]:
+    return {re.sub(r"\D", "", number) for number in numbers}
 
 
 def _is_whole_query(text: str, name: str) -> bool:
@@ -287,6 +289,8 @@ def rank_places(
                 as_said=len(as_said),
                 complete=distinctive <= in_name | in_rest and (not home_city_words or in_home_city),
                 has_numbers=numbers <= name_numbers,
+                is_same_building=place.place_type == EXACT_ADDRESS
+                and _without_entrance(numbers) <= _without_entrance(name_numbers),
                 is_named_city=place.place_type == CITY and _is_whole_query(text, name),
                 city_was_said=_is_city_said(said, place),
             )
