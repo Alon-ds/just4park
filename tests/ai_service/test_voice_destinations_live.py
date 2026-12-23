@@ -71,6 +71,7 @@ async def _run_item(
     row: dict[str, Any] = {
         "say": item["say"],
         "expect": item["expect"],
+        "expected_point": [item["lat"], item["lon"]],
         "intent": heard.intent,
         "reason": heard.reason,
         "destination": heard.destination_text,
@@ -120,7 +121,8 @@ def _describe(row: dict[str, Any]) -> str:
     return (
         f"{row['say']} | expected={row['expect']} got={row['status']} intent={row['intent']} "
         f"destination={row['destination']} label={row.get('label')} source={row.get('source')} "
-        f"distance_m={row['distance_m']} confidence={row.get('confidence')}"
+        f"distance_m={row['distance_m']} confidence={row.get('confidence')} "
+        f"point={row.get('latitude')},{row.get('longitude')} expected_point={row['expected_point']}"
     )
 
 
