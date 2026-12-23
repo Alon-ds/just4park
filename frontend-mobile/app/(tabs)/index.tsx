@@ -35,7 +35,23 @@ export default function HomeScreen() {
   const mapRef = useRef<MapView>(null);
   const sheetRef = useRef<BottomSheet>(null);
 
-  const [origin, setOrigin] = useState<LatLng | null>(null);
+  const [origin, setOriginState] = useState<LatLng | null>(null);
+  const originRef = useRef<LatLng | null>(null); // what searches use; voice refreshes it at every recording
+  const setOrigin = useCallback((o: LatLng | null) => {
+    originRef.current = o;
+    setOriginState(o);
+  }, []);
+  /** Foreground position read; null when denied or failed. */
+  const readPosition = useCallback(async (): Promise<LatLng | null> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return null;
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    } catch {
+      return null;
+    }
+  }, []);
   const [destination, setDestination] = useState<LatLng | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string>("");
   const [results, setResults] = useState<Lot[]>([]);
@@ -73,7 +89,7 @@ export default function HomeScreen() {
     try {
       const { results } = await lotsApi.search({
         destination: dest,
-        origin,
+        origin: originRef.current,
         departAt: opts.departAt ?? null,
         durationMinutes: opts.durationMinutes ?? DEFAULT_DURATION_MINUTES,
         radiusMeters: 800,
@@ -92,7 +108,7 @@ export default function HomeScreen() {
     } finally {
       setLoading(false);
     }
-  }, [origin, sort]);
+  }, [sort]);
 
   const onSortChange = (k: SortKey) => {
     setSort(k);
@@ -125,6 +141,8 @@ export default function HomeScreen() {
   const voiceSort = useCallback((by: "price" | "distance") => onSortChange(by), []);
   const voice = useVoiceSearch({
     resolve: voiceApi.resolve,
+    refreshOrigin: readPosition,
+    setOrigin,
     onSearch: voiceSearch,
     onSort: voiceSort,
     getLots: () =>
