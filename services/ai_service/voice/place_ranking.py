@@ -20,17 +20,20 @@ from services.ai_service.voice.places_client import PlaceCandidate
 Confidence = Literal["high", "medium", "low"]
 
 MIN_WORD_LEN = 2
-MIN_DISTINCTIVE_LEN = 3
 MIN_FUZZY_STRIPPED_LEN = 4
 SAME_PLACE_M = 400
 EXACT_ADDRESS = "PointAddress"
 CITY = "Locality"
 NAMED_PLACE_TYPES = frozenset({"PointOfInterest", "District"})
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
-COUNTRY = "ישראל"
-HOME_CITY = "תל אביב"
+COUNTRIES = frozenset({"ישראל", "israel"})
+# The short name is also Amazon's administrative district.
+HOME_CITY_NAMES = frozenset({"תל אביב", "tel aviv"})
+# Short words that name no place. Any other short word counts: "בת ים" is made of two.
+FILLER_WORDS = frozenset((*("שד", "רח", "של", "על", "את"), *("in", "at", "on", "of", "to", "rd")))
 ATTACHED_PREFIXES = "בלמהוש"
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
+_HOME_CITY = re.compile(r"תל ?אביב( יפו)?\b|\btel ?aviv( (yafo|jaffa))?\b")  # normalized text
 
 
 @dataclass(frozen=True)
@@ -46,14 +49,13 @@ class RankedPlace:
     place: PlaceCandidate
     label: str
     primary: int  # query words found in the place name (before the first comma)
-    secondary: int  # query words found in the rest of the address (the city)
+    secondary: int  # words found in the rest of the address (the city), beyond those in the name
     number_match: int  # house numbers in the name; a tie-break, never evidence on its own
     from_center_m: float
     in_area: bool
     as_said: int  # matches that did not need a prefix letter removed; the last tie-break
-    complete: (
-        bool  # every distinctive query word is in the address, and Tel Aviv, if said, is its city
-    )
+    # Every word that names something is in the address, and Tel Aviv, if said, is its city.
+    complete: bool
     has_numbers: bool  # every spoken house number is in the name
     is_named_city: bool  # a city, and its name is all that was said
 
@@ -90,6 +92,14 @@ class RankedPlace:
         return self.place.place_type in NAMED_PLACE_TYPES and self.full_match and not is_street
 
     @property
+    def city(self) -> str:
+        return _city(self.place)
+
+    @property
+    def is_named_place(self) -> bool:
+        return self.place.place_type in NAMED_PLACE_TYPES
+
+    @property
     def label_key(self) -> tuple[str, ...]:
         return tuple(skeleton(t) for t in normalize_text(self.label).split())
 
@@ -114,18 +124,21 @@ def _address_parts(address: str) -> tuple[str, list[str]]:
     administrative district.
     """
     name, *rest = (part.strip() for part in address.split(","))
-    if rest and rest[-1] == COUNTRY:
+    if rest and normalize_text(rest[-1]) in COUNTRIES:
         rest.pop()
     rest = [part for part in (_POSTAL_CODE.sub("", part).strip() for part in rest) if part]
-    if len(rest) > 1 and rest[-1] == HOME_CITY:
+    if len(rest) > 1 and normalize_text(rest[-1]) in HOME_CITY_NAMES:
         rest.pop()
     return name, rest
 
 
-def _is_in_home_city(place: PlaceCandidate) -> bool:
+def _city(place: PlaceCandidate) -> str:
     name, rest = _address_parts(place.label)
-    city = rest[-1] if rest else name if place.place_type == CITY else ""
-    return normalize_text(city).startswith(HOME_CITY)
+    return normalize_text(rest[-1] if rest else name if place.place_type == CITY else "")
+
+
+def _is_in_home_city(place: PlaceCandidate) -> bool:
+    return _HOME_CITY.match(_city(place)) is not None
 
 
 def label_with_city(address: str) -> str:
@@ -143,7 +156,7 @@ class _Word:
 
     @property
     def distinctive(self) -> bool:
-        return len(self.as_said) >= MIN_DISTINCTIVE_LEN
+        return self.as_said not in FILLER_WORDS
 
     def is_as_said_in(self, tokens: AbstractSet[str]) -> bool:
         return skeleton(self.as_said) in {skeleton(token) for token in tokens}
@@ -160,6 +173,7 @@ class _Word:
 
 
 def _query_words(text: str) -> list[_Word]:
+    """Every word worth looking for, as often as it was said."""
     words, numbers = [], number_tokens(text)
     for token in normalize_text(text).split():
         if len(token) < MIN_WORD_LEN or token in numbers:
@@ -169,7 +183,34 @@ def _query_words(text: str) -> list[_Word]:
         word = _Word(token, stripped)
         if not word.is_in(GENERIC_WORDS):
             words.append(word)
-    return list(dict.fromkeys(words))
+    return words
+
+
+def _count_beyond_name(words: list[_Word], name: str, in_rest: AbstractSet[_Word]) -> int:
+    """How many words are in the rest of the address and not already used up by the name.
+
+    "בן יהודה" is a street, so it does not name the city of "בן יהודה, אור יהודה" as well.
+    A word that was said twice can name both.
+    """
+    unused, beyond = normalize_text(name).split(), set()
+    for word in words:
+        used = next((t for t in unused if word.is_as_said_in({t})), None)
+        used = used or next((t for t in unused if word.is_in({t})), None)
+        if used is not None:
+            unused.remove(used)
+        elif word in in_rest:
+            beyond.add(word)
+    return len(beyond)
+
+
+def _home_city_words(text: str) -> set[str]:
+    """The words of the text that say Tel Aviv, with any attached prefix letter."""
+    text = normalize_text(text)
+    said = _HOME_CITY.search(text)
+    if said is None:
+        return set()
+    tokens = re.finditer(r"\S+", text)
+    return {t.group() for t in tokens if t.start() < said.end() and t.end() > said.start()}
 
 
 def _is_whole_query(text: str, name: str) -> bool:
@@ -188,9 +229,10 @@ def rank_places(
 
     The raw title can be garbled, so a place without an address label is dropped.
     """
-    words, numbers = _query_words(text), number_tokens(text)
+    said, numbers = _query_words(text), number_tokens(text)
+    words = set(said)
     distinctive = {word for word in words if word.distinctive}
-    names_home = names_home_city(text)
+    home_city_words = _home_city_words(text)
     ranked = []
     for place in places:
         name, rest = _address_parts(place.label)
@@ -201,7 +243,10 @@ def rank_places(
         )
         in_name = {word for word in words if word.is_in(name_tokens)}
         in_rest = {word for word in words if word.is_in(rest_tokens)}
-        as_said = [w for w in words for part in (name_tokens, rest_tokens) if w.is_as_said_in(part)]
+        in_home_city = _is_in_home_city(place)
+        if in_home_city:  # said in English, written in Hebrew
+            in_rest |= {word for word in words if word.as_said in home_city_words}
+        as_said = [word for word in words if word.is_as_said_in(name_tokens | rest_tokens)]
         name_numbers = number_tokens(name)
         from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
         ranked.append(
@@ -209,13 +254,12 @@ def rank_places(
                 place=place,
                 label=name,
                 primary=len(in_name),
-                secondary=len(in_rest),
+                secondary=_count_beyond_name(said, name, in_rest),
                 number_match=len(numbers & name_numbers),
                 from_center_m=from_center,
                 in_area=from_center <= config.service_radius_m,
                 as_said=len(as_said),
-                complete=distinctive <= in_name | in_rest
-                and (not names_home or _is_in_home_city(place)),
+                complete=distinctive <= in_name | in_rest and (not home_city_words or in_home_city),
                 has_numbers=numbers <= name_numbers,
                 is_named_city=place.place_type == CITY and _is_whole_query(text, name),
             )
@@ -228,4 +272,4 @@ def is_apart(a: RankedPlace, b: RankedPlace) -> bool:
 
 
 def names_home_city(text: str) -> bool:
-    return HOME_CITY in normalize_text(text)
+    return bool(_home_city_words(text))

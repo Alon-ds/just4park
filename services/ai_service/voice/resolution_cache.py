@@ -44,7 +44,7 @@ class ResolutionCache:
         return value
 
     def put(self, key: str, value: Resolution) -> None:
-        if value.status not in _CACHEABLE:
+        if value.status not in _CACHEABLE or value.is_provisional:
             return
         self._items.pop(key, None)
         self._items[key] = (self._clock(), value)

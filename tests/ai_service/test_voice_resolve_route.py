@@ -12,6 +12,7 @@ from services.ai_service.main import app
 from services.ai_service.routes import voice
 from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearchError
 from services.ai_service.voice.resolution_cache import ResolutionCache
+from services.ai_service.voice.resolve import Resolution
 from services.shared.auth import get_current_user
 from services.shared.config import settings
 
@@ -136,3 +137,22 @@ async def test_logs_never_contain_destination_text(
     assert (await client.post(URL, json={"text": "רחוב בוגרשוב 5"})).status_code == 503
     for record in caplog.records:
         assert "בוגרשוב" not in record.getMessage()
+
+
+async def test_answer_after_a_failed_repeat_search_is_served_but_not_cached(
+    client: httpx.AsyncClient, searcher: FakeSearcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    holon = PlaceCandidate("raw", "הרצל 5, חולון, ישראל", "PointAddress", 32.02, 34.775)
+
+    async def search(text: str, *_args: object) -> list[PlaceCandidate]:
+        searcher.calls += 1
+        if text != "הרצל 5":
+            raise PlaceSearchError("place search failed")
+        return [holon]
+
+    monkeypatch.setattr(searcher, "search", search)
+    for calls in (2, 4):
+        r = await client.post(URL, json={"text": "הרצל 5"})
+        assert (r.status_code, r.json()["label"]) == (200, "הרצל 5, חולון")
+        assert set(r.json()) == {*Resolution.model_fields, "request_id"}
+        assert searcher.calls == calls

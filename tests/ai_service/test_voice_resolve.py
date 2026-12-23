@@ -1,5 +1,6 @@
 """Destination resolution rules, fed with captured Amazon Location responses (no AWS)."""
 
+import asyncio
 import json
 from pathlib import Path
 
@@ -247,7 +248,11 @@ async def test_generic_street_word_is_not_evidence():
 async def test_only_generic_word_in_common_is_low_confidence(query):
     searcher = FakeSearcher([place("רחוב הרצל, חולון", 32.02)])
     result = await resolve_destination(query, searcher, config(0))
-    assert (result.status, result.label, result.confidence) == ("resolved", "רחוב הרצל", "low")
+    assert (result.status, result.label, result.confidence) == (
+        "resolved",
+        "רחוב הרצל, חולון",
+        "low",
+    )
 
 
 async def test_street_name_beats_city_name():
@@ -306,7 +311,11 @@ async def test_identical_full_labels_are_one_place():
 async def test_house_number_alone_is_not_evidence():
     wrong = place("הרצל 10, תל אביב - יפו", 32.063)
     result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong]), config(0))
-    assert (result.status, result.label, result.confidence) == ("resolved", "הרצל 10", "low")
+    assert (result.status, result.label, result.confidence) == (
+        "resolved",
+        "הרצל 10, תל אביב - יפו",
+        "low",
+    )
 
     right = place("רוטשילד, תל אביב - יפו", 32.0645)
     result = await resolve_destination("רוטשילד 10", FakeSearcher([wrong, right]), config(0))
@@ -334,7 +343,11 @@ async def test_word_matches_as_said_or_without_its_prefix(query):
 async def test_partly_matching_street_name_is_low_confidence():
     wrong = place("בן גוריון, תל אביב - יפו", 32.083)
     result = await resolve_destination("רחוב בן יהודה", FakeSearcher([wrong]), config(0))
-    assert (result.status, result.label, result.confidence) == ("resolved", "בן גוריון", "low")
+    assert (result.status, result.label, result.confidence) == (
+        "resolved",
+        "בן גוריון, תל אביב - יפו",
+        "low",
+    )
 
     right = place("בן יהודה, תל אביב - יפו", 32.08)
     result = await resolve_destination("רחוב בן יהודה", FakeSearcher([wrong, right]), config(0))
@@ -358,7 +371,7 @@ async def test_stripped_prefix_is_compared_literally():
     assert (result.label, result.confidence) == ("דרך מנחם בגין", "high")
 
     result = await resolve_destination("דרך בגין", FakeSearcher([garden]), config(0))
-    assert (result.label, result.confidence) == ("גן העיר", "low")
+    assert (result.label, result.confidence) == ("גן העיר, תל אביב - יפו", "low")
 
 
 @pytest.mark.parametrize(
@@ -749,3 +762,187 @@ async def test_street_missing_from_the_home_city_is_found_live():
     searcher = ScriptedSearcher({query: [FAR_STREET], at_home: fixture_candidates(at_home)})
     result = await resolve_destination(query, searcher, config(0))
     assert (result.latitude, result.confidence) == (32.08685, "low")
+
+
+# Findings of the consolidated review.
+
+RAMAT_GAN = place("הרצל 5, רמת גן, ישראל", 32.08053, 34.81925, "PointAddress")
+HOLON = place("הרצל 5, חולון, ישראל", 32.02, 34.775, "PointAddress")
+TEL_AVIV = place("הרצל 5, תל אביב - יפו, ישראל", 32.06315, 34.77002, "PointAddress")
+
+
+async def test_address_with_initials_in_tel_aviv_is_the_same_address_as_in_other_cities():
+    searcher = ScriptedSearcher(
+        {
+            "גורדון 12": fixture_candidates("גורדון 12 תל אביב"),
+            "גורדון 12 תל אביב - יפו": fixture_candidates("גורדון 12 תל אביב - יפו"),
+        }
+    )
+    result = await resolve_destination("גורדון 12", searcher, config())
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.08242, "low")
+    assert result.label == "י. ל. גורדון 12, תל אביב - יפו"
+
+
+@pytest.mark.parametrize("initials_first", [True, False])
+async def test_initials_do_not_hide_the_same_address_in_one_search(initials_first):
+    tel_aviv = fixture_candidates("גורדון 12 תל אביב - יפו")[0]
+    places = [tel_aviv, GORDON_12[0]] if initials_first else [GORDON_12[0], tel_aviv]
+    result = await resolve_destination("גורדון 12", FakeSearcher(places), config())
+    assert (result.latitude, result.confidence) == (32.08242, "low")
+
+
+async def test_longer_street_name_in_the_same_city_is_no_rival():
+    streets = fixture_candidates("גורדון 12 תל אביב - יפו")[:2]
+    result = await resolve_destination("גורדון 12", FakeSearcher(streets), config())
+    assert (result.label, result.confidence) == ("י. ל. גורדון 12", "high")
+
+
+async def test_business_named_after_a_street_is_not_that_street():
+    street = place("ביאליק, חולון", 32.02)
+    hotel = place("מלון ביאליק, אלנבי 1, תל אביב - יפו", 32.07, place_type="PointOfInterest")
+    result = await resolve_destination("רחוב ביאליק", FakeSearcher([street, hotel]), config(0))
+    assert (result.latitude, result.confidence) == (32.02, "high")
+
+
+@pytest.mark.parametrize("found", [TEL_AVIV, HOLON])
+@pytest.mark.parametrize("query", ["הרצל 5 בת ים", "הרצל 5 בבת ים"])
+async def test_named_city_of_two_letter_words_must_be_found(query, found):
+    result = await resolve_destination(query, FakeSearcher([found]), config(0))
+    city = "תל אביב - יפו" if found is TEL_AVIV else "חולון"
+    assert (result.label, result.confidence) == (f"הרצל 5, {city}", "low")
+
+
+async def test_named_city_of_two_letter_words_is_found():
+    bat_yam = place("הרצל 5, בת ים, ישראל", 32.025, 34.745, "PointAddress")
+    searcher = FakeSearcher([TEL_AVIV, HOLON, bat_yam])
+    result = await resolve_destination("הרצל 5 בת ים", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("הרצל 5", 32.025, "high")
+
+
+async def test_short_word_tells_two_cities_apart():
+    hasharon = place("הרצל 5, רמת השרון, ישראל", 32.14, 34.84, "PointAddress")
+    result = await resolve_destination("הרצל 5 רמת גן", FakeSearcher([hasharon]), config(0))
+    assert (result.label, result.confidence) == ("הרצל 5, רמת השרון", "low")
+
+
+@pytest.mark.parametrize(
+    "query", ["שד' הרצל 5 תל אביב", "רח' הרצל 5 תל אביב", "Herzl 5 in Tel Aviv"]
+)
+async def test_short_words_that_name_nothing_are_not_required(query):
+    home = place("Herzl 5, תל אביב - יפו, ישראל", 32.06315, place_type="PointAddress")
+    searcher = FakeSearcher([home if query.isascii() else TEL_AVIV])
+    result = await resolve_destination(query, searcher, config(0))
+    assert result.confidence == "high"
+
+
+@pytest.mark.parametrize(
+    ("query", "home", "elsewhere"),
+    [
+        ("רחוב בן יהודה", "בן יהודה", "אור יהודה"),
+        ("השרון 5", "השרון 5", "רמת השרון"),
+    ],
+)
+@pytest.mark.parametrize("home_first", [True, False])
+async def test_one_spoken_word_is_not_both_the_street_and_the_city(
+    query, home, elsewhere, home_first
+):
+    places = [place(f"{home}, תל אביב - יפו", 32.08), place(f"{home}, {elsewhere}", 32.03, 34.85)]
+    searcher = FakeSearcher(places if home_first else places[::-1])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.latitude, result.confidence) == (32.08, "low")
+    assert result.label == f"{home}, תל אביב - יפו"
+
+
+async def test_street_sharing_a_word_with_its_city_does_not_stop_the_home_city_search():
+    searcher = FakeSearcher([place("השרון 5, רמת השרון", 32.14, 34.84, "PointAddress")])
+    await resolve_destination("השרון 5", searcher, config(0))
+    assert [call[0] for call in searcher.calls] == ["השרון 5", "השרון 5 תל אביב - יפו"]
+
+
+async def test_word_said_twice_names_the_street_and_the_city():
+    street = place("ירושלים, ירושלים, ישראל", 31.78, 35.21)
+    searcher = FakeSearcher([JERUSALEM_STREET, street])
+    result = await resolve_destination("רחוב ירושלים ירושלים", searcher, config(0))
+    assert result.status == "out_of_area"
+
+
+async def test_mall_on_the_street_it_is_named_after_is_unchanged():
+    searcher = FakeSearcher(fixture_candidates("דיזנגוף סנטר"))
+    result = await resolve_destination("דיזנגוף סנטר", searcher, config())
+    assert (result.label, result.latitude) == ("דיזנגוף סנטר", 32.07514)
+    assert (result.source, result.confidence) == ("geocoded", "medium")
+    assert len(searcher.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "הרצל 5 גבעתיים",
+        "הרצל 5 תל אביב",
+        "Herzl 5 Tel Aviv",
+        "Herzl 5 Tel-Aviv",
+        "Herzl 5 Givatayim",
+    ],
+)
+async def test_low_confidence_label_says_which_city(query):
+    result = await resolve_destination(query, FakeSearcher([HOLON]), config(0))
+    assert (result.label, result.confidence) == ("הרצל 5, חולון", "low")
+
+
+@pytest.mark.parametrize("city", ["Tel Aviv", "Tel-Aviv", "tel aviv-yafo", "Tel Aviv Jaffa"])
+@pytest.mark.parametrize("label_city", ["תל אביב - יפו, ישראל", "Tel Aviv-Yafo, Israel"])
+async def test_tel_aviv_said_in_english_is_the_home_city(city, label_city):
+    home = place(f"Herzl 5, {label_city}", 32.06315, place_type="PointAddress")
+    elsewhere = place("Herzl 5, Holon, Israel", 32.02, place_type="PointAddress")
+    searcher = FakeSearcher([elsewhere, home])
+    result = await resolve_destination(f"Herzl 5 {city}", searcher, config(0))
+    assert (result.label, result.latitude, result.confidence) == ("Herzl 5", 32.06315, "high")
+    assert len(searcher.calls) == 1
+
+
+async def test_tel_aviv_said_in_english_is_searched_by_its_official_name():
+    searcher = ScriptedSearcher({"Herzl 5 Tel Aviv": [HOLON]})
+    await resolve_destination("Herzl 5 Tel Aviv", searcher, config(0))
+    assert searcher.calls[1:] == ["Herzl 5 תל אביב - יפו", "Herzl תל אביב - יפו"]
+
+
+class FailingRepeatSearcher(ScriptedSearcher):
+    """Answers the first search; every later one fails or hangs."""
+
+    def __init__(self, first: list[PlaceCandidate], hang: bool = False):
+        super().__init__({})
+        self._first, self._hang = first, hang
+
+    async def search(self, text, bias_lat, bias_lon, max_results=5):
+        self.calls.append(text)
+        if len(self.calls) == 1:
+            return self._first
+        if self._hang:
+            await asyncio.sleep(60)
+        raise PlaceSearchError("place search failed")
+
+
+@pytest.mark.parametrize("hang", [False, True])
+async def test_failed_repeat_search_keeps_the_first_answer(hang, monkeypatch):
+    monkeypatch.setattr(
+        "services.ai_service.voice.resolve.REPEAT_SEARCH_TIMEOUT_S", 0.01, raising=False
+    )
+    searcher = FailingRepeatSearcher([HOLON], hang)
+    async with asyncio.timeout(1):
+        result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert len(searcher.calls) == 2
+    # Low: Tel Aviv was not checked, so it is a guess, and one not worth remembering.
+    assert (result.status, result.label, result.confidence) == ("resolved", "הרצל 5, חולון", "low")
+    assert result.is_provisional
+    assert "is_provisional" not in result.model_dump()
+
+
+async def test_cancelling_the_whole_request_is_not_swallowed():
+    searcher = FailingRepeatSearcher([HOLON], hang=True)
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(resolve_destination("הרצל 5", searcher, config(0)), 0.05)
+
+
+async def test_complete_answer_is_not_provisional():
+    result = await resolve_destination("הרצל 5 תל אביב", FakeSearcher([TEL_AVIV]), config(0))
+    assert not result.is_provisional

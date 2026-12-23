@@ -2,14 +2,15 @@
 
 Known landmarks win without any network call. Everything else goes through place search,
 is re-ranked against what was said, checked against the service area and, when close enough,
-snapped to a landmark (exact addresses and places found by name never are). The spoken text is personal data: nothing
-here prints or stores it.
+snapped to a landmark (exact addresses and places found by name never are). The spoken text is
+personal data: nothing here prints or stores it.
 """
 
+import asyncio
 import re
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr
 
 from services.ai_service.voice.landmarks import (
     match_landmark,
@@ -27,17 +28,22 @@ from services.ai_service.voice.place_ranking import (
     names_home_city,
     rank_places,
 )
-from services.ai_service.voice.places_client import PlaceSearcher
+from services.ai_service.voice.places_client import PlaceSearcher, PlaceSearchError
 
 __all__ = ["Resolution", "ResolveConfig", "ResolvedCandidate", "resolve_destination"]
 
 MAX_CANDIDATES = 3
+# For all repeat searches together (about 0.6 s each). The caller limits the whole request, so a
+# slow repeat must stop early enough to leave the first answer.
+REPEAT_SEARCH_TIMEOUT_S = 3.0
 # As Amazon spells it. The short name is also its administrative district, so searching with it
 # returns places in Herzliya or Givatayim and can miss the city altogether.
 HOME_CITY_OFFICIAL = "תל אביב - יפו"
 # Amazon's Hebrew search finds "פלורנטין" but not "רחוב פלורנטין".
 _STREET_WORD = re.compile(r"\b[בלמהוש]?רחוב\b")
-_HOME_CITY_SAID = re.compile(r"תל[\s-]+אביב(\s*-?\s*יפו)?")
+_HOME_CITY_SAID = re.compile(
+    r"תל[\s־-]*אביב([\s־-]*יפו)?\b|\btel[\s-]*aviv([\s-]*(yafo|jaffa))?\b", re.IGNORECASE
+)
 
 
 class ResolvedCandidate(BaseModel):
@@ -56,21 +62,43 @@ class Resolution(BaseModel):
     distance_to_landmark_m: int | None = None
     confidence: Confidence
     candidates: list[ResolvedCandidate] = []
+    _provisional: bool = PrivateAttr(default=False)
+
+    @property
+    def is_provisional(self) -> bool:
+        """A repeat search failed, so asking again may give a better answer: do not cache it."""
+        return self._provisional
 
 
-def _most_central(
-    best: RankedPlace, others: list[RankedPlace], config: ResolveConfig
-) -> RankedPlace | None:
+def _is_same_name(a: RankedPlace, b: RankedPlace) -> bool:
+    """Whether both answer to what was said, so that only the city tells them apart.
+
+    One city may write the name in full: "י. ל. גורדון 12" is "גורדון 12" elsewhere. A business
+    named after a street is not that street.
+    """
+    if a.name_key == b.name_key:
+        return True
+    return (
+        (a.full_match and b.full_match)
+        and (a.primary, a.number_match) == (b.primary, b.number_match)
+        and a.is_named_place == b.is_named_place
+        and a.city != b.city
+    )
+
+
+def _most_central(text: str, best: RankedPlace, others: list[RankedPlace]) -> RankedPlace | None:
     """When no city was named and the name exists in several, the one nearest the center.
 
     None when there is nothing to choose from.
     """
     if best.primary == 0 or best.secondary > 0 or best.is_named_city:
         return None
+    if names_home_city(text) and best.in_home_city:
+        return None
     rivals = [
         other
         for other in others
-        if other.name_key == best.name_key
+        if _is_same_name(best, other)
         and other.place.label != best.place.label
         and is_apart(best, other)
     ]
@@ -142,28 +170,47 @@ def _may_be_missing_from_home_city(text: str, ranked: list[RankedPlace]) -> bool
     return not best.full_match or best.place.place_type in PRECISE_PLACE_TYPES
 
 
-async def _search(text: str, searcher: PlaceSearcher, config: ResolveConfig) -> list[RankedPlace]:
-    """Ranked places; searching again in the home city counts only when it matches fully.
+async def _search_home_city(
+    text: str, ranked: list[RankedPlace], searcher: PlaceSearcher, config: ResolveConfig
+) -> list[RankedPlace]:
+    """The places with full matches in the home city first, or as they were when it has none.
 
-    Its home results then lead, and the rest stay so that same-named places are still noticed.
+    The rest stay so that same-named places are still noticed.
     """
-    center = config.center_lat, config.center_lon
-    ranked = rank_places(text, await searcher.search(text, *center), config)
-    if not ranked or not _may_be_missing_from_home_city(text, ranked):
-        return ranked
-    names_home = names_home_city(text)
     for query in _home_city_queries(text):
-        found = rank_places(text, await searcher.search(query, *center), config)
+        places = await searcher.search(query, config.center_lat, config.center_lon)
+        found = rank_places(text, places, config)
         at_home = [r for r in found if r.full_match and r.in_home_city]
-        if at_home and (names_home or at_home[0].number_match >= ranked[0].number_match):
+        if at_home and (names_home_city(text) or at_home[0].number_match >= ranked[0].number_match):
             return [*at_home, *(r for r in (*found, *ranked) if r not in at_home)]
     return ranked
+
+
+async def _search(
+    text: str, searcher: PlaceSearcher, config: ResolveConfig
+) -> tuple[list[RankedPlace], bool]:
+    """Ranked places, and whether every search that was needed has answered.
+
+    Only the first search may fail the request; the repeats are there to improve its answer.
+    """
+    places = await searcher.search(text, config.center_lat, config.center_lon)
+    ranked = rank_places(text, places, config)
+    if not ranked or not _may_be_missing_from_home_city(text, ranked):
+        return ranked, True
+    try:
+        async with asyncio.timeout(REPEAT_SEARCH_TIMEOUT_S):
+            return await _search_home_city(text, ranked, searcher, config), True
+    except (PlaceSearchError, TimeoutError):
+        return ranked, False
 
 
 async def resolve_destination(
     text: str, searcher: PlaceSearcher, config: ResolveConfig
 ) -> Resolution:
-    """Resolve what was said to one place. `PlaceSearchError` propagates to the caller."""
+    """Resolve what was said to one place.
+
+    `PlaceSearchError` propagates to the caller only when there is no answer at all.
+    """
     landmark = match_landmark(text)
     if landmark is not None:
         return Resolution(
@@ -175,23 +222,28 @@ async def resolve_destination(
             confidence="high",
         )
 
-    ranked = await _search(text, searcher, config)
+    ranked, all_answered = await _search(text, searcher, config)
+    result = _choose(text, ranked, config, is_guess=not all_answered)
+    result._provisional = not all_answered
+    return result
+
+
+def _choose(
+    text: str, ranked: list[RankedPlace], config: ResolveConfig, is_guess: bool
+) -> Resolution:
+    """The answer for ranked places. A guess is always low, so every client asks before searching."""
     if not ranked:
         return Resolution(status="not_found", confidence="low")
 
     best, *others = ranked
+    confidence: Confidence = "low" if is_guess else best.confidence
     if not best.in_area:
-        return Resolution(status="out_of_area", label=best.label, confidence=best.confidence)
+        return Resolution(status="out_of_area", label=best.label, confidence=confidence)
 
     others = [r for r in others if r.in_area]
-    label, confidence = best.label, best.confidence
-    if names_home_city(text) and not best.in_home_city:
-        label = label_with_city(best.place.label)
-    central = _most_central(best, others, config)
+    central = _most_central(text, best, others)
     if central is not None:
-        # A guess, however exact the address: low makes every client ask before searching.
         best, confidence = central, "low"
-        label = label_with_city(best.place.label)
     elif choices := _same_name_elsewhere(best, others):
         return Resolution(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
@@ -216,7 +268,8 @@ async def resolve_destination(
         )
     return Resolution(
         status="resolved",
-        label=label,
+        # The client asks about a low answer, so its label must say which city.
+        label=label_with_city(best.place.label) if confidence == "low" else best.label,
         latitude=best.place.lat,
         longitude=best.place.lon,
         source="geocoded",
