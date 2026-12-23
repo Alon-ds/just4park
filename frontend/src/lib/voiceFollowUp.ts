@@ -33,13 +33,14 @@ export function parseFollowUp(transcript: string): FollowUpIntent | null {
   return null;
 }
 
-const DRIVING = /(נוסע|נוסעת|נוסעים|ניסע|בדרך ל|קח אותי|קחי אותי|תיקח אותי|driving|going|heading|on my way|take me)/;
+const DRIVING = /(נוסע|נוסעת|נוסעים|ניסע|הולך|הולכת|הולכים|נלך|בדרך ל|קח אותי|קחי אותי|תיקח אותי|driving|going|heading|on my way|take me)/;
 
 // Words of a follow-up, of the results on screen and of driving there. None of them is a place.
 const FOLLOW_UP_WORDS = new Set([
   "הזמנות", "פרטי", "פרטית", "פרטיים", "פרטיות", "נווט", "ניווט", "לנווט", "תנווט", "בחר", "תבחר", "סמן", "ראשון", "ראשונה",
   "מחיר", "עולה", "עלות", "זול", "זולה", "זולים", "זולות", "קרוב", "קרובה", "קרובים", "קרובות", "יותר", "הכי", "כמה", "מה",
   "איפה", "איפו", "הצג", "תציג", "שלי", "שלו", "שלה", "שלהם", "זה", "זאת", "זו", "שם", "לשם", "אותי", "אליי", "אלי", "אותו",
+  "עכשיו", "שעה", "שעות", "שעתיים", "שלוש", "ארבע", "now", "hour", "hours", "per",
   "אותה", "רק", "גם", "עם", "יש", "יעד", "נוסע", "נוסעת", "נוסעים", "ניסע", "בדרך", "קח", "קחי", "תיקח", "בוא",
   "bookings", "private", "navigate", "take", "select", "choose", "first", "how", "much", "price", "cost", "cheaper",
   "cheapest", "closer", "closest", "nearest", "is", "it", "its", "what", "whats", "one", "ones", "options", "results", "my", "there",
