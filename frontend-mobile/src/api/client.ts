@@ -218,7 +218,22 @@ export type VoiceInterpretation = {
   reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
 };
 
+export type VoiceResolution = {
+  status: "resolved" | "ambiguous" | "not_found" | "out_of_area";
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  source: "landmark" | "geocoded" | "snapped" | null;
+  /** For snapped results: the words the user said. */
+  spoken_as: string | null;
+  distance_to_landmark_m: number | null;
+  confidence: "high" | "medium" | "low";
+  candidates: { label: string; latitude: number; longitude: number }[];
+  request_id?: string;
+};
+
 export const voice = {
+  resolve: (text: string) => api.post<VoiceResolution>("/api/assistant/v1/voice/resolve-destination", { text }),
   /** `audioUri` is a local m4a file produced by expo-av. Audio is never stored on the server. */
   transcribe: (audioUri: string, language: "he-IL" | "en-US" = "he-IL") => {
     const body = new FormData();

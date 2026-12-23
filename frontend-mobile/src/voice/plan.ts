@@ -3,8 +3,8 @@
  * The model only proposes parameters; this file is the app-side allowlist: search, re-sort, or say something.
  * Booking, payment, cancellation and appeals have no branch here, so they can never run by voice.
  */
-import type { VoiceInterpretation } from "@/api/client";
-import { he } from "@/i18n/he";
+import type { VoiceInterpretation } from "../api/client.ts";
+import { he } from "../i18n/he.ts";
 
 export type VoiceSearch = {
   destinationText: string;
