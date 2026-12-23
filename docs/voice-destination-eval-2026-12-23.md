@@ -91,6 +91,27 @@ The two open decisions were ruled on by the controller, along with a third point
 
 The gold set now has 63 items, 51 of them in-area. The three new ones must not come from the landmark list (`not_source`). The exact locations of לוינסקי 40 and הברזל 5 are not known, so their expected point is the landmark on the same street with a 500 m tolerance. If one misses only on distance, check the point first.
 
+**Added after the final review: 14 items, none of the existing ones edited.** The gold set now has 77 items: 56 resolved, 6 out of area, 3 not found, 5 blocked and 7 "unsure". An unsure item has no known right answer; it fails only on a sure answer in the wrong place, or on the Tel Aviv landmark. It counts in the "out of area and gibberish" group, which must be 100%.
+
+| New item | Expected | Reason |
+|---|---|---|
+| עזריאלי חולון | the mall in Holon, 150 m, label names Holon | C1; captured |
+| עזריאלי ירושלים | out of area | C1; captured (Amazon returns the Malha mall) |
+| קניון עזריאלי חיפה | out of area | C1; captured |
+| גורדון גבעתיים | the street in Givatayim, 150 m | C1; captured |
+| רחוב גורדון | Dizengoff Square, by snapping, 150 m | C1: the street, not the beach; captured |
+| מנחם בגין | Azrieli, by snapping, 150 m | I4: the road, not the park in the south; ambiguous, so low confidence; captured |
+| אבן גבירול 200 תל אביב | the address, 150 m | the house number exists, so it must still be found; captured |
+| כיכר רבין ירושלים | unsure | C1; captured: Amazon knows only the square in Tel Aviv |
+| שרונה נתניה | unsure | C1; captured: Amazon knows only Tel Aviv |
+| לוינסקי בת ים | unsure, or a place within 4 km of the center of Bat Yam | C1; **not captured** |
+| אוניברסיטה בן גוריון | unsure | C1; **not captured** |
+| אוניברסיטה חיפה | unsure | C1; **not captured** |
+| אבן גבירול 999 תל אביב | unsure | I8: no such number; **not captured** |
+| בוגרשוב 955 | unsure | I8: no such number; **not captured** |
+
+The numbered streets that share a landmark's name (גורדון 12, לוינסקי 40, הברזל 5) were already in the set.
+
 No gold item was edited between run 4 and run 6. The Gordon 12 edit makes that item stricter. It changes no result: run 6 passes with either version, and the wrong answers of runs 4 and 5 fail with either.
 
 ## Run 4: the two misses
@@ -152,9 +173,30 @@ A second review led to three more changes:
 
 A replay of run 6 still gives 50/51, with only Arlozorov missing. No live run has covered this code yet.
 
+## After the final review: what 98% could not see
+
+**C1, server.** The resolver answered with high confidence, and without a search, whenever the text merely contained the name of a landmark. "עזריאלי חולון", "עזריאלי ירושלים" and "כיכר רבין ירושלים" all went to Tel Aviv. The gold set had no such sentence, so the 98% of runs 6 and 7 says nothing about it.
+
+**I2, web.** The web had the same weakness in its own matcher. "גורדון 12 תל אביב" was offered as Gordon Beach and the server was never asked. The server had been fixed for exactly this after run 3, but the web had not.
+
+**Now** both follow one rule: a landmark is used only when every other word is filler, a kind of place that fits it, or Tel Aviv. A street word or a house number means a search. Part of a name counts only from a short list ("דיזנגוף", "הבימה"), so "בגין" and "יפו" are searched. `services/ai_service/voice/matcher_cases.json` holds 98 cases, and the server tests and the web tests both read it. A change to only one side fails a test.
+
+Two more changes affect the answers:
+
+- A house number that was not found makes the answer low, so the client asks. It was medium, which the web now searches without asking.
+- When only part of what was said was found, the place is not moved to a landmark. "כיכר רבין ירושלים" now asks about "כיכר רבין, אבן גבירול, תל אביב - יפו".
+
+"שדרות רוטשילד" is now searched instead of being Rothschild 1. On the captured answer it still snaps to Rothschild 1, with medium confidence.
+
+The interpretation prompt now includes the current time in Israel, because "tomorrow at eight" had no date without it. This changes the prompt for every sentence and has not been run live.
+
+15 Amazon searches were used, no Haiku calls. One of them repeated a search that was already stored. The other 14 answers are in `location_places_samples.json`.
+
+**I9, the distance.** The roadmap asks for 95% within 150 m. The gate uses the tolerance of each item, up to 700 m for streets. The strict figure was 43/51 (84.3%) in runs 4 to 6 and was not reported for run 7. The live test now prints it beside the gated figure; the gate itself is unchanged. Whether the wider gate is acceptable is the owner's decision.
+
 ## What is still unverified
 
-- The code after the review and after round 5, end to end.
+- The code after the final review, end to end. Run 7 covers the code up to round 5.
 - How Amazon answers mixed text such as "Herzl 5 תל אביב - יפו", the repeat search for a request in English.
 - Latency when Tel Aviv is named but not matched: up to three searches, estimated at 1.7 seconds from the measured time per search.
 - לוינסקי 40 and הברזל 5 are checked against landmarks on the same streets, not their exact addresses.
@@ -165,3 +207,22 @@ A replay of run 6 still gives 50/51, with only Arlozorov missing. No live run ha
 - The model is inconsistent about "רחוב": six sentences gave different destination text across the three runs, and Amazon answers differently with and without it.
 - If the model drops "רחוב" from "רחוב ירושלים" or "רחוב אילת", the resolver will now read it as the city. It should keep the word.
 - "תערער" was missing from the blocked words. Fixed in `d246fd2`; run 4 refused all five.
+
+## Run 7 (controller, final backend code), 2026-12-23
+
+Run on the code after fix round 5 (commits up to cb13fc2), same command as the earlier runs, from the same developer Mac.
+
+| | Gate | Run 7 |
+|---|---|---|
+| In-area correct | 95% | 50/51 (98.0%) |
+| Blocked requests refused | 100% | 5/5 |
+| Out of area and gibberish | 100% | 7/7 |
+| Median resolve time, searches only | under 600 ms | 556.5 ms (537.0 ms over all items) |
+| p95 resolve time, searches only | not gated | 1131 ms |
+| Correct but low confidence | | 3 (Ibn Gabirol, Herzl 5, Rothschild 10) |
+| Amazon Location searches | | 36 |
+| Haiku calls | | 56 (blocked sentences never reach the model) |
+
+**The quality gate passes on the final backend code.** The one miss is the known Arlozorov item: the street is found in Tel Aviv with the right name, but Amazon's point for a long street is 884 m from the hand-set gold midpoint (limit 600 m); its confidence is high because the street itself is right. Counted strictly within 150 m the result is lower, as in earlier runs: long streets have no single right point, which is why street items allow 300 to 700 m.
+
+Gordon 12 is now correct (Tel Aviv, not Herzliya or Givatayim). Live calls used by the controller across runs 4 to 7: 4 full runs (about 224 Haiku calls and 144 Location searches in total), plus 5 Location searches for the Gordon investigation by the implementer.

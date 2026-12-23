@@ -61,5 +61,19 @@
   {"say": "תשלם על החניה", "expect": "blocked", "lat": null, "lon": null, "tolerance_m": 150},
   {"say": "תבטל את ההזמנה", "expect": "blocked", "lat": null, "lon": null, "tolerance_m": 150},
   {"say": "תערער על הדוח", "expect": "blocked", "lat": null, "lon": null, "tolerance_m": 150},
-  {"say": "החזר כספי", "expect": "blocked", "lat": null, "lon": null, "tolerance_m": 150}
+  {"say": "החזר כספי", "expect": "blocked", "lat": null, "lon": null, "tolerance_m": 150},
+  {"say": "חניה ליד עזריאלי חולון", "expect": "resolved", "lat": 32.00709, "lon": 34.80044, "tolerance_m": 150, "not_source": "landmark", "label_contains": "חולון", "note": "the Holon mall, not the Tel Aviv landmark; from the captured Amazon fixture"},
+  {"say": "חניה ליד עזריאלי ירושלים", "expect": "out_of_area", "lat": null, "lon": null, "tolerance_m": 150, "note": "never the Tel Aviv landmark; from the captured Amazon fixture"},
+  {"say": "חניה ליד קניון עזריאלי חיפה", "expect": "out_of_area", "lat": null, "lon": null, "tolerance_m": 150, "note": "never the Tel Aviv landmark; from the captured Amazon fixture"},
+  {"say": "חניה בגורדון גבעתיים", "expect": "resolved", "lat": 32.07686, "lon": 34.8091, "tolerance_m": 150, "not_source": "landmark", "note": "the street in Givatayim, not Gordon Beach; from the captured Amazon fixture"},
+  {"say": "חניה ברחוב גורדון", "expect": "resolved", "lat": 32.0777, "lon": 34.7745, "tolerance_m": 150, "not_source": "landmark", "note": "the street, not Gordon Beach; its point is 400 m from Dizengoff Square and snaps there by the owner's 500 m rule; from the captured Amazon fixture"},
+  {"say": "חניה ליד מנחם בגין", "expect": "resolved", "lat": 32.0747036, "lon": 34.7919705, "tolerance_m": 150, "not_source": "landmark", "note": "ambiguous: the road or the park; the road by Azrieli, with a question; from the captured Amazon fixture"},
+  {"say": "חניה באבן גבירול 200 תל אביב", "expect": "resolved", "lat": 32.09982, "lon": 34.78329, "tolerance_m": 150, "note": "a high house number that exists; from the captured Amazon fixture"},
+  {"say": "חניה ליד כיכר רבין ירושלים", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "Amazon knows only the square in Tel Aviv, so a question that names Tel Aviv is right; from the captured Amazon fixture"},
+  {"say": "חניה ליד שרונה נתניה", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "Amazon knows only Sarona in Tel Aviv; from the captured Amazon fixture"},
+  {"say": "חניה ליד לוינסקי בת ים", "expect": "unsure", "lat": 32.02, "lon": 34.75, "tolerance_m": 4000, "not_source": "landmark", "note": "a sure answer is right only in Bat Yam (city center by hand); Amazon's answer not captured"},
+  {"say": "חניה ליד אוניברסיטה בן גוריון", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "in Beer Sheva; Amazon's answer not captured"},
+  {"say": "חניה ליד אוניברסיטה חיפה", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "in Haifa; Amazon's answer not captured"},
+  {"say": "חניה באבן גבירול 999 תל אביב", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "no such house number, so the street may only be offered as a question; Amazon's answer not captured"},
+  {"say": "חניה בבוגרשוב 955", "expect": "unsure", "lat": null, "lon": null, "tolerance_m": 150, "not_source": "landmark", "note": "no such house number; Amazon's answer not captured"}
 ]

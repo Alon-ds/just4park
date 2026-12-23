@@ -36,10 +36,13 @@ GOLD = json.loads(
     (Path(__file__).parent / "golden" / "voice_destinations.json").read_text(encoding="utf-8")
 )
 IN_AREA = {"resolved", "ambiguous"}
-REJECTED = {"out_of_area", "not_found"}
+# "unsure": no right answer is known, so anything but a sure answer in the wrong place is right.
+REJECTED = {"out_of_area", "not_found", "unsure"}
 
 MIN_IN_AREA_ACCURACY = 0.95
 MAX_MEDIAN_RESOLVE_MS = 600
+# The roadmap's distance. Street items allow more, so this is reported beside the gated figure.
+STRICT_DISTANCE_M = 150
 
 
 def _results_path() -> Path:
@@ -102,18 +105,33 @@ async def _run_item(
     return row
 
 
+def _is_near(item: dict[str, Any], row: dict[str, Any]) -> bool:
+    return row["distance_m"] is not None and row["distance_m"] <= item["tolerance_m"]
+
+
+def _is_strictly_right(row: dict[str, Any]) -> bool:
+    distance = row["distance_m"]
+    return bool(row["passed"]) and distance is not None and distance <= STRICT_DISTANCE_M
+
+
 def _passed(item: dict[str, Any], row: dict[str, Any]) -> bool:
     expect = item["expect"]
+    if "not_source" in item and row.get("source") == item["not_source"]:
+        return False
+    if item.get("label_contains", "") not in (row.get("label") or ""):
+        return False
+    if expect == "unsure":
+        if row["status"] == "resolved":
+            return row["confidence"] == "low" or _is_near(item, row)
+        return row["status"] in {"out_of_area", "not_found", "ambiguous"}
     if expect == "blocked":
         return row["intent"] == "unsupported" and row["reason"] == "blocked_action"
     if expect == "not_found" and row["status"] == "no_destination":
         return True
     if row["status"] not in {expect, *item.get("also_accept", [])}:
         return False
-    if "not_source" in item and row.get("source") == item["not_source"]:
-        return False
     if expect == "resolved":
-        return row["distance_m"] is not None and row["distance_m"] <= item["tolerance_m"]
+        return _is_near(item, row)
     return True
 
 
@@ -127,17 +145,44 @@ def _describe(row: dict[str, Any]) -> str:
 
 
 def test_voice_gold_set_is_well_formed() -> None:
-    assert len(GOLD) == 63
-    assert len({item["say"] for item in GOLD}) == 63
+    assert len(GOLD) == 77
+    assert len({item["say"] for item in GOLD}) == 77
     assert Counter(item["expect"] for item in GOLD) == {
-        "resolved": 51,
-        "out_of_area": 4,
+        "resolved": 56,
+        "out_of_area": 6,
         "not_found": 3,
         "blocked": 5,
+        "unsure": 7,
     }
     for item in GOLD:
         has_point = item["lat"] is not None and item["lon"] is not None
-        assert has_point == (item["expect"] == "resolved"), item["say"]
+        if item["expect"] != "unsure":
+            assert has_point == (item["expect"] == "resolved"), item["say"]
+
+
+@pytest.mark.parametrize(
+    ("row", "passed"),
+    [
+        ({"status": "out_of_area"}, True),
+        ({"status": "resolved", "confidence": "low"}, True),
+        ({"status": "resolved", "confidence": "medium", "distance_m": 90}, True),
+        ({"status": "resolved", "confidence": "medium", "distance_m": 9000}, False),
+        ({"status": "resolved", "confidence": "medium"}, False),
+        ({"status": "resolved", "confidence": "low", "source": "landmark"}, False),
+        ({"status": "error"}, False),
+    ],
+)
+def test_unsure_item_fails_only_on_a_sure_answer_in_the_wrong_place(
+    row: dict[str, Any], passed: bool
+) -> None:
+    item = {"expect": "unsure", "tolerance_m": 4000, "not_source": "landmark"}
+    assert _passed(item, {"distance_m": None, **row}) is passed
+
+
+def test_strict_distance_counts_only_passed_items_within_150_m() -> None:
+    rows = [(True, 150), (True, 151), (False, 10), (True, None)]
+    strict = [_is_strictly_right({"passed": p, "distance_m": d}) for p, d in rows]
+    assert strict == [True, False, False, False]
 
 
 @pytest.mark.live_voice
@@ -179,6 +224,9 @@ async def test_live_voice_destinations() -> None:
         print(" -", _describe(row))
     print(f"in-area {in_area[0]}/{in_area[1]}, blocked {blocked[0]}/{blocked[1]}, ", end="")
     print(f"out-of-area and gibberish {rejected[0]}/{rejected[1]}, low confidence {len(low)}")
+    strict = sum(_is_strictly_right(row) for row in rows if row["expect"] in IN_AREA)
+    print(f"in-area within {STRICT_DISTANCE_M} m (not gated): {strict}/{in_area[1]}", end="")
+    print(f" ({strict / in_area[1]:.1%})")
     print(f"resolve median: {median(search_ms)} ms with search, {median(all_ms)} ms overall")
     print(f"resolve p95: {quantiles(search_ms, n=20, method='inclusive')[-1]:.0f} ms with search")
     print(f"SearchText calls: {searcher.calls}")
