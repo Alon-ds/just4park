@@ -1,5 +1,7 @@
 """Landmark list: fuzzy Hebrew/English matching and nearest lookup (no AWS)."""
 
+import pytest
+
 from services.ai_service.voice.landmarks import (
     LANDMARKS,
     match_landmark,
@@ -53,3 +55,22 @@ def test_skeleton_never_empty():
 def test_normalize_text():
     assert normalize_text('  כִּיכַּר   דיזנגוף!! "ג\'" ') == "כיכר דיזנגוף ג"
     assert len(LANDMARKS) > 0
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        *("שדרות", "בשדרות", "כיכר", "רחוב", "מרכז", "במרכז", "שוק", "לשוק"),
+        *("קניון", "פארק", "חוף", "בית חולים", "Market", "Street"),
+    ],
+)
+def test_generic_word_alone_is_not_a_landmark(query):
+    assert match_landmark(query) is None
+
+
+@pytest.mark.parametrize(
+    ("query", "landmark_id"),
+    [("הבימה", "habima"), ("הכרמל", "carmel"), ("שדרות רוטשילד", "rothschild-1")],
+)
+def test_distinctive_part_of_a_name_still_matches(query, landmark_id):
+    assert match_landmark(query).id == landmark_id

@@ -53,6 +53,24 @@ def _tokens(text: str) -> tuple[str, ...]:
     return tuple(skeleton(t) for t in text.split())
 
 
+# Words that name a kind of street, not a place: sharing one says nothing about a match.
+GENERIC_WORDS = frozenset(
+    (
+        *("רחוב", "שדרות", "כיכר", "ככר", "דרך", "סמטה", "סמטת", "שכונת"),
+        *("street", "st", "square", "road", "avenue", "boulevard"),
+    )
+)
+# Kinds of place in the landmark names: alone they name no landmark ("קניון" is not one mall).
+# Kept apart because place search does rank by them: "קניון X" is the mall, not the street X.
+_PLACE_KINDS = frozenset(
+    (
+        *("מרכז", "מסחרי", "שוק", "קניון", "פארק", "חוף", "נמל", "בית", "חולים", "תיאטרון"),
+        *("אצטדיון", "היכל", "אוניברסיטת", "center", "market", "mall", "park", "beach", "port"),
+        *("hospital", "theater", "stadium", "arena", "university", "station", "the"),
+    )
+)
+_NAMELESS = frozenset(skeleton(word) for word in GENERIC_WORDS | _PLACE_KINDS)
+
 _LABELS: tuple[tuple[Landmark, tuple[str, ...]], ...] = tuple(
     (lm, _tokens(normalize_text(label))) for lm in LANDMARKS for label in (lm.name, *lm.aliases)
 )
@@ -79,7 +97,7 @@ def _match_one(dest: str) -> Landmark | None:
         longest = max(len(t) for _, t in contained)
         found = _unique([x for x in contained if len(x[1]) == longest])
         return found[0] if len(found) == 1 else None
-    if len(dest) >= 3:
+    if len(dest) >= 3 and not _NAMELESS.issuperset(tokens):
         partial = _unique([x for x in _LABELS if _contains(x[1], tokens)])
         if len(partial) == 1:
             return partial[0]

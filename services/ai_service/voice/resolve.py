@@ -14,6 +14,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from services.ai_service.voice.landmarks import (
+    GENERIC_WORDS,
     haversine_m,
     match_landmark,
     nearest_landmark,
@@ -33,13 +34,8 @@ EXACT_ADDRESS = "PointAddress"
 PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
 COUNTRY = "ישראל"
 ATTACHED_PREFIXES = "בלמהוש"
-# Words that name a kind of place, not a place: sharing one says nothing about a match.
-_GENERIC = frozenset(
-    (
-        *("רחוב", "שדרות", "כיכר", "ככר", "דרך", "סמטה", "סמטת", "שכונת"),
-        *("street", "st", "square", "road", "avenue", "boulevard"),
-    )
-)
+# House numbers may carry an entrance letter: "12א", "5b".
+_NUMBER = re.compile(r"\d+[א-תa-z]?")
 _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
@@ -82,8 +78,10 @@ class _Ranked:
     has_numbers: bool  # every spoken house number is in the name
 
     @property
-    def score(self) -> tuple[int, int, int]:
-        return self.primary, self.secondary, self.number_match
+    def score(self) -> tuple[bool, int, int, int]:
+        # Completeness first: a two-word city matches more words than the street that was asked for.
+        full_match = self.complete and self.primary > 0
+        return full_match, self.primary, self.secondary, self.number_match
 
     @property
     def label_key(self) -> tuple[str, ...]:
@@ -131,25 +129,30 @@ class _Word:
         return skeleton(self.stripped) in {skeleton(token) for token in tokens}
 
 
+def _is_number(token: str) -> bool:
+    return _NUMBER.fullmatch(token) is not None
+
+
 def _query_words(text: str) -> list[_Word]:
     words = []
     for token in normalize_text(text).split():
-        if len(token) < MIN_WORD_LEN or token.isdigit():
+        if len(token) < MIN_WORD_LEN or _is_number(token):
             continue
         has_prefix = token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN
         stripped = token[1:] if has_prefix else None
         word = _Word(token, stripped)
-        if not word.is_in(_GENERIC):
+        if not word.is_in(GENERIC_WORDS):
             words.append(word)
     return list(dict.fromkeys(words))
 
 
 def _numbers(text: str) -> set[str]:
-    return {token for token in normalize_text(text).split() if token.isdigit()}
+    return {token for token in normalize_text(text).split() if _is_number(token)}
 
 
 def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> list[_Ranked]:
-    """Best place name first, then city, house number, in-area and words matched as said.
+    """Places matching every spoken word first, then by name, city, house number, in-area
+    and words matched as said.
 
     Remaining ties keep the search order.
 
@@ -185,7 +188,7 @@ def _rank(text: str, places: list[PlaceCandidate], config: ResolveConfig) -> lis
 
 
 def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedCandidate]:
-    """The places to choose from when the runner-up is a different place with the same name.
+    """The places to choose from when another place far away has the same name.
 
     A better score settles it: "Herzl 5 Tel Aviv" names the city, so Ramat Gan is no rival.
     """
@@ -204,12 +207,12 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
     others = list(by_address.values())[1:]
     if best.primary == 0 or not others:
         return []
-    if not is_rival(others[0]) or not is_apart(best, others[0]):
-        return []
     distinct = [best]
     for other in others:
         if is_rival(other) and all(is_apart(other, kept) for kept in distinct):
             distinct.append(other)
+    if len(distinct) == 1:
+        return []
     return [
         ResolvedCandidate(
             label=_label_with_city(r.place.label),

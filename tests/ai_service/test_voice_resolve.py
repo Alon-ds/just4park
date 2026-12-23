@@ -406,3 +406,78 @@ async def test_long_word_matches_with_both_a_prefix_and_a_spelling_variant():
     searcher = FakeSearcher([place("דיזנגוף 50, תל אביב - יפו", 32.0761)])
     result = await resolve_destination("בדיזינגוף 50", searcher, config(0))
     assert (result.label, result.confidence) == ("דיזנגוף 50", "high")
+
+
+@pytest.mark.parametrize(
+    ("query", "right", "wrong"),
+    [
+        (
+            "הרצל 5 תל אביב",
+            ("הרצל 5, תל אביב - יפו, ישראל", "PointAddress"),
+            ("תל אביב - יפו, ישראל", "Locality"),
+        ),
+        (
+            "הרצל 5 תל אביב",
+            ("הרצל 5, תל אביב - יפו, ישראל", "PointAddress"),
+            ("מוזיאון תל אביב לאמנות, שאול המלך 27, תל אביב - יפו", "PointOfInterest"),
+        ),
+        ("ביאליק רמת גן", ("ביאליק, רמת גן", "Street"), ("רמת גן, ישראל", "Locality")),
+        (
+            "Herzl Street Tel Aviv",
+            ("Herzl Street, Tel Aviv-Yafo", "Street"),
+            ("Tel Aviv-Yafo, Israel", "Locality"),
+        ),
+    ],
+)
+@pytest.mark.parametrize("right_first", [True, False])
+async def test_complete_street_beats_a_two_word_city(query, right, wrong, right_first):
+    places = [
+        place(right[0], 32.063, place_type=right[1]),
+        place(wrong[0], 32.08, place_type=wrong[1]),
+    ]
+    searcher = FakeSearcher(places if right_first else places[::-1])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.status, result.latitude, result.confidence) == ("resolved", 32.063, "high")
+
+
+async def test_house_number_with_a_letter_is_a_number():
+    searcher = FakeSearcher([place("הרצל 12, תל אביב", 32.063, place_type="PointAddress")])
+    result = await resolve_destination("הרצל 12א", searcher, config(0))
+    assert (result.label, result.confidence) == ("הרצל 12", "medium")
+
+
+@pytest.mark.parametrize(
+    ("query", "wrong", "right"),
+    [
+        ("רוטשילד 12א", "הרצל 12א, תל אביב", "רוטשילד, תל אביב"),
+        ("Bialik 5b", "Herzl 5B, Holon", "Bialik, Holon"),
+    ],
+)
+async def test_house_number_with_a_letter_is_not_street_evidence(query, wrong, right):
+    searcher = FakeSearcher([place(wrong, 32.063), place(right, 32.0645)])
+    result = await resolve_destination(query, searcher, config(0))
+    assert (result.latitude, result.confidence) == (32.0645, "medium")
+
+
+async def test_far_same_name_place_is_offered_even_when_the_runner_up_is_close():
+    lats = [32.03, north_of(32.03, 80), north_of(32.03, 3000)]
+    cities = ["חולון", "בת ים", "רמת גן"]
+    searcher = FakeSearcher(
+        [place(f"הרצל 5, {c}", lat) for c, lat in zip(cities, lats, strict=True)]
+    )
+    result = await resolve_destination("הרצל 5", searcher, config(0))
+    assert result.status == "ambiguous"
+    assert [c.label for c in result.candidates] == ["הרצל 5, חולון", "הרצל 5, רמת גן"]
+
+
+async def test_far_same_name_place_is_offered_past_a_differently_named_one():
+    searcher = FakeSearcher(
+        [
+            place("הרצל, חולון", 32.02),
+            place("מלון הרצל, חולון", 32.021),
+            place("הרצל, רמת גן", 32.08),
+        ]
+    )
+    result = await resolve_destination("הרצל", searcher, config(0))
+    assert result.status == "ambiguous"
+    assert [c.label for c in result.candidates] == ["הרצל, חולון", "הרצל, רמת גן"]
