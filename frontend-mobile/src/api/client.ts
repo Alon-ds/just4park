@@ -6,7 +6,10 @@ import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
 const BASE_URL: string =
-  (Constants.expoConfig?.extra as any)?.apiBaseUrl ?? "http://10.100.102.14:5443";
+  (Constants.expoConfig?.extra as any)?.apiBaseUrl ?? "http://10.100.102.14:5199";
+
+/** Dev only: the backend serves /auth/dev-login only when ENV=dev. Unset in production builds. */
+const DEV_LOGIN_EMAIL: string | undefined = (Constants.expoConfig?.extra as any)?.devLoginEmail;
 
 const TOKEN_KEY = "just4park.token";
 
@@ -25,8 +28,33 @@ export async function setToken(value: string | null): Promise<void> {
 
 export type ApiError = { status: number; message: string; body?: unknown };
 
+let devLoginInFlight: Promise<string | null> | null = null;
+
+async function ensureToken(): Promise<string | null> {
+  const existing = await getToken();
+  if (existing || !DEV_LOGIN_EMAIL) return existing;
+  devLoginInFlight ??= (async () => {
+    try {
+      const res = await fetch(`${BASE_URL}/api/users/auth/dev-login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ email: DEV_LOGIN_EMAIL, roles: ["driver"] }),
+      });
+      if (!res.ok) return null;
+      const { access_token } = (await res.json()) as { access_token: string };
+      await setToken(access_token);
+      return access_token;
+    } catch {
+      return null;
+    } finally {
+      devLoginInFlight = null;
+    }
+  })();
+  return devLoginInFlight;
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await getToken();
+  const token = await ensureToken();
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...(init.headers as Record<string, string> | undefined),
@@ -89,18 +117,73 @@ export type SearchQuery = {
   departAt?: string | null; // ISO
   durationMinutes: number;
   radiusMeters?: number;
+  parkingKind?: "public" | "private";
 };
 
+/** Subset of public-lots-service SearchResponseV2 that the app reads. */
+type RawLeg = { duration_seconds?: number | null; distance_meters?: number | null };
+type RawRecommendation = {
+  lot_id: string;
+  name: string;
+  address: string | null;
+  lat: number;
+  lon: number;
+  distance_m: number;
+  walking?: RawLeg;
+  driving?: RawLeg;
+  price?: { total_agorot: number | null; status: "exact" | "estimated" | "unavailable" };
+  availability?: { tier?: string };
+};
+
+const KNOWN_STATUS = new Set(["AVAILABLE", "LIMITED", "ALMOST_FULL", "FULL", "UNKNOWN", "CLOSED"]);
+const lotCache = new Map<string, Lot>(); // the detail screen shows what search already returned
+
+function toLot(r: RawRecommendation, kind: "public" | "private"): Lot {
+  const tier = r.availability?.tier ?? "UNKNOWN";
+  const minutes = (leg?: RawLeg) => (leg?.duration_seconds != null ? Math.round(leg.duration_seconds / 60) : null);
+  return {
+    id: r.lot_id,
+    name: r.name,
+    address: r.address ?? undefined,
+    lat: r.lat,
+    lng: r.lon,
+    status: (KNOWN_STATUS.has(tier) ? tier : "UNKNOWN") as Lot["status"],
+    price: r.price?.total_agorot != null
+      ? { total: r.price.total_agorot / 100, currency: "ILS", isEstimated: r.price.status !== "exact" }
+      : null,
+    driveMinutes: minutes(r.driving),
+    walkMinutes: minutes(r.walking),
+    walkDistanceM: r.walking?.distance_meters ?? r.distance_m,
+    isPrivate: kind === "private",
+  };
+}
+
 export const lots = {
-  search: (q: SearchQuery) => api.post<{ results: Lot[] }>("/api/search", q),
-  byId: (id: string) => api.get<Lot>(`/api/lots/${id}`),
+  search: async (q: SearchQuery) => {
+    const kind = q.parkingKind ?? "public";
+    const raw = await api.post<{ recommendations: RawRecommendation[] }>("/api/lots/v1/lots/search/v2", {
+      destination: { lat: q.destination.lat, lon: q.destination.lng },
+      origin: q.origin ? { lat: q.origin.lat, lon: q.origin.lng } : undefined,
+      departure_at: q.departAt ?? undefined,
+      duration_minutes: q.durationMinutes,
+      radius_m: q.radiusMeters,
+      include_unknown_price_alternatives: false,
+      parking_kind: kind,
+      routing_enabled: !!q.origin,
+    });
+    const results = raw.recommendations.map((r) => toLot(r, kind));
+    results.forEach((l) => lotCache.set(l.id, l));
+    return { results };
+  },
+  byId: async (id: string): Promise<Lot> => {
+    const hit = lotCache.get(id);
+    if (!hit) throw { status: 404, message: "lot not in cache" } as ApiError;
+    return hit;
+  },
 };
 
 export const auth = {
-  requestCode: (email: string) => api.post<{ ok: true }>("/api/auth/request", { email }),
-  verify: (email: string, code: string) =>
-    api.post<{ token: string }>("/api/auth/verify", { email, code }),
-  me: () => api.get<{ email: string; roles: string[] }>("/api/me"),
+  me: () => api.get<{ email: string; roles: string[] }>("/api/users/auth/me"),
 };
 
 export const bookings = {

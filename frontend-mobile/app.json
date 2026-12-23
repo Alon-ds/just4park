@@ -39,7 +39,8 @@
     ],
     "experiments": { "typedRoutes": true },
     "extra": {
-      "apiBaseUrl": "http://10.100.102.14:5443"
+      "apiBaseUrl": "http://10.100.102.14:5199",
+      "devLoginEmail": "driver01@just4park.test"
     }
   }
 }

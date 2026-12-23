@@ -76,8 +76,9 @@ export default function HomeScreen() {
         departAt: opts.departAt ?? null,
         durationMinutes: opts.durationMinutes ?? DEFAULT_DURATION_MINUTES,
         radiusMeters: 800,
+        parkingKind: opts.privateOnly ? "private" : "public",
       });
-      const shown = sortLots(opts.privateOnly ? results.filter((l) => l.isPrivate) : results, opts.sortKey ?? sort);
+      const shown = sortLots(results, opts.sortKey ?? sort);
       if (opts.sortKey) setSort(opts.sortKey);
       resultsRef.current = shown;
       setResults(shown);
