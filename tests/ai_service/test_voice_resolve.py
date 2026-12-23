@@ -100,6 +100,20 @@ async def test_geocoded_confidence_follows_place_type(place_type, confidence):
     assert (result.source, result.confidence) == ("geocoded", confidence)
 
 
+@pytest.mark.parametrize(
+    ("query", "index", "label"),
+    [("רוטשילד 10 תל אביב", 2, "שדרות רוטשילד 10"), ("הרצל 5 תל אביב", 1, "הרצל 5")],
+)
+async def test_exact_address_is_never_snapped(query, index, label):
+    # Both are within 500 m of the "Rothschild 1" landmark.
+    expected = fixture_candidates(query)[index]
+    result = await resolve_destination(query, FakeSearcher(fixture_candidates(query)), config(500))
+    assert (result.status, result.source, result.confidence) == ("resolved", "geocoded", "high")
+    assert (result.latitude, result.longitude) == (expected.lat, expected.lon)
+    assert result.label == label
+    assert result.spoken_as is None
+
+
 async def test_city_in_query_beats_amazon_order():
     candidates = fixture_candidates("רוטשילד 10 תל אביב")
     assert "בת ים" in candidates[0].label
@@ -149,11 +163,20 @@ async def test_two_same_name_places_far_apart_is_ambiguous():
     result = await resolve_destination("הרצל 5", searcher, config())
     assert result.status == "ambiguous"
     assert [(c.label, c.latitude) for c in result.candidates] == [
-        ("הרצל 5", lats[0]),
-        ("הרצל 5", lats[1]),
+        ("הרצל 5, רמת גן", lats[0]),
+        ("הרצל 5, חולון", lats[1]),
     ]
     assert result.latitude is None
     assert result.longitude is None
+
+
+async def test_ambiguous_candidate_labels_name_the_city():
+    # Without a city in the query both real addresses score the same.
+    searcher = FakeSearcher(fixture_candidates("הרצל 5 תל אביב"))
+    result = await resolve_destination("הרצל 5", searcher, config())
+    assert result.status == "ambiguous"
+    assert result.label == "הרצל 5"
+    assert [c.label for c in result.candidates] == ["הרצל 5, רמת גן", "הרצל 5, תל אביב - יפו"]
 
 
 async def test_ambiguous_lists_each_place_once_and_at_most_three():

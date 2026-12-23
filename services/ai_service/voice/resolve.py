@@ -2,9 +2,11 @@
 
 Known landmarks win without any network call. Everything else goes through place search,
 is re-ranked against what was said, checked against the service area and, when close enough,
-snapped to a landmark. The spoken text is personal data: nothing here prints or stores it.
+snapped to a landmark (exact addresses never are). The spoken text is personal data: nothing
+here prints or stores it.
 """
 
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -24,7 +26,10 @@ Confidence = Literal["high", "medium", "low"]
 MIN_TOKEN_LEN = 3
 SAME_PLACE_M = 400
 MAX_CANDIDATES = 3
-PRECISE_PLACE_TYPES = frozenset({"PointAddress", "Street"})
+EXACT_ADDRESS = "PointAddress"
+PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
+COUNTRY = "ישראל"
+_POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 
 class ResolvedCandidate(BaseModel):
@@ -73,6 +78,15 @@ class _Ranked:
         return haversine_m(lat, lon, self.place.lat, self.place.lon)
 
 
+def _label_with_city(address: str) -> str:
+    """The address without postal code and country: "Herzl 5, Ramat Gan"."""
+    first, *rest = (part.strip() for part in address.split(","))
+    if rest and rest[-1] == COUNTRY:
+        rest.pop()
+    rest = [_POSTAL_CODE.sub("", part).strip() for part in rest]
+    return ", ".join(part for part in (first, *rest) if part)
+
+
 def _match_tokens(text: str) -> frozenset[str]:
     return frozenset(skeleton(t) for t in normalize_text(text).split() if len(t) >= MIN_TOKEN_LEN)
 
@@ -110,7 +124,11 @@ def _same_name_elsewhere(best: _Ranked, others: list[_Ranked]) -> list[ResolvedC
         if is_rival(other) and all(is_apart(other, kept) for kept in distinct):
             distinct.append(other)
     return [
-        ResolvedCandidate(label=r.label, latitude=r.place.lat, longitude=r.place.lon)
+        ResolvedCandidate(
+            label=_label_with_city(r.place.label),
+            latitude=r.place.lat,
+            longitude=r.place.lon,
+        )
         for r in distinct[:MAX_CANDIDATES]
     ]
 
@@ -147,7 +165,12 @@ async def resolve_destination(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
         )
 
-    nearby = nearest_landmark(best.place.lat, best.place.lon, config.snap_radius_m)
+    # A house number is already as precise as it gets; moving it would only lose accuracy.
+    nearby = (
+        None
+        if best.place.place_type == EXACT_ADDRESS
+        else nearest_landmark(best.place.lat, best.place.lon, config.snap_radius_m)
+    )
     if nearby is not None:
         landmark, distance = nearby
         return Resolution(
