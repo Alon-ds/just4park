@@ -91,3 +91,52 @@ def test_factory_returns_real_provider_only_when_selected(monkeypatch: pytest.Mo
     assert isinstance(get_transcriber(), UnconfiguredTranscriber)
     monkeypatch.setattr(settings, "VOICE_PROVIDER", "transcribe")
     assert isinstance(get_transcriber(), TranscribeTranscriber)
+
+
+class _FrozenCreds:
+    access_key = "AKIAFAKE"
+    secret_key = "secret-fake"
+    token = "token-fake"
+
+
+class _FakeBotoCreds:
+    def get_frozen_credentials(self) -> _FrozenCreds:
+        return _FrozenCreds()
+
+
+class _FakeSession:
+    def __init__(self, creds: object | None) -> None:
+        self._creds = creds
+
+    def get_credentials(self) -> object | None:
+        return self._creds
+
+
+async def test_boto_resolver_maps_boto3_credentials_for_the_sdk() -> None:
+    pytest.importorskip("amazon_transcribe")
+    from services.ai_service.voice.amazon_client import BotoCredentialResolver
+
+    creds = await BotoCredentialResolver(_FakeSession(_FakeBotoCreds())).get_credentials()
+    assert (creds.access_key_id, creds.secret_access_key, creds.session_token) == (
+        "AKIAFAKE",
+        "secret-fake",
+        "token-fake",
+    )
+
+
+async def test_boto_resolver_returns_none_without_credentials() -> None:
+    pytest.importorskip("amazon_transcribe")
+    from services.ai_service.voice.amazon_client import BotoCredentialResolver
+
+    assert await BotoCredentialResolver(_FakeSession(None)).get_credentials() is None
+
+
+def test_default_client_uses_the_boto_credential_resolver() -> None:
+    pytest.importorskip("amazon_transcribe")
+    from services.ai_service.voice.amazon_client import (
+        AmazonTranscribeClient,
+        BotoCredentialResolver,
+    )
+
+    sdk_client = AmazonTranscribeClient("us-east-1")._make_client()
+    assert isinstance(sdk_client._credential_resolver, BotoCredentialResolver)
