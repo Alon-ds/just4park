@@ -109,6 +109,8 @@ def _passed(item: dict[str, Any], row: dict[str, Any]) -> bool:
         return True
     if row["status"] not in {expect, *item.get("also_accept", [])}:
         return False
+    if "not_source" in item and row.get("source") == item["not_source"]:
+        return False
     if expect == "resolved":
         return row["distance_m"] is not None and row["distance_m"] <= item["tolerance_m"]
     return True
@@ -123,11 +125,10 @@ def _describe(row: dict[str, Any]) -> str:
 
 
 def test_voice_gold_set_is_well_formed() -> None:
-    assert len(GOLD) == 60
-    assert len({item["say"] for item in GOLD}) == 60
+    assert len(GOLD) == 63
+    assert len({item["say"] for item in GOLD}) == 63
     assert Counter(item["expect"] for item in GOLD) == {
-        "resolved": 46,
-        "ambiguous": 2,
+        "resolved": 51,
         "out_of_area": 4,
         "not_found": 3,
         "blocked": 5,
