@@ -19,6 +19,7 @@ MIGRATION_DATABASE_ENVIRONMENTS = frozenset(
         "migration_rehearsal",
         "rds_migration_rehearsal",
         "rds_cutover",
+        "rds_schema_upgrade",
     }
 )
 DEVELOPMENT_PROJECT = "just4park"
@@ -93,6 +94,57 @@ RDS_B14_INTEGRATION_TEST = (
     55483,
     "just4park_rds_rehearsal_b14_data",
 )
+# Exact, single-use authorization for the booking calendar schema transition on
+# the active RDS development instance. Every value is pinned; nothing is
+# inferred from the environment except the snapshot attestation.
+RDS_DEV_INSTANCE_ID = "just4park-dev"
+RDS_DEV_HOST = "just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com"
+RDS_ADMIN_USER = "j4p_admin"
+RDS_BOOKING_GROUP_UPGRADE = {
+    "source_revision": "f5a601b2c3d4",
+    "destination_revision": "c3d4e5f60718",
+    "snapshot_id": "just4park-dev-pre-booking-fix-20261216",
+}
+RDS_BOOKING_GROUP_SNAPSHOT_ENV = "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID"
+
+
+@dataclass(frozen=True)
+class SnapshotAttestation:
+    snapshot_id: str
+    instance_id: str
+    status: str
+    percent_progress: int
+    snapshot_type: str
+
+
+def describe_rds_snapshot(client: Any, snapshot_id: str) -> SnapshotAttestation:
+    """Read one RDS snapshot's state from the AWS API (read-only)."""
+    try:
+        record = client.describe_db_snapshots(DBSnapshotIdentifier=snapshot_id)["DBSnapshots"][0]
+    except Exception as exc:  # noqa: BLE001 - any AWS failure must fail closed
+        raise ValueError("cannot verify the pre-migration RDS snapshot") from exc
+    return SnapshotAttestation(
+        snapshot_id=str(record.get("DBSnapshotIdentifier", "")),
+        instance_id=str(record.get("DBInstanceIdentifier", "")),
+        status=str(record.get("Status", "")),
+        percent_progress=int(record.get("PercentProgress", 0) or 0),
+        snapshot_type=str(record.get("SnapshotType", "")),
+    )
+
+
+def validate_snapshot_attestation(attestation: SnapshotAttestation | None) -> None:
+    expected = RDS_BOOKING_GROUP_UPGRADE["snapshot_id"]
+    if (
+        attestation is None
+        or attestation.snapshot_id != expected
+        or attestation.instance_id != RDS_DEV_INSTANCE_ID
+        or attestation.status != "available"
+        or attestation.percent_progress != 100
+        or attestation.snapshot_type != "manual"
+    ):
+        raise ValueError("pre-migration RDS snapshot is not a complete manual snapshot")
+
+
 RDS_B16_TIMESTAMP_REHEARSAL = (
     "just4park-rds-rehearsal-b16",
     "j4p_rds_rehearsal_b16",
@@ -134,6 +186,8 @@ class MigrationTarget:
     git_branch: str | None = None
     is_superuser: bool = False
     database_owner: str | None = None
+    destination_revision: str | None = None
+    snapshot: SnapshotAttestation | None = None
 
 
 def expected_source_revision(repository_root: str | Path) -> str:
@@ -323,6 +377,28 @@ def validate_migration_target(
             != "just4park-dev-pre-final-cutover-20261210-1127"
         ):
             raise ValueError("RDS cutover migration identity or snapshot gate failed")
+        return
+
+    if target.environment == "rds_schema_upgrade":
+        upgrade = RDS_BOOKING_GROUP_UPGRADE
+        if (
+            ci
+            or target.git_branch != "devloper"
+            or target.git_revision != expected_revision
+            or target.url_host != RDS_DEV_HOST
+            or target.url_port != 5432
+            or target.url_database != DEVELOPMENT_DATABASE
+            or target.url_username != RDS_ADMIN_USER
+            or target.database_user != RDS_ADMIN_USER
+            or target.database_owner != RDS_ADMIN_USER
+            or target.compose is not None
+            or target.schema_revision != upgrade["source_revision"]
+            or target.destination_revision != upgrade["destination_revision"]
+            or upgrade["destination_revision"] not in target.known_schema_revisions
+            or os.environ.get(RDS_BOOKING_GROUP_SNAPSHOT_ENV) != upgrade["snapshot_id"]
+        ):
+            raise ValueError("RDS schema upgrade identity, revision, or snapshot gate failed")
+        validate_snapshot_attestation(target.snapshot)
         return
 
     if target.environment == "ci" and ci:

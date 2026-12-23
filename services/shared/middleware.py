@@ -20,7 +20,7 @@ ALLOWED_ORIGINS = [
 RATE_LIMIT = 120
 RATE_WINDOW = 60.0
 AI_RATE_LIMIT = 20
-AI_PREFIXES = ("/v1/assistant",)
+AI_PREFIXES = ("/v1/assistant", "/v1/voice")
 NAVIGATION_RATE_LIMIT = 10
 NAVIGATION_PREFIX = "/v1/navigation/"
 

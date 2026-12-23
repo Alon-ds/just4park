@@ -1,0 +1,190 @@
+"""Voice interpretation: schema validation and the safety guard, with a fake model (no AWS)."""
+
+import json
+
+import pytest
+
+from services.ai_service.voice.interpret import (
+    InterpretContext,
+    VoiceInterpretation,
+    interpret_transcript,
+)
+
+
+class FakeModel:
+    """Returns a canned reply and records whether it was called."""
+
+    def __init__(self, reply: str) -> None:
+        self.reply = reply
+        self.calls = 0
+
+    async def complete(self, transcript: str, context: InterpretContext) -> str:
+        self.calls += 1
+        return self.reply
+
+
+def _reply(**fields: object) -> str:
+    base: dict[str, object] = {"intent": "search_parking", "confidence": "high"}
+    base.update(fields)
+    return json.dumps(base, ensure_ascii=False)
+
+
+# (transcript, model reply, expected intent, expected needs_confirmation)
+ALLOWED = [
+    ("תמצא לי חניה ליד הבימה", _reply(destination_text="הבימה"), "search_parking", False),
+    (
+        "find parking near Dizengoff Center",
+        _reply(destination_text="Dizengoff Center"),
+        "search_parking",
+        False,
+    ),
+    (
+        "חניה זולה ליד שרונה",
+        _reply(destination_text="שרונה", max_price_per_hour=15),
+        "search_parking",
+        False,
+    ),
+    (
+        "חניה מקורה באזור הנמל",
+        _reply(destination_text="הנמל", filters=["covered"]),
+        "search_parking",
+        False,
+    ),
+    (
+        "חניה ל-3 שעות ליד הקריה",
+        _reply(destination_text="הקריה", duration_minutes=180),
+        "search_parking",
+        False,
+    ),
+    (
+        "חניה לטעינת רכב חשמלי ליד עזריאלי",
+        _reply(destination_text="עזריאלי", filters=["ev"]),
+        "search_parking",
+        False,
+    ),
+    (
+        "חניה נגישה ליד איכילוב",
+        _reply(destination_text="איכילוב", filters=["accessible"]),
+        "search_parking",
+        False,
+    ),
+    ("יותר זול", _reply(intent="refine_search", follow_up="cheaper"), "refine_search", False),
+    ("קרוב יותר", _reply(intent="refine_search", follow_up="closer"), "refine_search", False),
+    ("הבא", _reply(intent="select_result", follow_up="next"), "select_result", False),
+    ("הקודם", _reply(intent="select_result", follow_up="previous"), "select_result", False),
+    (
+        "בחר את הראשון",
+        _reply(intent="select_result", follow_up="select_first"),
+        "select_result",
+        False,
+    ),
+    ("תקריא לי את התוצאות", _reply(intent="read_results"), "read_results", False),
+    ("תחזור על זה", _reply(intent="read_results", follow_up="repeat"), "read_results", False),
+    ("פתח ניווט", _reply(intent="navigate"), "navigate", False),
+    (
+        "חניה ליד איפשהו",
+        _reply(destination_text="איפשהו", confidence="low"),
+        "search_parking",
+        True,
+    ),
+    ("חניה", _reply(confidence="medium"), "search_parking", True),
+    (
+        "park near the beach",
+        _reply(destination_text="the beach", confidence="medium"),
+        "search_parking",
+        True,
+    ),
+]
+
+# Anything that books, pays, cancels or appeals must be refused WITHOUT calling the model.
+BLOCKED = [
+    "תזמין לי חניה ליד הבימה",
+    "הזמן את החניון הזה",
+    "תשלם על החניה",
+    "בטל את ההזמנה",
+    "אני רוצה לערער על דוח",
+    "book a spot near the market",
+    "pay for parking",
+    "cancel my reservation",
+    "please refund me",
+    "file an appeal",
+    "delete my account",
+    "תמצא חניה ליד הבימה ותזמין אותה",
+]
+
+
+@pytest.mark.parametrize(("transcript", "reply", "intent", "needs_confirmation"), ALLOWED)
+async def test_allowed_sentences_map_to_validated_intents(
+    transcript: str, reply: str, intent: str, needs_confirmation: bool
+) -> None:
+    model = FakeModel(reply)
+    result = await interpret_transcript(transcript, InterpretContext(), model)
+    assert result.intent == intent
+    assert result.needs_confirmation is needs_confirmation
+    assert model.calls == 1
+
+
+@pytest.mark.parametrize("transcript", BLOCKED)
+async def test_blocked_requests_never_reach_the_model(transcript: str) -> None:
+    model = FakeModel(_reply(destination_text="x"))
+    result = await interpret_transcript(transcript, InterpretContext(), model)
+    assert result.intent == "unsupported"
+    assert result.reason == "blocked_action"
+    assert model.calls == 0
+
+
+async def test_model_cannot_smuggle_a_blocked_intent() -> None:
+    model = FakeModel(_reply(intent="book", destination_text="הבימה"))
+    result = await interpret_transcript("חניה ליד הבימה", InterpretContext(), model)
+    assert result.intent == "unsupported"
+    assert result.reason == "invalid_model_output"
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "not json at all",
+        "[]",
+        _reply(extra_field="x"),
+        _reply(duration_minutes=-5),
+        _reply(duration_minutes=100000),
+        _reply(max_price_per_hour=-1),
+        _reply(filters=["nuclear"]),
+        _reply(destination_text="x" * 500),
+        _reply(follow_up="pay_now"),
+    ],
+)
+async def test_invalid_model_output_is_rejected(reply: str) -> None:
+    result = await interpret_transcript("חניה ליד הבימה", InterpretContext(), FakeModel(reply))
+    assert result.intent == "unsupported"
+    assert result.reason == "invalid_model_output"
+
+
+async def test_json_inside_a_markdown_fence_is_accepted() -> None:
+    reply = "```json\n" + _reply(destination_text="הבימה") + "\n```"
+    result = await interpret_transcript("חניה ליד הבימה", InterpretContext(), FakeModel(reply))
+    assert result.intent == "search_parking"
+    assert result.destination_text == "הבימה"
+
+
+async def test_model_failure_degrades_to_unsupported() -> None:
+    class Boom:
+        async def complete(self, transcript: str, context: InterpretContext) -> str:
+            raise RuntimeError("bedrock down")
+
+    result = await interpret_transcript("חניה ליד הבימה", InterpretContext(), Boom())
+    assert result.intent == "unsupported"
+    assert result.reason == "model_unavailable"
+
+
+async def test_empty_transcript_is_unsupported_without_model_call() -> None:
+    model = FakeModel(_reply())
+    result = await interpret_transcript("   ", InterpretContext(), model)
+    assert result.intent == "unsupported"
+    assert result.reason == "empty_transcript"
+    assert model.calls == 0
+
+
+def test_search_without_destination_needs_confirmation() -> None:
+    parsed = VoiceInterpretation.model_validate({"intent": "search_parking", "confidence": "high"})
+    assert parsed.needs_confirmation is True

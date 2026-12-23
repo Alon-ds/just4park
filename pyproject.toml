@@ -34,6 +34,8 @@ dependencies = [
 [project.optional-dependencies]
 # Local only: scripts/appeal_autofill.py (then run `playwright install chromium`)
 autofill = ["playwright"]
+# ai-service voice transcription (VOICE_PROVIDER=transcribe); also needs the ffmpeg binary.
+voice = ["amazon-transcribe>=0.6,<1"]
 dev = [
     "pytest",
     "pytest-asyncio",

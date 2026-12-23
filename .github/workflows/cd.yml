@@ -16,7 +16,7 @@ jobs:
     name: Deploy to EC2
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    if: vars.EC2_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main-1'
+    if: vars.EC2_DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/main1'
     env:
       DEPLOY_SHA: ${{ github.sha }}
     steps:
@@ -34,25 +34,25 @@ jobs:
           EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
         run: bash scripts/check_deploy_inputs.sh
 
-      - name: Verify successful CI for exact main-1 commit
+      - name: Verify successful CI for exact main1 commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           verified="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
-            -f branch=main-1 -f head_sha="$DEPLOY_SHA" -f event=push -f status=success \
+            -f branch=main1 -f head_sha="$DEPLOY_SHA" -f event=push -f status=success \
             --jq '.workflow_runs | any(.conclusion == "success" and .event == "push")')"
           if [ "$verified" != true ]; then
-            echo "::error::No successful main-1 CI run for commit $DEPLOY_SHA."
+            echo "::error::No successful main1 CI run for commit $DEPLOY_SHA."
             exit 1
           fi
 
-      - name: Verify DEPLOY_SHA is current main-1 tip
+      - name: Verify DEPLOY_SHA is current main1 tip
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          release_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main-1" --jq '.object.sha')"
+          release_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main1" --jq '.object.sha')"
           if [ "$DEPLOY_SHA" != "$release_sha" ]; then
-            echo "::error::main-1 has advanced ($release_sha) since this deploy started ($DEPLOY_SHA). Aborting."
+            echo "::error::main1 has advanced ($release_sha) since this deploy started ($DEPLOY_SHA). Aborting."
             exit 1
           fi
 

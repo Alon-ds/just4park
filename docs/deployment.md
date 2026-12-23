@@ -56,7 +56,7 @@ service refuses to start without a valid one when `ENV != dev`.
 
    ```bash
    sudo mkdir -p /opt/just4park && sudo chown ubuntu:ubuntu /opt/just4park
-   git clone --branch main-1 <repo-url> /opt/just4park
+   git clone --branch main1 <repo-url> /opt/just4park
    ```
 
 5. **Environment file:**
@@ -110,13 +110,13 @@ deploy user needs passwordless sudo (the EC2 default).
 
 ## Owner-approved deployments (GitHub Actions)
 
-`main-1` is the sole stable release branch. The old `main` branch is historical.
-Merging to `main-1` is not a deployment. After separate owner approval, start
-`.github/workflows/cd.yml` manually via *Run workflow*, selecting `main-1`, with
+`main1` is the sole stable release branch. The legacy `main1` staging branch and the old `main` are historical.
+Merging to `main1` is not a deployment. After separate owner approval, start
+`.github/workflows/cd.yml` manually via *Run workflow*, selecting `main1`, with
 `EC2_DEPLOY_ENABLED=true`. The workflow requires a successful push CI run for that exact
-`main-1` commit and rejects other refs and stale commits. It invokes `scripts/deploy.sh <sha>`
+`main1` commit and rejects other refs and stale commits. It invokes `scripts/deploy.sh <sha>`
 over SSH; the server fetches and checks out the tested SHA. Before enabling deployment,
-configure the GitHub default branch to `main-1` and review branch protections and migrations.
+confirm the GitHub default branch is `main1` and review its branch protections and migrations.
 Missing deployment credentials fail the workflow instead of silently skipping the deployment.
 The SSH server key must match the independently verified known-hosts entry; the runner does
 not trust an unverified network scan. `scripts/deploy.sh` alone remains an administrator command.

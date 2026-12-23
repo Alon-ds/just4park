@@ -228,6 +228,45 @@ export const assistantApi = {
       .then((r) => r.data),
 };
 
+export interface VoiceTranscription {
+  request_id: string;
+  transcript: string;
+  language: string;
+}
+
+export interface VoiceInterpretation {
+  request_id: string;
+  intent: "search_parking" | "refine_search" | "select_result" | "read_results" | "navigate" | "unsupported";
+  confidence: "high" | "medium" | "low";
+  destination_text: string | null;
+  start_at: string | null;
+  duration_minutes: number | null;
+  max_price_per_hour: number | null;
+  filters: Array<"covered" | "private" | "ev" | "accessible">;
+  follow_up: "cheaper" | "closer" | "next" | "previous" | "select_first" | "repeat" | null;
+  needs_confirmation: boolean;
+  reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
+}
+
+export const voiceApi = {
+  interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number; language?: "he" | "en" }, signal?: AbortSignal) =>
+    http
+      .post<VoiceInterpretation>(
+        `${API.assistant}/v1/voice/interpret`,
+        { transcript, has_results: ctx.hasResults, result_count: ctx.resultCount, language: ctx.language ?? "he" },
+        { timeout: 20_000, signal },
+      )
+      .then((r) => r.data),
+  transcribe: (audio: Blob, language = "he-IL", signal?: AbortSignal) => {
+    const body = new FormData();
+    body.append("audio", audio, "voice.webm");
+    body.append("language", language);
+    return http
+      .post<VoiceTranscription>(`${API.assistant}/v1/voice/transcriptions`, body, { timeout: 30_000, signal })
+      .then((r) => r.data);
+  },
+};
+
 const appealsBase = `${API.appeals}/v1/appeals`;
 
 export const appealsApi = {

@@ -2,14 +2,14 @@
 
 ## Active workspace and branch
 
-- The only active branches are `devloper` for all development and testing, and `main-1` for stable releases. `main1` (without a hyphen), `main` and all other branches are historical; preserve them, but never use them for development, merge/sync/push from them, or deploy from them. GitHub's default-branch setting is separate and must point to `main-1` once an administrator configures it. The live hosting branch must also be verified in AWS; do not deploy or modify hosting settings without separate owner approval.
-- All release PRs use base `main-1` and head `devloper`. Preserve both branches, require exact-head CI and owner approval before promotion; never force-push. If the two branches diverge, reconcile on `devloper` and test the resulting commit before promotion.
+- The only active branches are `devloper` for all development and testing, and `main1` (without a hyphen) for stable releases. `main-1` (legacy staging), `main` and all other branches are historical; preserve them, but never use them for development, merge/sync/push from them, or deploy from them. `main1` is the protected GitHub default branch. The live hosting branch must also be verified in AWS; do not deploy or modify hosting settings without separate owner approval.
+- All release PRs use base `main1` and head `devloper`. Preserve both branches, require exact-head CI and owner approval before promotion; never force-push. If the two branches diverge, reconcile on `devloper` and test the resulting commit before promotion.
 
 - Owner's only active local checkout: `/Users/alon/just4park` (`~/just4park`).
 - Active development branch: `devloper`. Before changing files, verify the repository root, current branch and working-tree status. Do not create additional branches or worktrees.
 - Claude, Codex and other agents must use this checkout for all owner-local development, testing, Docker, AWS, frontend and backend work. On other machines or remote CI, use the actual checkout root; never hardcode the owner's absolute path into application code.
 - `just4park-canonical-5199` and `integration/canonical-5199` are historical only. Do not start, edit, merge, delete or use them as runtime targets. Historical documents may retain their original references. Any obsolete canonical containers may be stopped only after their dependencies are recorded; preserve their images, data volumes, credentials and a documented restart path.
-- Coordinate shared work in issue #59. Do not overwrite another agent's changes, force-push, merge to `main-1` or deploy without the owner's approval.
+- Coordinate shared work in issue #59. Do not overwrite another agent's changes, force-push, merge to `main1` or deploy without the owner's approval.
 
 ## Runtime
 
@@ -18,7 +18,7 @@
 - Do not silently redirect to an old runtime. Do not delete persistent volumes, remove branches or stop unrelated stacks. Preserve obsolete runtime containers and volumes for rollback; disconnect their services only after recording dependencies and restart instructions.
 - Keep local configuration and secrets out of Git. Validate AWS host authentication and container authentication separately; never reuse old workspace-specific mounts or assume a profile is valid based on its name.
 - Keep paid AWS calls and gated features opt-in; verify host and container AWS authentication separately and verify actual end-to-end results before claiming a feature works.
-- Run relevant tests before pushing to devloper. Report blockers and actual test evidence. The owner approves promotion to `main-1`.
+- Run relevant tests before pushing to devloper. Report blockers and actual test evidence. The owner approves promotion to `main1`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance
