@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
-import { voice } from "@/api/client";
+import { voice, type VoiceResolution } from "@/api/client";
 import { he } from "@/i18n/he";
-import { parseSpokenAnswer } from "./answer";
-import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan";
-import { createEndpointDetector } from "./vad";
+import { announceResolution } from "./announce.ts";
+import { parseSpokenAnswer } from "./answer.ts";
+import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan.ts";
+import { createEndpointDetector } from "./vad.ts";
 
 export type VoiceStatus = "idle" | "recording" | "processing" | "speaking" | "confirm";
+
+export type Resolved = { label: string; lat: number; lng: number };
+/** A search the server has already placed on the map. */
+export type ResolvedSearch = VoiceSearch & { resolved: Resolved };
+/** Waiting for a yes. `resolved` is set once the server has resolved the place, so confirming never resolves twice. */
+type PendingSearch = VoiceSearch & { resolved?: Resolved };
 
 export type SearchOutcome =
   | { ok: true; count: number; label: string; withinBudget: number | null }
@@ -17,8 +24,10 @@ export type SearchOutcome =
 export type LotBrief = { name: string; total?: number | null; walkMinutes?: number | null };
 
 type Options = {
-  /** Resolve the place, run the search and report what came back. */
-  onSearch: (s: VoiceSearch) => Promise<SearchOutcome>;
+  /** Server-side destination resolution (landmarks, streets, snapping to the nearest known place). */
+  resolve: (text: string) => Promise<VoiceResolution>;
+  /** Run the search at the already resolved coordinates and report what came back. */
+  onSearch: (s: ResolvedSearch) => Promise<SearchOutcome>;
   onSort: (by: "price" | "distance") => void;
   /** Always the live, currently displayed results (read through a ref, never a stale render). */
   getLots: () => LotBrief[];
@@ -67,16 +76,16 @@ export function useVoiceSearch(options: Options) {
   const [status, setStatus] = useState<VoiceStatus>("idle");
   const [message, setMessage] = useState<string | null>(null);
   const [handsFree, setHandsFree] = useState(false);
-  const [pending, setPendingState] = useState<VoiceSearch | null>(null);
+  const [pending, setPendingState] = useState<PendingSearch | null>(null);
 
-  const pendingRef = useRef<VoiceSearch | null>(null);
+  const pendingRef = useRef<PendingSearch | null>(null);
   const recording = useRef<Audio.Recording | null>(null);
   const finishRecording = useRef<(() => void) | null>(null); // resolves the current listen early (manual stop)
   const session = useRef(0); // bumping it cancels any hands-free loop in flight
   const lotIndex = useRef(0);
   const busy = useRef(false);
 
-  const setPending = (v: VoiceSearch | null) => {
+  const setPending = (v: PendingSearch | null) => {
     pendingRef.current = v;
     setPendingState(v);
   };
@@ -143,10 +152,39 @@ export function useVoiceSearch(options: Options) {
   );
 
   const runSearch = useCallback(
-    async (s: VoiceSearch) => {
+    async (s: PendingSearch, confirmed = false) => {
       setStatus("processing");
-      setMessage(he.voice.searching(s.destinationText));
-      const r = await opts.current.onSearch(s);
+      let resolved = s.resolved;
+      if (!resolved) {
+        setMessage(he.voice.searching(s.destinationText));
+        let res: VoiceResolution;
+        try {
+          res = await opts.current.resolve(s.destinationText);
+        } catch (e: any) {
+          return say(withDetail(he.voice.unavailable, e));
+        }
+        const { message: text, needsConfirmation } = announceResolution(res);
+        if (res.status === "out_of_area" || res.status === "not_found") return say(text);
+        if (res.status === "ambiguous") {
+          // Only the first candidate is asked about; "no" starts over.
+          const c = res.candidates[0];
+          if (!c) return say(he.voice.notFound);
+          resolved = { label: c.label, lat: c.latitude, lng: c.longitude };
+        } else {
+          if (res.latitude == null || res.longitude == null || !res.label) return say(he.voice.notFound);
+          resolved = { label: res.label, lat: res.latitude, lng: res.longitude };
+        }
+        if (needsConfirmation && !confirmed) {
+          setPending({ ...s, resolved });
+          setStatus("confirm");
+          setMessage(text);
+          return speakAsync(text);
+        }
+        if (res.source === "snapped") await say(text); // the user hears that we searched near a known place
+        else setMessage(text);
+      }
+      setStatus("processing");
+      const r = await opts.current.onSearch({ ...s, resolved });
       if (!r.ok) {
         return say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);
       }
@@ -207,7 +245,7 @@ export function useVoiceSearch(options: Options) {
           const answer = parseSpokenAnswer(transcript);
           if (answer === "yes") {
             setPending(null);
-            await runSearch(pendingSearch);
+            await runSearch(pendingSearch, true);
             return true;
           }
           if (answer === "no") {
@@ -260,7 +298,8 @@ export function useVoiceSearch(options: Options) {
             await say(he.voice.handsFreeOff);
             break;
           }
-          await say(pendingRef.current ? he.voice.confirmAsk(pendingRef.current.destinationText) : he.voice.askAgain);
+          const p = pendingRef.current;
+          await say(p ? he.voice.confirmAsk(p.resolved?.label ?? p.destinationText) : he.voice.askAgain);
           continue;
         }
         idle = 0;
@@ -313,7 +352,7 @@ export function useVoiceSearch(options: Options) {
   const confirm = useCallback(() => {
     const p = pendingRef.current;
     setPending(null);
-    if (p) void runSearch(p).finally(() => setStatus("idle"));
+    if (p) void runSearch(p, true).finally(() => setStatus("idle"));
   }, [runSearch]);
 
   const dismiss = useCallback(() => {

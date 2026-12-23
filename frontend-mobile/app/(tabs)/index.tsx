@@ -14,8 +14,9 @@ import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
 import { VoiceButton } from "@/components/VoiceButton";
-import { useVoiceSearch, type SearchOutcome } from "@/voice/useVoiceSearch";
-import { countWithinBudget, DEFAULT_DURATION_MINUTES, type VoiceSearch } from "@/voice/plan";
+import { voice as voiceApi } from "@/api/client";
+import { useVoiceSearch, type ResolvedSearch, type SearchOutcome } from "@/voice/useVoiceSearch";
+import { countWithinBudget, DEFAULT_DURATION_MINUTES } from "@/voice/plan";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
 
 // Tel Aviv default region (White City — matches the user's screenshot)
@@ -100,24 +101,20 @@ export default function HomeScreen() {
   };
 
   // Voice: speak a destination, resolve it and run the same search as typing it.
-  const voiceSearch = useCallback(async (v: VoiceSearch): Promise<SearchOutcome> => {
-    let hit: { latitude: number; longitude: number } | undefined;
+  const voiceSearch = useCallback(async (v: ResolvedSearch): Promise<SearchOutcome> => {
+    const { lat, lng, label } = v.resolved;
     try {
-      [hit] = await Location.geocodeAsync(`${v.destinationText}, Israel`);
-    } catch { /* treated as not found */ }
-    if (!hit) return { ok: false, reason: "place_not_found" };
-    try {
-      const shown = await runSearch({ lat: hit.latitude, lng: hit.longitude }, v.destinationText, {
+      const shown = await runSearch({ lat, lng }, label, {
         durationMinutes: v.durationMinutes,
         departAt: v.departAt,
         privateOnly: v.privateOnly,
         sortKey: v.maxPricePerHour !== null ? "price" : undefined,
       });
-      mapRef.current?.animateCamera({ center: { latitude: hit.latitude, longitude: hit.longitude }, zoom: 15 }, { duration: 500 });
+      mapRef.current?.animateCamera({ center: { latitude: lat, longitude: lng }, zoom: 15 }, { duration: 500 });
       return {
         ok: true,
         count: shown.length,
-        label: v.destinationText,
+        label,
         withinBudget: v.maxPricePerHour !== null ? countWithinBudget(shown, v.durationMinutes, v.maxPricePerHour) : null,
       };
     } catch {
@@ -127,6 +124,7 @@ export default function HomeScreen() {
 
   const voiceSort = useCallback((by: "price" | "distance") => onSortChange(by), []);
   const voice = useVoiceSearch({
+    resolve: voiceApi.resolve,
     onSearch: voiceSearch,
     onSort: voiceSort,
     getLots: () =>
