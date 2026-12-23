@@ -132,7 +132,7 @@ describe("AddressInput autoResolve", () => {
   afterEach(() => vi.useRealTimers());
 
   /** Controlled like SearchPage: the parent owns the label and the coordinates. */
-  function Harness({ autoResolve = true }: { autoResolve?: boolean }) {
+  function Harness({ autoResolve = true, external = "Map point" }: { autoResolve?: boolean; external?: string }) {
     const [dest, setDest] = useState<{ label: string; coords: { lat: number; lon: number } | null }>({ label: "", coords: null });
     return (
       <>
@@ -142,7 +142,8 @@ describe("AddressInput autoResolve", () => {
           autoResolve={autoResolve}
           onChange={(label, coords) => { onChange(label, coords); setDest({ label, coords }); }}
         />
-        <button type="button" onClick={() => setDest({ label: "Map point", coords: { lat: 1, lon: 2 } })}>external</button>
+        <output data-testid="coords">{JSON.stringify(dest.coords)}</output>
+        <button type="button" onClick={() => setDest({ label: external, coords: { lat: 1, lon: 2 } })}>external</button>
       </>
     );
   }
@@ -182,17 +183,49 @@ describe("AddressInput autoResolve", () => {
     expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
   });
 
-  it("lets the driver change the destination, and restores it when nothing was edited", async () => {
+  it("lets the driver change the destination and keeps it until something is typed", async () => {
     render(<Harness />);
     type("כיכר דיזנגוף");
     await pause();
+    onChange.mockReset();
     fireEvent.click(change()!);
-    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, null);
     expect(input()).toHaveFocus();
     expect(change()).not.toBeInTheDocument();
     expect(screen.getAllByRole("option").length).toBeGreaterThan(5);
+    expect(onChange).not.toHaveBeenCalled();
+    type("ש");
+    expect(onChange).toHaveBeenLastCalledWith("ש", null);
+  });
+
+  describe.each([
+    ["voice", DIZENGOFF_NAME],
+    ["the map", he.search.pickOnMap],
+    ["swapping origin and destination", he.origin.currentLocation],
+  ])("with a destination set by %s", (_source, external) => {
+    it.each([
+      ["leaving the field", () => fireEvent.blur(input())],
+      ["Enter", () => fireEvent.keyDown(input(), { key: "Enter" })],
+      ["Escape", () => fireEvent.keyDown(input(), { key: "Escape" })],
+    ])("keeps its own coordinates after change and %s", async (_how, leave) => {
+      render(<Harness external={external} />);
+      fireEvent.click(screen.getByText("external"));
+      fireEvent.click(change()!);
+      await act(async () => { leave(); });
+      expect(change()).toBeInTheDocument();
+      expect(input()).toHaveValue(external);
+      expect(screen.getByTestId("coords")).toHaveTextContent('{"lat":1,"lon":2}');
+      expect(onChange).not.toHaveBeenCalled();
+      expect(resolveSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  it("never looks up a label the driver did not type", async () => {
+    render(<AddressInput autoResolve value={he.search.pickOnMap} onChange={onChange} />);
+    fireEvent.focus(input());
+    await enter();
     fireEvent.blur(input());
-    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
+    expect(resolveSpy).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("goes back to editing when the driver types over the chosen place", async () => {

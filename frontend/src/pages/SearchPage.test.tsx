@@ -724,6 +724,10 @@ describe("SearchPage voice search", () => {
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
     expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ destination: { lat: 32.0719, lon: 34.7872 } });
     expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
+    // Opening "change" and leaving again must not lose a destination that was set by voice.
+    await user.click(screen.getByRole("button", { name: new RegExp(he.search.changeDestination) }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: he.search.submit })).toBeEnabled();
   });
 
   it("keeps manual search available and the transcript editable after an unknown destination", async () => {

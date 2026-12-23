@@ -39,7 +39,8 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   const [hint, setHint] = useState<Hint>(null);
   // Typing paused without a match: only then is "no results" true rather than premature.
   const [paused, setPaused] = useState(false);
-  // "Change" was pressed and nothing typed yet: offer every place, not just the current one.
+  // "Change" was pressed and nothing typed yet: every place is offered, and the current destination
+  // (which may come from voice, the map or a swap) stays in force until the text changes.
   const [changing, setChanging] = useState(false);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -47,14 +48,15 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   const textRef = useRef(value);
   const timerRef = useRef<ReturnType<typeof setTimeout>>();
   const lookupRef = useRef<AbortController | null>(null);
-  // Text that needs no lookup when the driver leaves the field.
-  const settledRef = useRef(value);
-  const lastChosenRef = useRef<{ label: string; coords: Coords } | null>(null);
+  // Only the driver's own words are ever looked up, once per text unless Enter asks again.
+  const typedRef = useRef(false);
+  const unresolvedRef = useRef(false);
   // What a pause replaced, in case the driver was only pausing.
   const rewrittenRef = useRef<{ typed: string; label: string } | null>(null);
   const focusChangeRef = useRef(false);
 
-  const chosen = autoResolve && confirmed && text !== "";
+  const hasDestination = autoResolve && confirmed && text !== "";
+  const chosen = hasDestination && !changing;
 
   /** A newer text, choice or unmount always wins over a pending pause or lookup. */
   function cancelPending() {
@@ -68,7 +70,10 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     if (value !== textRef.current) {
       cancelPending();
       setHint(null);
-      settledRef.current = value;
+      setChanging(false);
+      typedRef.current = false;
+      unresolvedRef.current = false;
+      rewrittenRef.current = null;
     }
     textRef.current = value;
     setText(value);
@@ -110,7 +115,8 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     setOpen(true);
     setHint(null);
     setPaused(false);
-    settledRef.current = "";
+    typedRef.current = true;
+    unresolvedRef.current = true;
     onChange(next, null);
     if (autoResolve) {
       timerRef.current = setTimeout(() => { if (!applyKnownPlace(true)) setPaused(true); }, AUTO_RESOLVE_PAUSE_MS);
@@ -122,19 +128,14 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     update(name);
     setOpen(false);
     setHint(note ? { kind: "note", text: note } : null);
-    settledRef.current = name;
-    lastChosenRef.current = { label: name, coords: { lat, lon } };
+    typedRef.current = false;
+    unresolvedRef.current = false;
     onChange(name, { lat, lon });
   }
 
   /** While the driver may still be typing only a full name is applied; a part of a name waits until they are done. */
   function applyKnownPlace(stillTyping: boolean): boolean {
     const typed = textRef.current;
-    const last = lastChosenRef.current;
-    if (last && last.label === textRef.current) {
-      handleSelect(last.label, last.coords.lat, last.coords.lon);
-      return true;
-    }
     const found = resolveTypedDestination(typed);
     if (!found || (stillTyping && found.confidence !== "high")) return false;
     handleSelect(found.place.name, found.place.lat, found.place.lon);
@@ -151,7 +152,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   async function lookUp() {
     const destination = typedDestinationText(textRef.current).slice(0, 200);
     if (destination.length < MIN_REMOTE_LENGTH) return;
-    settledRef.current = textRef.current;
+    unresolvedRef.current = false;
     const controller = new AbortController();
     lookupRef.current = controller;
     setHint({ kind: "searching" });
@@ -180,11 +181,10 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
 
   function edit() {
     cancelPending();
-    setHint(null);
-    if (chosen) {
-      onChange(text, null);
-      setChanging(true);
-    }
+    rewrittenRef.current = null;
+    // A note about the current destination stays true while it is still in force.
+    if (chosen) setChanging(true);
+    else setHint(null);
     setOpen(true);
     inputRef.current?.focus();
     // Selected text is replaced by the first key, so changing never starts with deleting.
@@ -216,13 +216,15 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           onBlur={() => {
             setOpen(false);
             setActiveIndex(-1);
-            if (!autoResolve || chosen) return;
-            if (settledRef.current !== text || lastChosenRef.current?.label === text) finishTyping();
+            setChanging(false);
+            rewrittenRef.current = null;
+            if (autoResolve && !hasDestination && unresolvedRef.current) finishTyping();
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
               setOpen(false);
               setActiveIndex(-1);
+              setChanging(false);
             } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               const options = expanded ? suggestions : filterPlaces(text);
               if (options.length === 0) return;
@@ -238,10 +240,15 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
               if (expanded) e.preventDefault();
               if (active) {
                 handleSelect(active.name, active.lat, active.lon);
+              } else if (changing) {
+                // Nothing was changed: back to the current destination.
+                e.preventDefault();
+                setChanging(false);
+                setOpen(false);
               } else if (autoResolve && !chosen && text.trim()) {
                 // First Enter sets the destination; once it is set, Enter submits the search.
                 e.preventDefault();
-                finishTyping();
+                if (typedRef.current) finishTyping();
               }
             }
           }}
