@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
+import { voiceHe } from "../lib/voice";
 import type { RecommendedLot } from "../api/services";
 import type { Routine } from "../types";
 import { SearchPage } from "./SearchPage";
@@ -13,6 +14,7 @@ const searchV2Spy = vi.fn();
 const searchListings = vi.fn();
 const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
+const transcribeSpy = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -26,6 +28,12 @@ vi.mock("../api/services", () => ({
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
+  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a) },
+}));
+vi.mock("../components/VoiceSearchButton", () => ({
+  VoiceSearchButton: ({ onRecordingComplete }: { onRecordingComplete: (b: Blob) => void }) => (
+    <button type="button" onClick={() => onRecordingComplete(new Blob(["a"], { type: "audio/webm" }))}>fake-mic</button>
+  ),
 }));
 vi.mock("../components/Map", () => ({
   Map: () => <div data-testid="map" />,
@@ -668,5 +676,137 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchV2Spy.mock.calls[0][0].duration_minutes).toBe(120);
     expect(searchV2Spy.mock.calls[0][0].exit_at).toBeUndefined();
     expect(screen.queryByLabelText(he.search.parkingDuration)).not.toBeInTheDocument();
+  });
+});
+
+describe("SearchPage voice search", () => {
+  beforeEach(() => {
+    listRoutines.mockReset().mockResolvedValue([]);
+    listSavedLocations.mockReset().mockResolvedValue([]);
+    searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
+    searchListings.mockReset().mockResolvedValue([]);
+    drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
+    transcribeSpy.mockReset();
+  });
+
+  it("confirms a spoken destination and reuses the existing public search", async () => {
+    transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "תמצא לי חניה ליד שרונה", language: "he-IL" });
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByDisplayValue("תמצא לי חניה ליד שרונה")).toBeInTheDocument();
+    expect(searchV2Spy).not.toHaveBeenCalled(); // never searches before confirmation
+    await user.click(await screen.findByRole("button", { name: "חפש חניה" }));
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
+    expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ destination: { lat: 32.0719, lon: 34.7872 } });
+    expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
+  });
+
+  it("keeps manual search available and the transcript editable after an unknown destination", async () => {
+    transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה ליד הר הצופים", language: "he-IL" });
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByText(/לא הצלחנו להבין את היעד/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "חפש חניה" })).not.toBeInTheDocument();
+    expect(searchV2Spy).not.toHaveBeenCalled();
+    const field = screen.getByDisplayValue("חניה ליד הר הצופים");
+    await user.clear(field);
+    await user.type(field, "חניה ליד שרונה");
+    expect(await screen.findByRole("button", { name: "חפש חניה" })).toBeInTheDocument();
+  });
+
+  it("shows a safe message when transcription fails", async () => {
+    transcribeSpy.mockRejectedValue(new Error("boom"));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByText(/שירות הקול אינו זמין כרגע/)).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+  });
+});
+
+describe("SearchPage voice follow-ups", () => {
+  const lotA = makeRecommendedLot("a", { name: "Alpha Lot", price: { ...makeRecommendedLot("a").price, status: "exact", total_agorot: 2000, tariff_confidence: "verified" } });
+  const lotB = makeRecommendedLot("b", { name: "Beta Lot", price: { ...makeRecommendedLot("a").price, status: "exact", total_agorot: 900, tariff_confidence: "verified" } });
+
+  beforeEach(() => {
+    listRoutines.mockReset().mockResolvedValue([]);
+    listSavedLocations.mockReset().mockResolvedValue([]);
+    searchV2Spy.mockReset().mockResolvedValue(makeV2Response([lotA, lotB]));
+    searchListings.mockReset().mockResolvedValue([]);
+    transcribeSpy.mockReset();
+  });
+
+  async function searchSarona(user: ReturnType<typeof userEvent.setup>) {
+    transcribeSpy.mockResolvedValueOnce({ request_id: "r", transcript: "חניה ליד שרונה", language: "he-IL" });
+    await user.click(await screen.findByText("fake-mic"));
+    await user.click(await screen.findByRole("button", { name: "חפש חניה" }));
+    await screen.findByText("Alpha Lot");
+  }
+  async function say(user: ReturnType<typeof userEvent.setup>, text: string) {
+    transcribeSpy.mockResolvedValueOnce({ request_id: "r", transcript: text, language: "he-IL" });
+    await user.click(screen.getByText("fake-mic"));
+  }
+
+  it("selects the first result and reads its price", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText("נבחר: Alpha Lot")).toBeInTheDocument();
+    await say(user, "מה המחיר שלו?");
+    expect(await screen.findByText(/Alpha Lot: 20/)).toBeInTheDocument();
+  });
+
+  it("re-sorts by price when asked for something cheaper", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "תמצא לי משהו זול יותר");
+    expect(await screen.findByText(voiceHe.sortedByPrice)).toBeInTheDocument();
+    const names = screen.getAllByText(/^(Alpha|Beta) Lot$/).map((n) => n.textContent);
+    expect(names[0]).toBe("Beta Lot");
+  });
+
+  it("asks for a selection before navigating and never opens anything on its own", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "נווט אותי לשם");
+    expect(await screen.findByText(voiceHe.chooseLotFirst)).toBeInTheDocument();
+    await say(user, "בחר את הראשון");
+    await screen.findByText("נבחר: Alpha Lot");
+    await say(user, "נווט אותי לשם");
+    expect(open).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: voiceHe.openNavigation }));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it("has no follow-up context before a search", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText(voiceHe.noContext)).toBeInTheDocument();
+  });
+
+  it("never acts on booking or cancellation requests", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "הזמן את הראשון");
+    expect(await screen.findByText(voiceHe.unsupportedCommand)).toBeInTheDocument();
+    expect(screen.queryByText(/נבחר:/)).not.toBeInTheDocument();
+  });
+
+  it("drops the context when the destination changes", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "x");
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText(voiceHe.noContext)).toBeInTheDocument();
   });
 });

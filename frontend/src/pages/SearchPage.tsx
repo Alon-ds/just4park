@@ -4,6 +4,12 @@ import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
+import { useNavigate } from "react-router-dom";
+import { navigateUrl } from "../lib/places";
+import { VoiceSearchPanel, type FollowUpOutcome } from "../components/VoiceSearchPanel";
+import { voiceHe } from "../lib/voice";
+import type { FollowUpIntent } from "../lib/voiceFollowUp";
+import { formatParkingPriceShort } from "../lib/parkingPresentation";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
 import { ListingCover } from "../components/ListingCover";
@@ -99,7 +105,10 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
 }
 
 type MapPinTarget = "origin" | "destination";
-type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving";
+type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving" | "price";
+
+// Voice follow-ups only make sense for a short while after the results were shown.
+const VOICE_CONTEXT_TTL_MS = 10 * 60_000;
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
@@ -130,6 +139,11 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
       return bp - ap;
     }
+    if (key === "price") {
+      // Same validity rules as the price shown on the card; unknown prices go last.
+      const priced = (l: RecommendedLot) => (formatParkingPriceShort(l) === he.lot.unknownCost ? Infinity : l.price.total_agorot ?? Infinity);
+      return priced(a) - priced(b) || ai - bi;
+    }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
       const bw = b.walking.duration_seconds ?? Infinity;
@@ -149,6 +163,7 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
 
 export function SearchPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
   const [departNow, setDepartNow] = useState(true);
   const [origin, setOriginRaw] = useState<OriginCoords | null>(null);
@@ -212,6 +227,69 @@ export function SearchPage() {
     setWalkingRouteId(null);
     setCompareIds([]);
     setError(null);
+  }
+
+  // Follow-up voice context = the live results. It dies with them (new search, changed destination,
+  // logout) and after a timeout, so "the first one" can never refer to something stale.
+  const [voiceContextExpired, setVoiceContextExpired] = useState(false);
+  useEffect(() => {
+    setVoiceContextExpired(false);
+    if (!results) return;
+    const timer = setTimeout(() => setVoiceContextExpired(true), VOICE_CONTEXT_TTL_MS);
+    return () => clearTimeout(timer);
+  }, [results]);
+  const lastUserIdRef = useRef(user?.id ?? null);
+  useEffect(() => {
+    const previous = lastUserIdRef.current;
+    lastUserIdRef.current = user?.id ?? null;
+    if (previous !== null && previous !== (user?.id ?? null)) invalidatePendingSearch();
+  }, [user?.id]);
+  const voiceFollowUpEnabled = results !== null && !voiceContextExpired;
+
+  function handleVoiceFollowUp(intent: FollowUpIntent): FollowUpOutcome {
+    if (!results || voiceContextExpired) return { message: voiceHe.noContext };
+    const lots = results.recommendations ?? [];
+    const selectedLot = selected?.startsWith("lot:") ? lots.find((l) => `lot:${l.lot_id}` === selected) : undefined;
+    switch (intent) {
+      case "select_first": {
+        const first = sortLots(lots, sortBy).slice(0, showAllLots ? undefined : 3)[0];
+        if (!first) return { message: voiceHe.noLots };
+        setSelected(`lot:${first.lot_id}`);
+        return { message: voiceHe.selectedLot(first.name) };
+      }
+      case "ask_price":
+        return selectedLot
+          ? { message: voiceHe.lotPrice(selectedLot.name, formatParkingPriceShort(selectedLot)) }
+          : { message: voiceHe.chooseLotFirst };
+      case "sort_cheaper":
+        if (lots.length === 0) return { message: voiceHe.noLots };
+        setSortBy("price");
+        return { message: voiceHe.sortedByPrice };
+      case "sort_closer":
+        if (lots.length === 0) return { message: voiceHe.noLots };
+        setSortBy("walkDistance");
+        return { message: voiceHe.sortedByDistance };
+      case "navigate":
+        return selectedLot
+          ? {
+              message: voiceHe.selectedLot(selectedLot.name),
+              action: {
+                label: voiceHe.openNavigation,
+                run: () => window.open(navigateUrl(selectedLot.lat, selectedLot.lon), "_blank", "noopener,noreferrer"),
+              },
+            }
+          : { message: voiceHe.chooseLotFirst };
+      case "show_private":
+        if (!confirmedDest) return { message: voiceHe.needDestination };
+        setForm((f) => ({ ...f, parkingKind: "private" }));
+        void runSearch(
+          confirmedDest, form.departureAt, form.arrivalAt, form.exitAt, "private", origin,
+          form.exitTimeFixed, arrivalConfirmed, form.arrivalIsManual, { ...form, parkingKind: "private" },
+        );
+        return { message: voiceHe.searchingPrivate };
+      case "open_bookings":
+        return { message: voiceHe.openBookings, action: { label: voiceHe.openBookings, run: () => navigate("/bookings") } };
+    }
   }
 
   function invalidatePendingRoute() {
@@ -512,6 +590,26 @@ export function SearchPage() {
     );
   }
 
+  // Voice has already validated the place against the curated list; apply it exactly like a picked
+  // suggestion, then reuse the normal search with the unchanged origin, times, kind and filters.
+  function searchVoiceDestination(place: { name: string; lat: number; lon: number }) {
+    invalidatePendingRoute();
+    invalidatePendingSearch();
+    if (mapPinTarget === "destination") cancelMapSelection();
+    setForm((f) => ({ ...f, destinationLabel: place.name, destinationLat: place.lat, destinationLon: place.lon }));
+    void runSearch(
+      { lat: place.lat, lon: place.lon },
+      form.departureAt,
+      form.arrivalAt,
+      form.exitAt,
+      form.parkingKind,
+      origin,
+      form.exitTimeFixed,
+      // An ETA belongs to the previous destination, so only a manual arrival counts as confirmed.
+      form.arrivalIsManual,
+    );
+  }
+
   function resetFilters() {
     invalidatePendingSearch();
     setSortBy("recommended");
@@ -790,6 +888,7 @@ export function SearchPage() {
               placeholder={he.search.addressPlaceholder}
             />
           </label>
+          <VoiceSearchPanel onConfirmDestination={searchVoiceDestination} followUpEnabled={voiceFollowUpEnabled} onFollowUp={handleVoiceFollowUp} disabled={busy || mapPinTarget === "origin"} />
           <div className="dest-tools">
             <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
               {he.search.chooseDestinationOnMap}
@@ -998,6 +1097,7 @@ export function SearchPage() {
                         <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
+                        <option value="price">{voiceHe.sortPriceOption}</option>
                       </select>
                     </label>
                     {results.recommendations.length > 3 && (
