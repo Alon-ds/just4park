@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLACES } from "./places";
-import { normalizeTranscript, parseVoiceCommand } from "./voiceCommand";
+import { normalizeTranscript, parseVoiceCommand, resolveTypedDestination, typedDestinationText } from "./voiceCommand";
 
 const sarona = PLACES.find((p) => p.id === "sarona")!;
 
@@ -113,5 +113,52 @@ describe("parseVoiceCommand", () => {
 describe("normalizeTranscript", () => {
   it("strips niqqud and punctuation", () => {
     expect(normalizeTranscript("שָׁרוֹנָה!")).toBe("שרונה");
+  });
+});
+
+describe("resolveTypedDestination", () => {
+  it.each([
+    ["חניה ליד כיכר דיזנגוף", "dizengoff", "high"],
+    ["תמצא לי חניה בכיכר דיזנגוף", "dizengoff", "high"],
+    ["parking near Dizengoff Square", "dizengoff", "high"],
+    ["כיכר דיזנגוף", "dizengoff", "high"],
+    ["כיכר דיזינגוף", "dizengoff", "high"],
+    ["Dizengoff Square", "dizengoff", "high"],
+    ["דיזנגוף", "dizengoff", "medium"],
+    ["הברזל 20", "barzel-20", undefined],
+  ] as const)("resolves %s", (text, id, confidence) => {
+    const r = resolveTypedDestination(text);
+    expect(r?.place.id).toBe(id);
+    if (confidence) expect(r?.confidence).toBe(confidence);
+  });
+
+  it.each([
+    ["an unknown place", "הר הצופים"],
+    ["an ambiguous name", "תל אביב"],
+    ["an ambiguous category", "כיכר"],
+    ["a category that only one curated place happens to use", "פארק"],
+    ["a category that only one curated place happens to use", "חוף"],
+    ["a street address that is not the curated place", "גורדון 20"],
+    ["a parking phrase without a place", "חניה ליד"],
+    ["empty text", "   "],
+  ])("returns null for %s", (_why, text) => {
+    expect(resolveTypedDestination(text)).toBeNull();
+  });
+
+  it("never resolves booking, payment, cancellation or appeal requests", () => {
+    for (const verb of ["הזמן", "בטל", "שלם על", "ערער על"]) {
+      expect(resolveTypedDestination(`${verb} חניה ליד שרונה`), verb).toBeNull();
+    }
+  });
+});
+
+describe("typedDestinationText", () => {
+  it("drops a leading parking phrase and leaves a plain address untouched", () => {
+    expect(typedDestinationText("חניה ליד רחוב בוגרשוב")).toBe("רחוב בוגרשוב");
+    expect(typedDestinationText(" בוגרשוב 12, תל אביב ")).toBe("בוגרשוב 12, תל אביב");
+  });
+
+  it("returns nothing for a blocked request", () => {
+    expect(typedDestinationText("בטל חניה ליד שרונה")).toBe("");
   });
 });

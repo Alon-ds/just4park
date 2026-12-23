@@ -300,6 +300,19 @@ describe("SearchPage redesigned form", () => {
     expect(screen.getByRole("button", { name: he.search.submit })).toBeDisabled();
   });
 
+  it("enables the search as soon as a typed destination is applied by default", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    const input = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.type(input, "חניה ליד כיכר דיזנגוף");
+    const submit = screen.getByRole("button", { name: he.search.submit });
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(input).toHaveValue("כיכר דיזנגוף");
+    await user.click(submit);
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ destination: { lat: 32.0777, lon: 34.7745 } });
+  });
+
   it("does not expose duration or fixed-exit controls in search", () => {
     renderSearchPage();
     expect(screen.queryByRole("radio", { name: he.search.useFixedExit })).not.toBeInTheDocument();

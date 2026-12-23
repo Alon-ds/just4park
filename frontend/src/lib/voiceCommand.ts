@@ -201,3 +201,38 @@ export function parseVoiceCommand(transcript: string): VoiceCommandResult {
   }
   return { ok: false, reason: "unknown_destination", transcript, language, destination_text: destination };
 }
+
+// Kinds of places. Alone they do not name one, even when a single curated place happens to use the word,
+// and a driver who pauses after "פארק" is usually still typing.
+const CATEGORY_WORDS = new Set([
+  "כיכר", "שוק", "נמל", "תיאטרון", "תחנה", "חוף", "בית", "חולים", "מרכז", "מסחרי", "שדרות", "רחוב", "אצטדיון", "היכל",
+  "קניון", "אוניברסיטת", "פארק", "רמת", "square", "theater", "market", "port", "station", "hospital", "center", "beach",
+  "stadium", "arena", "mall", "university", "park",
+]);
+
+/** The destination part of typed text: a parking phrase is dropped, a plain address is kept as typed. */
+export function typedDestinationText(text: string): string {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return "";
+  const asksForParking = tokens.some((t) => PARKING_WORDS.has(t)) || MARKERS[0][0] === tokens[0];
+  return asksForParking ? extractDestination(tokens) : text.trim();
+}
+
+/** A typed destination that means exactly one curated place, or null. Coordinates only ever come from `PLACES`. */
+export function resolveTypedDestination(text: string): { place: Place; confidence: "high" | "medium" } | null {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return null;
+  const destination = extractDestination(tokens);
+  if (!destination) return null;
+  const match = matchDestination(destination);
+  if (match.kind !== "match") return null;
+
+  const words = destination.split(" ");
+  if (match.confidence === "medium" && words.every((w) => CATEGORY_WORDS.has(w))) return null;
+  // "גורדון 20" is a street address, not the curated "חוף גורדון".
+  const known = new Set(
+    [match.place.name, ...(match.place.aliases ?? [])].flatMap((label) => normalizeTranscript(label).split(" ")),
+  );
+  if (words.some((w) => /\d/.test(w) && !known.has(w))) return null;
+  return { place: match.place, confidence: match.confidence };
+}

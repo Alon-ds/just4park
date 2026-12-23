@@ -1,7 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { he } from "../i18n/he";
+import { voiceHe } from "../lib/voice";
 import { AddressInput } from "./AddressInput";
+
+const resolveSpy = vi.fn();
+vi.mock("../api/services", () => ({
+  voiceApi: { resolve: (...args: unknown[]) => resolveSpy(...args) },
+}));
 
 // Hebrew test strings are written as Unicode escapes (repo rule: English-only source).
 const DIZN = "\u05d3\u05d9\u05d6\u05e0"; // substring of the Dizengoff name
@@ -109,5 +117,205 @@ describe("AddressInput", () => {
     await user.keyboard("{ArrowDown}");
     expect(screen.getByRole("listbox")).toBeInTheDocument();
     expect(screen.getByRole("option", { selected: true })).toHaveTextContent(/\u05d0\u05d9\u05db\u05d9\u05dc\u05d5\u05d1/);
+  });
+});
+
+describe("AddressInput autoResolve", () => {
+  const DIZENGOFF = { lat: 32.0777, lon: 34.7745 };
+  const onChange = vi.fn();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    onChange.mockReset();
+    resolveSpy.mockReset().mockRejectedValue(new Error("503"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Controlled like SearchPage: the parent owns the label and the coordinates. */
+  function Harness({ autoResolve = true }: { autoResolve?: boolean }) {
+    const [dest, setDest] = useState<{ label: string; coords: { lat: number; lon: number } | null }>({ label: "", coords: null });
+    return (
+      <>
+        <AddressInput
+          value={dest.label}
+          confirmed={dest.coords !== null}
+          autoResolve={autoResolve}
+          onChange={(label, coords) => { onChange(label, coords); setDest({ label, coords }); }}
+        />
+        <button type="button" onClick={() => setDest({ label: "Map point", coords: { lat: 1, lon: 2 } })}>external</button>
+      </>
+    );
+  }
+  const input = () => screen.getByRole("combobox") as HTMLInputElement;
+  const type = (text: string) => fireEvent.change(input(), { target: { value: text } });
+  const pause = (ms = 400) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const enter = () => act(async () => { fireEvent.keyDown(input(), { key: "Enter" }); });
+  const change = () => screen.queryByRole("button", { name: new RegExp(he.search.changeDestination) });
+  const resolution = (over: object = {}) => ({
+    status: "resolved", label: "בוגרשוב, תל אביב", latitude: 32.0761, longitude: 34.7698, source: "geocoded",
+    spoken_as: null, distance_to_landmark_m: null, confidence: "high", candidates: [], request_id: "r", ...over,
+  });
+
+  it("applies a typed place by default after a short pause", async () => {
+    render(<Harness />);
+    fireEvent.focus(input());
+    type("חניה ליד כיכר דיזנגוף");
+    expect(onChange).toHaveBeenLastCalledWith("חניה ליד כיכר דיזנגוף", null);
+    await pause();
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
+    expect(input()).toHaveValue(DIZENGOFF_NAME);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(change()).toBeInTheDocument();
+    expect(resolveSpy).not.toHaveBeenCalled();
+  });
+
+  it("applies immediately on Enter and on leaving the field", async () => {
+    const { unmount } = render(<Harness />);
+    type("כיכר דיזנגוף");
+    await enter();
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
+    unmount();
+    onChange.mockReset();
+    render(<Harness />);
+    type("כיכר דיזנגוף");
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
+  });
+
+  it("lets the driver change the destination, and restores it when nothing was edited", async () => {
+    render(<Harness />);
+    type("כיכר דיזנגוף");
+    await pause();
+    fireEvent.click(change()!);
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, null);
+    expect(input()).toHaveFocus();
+    expect(change()).not.toBeInTheDocument();
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenLastCalledWith(DIZENGOFF_NAME, DIZENGOFF);
+  });
+
+  it("goes back to editing when the driver types over the chosen place", async () => {
+    render(<Harness />);
+    type("כיכר דיזנגוף");
+    await pause();
+    type("משהו אחר");
+    expect(onChange).toHaveBeenLastCalledWith("משהו אחר", null);
+    expect(change()).not.toBeInTheDocument();
+  });
+
+  it("does not take the list away while the driver is choosing from it", async () => {
+    render(<Harness />);
+    fireEvent.focus(input());
+    type("דיזנגוף");
+    fireEvent.keyDown(input(), { key: "ArrowDown" });
+    await pause();
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    expect(onChange).toHaveBeenLastCalledWith("דיזנגוף", null);
+  });
+
+  it("keeps the old behaviour without autoResolve", async () => {
+    render(<Harness autoResolve={false} />);
+    fireEvent.focus(input());
+    type("כיכר דיזנגוף");
+    await pause(1000);
+    fireEvent.blur(input());
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith("כיכר דיזנגוף", null);
+    expect(change()).not.toBeInTheDocument();
+    expect(resolveSpy).not.toHaveBeenCalled();
+  });
+
+  it("asks the resolver for a street that is not curated, only once the driver is done", async () => {
+    resolveSpy.mockResolvedValue(resolution());
+    render(<Harness />);
+    type("חניה ליד בוגרשוב");
+    await pause();
+    expect(resolveSpy).not.toHaveBeenCalled();
+    await enter();
+    expect(resolveSpy).toHaveBeenCalledWith("בוגרשוב", expect.any(AbortSignal));
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
+    expect(change()).toBeInTheDocument();
+  });
+
+  it("says so when the resolver moved the destination to a nearby landmark", async () => {
+    resolveSpy.mockResolvedValue(resolution({ label: DIZENGOFF_NAME, latitude: 32.0777, longitude: 34.7745, source: "snapped", spoken_as: "בוגרשוב" }));
+    render(<Harness />);
+    type("בוגרשוב");
+    await enter();
+    expect(screen.getByText(voiceHe.snapped("בוגרשוב", DIZENGOFF_NAME))).toBeInTheDocument();
+  });
+
+  it("asks before using a low-confidence guess", async () => {
+    resolveSpy.mockResolvedValue(resolution({ confidence: "low" }));
+    render(<Harness />);
+    type("בוגרשו");
+    await enter();
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשו", null);
+    expect(screen.getByText(he.search.didYouMean("בוגרשוב, תל אביב"))).toBeInTheDocument();
+    // Leaving the field for the button must not restart the lookup and remove the question.
+    fireEvent.blur(input());
+    expect(resolveSpy).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: he.common.yes }));
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
+  });
+
+  it("lets the driver decline a low-confidence guess", async () => {
+    resolveSpy.mockResolvedValue(resolution({ confidence: "low" }));
+    render(<Harness />);
+    type("בוגרשו");
+    await enter();
+    fireEvent.click(change()!);
+    expect(screen.queryByText(he.search.didYouMean("בוגרשוב, תל אביב"))).not.toBeInTheDocument();
+    expect(input()).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשו", null);
+  });
+
+  it("ignores a response for text that was replaced", async () => {
+    let answer!: (value: unknown) => void;
+    resolveSpy.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    render(<Harness />);
+    type("בוגרשוב");
+    await enter();
+    const signal = resolveSpy.mock.calls[0][1] as AbortSignal;
+    type("אלנבי");
+    expect(signal.aborted).toBe(true);
+    await act(async () => answer(resolution()));
+    expect(onChange).toHaveBeenLastCalledWith("אלנבי", null);
+  });
+
+  it("ignores a response after the destination was set elsewhere, and aborts on unmount", async () => {
+    let answer!: (value: unknown) => void;
+    resolveSpy.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const { unmount } = render(<Harness />);
+    type("בוגרשוב");
+    await enter();
+    fireEvent.click(screen.getByText("external"));
+    await act(async () => answer(resolution()));
+    expect(input()).toHaveValue("Map point");
+    type("אלנבי");
+    await enter();
+    const signal = resolveSpy.mock.calls[1][1] as AbortSignal;
+    unmount();
+    expect(signal.aborted).toBe(true);
+  });
+
+  it("stays quiet when the resolver is unavailable or finds nothing", async () => {
+    render(<Harness />);
+    type("רחוב לא קיים");
+    await enter();
+    expect(onChange).toHaveBeenLastCalledWith("רחוב לא קיים", null);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    resolveSpy.mockResolvedValue(resolution({ status: "out_of_area", label: null, latitude: null, longitude: null }));
+    await enter();
+    expect(screen.getByText(voiceHe.outOfArea)).toBeInTheDocument();
+  });
+
+  it("never sends a blocked request or very short text to the resolver", async () => {
+    render(<Harness />);
+    type("בטל חניה ליד בוגרשוב");
+    await enter();
+    type("בו");
+    await enter();
+    expect(resolveSpy).not.toHaveBeenCalled();
   });
 });

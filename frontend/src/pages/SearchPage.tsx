@@ -889,9 +889,12 @@ export function SearchPage() {
             savedLocations={savedLocations}
           />
           {/* Destination */}
-          <label>
-            {he.search.destination}
+          <div className="destination-field">
+            <label htmlFor="search-destination">{he.search.destination}</label>
             <AddressInput
+              id="search-destination"
+              autoResolve
+              confirmed={confirmedDest !== null}
               value={form.destinationLabel}
               onChange={(label, coords) => {
                 invalidatePendingRoute();
@@ -906,22 +909,24 @@ export function SearchPage() {
               }}
               placeholder={he.search.addressPlaceholder}
             />
-          </label>
-          <VoiceSearchPanel onConfirmDestination={searchVoiceDestination} followUpEnabled={voiceFollowUpEnabled} onFollowUp={handleVoiceFollowUp} disabled={busy || mapPinTarget === "origin"} />
-          <div className="dest-tools">
-            <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
-              {he.search.chooseDestinationOnMap}
-            </button>
-            <button
-              type="button"
-              className="tool-btn"
-              onClick={swapOriginDest}
-              disabled={!confirmedDest}
-              aria-label={he.search.swapOriginDest}
-              title={he.search.swapOriginDest}
-            >
-              &#x21C5;
-            </button>
+          </div>
+          <div className="destination-tools">
+            <VoiceSearchPanel onConfirmDestination={searchVoiceDestination} followUpEnabled={voiceFollowUpEnabled} onFollowUp={handleVoiceFollowUp} disabled={busy || mapPinTarget === "origin"} />
+            <div className="dest-tools">
+              <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
+                {he.search.chooseDestinationOnMap}
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={swapOriginDest}
+                disabled={!confirmedDest}
+                aria-label={he.search.swapOriginDest}
+                title={he.search.swapOriginDest}
+              >
+                &#x21C5;
+              </button>
+            </div>
           </div>
           {routeError && <p className="error" role="status">{routeError}</p>}
           {import.meta.env.DEV && routeDiagnostic && (
