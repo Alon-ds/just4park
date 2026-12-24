@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator, Alert } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { lots as lotsApi, type Lot } from "@/api/client";
+import { mergeLotDetail } from "@/api/adapters";
+import { recallLot } from "@/api/lotCache";
+import { useSavedLots } from "@/saved/SavedLotsProvider";
 import { priceHint } from "@/api/lot";
 
 export default function LotDetailScreen() {
@@ -14,14 +17,20 @@ export default function LotDetailScreen() {
   const insets = useSafeAreaInsets();
   const [lot, setLot] = useState<Lot | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saved, setSaved] = useState(false);
+  const savedLots = useSavedLots();
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const data = await lotsApi.byId(String(id));
-        if (alive) setLot(data);
+        const fromSearch = recallLot(String(id));
+        try {
+          const data = await lotsApi.byId(String(id));
+          if (alive) setLot(mergeLotDetail(data, fromSearch));
+        } catch {
+          // Offline or rejected: the search result still has what the card showed.
+          if (alive && fromSearch) setLot(fromSearch);
+        }
       } catch { /* show error state */ }
       finally { if (alive) setLoading(false); }
     })();
@@ -43,6 +52,12 @@ export default function LotDetailScreen() {
     );
   }
 
+  const isSaved = savedLots.isSaved(lot.id);
+  const toggleSaved = async () => {
+    const result = await savedLots.toggle({ lotId: lot.id, name: lot.name, lat: lot.lat, lng: lot.lng, address: lot.address ?? null });
+    if (result === "limit") Alert.alert(he.saved.limit);
+    else if (result === "failed") Alert.alert(isSaved ? he.saved.removeFailed : he.saved.saveFailed);
+  };
 
   return (
     <View style={styles.root}>
@@ -50,8 +65,15 @@ export default function LotDetailScreen() {
         <Pressable onPress={() => router.back()} style={styles.backBtn} accessibilityLabel={he.common.back}>
           <Ionicons name="chevron-forward" size={22} color={colors.text} />
         </Pressable>
-        <Pressable onPress={() => setSaved((v) => !v)} style={styles.saveBtn} accessibilityLabel={he.lot.save}>
-          <Ionicons name={saved ? "bookmark" : "bookmark-outline"} size={20} color={colors.text} />
+        <Pressable
+          onPress={() => void toggleSaved()}
+          disabled={savedLots.isBusy(lot.id)}
+          style={styles.saveBtn}
+          accessibilityRole="button"
+          accessibilityState={{ selected: isSaved }}
+          accessibilityLabel={isSaved ? he.saved.remove : he.saved.save}
+        >
+          <Ionicons name={isSaved ? "bookmark" : "bookmark-outline"} size={20} color={colors.text} />
         </Pressable>
       </View>
 

@@ -365,6 +365,17 @@ export interface SavedLocation {
   lon: number;
 }
 
+/** A bookmarked public lot: static details only; live availability comes from the lot endpoint. */
+export interface SavedLotOut {
+  lot_id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  address: string | null;
+  city: string;
+  saved_at: string;
+}
+
 export interface SavedLocationCreate {
   slot?: "home" | "work" | null;
   name: string;

@@ -24,6 +24,7 @@ import { PrivateParkingCard } from "../components/PrivateParkingCard";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
+import { useSavedLotIds } from "../lib/useSavedLotIds";
 import { he } from "../i18n/he";
 import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
@@ -224,6 +225,7 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
 
 export function SearchPage() {
   const { user } = useAuth();
+  const favorites = useSavedLotIds(!!user);
   const navigate = useNavigate();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
   const [departNow, setDepartNow] = useState(true);
@@ -1420,6 +1422,9 @@ export function SearchPage() {
                   </p>
                 );
               })()}
+              {favorites.problem && (
+                <p className="warning" role="alert">{favorites.problem}</p>
+              )}
               <div className="cards">
                 {sortLots(results.recommendations, sortBy).slice(0, showAllLots ? undefined : 3).map((r, i) => (
                   <RecommendedLotCard
@@ -1445,6 +1450,9 @@ export function SearchPage() {
                       setSelected(`lot:${r.lot_id}`);
                       setWalkingRouteId(r.lot_id);
                     }}
+                    favorite={favorites.isSaved(r.lot_id)}
+                    favoriteBusy={favorites.isBusy(r.lot_id)}
+                    onToggleFavorite={() => void favorites.toggle(r.lot_id)}
                   />
                 ))}
               </div>
@@ -1469,6 +1477,9 @@ export function SearchPage() {
                     fixedExitAt={results.fixedExitAt}
                     selected={selected === `lot:${lot.lot_id}`}
                     onSelect={() => setSelected(`lot:${lot.lot_id}`)}
+                    favorite={favorites.isSaved(lot.lot_id)}
+                    favoriteBusy={favorites.isBusy(lot.lot_id)}
+                    onToggleFavorite={() => void favorites.toggle(lot.lot_id)}
                   />
                 ))}
               </div>

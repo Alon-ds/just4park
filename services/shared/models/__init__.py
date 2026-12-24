@@ -34,7 +34,7 @@ from services.shared.models.public_lot import (
 from services.shared.models.rag import RagChunk
 from services.shared.models.s3_archive import GISArchiveOutbox, GISArchiveWatermark
 from services.shared.models.tariff_import import TariffImportBatch
-from services.shared.models.user import Routine, SavedLocation, Trip, User
+from services.shared.models.user import Routine, SavedLocation, SavedLot, Trip, User
 
 __all__ = [
     "APPEAL_ACTIVE_UNIQUE",
@@ -67,6 +67,7 @@ __all__ = [
     "Quote",
     "Routine",
     "SavedLocation",
+    "SavedLot",
     "Trip",
     "TariffImportBatch",
     "User",

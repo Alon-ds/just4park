@@ -1,5 +1,6 @@
 import re
 import uuid
+from datetime import datetime
 from typing import Annotated, Self
 
 from pydantic import (
@@ -129,3 +130,15 @@ class RoutineOut(BaseModel):
     max_budget_agorot: int | None
     radius_m: int | None
     parking_kind: str | None
+
+
+class SavedLotOut(BaseModel):
+    """Static details of a saved lot. Live availability comes from the lot endpoint."""
+
+    lot_id: str
+    name: str
+    lat: float
+    lon: float
+    address: str | None
+    city: str
+    saved_at: datetime

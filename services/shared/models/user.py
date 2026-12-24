@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     SmallInteger,
     String,
+    UniqueConstraint,
     func,
     text,
 )
@@ -90,3 +91,17 @@ class Trip(Base):
     dest_lon: Mapped[float] = mapped_column(Float)
     city: Mapped[str] = mapped_column(String, default=DEFAULT_CITY)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class SavedLot(Base):
+    """A public lot a driver bookmarked. One row per driver and lot."""
+
+    __tablename__ = "saved_lots"
+    __table_args__ = (UniqueConstraint("user_id", "lot_id", name="uq_saved_lots_user_lot"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    lot_id: Mapped[str] = mapped_column(ForeignKey("public_lots.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
