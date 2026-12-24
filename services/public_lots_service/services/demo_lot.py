@@ -24,6 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from services.public_lots_service.services.gate_counter import status_for
+from services.public_lots_service.services.ranking_v2 import CandidateV2
 from services.public_lots_service.services.tariff_repository import (
     DEMO_TARIFF_RULE,
     upsert_tariff,
@@ -103,19 +104,20 @@ TARIFF_SOURCE_URL = "https://example.invalid/just4park-demo-tariff"  # reserved:
 T = TypeVar("T")
 
 
-def keep_demo_visible(ranked: Sequence[T], limit: int, lot_id: Callable[[T], str]) -> list[T]:
-    """Top ``limit`` of a ranked list, with the demo lot always in it.
+def top_with_demo(
+    ranked: Sequence[T], limit: int, candidate: Callable[[T], CandidateV2]
+) -> list[T]:
+    """Top ``limit`` of a ranked list, and after it the demo lot when it did not get there.
 
-    A full demo lot ranks last, but the demo must still show it: when it falls below the
-    cut it takes the last slot, so the list never grows past ``limit``.
+    It never takes the place of a real lot. A full demo lot is not added: there is no point in
+    sending the driver to it.
     """
     top = list(ranked[:limit])
-    if any(lot_id(item) == DEMO_LOT.id for item in top):
-        return top
-    demo = next((item for item in ranked[limit:] if lot_id(item) == DEMO_LOT.id), None)
-    if demo is None or limit < 1:
-        return top
-    return [*top[: limit - 1], demo]
+    for item in ranked[limit:]:
+        lot = candidate(item)
+        if lot.lot_id == DEMO_LOT.id and not is_hidden(lot.lot_id) and lot.status != LotStatus.FULL:
+            top.append(item)
+    return top
 
 
 def is_hidden(lot_id: str) -> bool:

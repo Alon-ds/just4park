@@ -22,7 +22,7 @@ from services.public_lots_service.services.canonical_identity import collapse_ca
 from services.public_lots_service.services.demo_lot import (
     DEMO_LOT,
     is_hidden,
-    keep_demo_visible,
+    top_with_demo,
     visible_lots,
 )
 from services.public_lots_service.services.geo_query import distance_m
@@ -441,14 +441,11 @@ async def _search_v2_execute(
         constraint_messages.append(reason)
 
     # 5. Shortlist by straight-line distance before AWS routing.
-    shortlist = sorted(
+    by_availability = sorted(
         constrained.passed,
         key=lambda c: (ranking_v2.availability_tier(c), c.distance_m, c.lot_id),
-    )[:SHORTLIST_CAP]
-    # The demo lot is always routed and priced, even when it is full and ranks last.
-    demo_candidate = next((c for c in constrained.passed if c.lot_id == DEMO_LOT.id), None)
-    if demo_candidate is not None and demo_candidate not in shortlist:
-        shortlist.append(demo_candidate)
+    )
+    shortlist = top_with_demo(by_availability, SHORTLIST_CAP, lambda c: c)
     lot_lookup: dict[str, PublicLot] = {canonical_id: lot for canonical_id, lot, _ in db_candidates}
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
@@ -949,16 +946,14 @@ async def _search_v2_execute(
     response = SearchResponseV2(
         recommendations=[
             recommendation(item)
-            for item in keep_demo_visible(
-                ranking_v2.rank(priced, radius_m=body.radius_m), 3, lambda s: s.candidate.lot_id
+            for item in top_with_demo(
+                ranking_v2.rank(priced, radius_m=body.radius_m), 3, lambda s: s.candidate
             )
         ],
         unknown_price_alternatives=[
             recommendation(item)
-            for item in keep_demo_visible(
-                ranking_v2.rank(unknown_prices, radius_m=body.radius_m),
-                3,
-                lambda s: s.candidate.lot_id,
+            for item in top_with_demo(
+                ranking_v2.rank(unknown_prices, radius_m=body.radius_m), 3, lambda s: s.candidate
             )
         ],
         total_candidates=total_candidates,
