@@ -1225,6 +1225,39 @@ async def test_named_small_town_known_only_from_the_results_is_confirmed():
     assert (result.label, result.confirm_recommended) == ("הרצל 5, חולון", True)
 
 
+@pytest.mark.parametrize(
+    "city",
+    (
+        *("גני תקווה", "גני תקוה", "כפר שמריהו", "סביון", "אלעד", "בית דגן", "אור יהודה", "יהוד"),
+        *("קריית אונו", "גבעת שמואל", "רמת השרון", "הרצליה", "פתח תקווה", "בני ברק", "רמת גן"),
+        *("גבעתיים", "חולון", "בת ים", "ראשון לציון", "לוד", "רמלה", "נס ציונה", "רחובות"),
+        *("כפר סבא", "רעננה", "הוד השרון", "ראש העין", "באר יעקב", "שוהם", "יבנה", "גדרה"),
+        *("קריית עקרון", "אבן יהודה", "כפר חב״ד", "כפר קאסם", "Ganei Tikva", "Savyon"),
+    ),
+)
+async def test_every_town_of_the_service_area_is_known(city):
+    result = await resolve_destination(f"הרצל 5 {city}", FakeSearcher([TEL_AVIV]), config(0))
+    assert (result.confidence, result.confirm_recommended) == ("low", True)
+
+
+@pytest.mark.parametrize(
+    "query", ["אזור אבן גבירול", "באזור אבן גבירול", "איזור אבן גבירול", "אבן גבירול באזור"]
+)
+@pytest.mark.parametrize("has_azor_result", [False, True])
+async def test_the_word_for_area_is_not_the_town_of_azor(query, has_azor_result):
+    found = [place("אבן גבירול, תל אביב - יפו", 32.08, 34.781)]
+    if has_azor_result:
+        found.append(place("ויצמן, אזור, ישראל", 32.02, 34.80))
+    result = await resolve_destination(query, FakeSearcher(found), config(0))
+    assert result.label.startswith("אבן גבירול")
+    assert not result.confirm_recommended
+
+
+async def test_azor_after_the_address_is_the_town():
+    result = await resolve_destination("הרצל 5 אזור", FakeSearcher([TEL_AVIV]), config(0))
+    assert result.confirm_recommended
+
+
 @pytest.mark.parametrize("query", ["כיכר רבין ירושלים", "שרונה נתניה"])
 async def test_landmark_of_tel_aviv_said_with_a_far_city_is_confirmed(query):
     repeat = f"{query} תל אביב - יפו"

@@ -1,8 +1,9 @@
 """Which city a driver named, other than Tel Aviv (see landmarks.home_city_positions).
 
 Used only to notice that a result lies in another city than the one that was said, so a name that is
-missing here only means that no question is asked. Left out on purpose: שדרות, which is
-also the word for boulevard, and names that are mostly people or common words (אריאל, עומר).
+missing here only means that no question is asked. The towns of the 25 km service area are all meant
+to be here, and the larger cities beyond it. Left out on purpose: שדרות, which is also the word for
+boulevard, and names that are mostly people or common words (אריאל, עומר, טירה).
 """
 
 from collections.abc import Collection
@@ -34,6 +35,24 @@ _CITIES = """
 רמלה, Ramla
 ראש העין, Rosh HaAyin
 שוהם, Shoham
+גני תקווה, Ganei Tikva, Gane Tikva
+סביון, Savyon
+כפר שמריהו, Kfar Shmaryahu, Kefar Shemaryahu
+רשפון, Rishpon
+אלעד, Elad
+בית דגן, Beit Dagan, Bet Dagan
+באר יעקב, Beer Yaakov, Be'er Ya'akov
+כפר חב"ד, Kfar Chabad, Kfar Habad
+קרית עקרון, Kiryat Ekron
+מזכרת בתיה, Mazkeret Batya
+גדרה, Gedera
+אבן יהודה, Even Yehuda
+תל מונד, Tel Mond
+קדימה צורן, Kadima Zoran
+כוכב יאיר, Kochav Yair, Kokhav Yair
+כפר קאסם, כפר קסם, Kafr Qasim, Kfar Kassem
+ג'לג'וליה, Jaljulia
+טייבה, Tayibe, Taibe
 מודיעין, Modiin, Modi'in
 יבנה, Yavne
 אשדוד, Ashdod
@@ -60,6 +79,9 @@ _CITIES = """
 דימונה, Dimona
 ערד, Arad
 """
+# The town of Azor is written like "area": "אזור אבן גבירול" is the area around that street. Only
+# the last word, without a prefix, is the town: "הרצל 5 אזור".
+_AREA = "אזור"
 _NEAR_PREFIXES = "בל"  # in, to
 # Shorter than this, a word is not taken apart: "ברג" is a name, not "in ר"ג".
 _MIN_LEN = 3
@@ -92,13 +114,23 @@ def count_name(words: Words, name: Words, *, with_prefix: bool) -> int:
     return sum(is_at(i) for i in range(len(words) - len(name) + 1))
 
 
+def _without_area_words(words: Words) -> Words:
+    def is_area(i: int) -> bool:
+        word = words[i]
+        has_prefix = word[0] in _NEAR_PREFIXES and _same(word[1:], _AREA)
+        return has_prefix or (_same(word, _AREA) and i < len(words) - 1)
+
+    return tuple(word for i, word in enumerate(words) if not is_area(i))
+
+
 def named_cities(text: str, name: str, also: Collection[str] = ()) -> list[tuple[Words, ...]]:
     """The cities said in the text, each with all its spellings.
 
     `name` is the part of the found place's own name that already explains what was said: in "רחוב
     ירושלים" the city is the name of the street. `also` holds normalized city names from the results.
     """
-    words, explained = tuple(normalize_text(text).split()), tuple(normalize_text(name).split())
+    words = _without_area_words(tuple(normalize_text(text).split()))
+    explained = tuple(normalize_text(name).split())
     extra = tuple((tuple(city.split()),) for city in also if city)
     found = []
     for spellings, with_prefix in (*((c, True) for c in CITIES), *((c, False) for c in extra)):
