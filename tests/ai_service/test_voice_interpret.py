@@ -10,6 +10,8 @@ from services.ai_service.voice.interpret import (
     contains_blocked_action,
     interpret_transcript,
 )
+from services.ai_service.voice.places_client import PlaceCandidate
+from services.ai_service.voice.resolve import ResolveConfig, resolve_destination
 
 
 class FakeModel:
@@ -348,3 +350,56 @@ async def test_hebrew_action_forms_are_blocked_before_the_model(transcript: str)
 @pytest.mark.parametrize("transcript", INNOCENT_PARKING)
 def test_innocent_parking_sentences_are_not_blocked(transcript: str) -> None:
     assert not contains_blocked_action(transcript)
+
+
+@pytest.mark.parametrize(
+    ("transcript", "heard", "expected"),
+    [
+        ("חניה בחולון ליד עזריאלי", "עזריאלי", "עזריאלי חולון"),
+        ("בגבעתיים, תמצא חניה ליד הרצל 5", "הרצל 5", "הרצל 5 גבעתיים"),
+        ('ר"ג, חניה ליד הרצל 5', "הרצל 5", "הרצל 5 רמת גן"),
+        ("parking in Holon near Azrieli", "Azrieli", "Azrieli חולון"),
+        # The same street exists elsewhere, so Tel Aviv must not get lost either.
+        ("חניה בתל אביב ליד הרצל 5", "הרצל 5", "הרצל 5 תל אביב"),
+        # The street has the name of a city, and another city was said.
+        ("ירושלים 5 בחולון", "ירושלים 5", "ירושלים 5 חולון"),
+        # Nothing was lost.
+        ("חניה ליד עזריאלי חולון", "עזריאלי חולון", "עזריאלי חולון"),
+        ("חניה בקריית אונו ליד הרצל 5", "הרצל 5 קרית אונו", "הרצל 5 קרית אונו"),
+        ("חניה ברמת גן ליד הרצל 5", "Herzl 5 Ramat Gan", "Herzl 5 Ramat Gan"),
+        ("חניה ליד רחוב ירושלים", "רחוב ירושלים", "רחוב ירושלים"),
+        ("חניה באזור עזריאלי", "עזריאלי", "עזריאלי"),
+        # Where the driver is or comes from is not the destination.
+        ("אני בחולון, תמצא חניה ליד עזריאלי", "עזריאלי", "עזריאלי"),
+        ("אני נמצאת בחולון, תמצא חניה ליד עזריאלי", "עזריאלי", "עזריאלי"),
+        ("אני נוסע מחולון לעזריאלי", "עזריאלי", "עזריאלי"),
+    ],
+)
+@pytest.mark.parametrize("confidence", ["high", "low"])
+async def test_city_that_the_model_left_out_is_put_back(transcript, heard, expected, confidence):
+    model = FakeModel(_reply(destination_text=heard, confidence=confidence))
+    result = await interpret_transcript(transcript, InterpretContext(), model)
+    assert (result.destination_text, result.confidence) == (expected, confidence)
+
+
+async def test_put_back_city_keeps_the_length_limit():
+    model = FakeModel(_reply(destination_text="א" * 120))
+    result = await interpret_transcript("חניה בחולון", InterpretContext(), model)
+    assert len(result.destination_text) == 120
+    assert result.destination_text.endswith(" חולון")
+
+
+async def test_left_out_city_is_not_searched_silently_in_tel_aviv():
+    """From the transcript to the resolver: Azrieli in Holon is not the landmark of Tel Aviv."""
+    model = FakeModel(_reply(destination_text="עזריאלי", confidence="low"))
+    heard = await interpret_transcript("חניה בחולון ליד עזריאלי", InterpretContext(), model)
+
+    class TelAvivOnly:
+        async def search(self, text, bias_lat, bias_lon, max_results=5):
+            label = "מרכז עזריאלי, תל אביב - יפו, ישראל"
+            return [PlaceCandidate("raw", label, "PointOfInterest", 32.0745, 34.7919)]
+
+    result = await resolve_destination(
+        heard.destination_text, TelAvivOnly(), ResolveConfig(500, 32.078, 34.774, 25_000)
+    )
+    assert (result.status, result.confirm_recommended) == ("resolved", True)

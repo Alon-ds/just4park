@@ -8,7 +8,7 @@ boulevard, and names that are mostly people or common words (אריאל, עומ�
 
 from collections.abc import Collection
 
-from services.ai_service.voice.landmarks import normalize_text, skeleton
+from services.ai_service.voice.landmarks import home_city_positions, normalize_text, skeleton
 
 # One line per city: the usual name, then short, English and other spellings.
 _CITIES = """
@@ -86,6 +86,11 @@ _NEAR_PREFIXES = "בל"  # in, to
 # Shorter than this, a word is not taken apart: "ברג" is a name, not "in ר"ג".
 _MIN_LEN = 3
 
+_HOME_CITY = "תל אביב"
+# "אני בחולון" says where the driver is, and not where to park.
+_SPEAKER_IS = frozenset(("אני", "אנחנו", "נמצא", "נמצאת", "נמצאים", "נמצאות"))
+_SPEAKER_IS_EN = frozenset((("im", "in"), ("am", "in"), ("were", "in"), ("are", "in")))
+
 Words = tuple[str, ...]
 CITIES: tuple[tuple[Words, ...], ...] = tuple(
     tuple(tuple(normalize_text(name).split()) for name in line.split(","))
@@ -139,3 +144,35 @@ def named_cities(text: str, name: str, also: Collection[str] = ()) -> list[tuple
         if said > in_name:
             found.append(spellings)
     return found
+
+
+def _without_speaker_place(words: Words) -> Words:
+    """The words without the first one of the place where the driver says to be."""
+
+    def is_place(i: int) -> bool:
+        hebrew = i > 0 and words[i - 1] in _SPEAKER_IS and words[i].startswith("ב")
+        return hebrew or (i > 1 and words[i - 2 : i] in _SPEAKER_IS_EN)
+
+    return tuple(word for i, word in enumerate(words) if not is_place(i))
+
+
+def _says_home_city(words: Words) -> bool:
+    """Whether Tel Aviv was said, and not as the place where the drive starts ("מתל אביב")."""
+    positions = home_city_positions(list(words))
+    return bool(positions) and not words[min(positions)].startswith("מ")
+
+
+def with_left_out_city(transcript: str, destination: str) -> str:
+    """The destination, followed by a city that the transcript names and the destination lacks.
+
+    Without it "in Holon, near Azrieli" is searched as the Azrieli of Tel Aviv, and nobody can see
+    that a city was lost.
+    """
+    said = " ".join(_without_speaker_place(tuple(normalize_text(transcript).split())))
+    cities = [" ".join(spellings[0]) for spellings in named_cities(said, destination)]
+    has_city = home_city_positions(normalize_text(destination).split()) or named_cities(
+        destination, ""
+    )
+    if not cities and not has_city and _says_home_city(tuple(said.split())):
+        cities = [_HOME_CITY]
+    return " ".join((destination, *cities))

@@ -42,6 +42,11 @@ test("a destination is searched by default, also when the model is unsure", () =
   }
 });
 
+test("the city that the server put back reaches the resolver, which asks if the place is elsewhere", () => {
+  const p = planFromInterpretation(make({ destination_text: "עזריאלי חולון", confidence: "low", needs_confirmation: true }));
+  assert.equal(p.kind === "search" && p.search.destinationText, "עזריאלי חולון");
+});
+
 test("a blocked action wins over a destination", () => {
   const p = planFromInterpretation(make({ destination_text: "הבימה", reason: "blocked_action" }));
   assert.deepEqual(p, { kind: "message", message: he.voice.blocked });

@@ -320,6 +320,16 @@ describe("VoiceSearchPanel automatic search", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("asks about a place in Tel Aviv when the server put back the city that the model left out", async () => {
+    transcribe.mockResolvedValue(reply("חניה בחולון ליד עזריאלי"));
+    interpret.mockResolvedValue({ intent: "search_parking", confidence: "low", needs_confirmation: true, destination_text: "עזריאלי חולון", reason: null, follow_up: null });
+    resolve.mockResolvedValue({ ...resolved, confidence: "low", confirm_recommended: true, label: "מרכז עזריאלי, תל אביב - יפו" });
+    const { onConfirm } = await record();
+    expect(await screen.findByRole("button", { name: voiceHe.confirmSearch })).toBeInTheDocument();
+    expect(resolve).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal), near);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
   it("a confirmed search uses the position from the original recording", async () => {
     hearUnsupported();
     const { user, onConfirm } = await record();
