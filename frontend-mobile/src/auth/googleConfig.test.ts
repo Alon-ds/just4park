@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import appConfig from "../../app.config.js";
+import { withGoogleScheme } from "../../app.config";
 import { googleClientIds, googleSignInAvailable, iosRedirectScheme, nonceFromBytes } from "./googleConfig";
 
 describe("googleClientIds", () => {
@@ -38,30 +38,19 @@ describe("nonceFromBytes", () => {
   });
 });
 
-describe("app.config.js", () => {
-  const original = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-  afterEach(() => {
-    if (original === undefined) delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-    else process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = original;
-  });
-
-  it("leaves the config alone without an iOS client ID", () => {
-    delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
-    const config = { scheme: "just4park" };
-    expect(appConfig({ config })).toBe(config);
+describe("withGoogleScheme (app.config.ts)", () => {
+  it("leaves the scheme alone without an iOS client ID", () => {
+    expect(withGoogleScheme("just4park", undefined)).toBe("just4park");
   });
 
   it("adds Google's iOS redirect scheme next to the app scheme", () => {
-    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = "1234-abc.apps.googleusercontent.com";
-    expect(appConfig({ config: { scheme: "just4park", name: "x" } })).toEqual({
-      name: "x",
-      scheme: ["just4park", "com.googleusercontent.apps.1234-abc"],
-    });
+    expect(withGoogleScheme("just4park", "1234-abc.apps.googleusercontent.com")).toEqual([
+      "just4park",
+      "com.googleusercontent.apps.1234-abc",
+    ]);
   });
 
   it("ignores a value that is not a client ID", () => {
-    process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = "garbage";
-    const config = { scheme: "just4park" };
-    expect(appConfig({ config })).toBe(config);
+    expect(withGoogleScheme("just4park", "garbage")).toBe("just4park");
   });
 });

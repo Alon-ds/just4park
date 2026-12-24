@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { he } from "../i18n/he";
 import { AddressInput } from "./AddressInput";
-import { getCurrentPosition, isGeoError } from "../lib/geolocation";
-import type { GeoResult } from "../lib/geolocation";
+import { getCurrentPosition } from "../lib/geolocation";
+import { geoErrorLabel, originFromPosition } from "../lib/originFromPosition";
 import type { SavedLocation } from "../types";
 
 export interface OriginCoords {
@@ -25,13 +25,6 @@ interface Props {
 
 type Mode = "idle" | "locating" | "manual";
 
-function geoErrorLabel(kind: string): string {
-  if (kind === "permission_denied") return he.origin.permissionDenied;
-  if (kind === "timeout") return he.origin.timeout;
-  if (kind === "insecure_context") return he.origin.insecure;
-  return he.origin.unavailable;
-}
-
 export function OriginSelector({ value, onChange, onChooseMap, mapPicking, savedLocations = [] }: Props) {
   const [mode, setMode] = useState<Mode>("idle");
   const [manualText, setManualText] = useState("");
@@ -46,20 +39,13 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     setMode("locating");
     setGeoError(null);
     try {
-      const pos: GeoResult = await getCurrentPosition();
+      const pos = await getCurrentPosition();
       if (request !== gpsRequest.current) return;
-      onChange({
-        lat: pos.lat,
-        lon: pos.lon,
-        label: he.origin.locatedAt(pos.accuracyM),
-        fromGps: true,
-        accuracyM: pos.accuracyM,
-      });
+      onChange(originFromPosition(pos));
       setMode("idle");
     } catch (err) {
       if (request !== gpsRequest.current) return;
-      const kind = isGeoError(err) ? err.kind : "position_unavailable";
-      setGeoError(geoErrorLabel(kind));
+      setGeoError(geoErrorLabel(err));
       setMode("manual");
     }
   }

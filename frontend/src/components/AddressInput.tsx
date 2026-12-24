@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { voiceApi } from "../api/services";
 import { he } from "../i18n/he";
-import { filterPlaces } from "../lib/places";
+import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
 import { relatedPlaces, resolveTypedDestination, typedDestinationText } from "../lib/voiceCommand";
 
@@ -27,6 +27,8 @@ type Hint =
   | { kind: "searching" }
   | { kind: "guess"; label: string; coords: Coords }
   | { kind: "note"; text: string }
+  /** Several places fit, and only the driver knows which. */
+  | { kind: "choices"; places: Place[] }
   | null;
 
 // Free-text destination field with a suggestion dropdown built from the curated PLACES list.
@@ -94,6 +96,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     if (destination) suggestions = filterPlaces(destination);
     if (suggestions.length === 0) suggestions = relatedPlaces(text);
   }
+  if (hint?.kind === "choices" && !chosen) suggestions = hint.places;
   const expanded = suggestions.length > 0;
 
   function update(next: string) {
@@ -167,6 +170,9 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           return;
         }
         next = { kind: "guess", label: r.label, coords: { lat: r.latitude, lon: r.longitude } };
+      } else if (r.status === "ambiguous" && r.candidates.length > 0) {
+        const places = r.candidates.map((c, i) => ({ id: `choice-${i}`, name: c.label, lat: c.latitude, lon: c.longitude }));
+        next = { kind: "choices", places };
       } else if (r.status === "out_of_area") {
         next = { kind: "note", text: voiceHe.outOfArea };
       }
@@ -222,6 +228,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
+              if (hint?.kind === "choices") setHint(null);
               setOpen(false);
               setActiveIndex(-1);
               setChanging(false);
@@ -267,6 +274,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
       )}
       {hint?.kind === "searching" && <p className="address-hint" aria-hidden="true">{he.search.searching}</p>}
       {hint?.kind === "note" && <p className="address-hint" aria-live="polite">{hint.text}</p>}
+      {hint?.kind === "choices" && <p className="address-hint" aria-live="polite">{voiceHe.pickOne}</p>}
       {hint?.kind === "guess" && (
         <div className="address-guess" role="group" aria-label={he.search.destination}>
           <p aria-live="polite">{he.search.didYouMean(hint.label)}</p>

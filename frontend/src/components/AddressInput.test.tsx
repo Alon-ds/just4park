@@ -240,12 +240,12 @@ describe("AddressInput autoResolve", () => {
   it("does not rewrite part of a name on a pause, only once the driver is done", async () => {
     render(<Harness />);
     fireEvent.focus(input());
-    type("רוטשילד");
+    type("דיזנגוף");
     await pause(1000);
-    expect(input()).toHaveValue("רוטשילד");
-    expect(onChange).toHaveBeenLastCalledWith("רוטשילד", null);
+    expect(input()).toHaveValue("דיזנגוף");
+    expect(onChange).toHaveBeenLastCalledWith("דיזנגוף", null);
     await enter();
-    expect(input()).toHaveValue("שדרות רוטשילד 1");
+    expect(input()).toHaveValue("כיכר דיזנגוף");
     expect(change()).toBeInTheDocument();
   });
 
@@ -399,6 +399,56 @@ describe("AddressInput autoResolve", () => {
     expect(resolveSpy).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal));
     expect(onChange).toHaveBeenLastCalledWith("עזריאלי חולון", null);
     expect(change()).not.toBeInTheDocument();
+  });
+
+  describe("when several places fit what was typed", () => {
+    const ambiguous = {
+      request_id: "r", status: "ambiguous", label: "הרצל 5", latitude: null, longitude: null, source: null,
+      spoken_as: null, distance_to_landmark_m: null, confidence: "low",
+      candidates: [
+        { label: "הרצל 5, רמת גן", latitude: 32.08, longitude: 34.81 },
+        { label: "הרצל 5, רמת גן", latitude: 32.09, longitude: 34.82 },
+      ],
+    };
+
+    it("offers them as suggestions and applies the one that is clicked", async () => {
+      resolveSpy.mockResolvedValue(ambiguous);
+      render(<Harness />);
+      fireEvent.focus(input());
+      type("הרצל 5 רמת גן");
+      await enter();
+      expect(screen.getByText(voiceHe.pickOne)).toBeInTheDocument();
+      expect(screen.queryByText(he.search.noSuggestions)).not.toBeInTheDocument();
+      expect(onChange).toHaveBeenLastCalledWith("הרצל 5 רמת גן", null);
+      fireEvent.click(screen.getAllByRole("option")[1]);
+      expect(onChange).toHaveBeenLastCalledWith("הרצל 5, רמת גן", { lat: 32.09, lon: 34.82 });
+      expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+      expect(change()).toBeInTheDocument();
+    });
+
+    it("offers them after leaving the field too, until something else is typed", async () => {
+      resolveSpy.mockResolvedValue(ambiguous);
+      render(<Harness />);
+      fireEvent.focus(input());
+      type("הרצל 5 רמת גן");
+      fireEvent.blur(input());
+      await pause(0);
+      expect(screen.getAllByRole("option")).toHaveLength(2);
+      type("הר הצופים");
+      expect(screen.queryByRole("option")).not.toBeInTheDocument();
+      expect(screen.queryByText(voiceHe.pickOne)).not.toBeInTheDocument();
+    });
+
+    it("lets the keyboard choose one", async () => {
+      resolveSpy.mockResolvedValue(ambiguous);
+      render(<Harness />);
+      fireEvent.focus(input());
+      type("הרצל 5 רמת גן");
+      await enter();
+      fireEvent.keyDown(input(), { key: "ArrowDown" });
+      await enter();
+      expect(onChange).toHaveBeenLastCalledWith("הרצל 5, רמת גן", { lat: 32.08, lon: 34.81 });
+    });
   });
 
   it("never sends a blocked request or very short text to the resolver", async () => {

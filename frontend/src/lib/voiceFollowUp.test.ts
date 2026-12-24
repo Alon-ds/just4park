@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFollowUp } from "./voiceFollowUp";
+import { parseFollowUp, placeSignal } from "./voiceFollowUp";
 
 describe("parseFollowUp", () => {
   it.each([
@@ -26,5 +26,27 @@ describe("parseFollowUp", () => {
     for (const text of ["הזמן את הראשון", "בטל את ההזמנות שלי", "שלם על החניון הפרטי", "book the first one", "cancel my bookings", "ערער על הדוח"]) {
       expect(parseFollowUp(text), text).toBeNull();
     }
+  });
+});
+
+describe("placeSignal", () => {
+  it.each([
+    "בחר את הראשון", "מה המחיר שלו?", "תמצא לי משהו זול יותר", "תמצא משהו קרוב יותר", "נווט אותי לשם", "תראה לי חניונים פרטיים",
+    "הצג את ההזמנות שלי", "Select the first one", "how much is it", "show me cheaper options", "כמה עולה החניה הזאת",
+    "תמצא לי את החניה הכי זולה", "take me there", "תמצא לי חניה פרטית", "אני נוסע לשם",
+  ])("a follow-up without a place: %s", (text) => {
+    expect(placeSignal(text)).toBe("none");
+  });
+
+  it.each([
+    "אני נוסע לכיכר דיזנגוף תמצא לי חניה פרטית", "אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה",
+    "אני נוסע לבוגרשוב כמה עולה שם חניה", "take me to Dizengoff Square", "קח אותי להרצל 5 חניה פרטית",
+    "כמה עולה חניה ליד בוגרשוב", "חניה פרטית בשרונה",
+  ])("a place is named: %s", (text) => {
+    expect(placeSignal(text)).toBe("named");
+  });
+
+  it.each(["תראה לי חניה פרטית בחולון", "מה המחיר מחר"])("a word that may be a place: %s", (text) => {
+    expect(placeSignal(text)).toBe("maybe");
   });
 });

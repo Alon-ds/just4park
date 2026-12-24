@@ -6,6 +6,8 @@ import { he } from "@/i18n/he";
 import { announceResolution, decideAfterResolve } from "./announce.ts";
 import { parseSpokenAnswer } from "./answer.ts";
 import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan.ts";
+import { ORIGIN_TIMEOUT_MS, pickOrigin, type LatLng } from "./origin.ts";
+import { sanitizeForLog } from "./sanitize.ts";
 import { createEndpointDetector } from "./vad.ts";
 
 export type VoiceStatus = "idle" | "recording" | "processing" | "speaking" | "confirm";
@@ -33,6 +35,10 @@ type Options = {
   getLots: () => LotBrief[];
   onSelectLot: (index: number) => void;
   onNavigate: (index: number) => void;
+  /** Called with the origin to search from (null = search near the destination only). */
+  setOrigin?: (o: LatLng | null) => void;
+  /** Reads the device position now (foreground permission only). Null when unavailable. */
+  refreshOrigin: () => Promise<LatLng | null>;
 };
 
 const MAX_RECORDING_MS = 15_000; // server caps uploads at 2 MB; ~15 s of AAC is well under it
@@ -56,7 +62,7 @@ function speakAsync(text: string): Promise<void> {
 /** In development the real cause is appended to the spoken/visible message; in production it stays generic. */
 function withDetail(base: string, e: any): string {
   const detail = e?.status ?? e?.code ?? e?.message ?? String(e);
-  console.warn("[voice] failed:", detail, e?.body ?? "");
+  if (__DEV__) console.warn("[voice] failed:", detail, sanitizeForLog(e?.body) ?? "");
   return __DEV__ ? `${base} [${detail}]` : base;
 }
 
@@ -84,6 +90,26 @@ export function useVoiceSearch(options: Options) {
   const session = useRef(0); // bumping it cancels any hands-free loop in flight
   const lotIndex = useRef(0);
   const busy = useRef(false);
+  const originRef = useRef<{ value: LatLng | null; at: number }>({ value: null, at: 0 });
+  const originFetch = useRef<Promise<LatLng | null> | null>(null);
+
+  /** Starts a position refresh in parallel with the recording; never throws. */
+  const startOriginRefresh = () => {
+    originFetch.current = Promise.race([
+      opts.current.refreshOrigin().catch(() => null),
+      sleep(ORIGIN_TIMEOUT_MS).then(() => null),
+    ]);
+  };
+  /** Waits for the refresh started at recording time and applies the freshness rule. */
+  const settleOrigin = async (): Promise<void> => {
+    const fresh = (await originFetch.current) ?? null;
+    originFetch.current = null;
+    const prev = originRef.current;
+    const { origin, stale } = pickOrigin(fresh, prev.value, Date.now() - prev.at);
+    originRef.current = fresh ? { value: fresh, at: Date.now() } : { value: origin, at: prev.at };
+    opts.current.setOrigin?.(origin);
+    if (stale) await say(he.voice.originUnavailable);
+  };
 
   const setPending = (v: PendingSearch | null) => {
     pendingRef.current = v;
@@ -126,6 +152,7 @@ export function useVoiceSearch(options: Options) {
       METERING_INTERVAL_MS,
     );
     recording.current = rec;
+    startOriginRefresh();
     setStatus("recording");
     setMessage(he.voice.listening);
     await ended;
@@ -264,6 +291,7 @@ export function useVoiceSearch(options: Options) {
           }
           setPending(null); // anything else is a new request
         }
+        await settleOrigin();
         const lots = opts.current.getLots();
         const interpretation = await voice.interpret(transcript, { hasResults: lots.length > 0, resultCount: lots.length });
         await execute(planFromInterpretation(interpretation));

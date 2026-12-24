@@ -70,10 +70,16 @@ def test_generic_word_alone_is_not_a_landmark(query):
 
 @pytest.mark.parametrize(
     ("query", "landmark_id"),
-    [("הבימה", "habima"), ("הכרמל", "carmel"), ("שדרות רוטשילד", "rothschild-1")],
+    [("הבימה", "habima"), ("הכרמל", "carmel"), ("דיזנגוף", "dizengoff"), ("Expo", "expo-tel-aviv")],
 )
 def test_distinctive_part_of_a_name_still_matches(query, landmark_id):
     assert match_landmark(query).id == landmark_id
+
+
+@pytest.mark.parametrize("query", ["שדרות רוטשילד", "בגין", "יפו", "מבטחים", "המדינה"])
+def test_other_parts_of_a_name_are_not_the_landmark(query):
+    # "שדרות רוטשילד" used to be Rothschild 1; the boulevard is long, so it is searched.
+    assert match_landmark(query) is None
 
 
 @pytest.mark.parametrize("query", ["התחנה המרכזית תל אביב", "התחנה המרכזית", "התחנה הסופית"])

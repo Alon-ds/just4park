@@ -1,5 +1,6 @@
 """POST /v1/voice/resolve-destination with a fake place searcher (no AWS)."""
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncGenerator
@@ -12,7 +13,7 @@ from services.ai_service.main import app
 from services.ai_service.routes import voice
 from services.ai_service.voice.places_client import PlaceCandidate, PlaceSearchError
 from services.ai_service.voice.resolution_cache import ResolutionCache
-from services.ai_service.voice.resolve import Resolution
+from services.ai_service.voice.resolve import Resolution, ResolvedCandidate
 from services.shared.auth import get_current_user
 from services.shared.config import settings
 
@@ -76,12 +77,20 @@ async def client(
     app.dependency_overrides.clear()
 
 
+def assert_unavailable(r: httpx.Response) -> None:
+    """The retryable error every client handles, with an id to look up in the logs."""
+    assert r.status_code == 503
+    error = r.json()["error"]
+    assert error["code"] == "VOICE_TRANSCRIPTION_UNAVAILABLE"
+    assert error["details"]["request_id"].startswith("voice-")
+    assert "בוגרשוב" not in r.text
+
+
 async def test_disabled_flag_returns_503_and_does_not_search(
     client: httpx.AsyncClient, searcher: FakeSearcher, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(settings, "VOICE_RESOLVE_ENABLED", False)
-    r = await client.post(URL, json={"text": SAID})
-    assert r.status_code == 503
+    assert_unavailable(await client.post(URL, json={"text": SAID}))
     assert searcher.calls == 0
 
 
@@ -114,8 +123,19 @@ async def test_search_failure_returns_503(
     client: httpx.AsyncClient, searcher: FakeSearcher
 ) -> None:
     searcher.fail = True
-    r = await client.post(URL, json={"text": SAID})
-    assert r.status_code == 503
+    assert_unavailable(await client.post(URL, json={"text": SAID}))
+
+
+async def test_timeout_returns_503(
+    client: httpx.AsyncClient, searcher: FakeSearcher, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def hang(*_args: object) -> list[PlaceCandidate]:
+        await asyncio.sleep(60)
+        return []
+
+    monkeypatch.setattr(searcher, "search", hang)
+    monkeypatch.setattr(settings, "VOICE_TIMEOUT_SECONDS", 0.01)
+    assert_unavailable(await client.post(URL, json={"text": SAID}))
 
 
 async def test_second_identical_request_hits_cache(
@@ -128,6 +148,25 @@ async def test_second_identical_request_hits_cache(
     assert first.json()["request_id"] != second.json()["request_id"]
 
 
+async def test_cached_answer_is_a_copy(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candidate = ResolvedCandidate(label="הרצל 5, חולון", latitude=32.02, longitude=34.775)
+    answer = Resolution(status="ambiguous", confidence="low", candidates=[candidate])
+
+    async def resolve(*_args: object) -> Resolution:
+        return answer
+
+    monkeypatch.setattr(voice, "resolve_destination", resolve)
+    first = await client.post(URL, json={"text": SAID})
+    # Whoever still holds the answer may change it; the next driver must not see that.
+    answer.candidates[0].label = "changed"
+    answer.candidates.clear()
+    second = await client.post(URL, json={"text": SAID})
+    assert second.json()["candidates"] == first.json()["candidates"]
+    assert second.json()["candidates"][0]["label"] == "הרצל 5, חולון"
+
+
 async def test_logs_never_contain_destination_text(
     client: httpx.AsyncClient, searcher: FakeSearcher, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -135,8 +174,14 @@ async def test_logs_never_contain_destination_text(
     assert (await client.post(URL, json={"text": SAID})).status_code == 200
     searcher.fail = True
     assert (await client.post(URL, json={"text": "רחוב בוגרשוב 5"})).status_code == 503
+    # Without the warning the check below would prove nothing.
+    warnings = [r for r in caplog.records if r.name == voice.logger.name]
+    assert [r.levelno for r in warnings] == [logging.WARNING]
+    assert "request_id=voice-" in warnings[0].getMessage()
     for record in caplog.records:
-        assert "בוגרשוב" not in record.getMessage()
+        # The traceback, `extra` fields and unformatted arguments reach log handlers too.
+        everything = (record.getMessage(), record.args, record.exc_info, record.__dict__)
+        assert "בוגרשוב" not in str(everything) + repr(everything)
 
 
 async def test_answer_after_a_failed_repeat_search_is_served_but_not_cached(
@@ -169,4 +214,4 @@ async def test_out_of_area_guess_after_a_failed_repeat_search_returns_503(
         return [haifa]
 
     monkeypatch.setattr(searcher, "search", search)
-    assert (await client.post(URL, json={"text": "הרצל 5"})).status_code == 503
+    assert_unavailable(await client.post(URL, json={"text": "הרצל 5"}))

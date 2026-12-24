@@ -29,7 +29,12 @@
         "backgroundColor": "#FFFFFF"
       },
       "package": "com.just4park.app",
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA", "RECORD_AUDIO"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -38,10 +43,8 @@
       ["expo-image-picker", { "cameraPermission": "האפליקציה משתמשת במצלמה כדי לצלם דוחות חניה לערעור.", "photosPermission": "האפליקציה משתמשת בגלריה כדי להעלות תמונות של דוחות חניה." }],
       ["expo-av", { "microphonePermission": "האפליקציה משתמשת במיקרופון כדי להבין בקשות חניה שנאמרו בקול. ההקלטה נמחקת מיד אחרי התמלול." }]
     ],
-    "experiments": { "typedRoutes": true },
-    "extra": {
-      "apiBaseUrl": "http://10.100.102.14:8081",
-      "devLoginEmail": "driver01@just4park.test"
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }

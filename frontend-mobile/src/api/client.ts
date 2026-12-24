@@ -1,7 +1,7 @@
 /**
  * API client for the real just4park backend. Paths use the same prefixes as the web app
  * (`/api/users`, `/api/lots`, `/api/assistant`), which the dev server and nginx route to each service.
- * Base URL from EXPO_PUBLIC_API_BASE_URL or app.json extra.apiBaseUrl.
+ * Base URL: see baseUrl() below.
  */
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
@@ -21,14 +21,20 @@ import { placeBody, type PlaceInput } from "@/places/savedPlaces";
 
 export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
 
-const DEV_FALLBACK_URL = "http://10.100.102.14:5443";
+const DEV_FALLBACK_URL = "http://10.100.102.14:5199";
 
-/** Checked on every request: release builds refuse a non-https address instead of sending tokens in clear. */
+/**
+ * Checked on every request. EXPO_PUBLIC_API_BASE_URL wins; in development the app otherwise talks to the host it
+ * loaded its JS from (Metro forwards /api, see metro.config.js); builds use extra.apiBaseUrl from app.config.ts.
+ * Release builds refuse a non-https address instead of sending tokens in clear.
+ */
 function baseUrl(): string {
+  const devHost: string | undefined = __DEV__ ? (Constants.expoConfig as any)?.hostUri : undefined;
   const configured =
     process.env.EXPO_PUBLIC_API_BASE_URL ||
+    (devHost ? `http://${devHost}` : undefined) ||
     (Constants.expoConfig?.extra as any)?.apiBaseUrl ||
-    DEV_FALLBACK_URL;
+    (__DEV__ ? DEV_FALLBACK_URL : "");
   return resolveBaseUrl(configured, __DEV__);
 }
 

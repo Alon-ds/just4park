@@ -118,6 +118,40 @@
 .search-layout > .stack .search-form button.search-submit[type="submit"] { min-height: 56px; border-radius: 14px; font-size: 18px; }
 .search-layout > .stack .search-form button.search-reset { min-height: 44px; }
 
+/* "Recording received" is only useful to screen readers: the next line on screen says what happens. */
+.voice-search[data-state="success"] > [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.voice-panel > .voice-result { padding: 14px 16px; border-radius: 14px; background: var(--ds-fill); }
+.voice-result [role="status"] > p { margin: 10px 0 0; font-size: 15px; color: var(--ds-ink-2); }
+.voice-result [role="status"] > p:first-child { font-size: 18px; font-weight: 650; color: var(--ds-ink); }
+.search-layout > .stack .search-form .voice-result [role="status"] > button { width: 100%; min-height: 52px; margin-top: 12px; border-radius: 14px; font-size: 17px; }
+
+/* What a spoken trip is doing, in one glance. */
+.voice-trip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--ds-fill);
+}
+.voice-trip p { margin: 0; }
+.voice-trip .voice-trip-text { font-size: 18px; font-weight: 650; line-height: 1.35; color: var(--ds-ink); }
+.voice-trip .voice-trip-note { margin-top: 4px; font-size: 15px; color: var(--ds-ink-2); }
+.search-layout > .stack .search-form .voice-trip button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
 /* ------------------------------------------------ TIME OF DAY */
 .search-layout .arrival-time-field {
   display: grid;
@@ -251,17 +285,30 @@
 }
 .search-layout > .results .results-tools button.link { width: auto; min-height: 44px; color: var(--ds-ink); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 
-.private-notice {
-  display: flex;
-  flex-wrap: wrap;
+/* Private parking was not searched yet: one clear step to add it. */
+.private-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px 16px;
-  margin-top: 20px;
-  padding: 4px 4px 0;
+  gap: 14px 18px;
+  margin: 8px 0 24px;
+  padding: 20px 22px;
+  border: 1px solid rgba(10, 10, 10, 0.09);
+  border-radius: 20px;
+  background: var(--ds-fill);
 }
-.private-notice p { flex: 1 1 280px; margin: 0; font-size: 14px; color: var(--ds-ink-2); }
-.search-layout > .results .private-notice button { width: auto; min-height: 44px; padding: 0 16px; border: 1px solid var(--ds-line); border-radius: 999px; background: transparent; font-size: 14px; }
+.private-prompt-icon { width: 44px; height: 44px; fill: none; stroke: var(--ds-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.search-layout > .results .private-prompt h2 { margin: 0 0 2px; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+.private-prompt p { margin: 0; font-size: 16px; color: var(--ds-ink-2); }
+.private-prompt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.search-layout > .results .private-prompt-actions button { width: auto; min-height: 52px; padding: 0 22px; border-radius: 14px; font-size: 17px; font-weight: 650; }
+.search-layout > .results .private-prompt-actions button.secondary { border: 1px solid var(--ds-line); background: #fff; color: var(--ds-ink); font-size: 15px; font-weight: 600; }
+.private-prompt p.private-prompt-error { grid-column: 1 / -1; color: #A3231B; }
+@media (max-width: 1100px) {
+  .private-prompt { grid-template-columns: auto minmax(0, 1fr); }
+  .private-prompt-actions { grid-column: 1 / -1; }
+  .search-layout > .results .private-prompt-actions button { flex: 1 1 220px; }
+}
 
 /* ------------------------------------------------ LOT CARD */
 .search-layout .card.recommended-lot {

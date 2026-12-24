@@ -6,16 +6,21 @@ paid call. Exercised once against us.anthropic.claude-haiku-5-5; `temperature` i
 """
 
 import asyncio
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from services.ai_service.voice.interpret import InterpretContext
 from services.shared.config import settings
 
 # Newer models spend part of this on reasoning before the JSON; 300 left little headroom.
 MAX_OUTPUT_TOKENS = 600
+LOCAL_TIME = ZoneInfo("Asia/Jerusalem")
 
 
-def build_system_prompt(context: InterpretContext) -> str:
+def build_system_prompt(context: InterpretContext, now: datetime | None = None) -> str:
+    # Without the current time the model can only invent a date for "tomorrow at eight".
+    local_now = (now or datetime.now(LOCAL_TIME)).astimezone(LOCAL_TIME)
     screen = (
         f"The screen shows {context.result_count} parking results."
         if context.has_results
@@ -32,11 +37,17 @@ def build_system_prompt(context: InterpretContext) -> str:
         "private, ev, accessible), follow_up (cheaper | closer | next | previous | select_first | "
         "repeat). Omit keys you do not know; use low confidence when unsure. "
         "Resolve follow-ups like 'the next one' only if results are on screen. "
+        "I'm driving/going/on my way to X, take me to X, let's go to X (אני נוסע ל, אני בדרך ל, "
+        "קח אותי ל, בוא ניסע ל) mean search_parking near X, even when results are on screen. "
+        "navigate is only for a result already on screen, when no new place is named. "
         "destination_text must contain the place exactly as the user said it, in the same words. "
         'Keep type words like "רחוב", "שדרות", "כיכר", "דרך", "street" when the user said them. '
         "Keep the house number and the city when the user said them. "
         "Never add a city, street word or number the user did not say. "
-        'Remove only filler such as "חניה ליד", "תמצא לי", "בבקשה". ' + screen
+        'Remove only filler such as "חניה ליד", "תמצא לי", "בבקשה". '
+        f"Now it is {local_now:%A} {local_now.isoformat(timespec='minutes')} in Israel. Set "
+        "start_at only when the user says when the parking should start, and count days from now. "
+        + screen
     )
 
 

@@ -22,6 +22,11 @@ export type VoiceState =
 
 export const MAX_RECORDING_SECONDS = 20;
 
+function foundParking(count: number): string {
+  if (count === 0) return "לא נמצאו חניות";
+  return count === 1 ? "נמצאה חניה אחת" : `נמצאו ${count} חניות`;
+}
+
 export const voiceHe = {
   start: "התחל הקלטה קולית",
   stop: "עצור הקלטה",
@@ -64,6 +69,24 @@ export const voiceHe = {
   handsFreeOn: "אני מקשיב. אמור לאן לחפש חניה",
   askAgain: "בסדר. לאן לחפש חניה?",
   searching: (name: string) => `מחפש חניה ליד ${name}`,
+  drivingSearching: (name: string) => `נוסע ל${name} · מחפש חניה…`,
+  drivingFound: (name: string, count: number) => `נוסע ל${name} · ${foundParking(count)}`,
+  drivingFoundSpoken: (name: string, count: number) => `נוסע ל${name}, ${foundParking(count)}`,
+  drivingMissing: (name: string, missing: string) => `נוסע ל${name} · ${missing}`,
+  drivingMissingSpoken: (name: string, missing: string) => `נוסע ל${name}, ${missing}`,
+  lotsNotChecked: "לא הצלחנו לבדוק חניונים ציבוריים",
+  privateNotChecked: "לא הצלחנו לבדוק חניות פרטיות",
+  privateNeedsArrival: "חניות פרטיות לא נבדקו, כי שעת ההגעה לא ידועה",
+  arrivalAt: (time: string, tomorrow: boolean) => `הגעה ${tomorrow ? "מחר " : ""}בשעה ${time}`,
+  timeIgnored: "אי אפשר לחפש לזמן שביקשת, והחיפוש לא יתחשב בו",
+  filterIgnored: {
+    accessible: "הסינון לחניה נגישה עדיין לא נתמך",
+    covered: "הסינון לחניה מקורה עדיין לא נתמך",
+    ev: "הסינון לחניה עם טעינה לרכב חשמלי עדיין לא נתמך",
+  },
+  searchFailed: "החיפוש נכשל. נסו שוב",
+  locationFailed: "לא הצלחנו לקבל את המיקום שלך, מחפש ליד היעד",
+  locationFailedUsing: (origin: string) => `לא הצלחנו לקבל את המיקום שלך, מחשב מנקודת המוצא שבחרת: ${origin}`,
   budgetSummary: (within: number, total: number, max: number, unknown: number) =>
     `${within} מתוך ${total} חניונים עד ${max} ₪ לשעה${unknown > 0 ? ` (ל-${unknown} אין מחיר מאומת)` : ""}`,
 } as const;

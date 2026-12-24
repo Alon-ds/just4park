@@ -2,7 +2,7 @@
 
 Known landmarks win without any network call. Everything else goes through place search,
 is re-ranked against what was said, checked against the service area and, when close enough,
-snapped to a landmark (exact addresses and places found by name never are). The spoken text is
+snapped to a landmark (exact addresses, places found by name and partial matches never are). The spoken text is
 personal data: nothing here prints or stores it.
 """
 
@@ -255,9 +255,12 @@ def _choose(
             status="ambiguous", label=best.label, confidence="low", candidates=choices
         )
 
+    # Found by only part of what was said ("כיכר רבין ירושלים"): the question must say what and
+    # where it is, and the name of a landmark would hide that.
+    partly_found = best.primary > 0 and not best.complete
     nearby = (
         None
-        if best.is_exact_place
+        if best.is_exact_place or partly_found
         else nearest_landmark(best.place.lat, best.place.lon, config.snap_radius_m)
     )
     if nearby is not None:

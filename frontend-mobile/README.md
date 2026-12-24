@@ -98,3 +98,15 @@ npx expo start --dev-client
 - מסך החיפוש: "המיקום הנוכחי שלי" לוקח מיקום (עד 10 שניות) ומחפש חניות לידו; "בחר על המפה" מחזיר למפה במצב בחירה (הקשה להצבת סיכה, "אשר יעד" להפעלת החיפוש). השירות מכסה כרגע את תל אביב, ומחוצה לה תוצג הודעה שלא נמצאו חניות.
 - חניות מועדפות: כפתור הסימנייה במסך החניה (נשמר מיד, ומתבטל אם השרת מסרב) ומסך "חניות מועדפות" מהפרופיל. "מיקומים שמורים" (בית, עבודה ומקומות נוספים) הם פיצ'ר נפרד, עם מסך משלו מהפרופיל: הגדרה והחלפה של בית ועבודה, הוספה מהמיקום הנוכחי או מרשימת מקומות, מחיקה, וחיפוש חניה ליד מקום בלחיצה. בית ועבודה מופיעים גם בראש הצעות החיפוש. נשמר בשרת (`/api/users/v1/saved-lots`, עד 100 חניות), והוא מסונכרן עם ה-web (דף "מועדפים" וכפתור "שמור במועדפים" בתוצאות החיפוש). דורש את מיגרציה `d4e5f6071829`.
 - לא נבדק על מכשיר או סימולטור.
+
+## Build profiles
+
+`app.config.ts` (on top of `app.json`) picks `extra` by `APP_ENV`:
+
+| Profile | `APP_ENV` | `API_BASE_URL` | dev login |
+|---|---|---|---|
+| development | unset / `development` | optional (default: LAN Metro proxy URL) | yes (only when `__DEV__`) |
+| preview | `preview` | **required**, `https://` | no |
+| production | `production` | **required**, `https://` | no |
+
+A non-development build without an https `API_BASE_URL` fails at config time.
