@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from scripts import seed_demo, seed_lots
+from services.public_lots_service.services.demo_lot import seed_demo_lot
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.shared.config import settings
 from services.shared.models import (
@@ -77,3 +78,15 @@ async def test_seed_demo_refuses_production_before_database_access(monkeypatch) 
     async with AsyncSession() as session:
         with pytest.raises(RuntimeError, match="development environment"):
             await seed_demo.seed(session)
+
+
+async def test_demo_lot_row_does_not_stop_the_real_lots(
+    db_session: AsyncSession, monkeypatch
+) -> None:
+    async def live_gis() -> list[GISLotRaw]:
+        return [GISLotRaw("1", "Live lot", 32.07, 34.77, LotStatus.AVAILABLE, 10.0, 5.0)]
+
+    monkeypatch.setattr(seed_lots, "fetch_layer_970", live_gis)
+    await seed_demo_lot(db_session)
+    assert (await seed_demo.seed(db_session))["lots_seeded"] == 1
+    assert int(await db_session.scalar(select(func.count()).select_from(PublicLot)) or 0) > 1
