@@ -12,10 +12,11 @@ import json
 import logging
 import time
 from bisect import bisect_right
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, TypeVar
 
 import httpx
 from sqlalchemy import ColumnElement, select, true
@@ -78,6 +79,24 @@ POLL_SECONDS = 5.0
 HEARTBEAT_SECONDS = 30.0  # an unchanged count is still re-confirmed this often
 TARIFF_SOURCE_NAME = "הדמיה - תעריף לדוגמה"
 TARIFF_SOURCE_URL = "https://example.invalid/just4park-demo-tariff"  # reserved: no real source
+
+
+T = TypeVar("T")
+
+
+def keep_demo_visible(ranked: Sequence[T], limit: int, lot_id: Callable[[T], str]) -> list[T]:
+    """Top ``limit`` of a ranked list, with the demo lot always in it.
+
+    A full demo lot ranks last, but the demo must still show it: when it falls below the
+    cut it takes the last slot, so the list never grows past ``limit``.
+    """
+    top = list(ranked[:limit])
+    if any(lot_id(item) == DEMO_LOT.id for item in top):
+        return top
+    demo = next((item for item in ranked[limit:] if lot_id(item) == DEMO_LOT.id), None)
+    if demo is None or limit < 1:
+        return top
+    return [*top[: limit - 1], demo]
 
 
 def is_hidden(lot_id: str) -> bool:

@@ -19,7 +19,12 @@ from services.prediction_service.serving import PredictionRequest, predict_avail
 from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.canonical_identity import collapse_candidate_rows
-from services.public_lots_service.services.demo_lot import DEMO_LOT, is_hidden, visible_lots
+from services.public_lots_service.services.demo_lot import (
+    DEMO_LOT,
+    is_hidden,
+    keep_demo_visible,
+    visible_lots,
+)
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
@@ -440,6 +445,10 @@ async def _search_v2_execute(
         constrained.passed,
         key=lambda c: (ranking_v2.availability_tier(c), c.distance_m, c.lot_id),
     )[:SHORTLIST_CAP]
+    # The demo lot is always routed and priced, even when it is full and ranks last.
+    demo_candidate = next((c for c in constrained.passed if c.lot_id == DEMO_LOT.id), None)
+    if demo_candidate is not None and demo_candidate not in shortlist:
+        shortlist.append(demo_candidate)
     lot_lookup: dict[str, PublicLot] = {canonical_id: lot for canonical_id, lot, _ in db_candidates}
 
     # 6. Routing — per-lot driving and walking ETAs, limited by routing_policy.
@@ -938,11 +947,18 @@ async def _search_v2_execute(
 
     response = SearchResponseV2(
         recommendations=[
-            recommendation(item) for item in ranking_v2.rank(priced, radius_m=body.radius_m)[:3]
+            recommendation(item)
+            for item in keep_demo_visible(
+                ranking_v2.rank(priced, radius_m=body.radius_m), 3, lambda s: s.candidate.lot_id
+            )
         ],
         unknown_price_alternatives=[
             recommendation(item)
-            for item in ranking_v2.rank(unknown_prices, radius_m=body.radius_m)[:3]
+            for item in keep_demo_visible(
+                ranking_v2.rank(unknown_prices, radius_m=body.radius_m),
+                3,
+                lambda s: s.candidate.lot_id,
+            )
         ],
         total_candidates=total_candidates,
         shortlisted=len(shortlist),
