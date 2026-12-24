@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFollowUp, placeSignal } from "./voiceFollowUp";
+import { parseFollowUp, placeSignal, sortPreference } from "./voiceFollowUp";
 
 describe("parseFollowUp", () => {
   it.each([
@@ -29,11 +29,27 @@ describe("parseFollowUp", () => {
   });
 });
 
+describe("sortPreference", () => {
+  it.each([
+    ["אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה", "price"],
+    ["חניה זולה ליד שרונה", "price"],
+    ["the cheapest parking near Sarona", "price"],
+    ["חניה הכי קרובה לשרונה", "distance"],
+    ["החניה הקרובה ביותר לשרונה", "distance"],
+    ["closest parking to Sarona", "distance"],
+    ["חניה קרובה לשרונה", null],
+    ["חניה ליד שרונה", null],
+  ])("%s -> %s", (text, sort) => {
+    expect(sortPreference(text)).toBe(sort);
+  });
+});
+
 describe("placeSignal", () => {
   it.each([
     "בחר את הראשון", "מה המחיר שלו?", "תמצא לי משהו זול יותר", "תמצא משהו קרוב יותר", "נווט אותי לשם", "תראה לי חניונים פרטיים",
     "הצג את ההזמנות שלי", "Select the first one", "how much is it", "show me cheaper options", "כמה עולה החניה הזאת",
     "תמצא לי את החניה הכי זולה", "take me there", "תמצא לי חניה פרטית", "אני נוסע לשם",
+    "נווט עכשיו", "כמה עולה לשעה", "כמה עולה לשעתיים", "כמה עולה לשלוש שעות", "כמה עולה לארבע שעות", "navigate now", "how much per hour",
   ])("a follow-up without a place: %s", (text) => {
     expect(placeSignal(text)).toBe("none");
   });
@@ -41,7 +57,7 @@ describe("placeSignal", () => {
   it.each([
     "אני נוסע לכיכר דיזנגוף תמצא לי חניה פרטית", "אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה",
     "אני נוסע לבוגרשוב כמה עולה שם חניה", "take me to Dizengoff Square", "קח אותי להרצל 5 חניה פרטית",
-    "כמה עולה חניה ליד בוגרשוב", "חניה פרטית בשרונה",
+    "כמה עולה חניה ליד בוגרשוב", "חניה פרטית בשרונה", "כמה עולה לשעה ליד בוגרשוב", "נווט עכשיו לכיכר דיזנגוף", "אני הולך לבוגרשוב כמה עולה לשעה",
   ])("a place is named: %s", (text) => {
     expect(placeSignal(text)).toBe("named");
   });

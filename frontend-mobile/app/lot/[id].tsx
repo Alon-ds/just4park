@@ -9,6 +9,7 @@ import { lots as lotsApi, type Lot } from "@/api/client";
 import { mergeLotDetail } from "@/api/adapters";
 import { recallLot } from "@/api/lotCache";
 import { useSavedLots } from "@/saved/SavedLotsProvider";
+import { priceHint } from "@/api/lot";
 
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -51,7 +52,6 @@ export default function LotDetailScreen() {
     );
   }
 
-  const isEstimated = !!lot.price?.isEstimated;
   const isSaved = savedLots.isSaved(lot.id);
   const toggleSaved = async () => {
     const result = await savedLots.toggle({ lotId: lot.id, name: lot.name, lat: lot.lat, lng: lot.lng, address: lot.address ?? null });
@@ -83,6 +83,7 @@ export default function LotDetailScreen() {
             <Text style={styles.statusPillText}>{he.status[lot.status as keyof typeof he.status] ?? lot.status}</Text>
           </View>
           <Text style={styles.name}>{lot.name}</Text>
+          {lot.isDemo && <Text style={styles.address}>{he.lot.demoTag}</Text>}
           {lot.address && <Text style={styles.address}>{lot.address}</Text>}
         </View>
 
@@ -92,7 +93,7 @@ export default function LotDetailScreen() {
           <Text style={styles.priceValue}>
             {lot.price?.total ?? "—"} <Text style={styles.priceCurrency}>{he.common.nis}</Text>
           </Text>
-          <Text style={styles.priceHint}>{isEstimated ? he.lot.estimated : he.lot.verified}</Text>
+          <Text style={styles.priceHint}>{priceHint(lot)}</Text>
         </View>
 
         {/* Availability grid */}

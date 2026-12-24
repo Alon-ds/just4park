@@ -108,6 +108,9 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       ? [fullPrice.split(":")[0], provider].filter(Boolean).join(" · ")
       : actualDurationMinutes && actualDurationMinutes > 0 ? he.lot.priceForStay(actualDurationMinutes) : null;
 
+  const { capacity, free_spots: freeSpots } = lot;
+  const spotCounts = currentKnown && capacity && freeSpots != null ? he.lot.spotCounts(freeSpots, capacity) : null;
+
   const walkKnown = lot.walking.status === "exact" && lot.walking.duration_seconds !== null;
   const straightLineMeters = Number.isFinite(lot.distance_m) ? Math.round(lot.distance_m / 10) * 10 : null;
 
@@ -121,6 +124,7 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
       <header className="lot-title">
         {rank !== undefined && <span className="lot-rank">{rank}</span>}
         <h3>{lot.name}</h3>
+        {lot.is_demo && <span className="lot-demo-tag" data-testid="demo-tag">{he.lot.demoTag}</span>}
       </header>
 
       <div className="lot-key-facts">
@@ -164,6 +168,7 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
             </span>
             {availabilityMissing && <span>{he.lot.availabilityMissing}</span>}
           </span>
+          {spotCounts && <p className="lot-counts">{spotCounts}</p>}
           {isStale && (
             <p className="lot-stale" role="alert">
               <strong>{he.lot.stale}.</strong>{" "}
@@ -265,14 +270,14 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
             </label>
           )}
           {candidateExitAt && <><span>{he.lot.parkingExit}</span><strong dir="ltr">{formatTime(candidateExitAt)}</strong></>}
-          <span>{he.lot.tariffSource}</span><strong>{lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
+          <span>{he.lot.tariffSource}</span><strong>{lot.is_demo ? he.lot.demoTariff : lot.price.tariff_source?.includes("פנגו") ? "פנגו" : lot.price.tariff_source ? "תעריף מאומת" : he.lot.noTariff}</strong>
         </div>
         {showTariffs && (
           <div className="note muted small" role="note">
             {lot.price.tariff_source ? (
               <>
                 <strong>{he.lot.tariffSource}: </strong>
-                {lot.price.tariff_source_url ? (
+                {lot.price.tariff_source_url && !lot.is_demo ? (
                   <a href={lot.price.tariff_source_url} target="_blank" rel="noreferrer">
                     {lot.price.tariff_source}
                   </a>
@@ -300,7 +305,7 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
               </>
             )}
             {lot.price.status === "estimated" && (
-              <p>{he.lot.estimateDisclaimer}</p>
+              <p>{lot.is_demo ? he.lot.demoDisclaimer : he.lot.estimateDisclaimer}</p>
             )}
             {lot.price.unavailable_reason && (
               <span>{lot.price.unavailable_reason === "tariff provenance is not verified"

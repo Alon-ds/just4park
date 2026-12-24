@@ -136,8 +136,15 @@ async def interpret(
     return InterpretResponse(**result.model_dump(), request_id=request_id)
 
 
+class NearPoint(BaseModel):
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
 class ResolveRequest(BaseModel):
     text: str = Field(min_length=1, max_length=200)
+    # The driver's position, when known. Used for this answer only: never stored or logged.
+    near: NearPoint | None = None
 
 
 class ResolveResponse(Resolution):
@@ -166,7 +173,8 @@ async def resolve_destination_route(
         )
     key = cache_key(body.text)
     cached = _resolution_cache.get(key)
-    if cached is not None:
+    # Candidates mean that the position could have chosen another place.
+    if cached is not None and (body.near is None or not cached.candidates):
         return ResolveResponse(**cached.model_copy(deep=True).model_dump(), request_id=request_id)
     config = ResolveConfig(
         snap_radius_m=settings.VOICE_SNAP_RADIUS_M,
@@ -174,9 +182,10 @@ async def resolve_destination_route(
         center_lon=settings.VOICE_SERVICE_CENTER_LON,
         service_radius_m=settings.VOICE_SERVICE_RADIUS_M,
     )
+    near = (body.near.lat, body.near.lon) if body.near else None
     try:
         result = await asyncio.wait_for(
-            resolve_destination(body.text, searcher, config), settings.VOICE_TIMEOUT_SECONDS
+            resolve_destination(body.text, searcher, config, near), settings.VOICE_TIMEOUT_SECONDS
         )
     except (TimeoutError, PlaceSearchError):
         # Never log the destination text or the provider's error text.
@@ -184,5 +193,6 @@ async def resolve_destination_route(
         raise AppError(
             VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
         ) from None
-    _resolution_cache.put(key, result.model_copy(deep=True))
+    if near is None or not result.candidates:
+        _resolution_cache.put(key, result.model_copy(deep=True))
     return ResolveResponse(**result.model_dump(), request_id=request_id)

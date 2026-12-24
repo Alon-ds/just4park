@@ -15,3 +15,8 @@ export function pickOrigin(
   if (previous && previousAgeMs < ORIGIN_MAX_AGE_MS) return { origin: previous, stale: false };
   return { origin: null, stale: true };
 }
+
+/** The position as the destination resolver takes it. It only chooses between places of the same name. */
+export function nearPoint(origin: LatLng | null): { lat: number; lon: number } | undefined {
+  return origin ? { lat: origin.lat, lon: origin.lng } : undefined;
+}

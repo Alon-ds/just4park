@@ -17,6 +17,8 @@ export type Lot = {
   walkDistanceM?: number | null;
   tariff?: { label: string; value: string }[] | null;
   isPrivate?: boolean;
+  /** Simulated lot: always labelled as a demo. */
+  isDemo?: boolean;
 };
 
 export type SearchQuery = {

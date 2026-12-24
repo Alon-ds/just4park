@@ -114,6 +114,8 @@ export const he = {
     saved: "נשמר",
     estimated: "מחיר משוער",
     verified: "מחיר מאומת",
+    demoTag: "הדמיה",
+    demoPrice: "מחיר הדגמה",
   },
 
   status: {
@@ -244,6 +246,9 @@ export const he = {
     outOfArea: "היעד מחוץ לאזור השירות כרגע",
     notFound: "לא מצאתי את היעד. נסה לומר כתובת מלאה",
     confirmAsk: (p: string) => `להציג חניות ליד ${p}?`,
+    ignoredAccessible: "הסינון לחניה נגישה עדיין לא נתמך",
+    ignoredCovered: "הסינון לחניה מקורה עדיין לא נתמך",
+    ignoredEv: "הסינון לטעינה לרכב חשמלי עדיין לא נתמך",
     confirmYes: "חפש",
     confirmNo: "ביטול",
     searching: (p: string) => `מחפש חניה ליד ${p}`,

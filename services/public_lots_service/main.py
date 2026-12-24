@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from services.prediction_service.s3_model_cache import ensure_model_cached
 from services.prediction_service.serving import _load_v1_artifact_cached
 from services.public_lots_service.routes import diagnostics, gate, lots, navigation, pricing
+from services.public_lots_service.services.demo_lot import demo_lot_worker
 from services.public_lots_service.services.gis_s3_archive import archive_worker
 from services.shared.config import check_production_settings, settings
 from services.shared.database import SessionLocal
@@ -28,6 +29,7 @@ app.include_router(pricing.router)
 app.include_router(diagnostics.router)
 _archive_stop: asyncio.Event | None = None
 _archive_task: asyncio.Task[None] | None = None
+_demo_lot_task: asyncio.Task[None] | None = None
 
 
 @app.on_event("startup")
@@ -77,6 +79,23 @@ async def stop_optional_gis_archive_worker() -> None:
         _archive_task.cancel()
         with suppress(asyncio.CancelledError):
             await _archive_task
+
+
+@app.on_event("startup")
+async def start_optional_demo_lot() -> None:
+    global _demo_lot_task
+    if settings.DEMO_LOT_ENABLED:
+        _demo_lot_task = asyncio.create_task(demo_lot_worker(SessionLocal), name="demo-lot-sync")
+
+
+@app.on_event("shutdown")
+async def stop_optional_demo_lot() -> None:
+    global _demo_lot_task
+    if _demo_lot_task is not None:
+        _demo_lot_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await _demo_lot_task
+        _demo_lot_task = None
 
 
 @app.get("/health")

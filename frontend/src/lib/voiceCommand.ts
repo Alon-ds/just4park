@@ -44,7 +44,7 @@ const FILLER_WORDS = new Set([
 ]);
 // Words that introduce the destination. Checked on whole tokens only.
 const MARKERS: string[][] = [
-  ["ליד"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
+  ["ליד"], ["על", "יד"], ["מול"], ["סמוך"], ["בסמוך"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
   ["next", "to"], ["close", "to"], ["close", "by"],
 ];
 
@@ -75,8 +75,8 @@ function indexOfSequence(tokens: string[], seq: string[]): number {
   return -1;
 }
 
-/** What follows the first word that introduces a destination, or everything when there is none. */
-function afterMarker(tokens: string[]): string[] {
+/** Where the first word that introduces a destination is, and where the destination itself starts. */
+function findMarker(tokens: string[]): { at: number; end: number } | null {
   let best = -1;
   let bestLen = 0;
   for (const marker of MARKERS) {
@@ -86,7 +86,18 @@ function afterMarker(tokens: string[]): string[] {
       bestLen = marker.length;
     }
   }
-  return best >= 0 ? tokens.slice(best + bestLen) : tokens;
+  return best >= 0 ? { at: best, end: best + bestLen } : null;
+}
+
+/** What follows that word, or everything when there is none. */
+function afterMarker(tokens: string[]): string[] {
+  return tokens.slice(findMarker(tokens)?.end ?? 0);
+}
+
+/** The words before the one that introduces the destination. The local rules do not look at them. */
+export function wordsBeforeDestination(transcript: string): string[] {
+  const tokens = normalizeTranscript(transcript).split(" ").filter(Boolean);
+  return tokens.slice(0, findMarker(tokens)?.at ?? 0);
 }
 
 function extractDestination(tokens: string[]): string {
@@ -101,7 +112,7 @@ function containsSequence(haystack: string[], needle: string[]): boolean {
  * Hebrew can be spelled with or without the vowel letters י and ו ("דיזנגוף" / "דיזינגוף"), and a transcriber
  * picks either. Matching compares this consonant skeleton, so both spellings meet. Non-Hebrew words are untouched.
  */
-function skeleton(token: string): string {
+export function skeleton(token: string): string {
   if (!/[\u05d0-\u05ea]/.test(token)) return token;
   const stripped = token.replace(/[יו]/g, "");
   // "לכיכר" is pronounced "le-khikar" and transcribed as "לחיכר"; "חיכר" is not a word of its own.
@@ -112,13 +123,22 @@ function skeleton(token: string): string {
 const skeletonTokens = (tokens: string[]) => tokens.map(skeleton);
 
 // Words around a destination that say nothing about which place it is.
-const NEUTRAL_WORDS = new Set([...PARKING_WORDS, ...FILLER_WORDS, ...MARKERS.flat(), "של", "על", "of", "on"]);
+// "I'm driving to ...". "בדרך" is not here, because it is also "on the road": see isOnTheWay.
+const DRIVING_WORDS = new Set([
+  "נוסע", "נוסעת", "נוסעים", "נוסעות", "ניסע", "הולך", "הולכת", "הולכים", "הולכות", "נלך",
+  "קח", "קחי", "תקח", "תיקח", "תקחי", "תיקחי", "אותי", "אותנו", "בוא", "בואי", "בואו", "אנחנו",
+]);
+// With the house number of the landmark these add nothing: "רחוב הברזל 20". Without it they name the street.
+const STREET_WORDS = new Set(["רחוב", "street", "st"]);
+const NEUTRAL_WORDS = new Set([...PARKING_WORDS, ...FILLER_WORDS, ...DRIVING_WORDS, ...MARKERS.flat(), "של", "על", "of", "on"]);
 // Kinds of place that people add to a landmark although its name does not have them.
 const FITTING_KINDS: Record<string, string[]> = {
-  azrieli: ["קניון", "מגדל", "מגדלי", "mall", "tower", "towers"],
+  azrieli: ["קניון", "הקניון", "מגדל", "מגדלי", "mall", "tower", "towers"],
   habima: ["כיכר", "ככר", "square"],
   hatachana: ["מתחם"],
-  sarona: ["מתחם", "שוק", "market"],
+  ichilov: ["החולים"],
+  "ramat-aviv-mall": ["הקניון"],
+  sarona: ["מתחם", "שוק", "מרקט", "market"],
 };
 // The only parts of a name that stand for the whole landmark. Any other part is looked up: "בגין" is usually the
 // road and not the park, and "יפו" is not only its port.
@@ -136,6 +156,11 @@ const HOME_CITY =
 /** Words around a destination that say nothing about which place is meant. */
 export function isNeutralWord(word: string): boolean {
   return NEUTRAL_WORDS.has(word);
+}
+
+/** Neutral, or a kind of street: missing from an address it does not make it another place. */
+export function isPlainWord(word: string): boolean {
+  return NEUTRAL_WORDS.has(word) || /^[בלמ]?רחוב$/.test(word) || STREET_WORDS.has(word);
 }
 
 /** "ליד", "near": what follows is a place. */
@@ -185,16 +210,31 @@ function names(label: Labeled, words: string[], neutral: Set<number>): boolean {
   const tokens = skeletonTokens(words);
   const own = OWN_WORDS.get(label.place.id)!;
   const n = label.tokens.length;
+  const hasOwnNumber = tokens.some((token) => /^\d+[א-תa-z]?$/.test(token) && own.has(token));
+  const isNeutral = (j: number) => neutral.has(j) || (hasOwnNumber && STREET_WORDS.has(words[j]));
   return tokens.some((_, at) =>
     label.tokens.every((token, k) => tokens[at + k] === token)
-    && tokens.every((token, j) => (j >= at && j < at + n) || neutral.has(j) || own.has(token)));
+    && tokens.every((token, j) => (j >= at && j < at + n) || isNeutral(j) || own.has(token)));
+}
+
+/** "בדרך לשרונה" is on the way to Sarona, but "בדרך יפו" is a road. */
+function isOnTheWay(words: string[], i: number): boolean {
+  return words[i] === "בדרך" && (words[i + 1]?.startsWith("ל") ?? false);
+}
+
+const isFiller = (words: string[], i: number) => NEUTRAL_WORDS.has(words[i]) || isOnTheWay(words, i);
+
+function isDriving(words: string[]): boolean {
+  return words.some((word, i) => DRIVING_WORDS.has(word) || isOnTheWay(words, i));
 }
 
 /** The words as said and without filler, each also without a letter attached to the first ("בשרונה", "לנמל"). */
 function variantsOf(said: string[]): string[][] {
-  const variants = [said, said.filter((word) => !NEUTRAL_WORDS.has(word))];
+  const variants = [said, said.filter((_, i) => !isFiller(said, i))];
+  // "אני נוסע משרונה" says where the drive starts.
+  const attached = isDriving(said) ? /^[בל]/ : /^[בלמ]/;
   for (const words of [...variants]) {
-    if (words[0]?.length > 3 && /^[בלמ]/.test(words[0])) variants.push([words[0].slice(1), ...words.slice(1)]);
+    if (words[0]?.length > 3 && attached.test(words[0])) variants.push([words[0].slice(1), ...words.slice(1)]);
   }
   return variants.filter((words) => words.length > 0);
 }
@@ -223,7 +263,7 @@ function matchKnownPlace(said: string[]): KnownPlace | null {
   }
   for (const words of variants) {
     const neutral = homeCityPositions(words);
-    words.forEach((word, i) => { if (NEUTRAL_WORDS.has(word)) neutral.add(i); });
+    words.forEach((_, i) => { if (isFiller(words, i)) neutral.add(i); });
     const named = LABELS.filter((l) => names(l, words, neutral));
     if (named.length > 0) return single(named);
   }
@@ -257,8 +297,10 @@ export function parseVoiceCommand(transcript: string): VoiceCommandResult {
 
   const tokens = normalized.split(" ");
   const mentionsParking = tokens.some((t) => PARKING_WORDS.has(t));
-  const blocked = tokens.some((t) => BLOCKED_WORDS.has(t));
-  if (!mentionsParking || blocked) return { ok: false, reason: "unsupported_intent", transcript, language };
+  const blocked = hasBlockedWord(tokens);
+  // "אני נוסע לכיכר דיזנגוף" asks for parking there, when every word of it is understood.
+  const drivesToKnownPlace = !mentionsParking && !blocked && isDriving(tokens) && matchKnownPlace(tokens) !== null;
+  if (blocked || !(mentionsParking || drivesToKnownPlace)) return { ok: false, reason: "unsupported_intent", transcript, language };
 
   const destination = extractDestination(tokens);
   if (!destination) return { ok: false, reason: "unknown_destination", transcript, language };

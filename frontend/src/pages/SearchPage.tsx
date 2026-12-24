@@ -8,7 +8,9 @@ import { useNavigate } from "react-router-dom";
 import { navigateUrl } from "../lib/places";
 import { VoiceSearchPanel, type FollowUpOutcome, type VoiceDestination, type VoicePrefs } from "../components/VoiceSearchPanel";
 import { voiceHe } from "../lib/voice";
-import type { FollowUpIntent } from "../lib/voiceFollowUp";
+import type { PlacePoint } from "../lib/voiceResolution";
+import { OtherPlaces } from "../components/OtherPlaces";
+import type { FollowUpIntent, SortPreference } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
 import { summarizeBudget } from "../lib/voiceBudget";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
@@ -62,18 +64,20 @@ interface Results {
 }
 
 /** A trip asked for by voice: running, or finished with the results it found. */
-type VoiceTrip =
-  | { phase: "searching"; name: string; notes: string[] }
-  | { phase: "done"; text: string; notes: string[]; results: Results };
+type VoiceTrip = {
+  notes: string[];
+  /** Other places of the same name, each a tap away with the same preferences. */
+  others: { places: PlacePoint[]; pick: (place: PlacePoint) => void };
+} & ({ phase: "searching"; name: string } | { phase: "done"; text: string; results: Results });
 
 const DEFAULT_DURATION_MINUTES = 120;
-// The recording already gave the device a few seconds; after this the driver gets results without a position.
-const VOICE_POSITION_WAIT_MS = 4000;
+// A search improves with a position and a route, but the driver gets results without them after this long.
+const MAX_WAIT_MS = 4000;
 
-function withinWait(position: Promise<GeoResult | null>): Promise<GeoResult | null> {
+function withinWait<T>(pending: Promise<T | null>): Promise<T | null> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), VOICE_POSITION_WAIT_MS);
-    void position.then((pos) => { clearTimeout(timer); resolve(pos); });
+    const timer = setTimeout(() => resolve(null), MAX_WAIT_MS);
+    void pending.then((value) => { clearTimeout(timer); resolve(value); });
   });
 }
 
@@ -150,6 +154,26 @@ type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | 
 // Voice follow-ups only make sense for a short while after the results were shown.
 const VOICE_CONTEXT_TTL_MS = 10 * 60_000;
 
+/** Same validity rules as the price shown on the card; unknown prices go last. */
+function knownPrice(lot: RecommendedLot): number {
+  return formatParkingPriceShort(lot) === he.lot.unknownCost ? Infinity : lot.price.total_agorot ?? Infinity;
+}
+
+/** Private parking has no route or forecast, so only the price and the distance can order it. */
+function sortListings(listings: ListingSearchItem[], key: LotSortKey): ListingSearchItem[] {
+  if (key === "price") return [...listings].sort((a, b) => Number(a.total) - Number(b.total));
+  if (key === "walkDistance") return [...listings].sort((a, b) => a.distance_m - b.distance_m);
+  return listings;
+}
+
+/** What to tell the driver about the order they asked for: nothing when there are no results to order. */
+function sortNote(found: Results, by: SortPreference): string | null {
+  const lots = found.recommendations ?? [];
+  if (lots.length === 0) return found.listings?.length ? voiceHe.sortedNote[by] : null;
+  const isKnown = lots.some((lot) => (by === "price" ? knownPrice(lot) !== Infinity : lot.walking.distance_meters != null));
+  return isKnown ? voiceHe.sortedNote[by] : voiceHe.notSorted(by);
+}
+
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
   const sorted = lots.map((lot, index) => ({ lot, index }));
@@ -180,9 +204,7 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       return bp - ap;
     }
     if (key === "price") {
-      // Same validity rules as the price shown on the card; unknown prices go last.
-      const priced = (l: RecommendedLot) => (formatParkingPriceShort(l) === he.lot.unknownCost ? Infinity : l.price.total_agorot ?? Infinity);
-      return priced(a) - priced(b) || ai - bi;
+      return knownPrice(a) - knownPrice(b) || ai - bi;
     }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
@@ -526,12 +548,7 @@ export function SearchPage() {
   }
 
   function applyEtaResult(nav: NavigationResult) {
-    const latestForm = latestFormRef.current;
-    if (!latestForm.arrivalIsManual &&
-        (latestForm.arrivalAt !== nav.arrivalAt || !arrivalConfirmedRef.current)) {
-      // Not a change made by the driver: a flow that is waiting for this route goes on.
-      clearSearch();
-    }
+    // Not a change made by the driver, so a search that is running or already has results stays.
     setEta(nav);
     setNavStatus("success");
     setRouteError(null);
@@ -586,7 +603,7 @@ export function SearchPage() {
         return;
       }
       const gps = { lat: pos.lat, lon: pos.lon };
-      invalidatePendingSearch();
+      // The driver may have searched in the meantime; those results stay.
       setOriginRaw({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
         await fetchEta(gps, confirmedDest, routeDeparture);
@@ -620,7 +637,7 @@ export function SearchPage() {
     // Skip if we already have a valid result for these exact inputs, or a flow is calculating it
     if (arrivalConfirmedRef.current || flowRef.current.active) return;
     const timer = setTimeout(() => {
-      if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, routeDeparture);
+      if (!arrivalConfirmedRef.current && !flowRef.current.active) void fetchEta(origin, confirmedDest, routeDeparture);
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -655,6 +672,12 @@ export function SearchPage() {
       setError(he.search.chooseSuggestedDestination);
       return;
     }
+    // The arrival is being calculated, or is about to be: private parking can only be searched with it.
+    const isArrivalPending = !arrivalConfirmed && (navStatus === "idle" || navStatus === "calculating");
+    if (origin && isArrivalPending) {
+      void searchAfterRoute(confirmedDest, origin);
+      return;
+    }
     void runSearch(
       confirmedDest,
       form.departureAt,
@@ -665,6 +688,29 @@ export function SearchPage() {
       form.exitTimeFixed,
       arrivalConfirmed,
     );
+  }
+
+  /** Wait a little for the arrival and search with it, or without it when it is late or failed. */
+  async function searchAfterRoute(target: { lat: number; lon: number }, from: OriginCoords) {
+    const isCurrent = beginFlow();
+    setBusy(true);
+    setError(null);
+    try {
+      const route = await withinWait(fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture));
+      if (!isCurrent()) return;
+      const latest = latestFormRef.current;
+      await (route
+        ? searchWithRoute(latest, route, from)
+        : runSearch(
+            target, latest.departureAt, latest.arrivalAt, latest.exitAt, latest.parkingKind, from,
+            latest.exitTimeFixed, false, false, latest,
+          ));
+    } finally {
+      if (isCurrent()) {
+        endFlow();
+        setBusy(false);
+      }
+    }
   }
 
   // The whole trip from one recording: destination, current position, route, arrival, search. The panel already
@@ -678,21 +724,25 @@ export function SearchPage() {
     if (mapPinTarget === "destination") cancelMapSelection();
     setVoiceBudget(prefs?.maxPricePerHour ?? null);
 
+    const now = toLocalInput(new Date());
+    // The question about it may have stayed open until the time was over.
+    const hasPassed = prefs?.arrivalAt !== undefined && prefs.arrivalAt < now;
+    const spokenAt = hasPassed ? undefined : prefs?.arrivalAt;
+
     const latest = latestFormRef.current;
     const wasSpoken = latest.arrivalIsManual && latest.arrivalAt === spokenArrivalRef.current;
-    const current = resetAutoArrival(wasSpoken ? { ...latest, arrivalIsManual: false } : latest);
-    spokenArrivalRef.current = prefs?.arrivalAt ?? null;
+    const current = resetAutoArrival(wasSpoken || hasPassed ? { ...latest, arrivalIsManual: false } : latest);
+    spokenArrivalRef.current = spokenAt ?? null;
     const minutes = prefs?.durationMinutes
       ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
       : current.durationMinutes;
-    const now = toLocalInput(new Date());
     // The hours on screen must mean the spoken time, so a later departure set by hand gives way to it.
-    const leavesNow = departNow
-      || (prefs?.arrivalAt !== undefined && arrivalFromTime(toTimeValue(prefs.arrivalAt), current.departureAt) !== prefs.arrivalAt);
+    const leavesNow = departNow || hasPassed
+      || (spokenAt !== undefined && arrivalFromTime(toTimeValue(spokenAt), current.departureAt) !== spokenAt);
     if (leavesNow && !departNow) setDepartNow(true);
     const departureAt = leavesNow ? now : current.departureAt;
-    const arrivalAt = prefs?.arrivalAt ?? (current.arrivalIsManual ? current.arrivalAt : departureAt);
-    const exitTimeFixed = current.exitTimeFixed && (!prefs?.arrivalAt || current.exitAt > arrivalAt);
+    const arrivalAt = spokenAt ?? (current.arrivalIsManual ? current.arrivalAt : departureAt);
+    const exitTimeFixed = current.exitTimeFixed && (!(spokenAt || hasPassed) || current.exitAt > arrivalAt);
     const trip: SearchFormState = {
       ...current,
       destinationLabel: place.name,
@@ -700,7 +750,7 @@ export function SearchPage() {
       destinationLon: place.lon,
       departureAt,
       arrivalAt,
-      arrivalIsManual: current.arrivalIsManual || prefs?.arrivalAt !== undefined,
+      arrivalIsManual: current.arrivalIsManual || spokenAt !== undefined,
       durationMinutes: minutes,
       exitTimeFixed,
       exitAt: exitTimeFixed ? current.exitAt : computeExitAt(arrivalAt, minutes),
@@ -708,8 +758,21 @@ export function SearchPage() {
     };
     setForm(trip);
     const notes = place.note ? [place.note] : [];
-    if (prefs?.arrivalAt) notes.push(voiceHe.arrivalAt(toTimeValue(prefs.arrivalAt), isNextDay(prefs.arrivalAt, now)));
-    setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+    if (spokenAt) notes.push(voiceHe.arrivalAt(toTimeValue(spokenAt), isNextDay(spokenAt, now)));
+    if (hasPassed) notes.push(voiceHe.arrivalPassed);
+    const alternatives = place.alternatives ?? [];
+    const others: VoiceTrip["others"] = {
+      places: alternatives,
+      pick: (other) => {
+        setVoiceCancelSignal((n) => n + 1);
+        // The first choice stays one tap away.
+        const back = { name: place.name, lat: place.lat, lon: place.lon };
+        void searchVoiceRef.current(
+          { ...other, alternatives: [back, ...alternatives.filter((o) => o !== other)] }, prefs, getCurrentPosition().catch(() => null),
+        );
+      },
+    };
+    setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes], others });
 
     try {
       const pos = position ? await withinWait(position) : null;
@@ -721,13 +784,15 @@ export function SearchPage() {
         // An earlier position may be far from here by now; only a starting point the driver chose still counts.
         if (from?.fromGps) from = null;
         notes.push(from ? voiceHe.locationFailedUsing(from.label) : voiceHe.locationFailed);
-        setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+        setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes], others });
       }
       setOriginRaw(from);
 
       const target = { lat: place.lat, lon: place.lon };
       // A spoken arrival is the driver's decision, so the calculated one is not needed.
-      const route = from && !prefs?.arrivalAt ? await fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture) : null;
+      const route = from && !spokenAt
+        ? await fetchEta({ lat: from.lat, lon: from.lon }, target, leavesNow ? "now" : routeDeparture)
+        : null;
       if (!isCurrent()) return null;
       const searching = route && from
         ? searchWithRoute(trip, route, from)
@@ -735,20 +800,24 @@ export function SearchPage() {
             target, trip.departureAt, trip.arrivalAt, trip.exitAt, trip.parkingKind, from,
             trip.exitTimeFixed, trip.arrivalIsManual, trip.arrivalIsManual, trip,
           );
-      // Starting a search resets the sort order, so the spoken budget is applied after it.
-      if (prefs?.maxPricePerHour) setSortBy("price");
+      // Starting a search resets the sort order, so the spoken one is applied after it. A budget needs prices first.
+      if (prefs?.sortBy === "distance") setSortBy("walkDistance");
+      else if (prefs?.sortBy === "price" || prefs?.maxPricePerHour) setSortBy("price");
       const found = await searching;
       if (!isCurrent()) return null;
       if (!found) {
         setVoiceTrip(null);
         return voiceHe.searchFailed;
       }
+      const order = prefs?.sortBy ? sortNote(found, prefs.sortBy) : null;
+      if (order) notes.push(order);
       const missing = missingSources(found).join(". ");
       const count = (found.recommendations?.length ?? 0) + found.unknownPriceAlternatives.length + (found.listings?.length ?? 0);
       setVoiceTrip({
         phase: "done",
         text: missing && count === 0 ? voiceHe.drivingMissing(place.name, missing) : voiceHe.drivingFound(place.name, count),
         notes,
+        others,
         results: found,
       });
       return [
@@ -761,6 +830,10 @@ export function SearchPage() {
       if (isCurrent()) endFlow();
     }
   }
+
+  // A tap on another place comes later, and must start from the page as it is then.
+  const searchVoiceRef = useRef(searchVoiceDestination);
+  searchVoiceRef.current = searchVoiceDestination;
 
   /** The driver pressed "cancel": no search runs, but the destination stays and its arrival time is still useful. */
   function cancelVoiceTrip() {
@@ -1082,6 +1155,7 @@ export function SearchPage() {
               id="search-destination"
               autoResolve
               confirmed={confirmedDest !== null}
+              near={origin?.fromGps ? { lat: origin.lat, lon: origin.lon } : undefined}
               value={form.destinationLabel}
               onChange={(label, coords) => {
                 setVoiceCancelSignal((n) => n + 1);
@@ -1133,6 +1207,7 @@ export function SearchPage() {
                 </p>
                 {shownTrip.notes.map((note) => <p key={note} className="voice-trip-note">{note}</p>)}
               </div>
+              <OtherPlaces places={shownTrip.others.places} onPick={shownTrip.others.pick} />
               {voiceSearching && <button type="button" onClick={cancelVoiceTrip}>{he.common.cancel}</button>}
             </div>
           )}
@@ -1416,7 +1491,7 @@ export function SearchPage() {
               {import.meta.env.DEV && <a className="btn secondary" href="/demo-listings">כל שמונה חניות ההדגמה</a>}
               {results.listings.length === 0 && <p className="muted">{he.search.noListings}</p>}
               <div className="cards">
-                {results.listings.map((l) => (
+                {sortListings(results.listings, sortBy).map((l) => (
                   <ListingCard
                     key={l.id}
                     listing={l}

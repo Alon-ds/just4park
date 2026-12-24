@@ -44,6 +44,8 @@ export const voiceHe = {
   transcriptLabel: "מה שנאמר (אפשר לערוך)",
   detected: (name: string) => `האם התכוונת ל${name}?`,
   snapped: (spoken: string, landmark: string) => `${spoken}, מחפש ליד ${landmark}`,
+  /** Before other places of the same name, once the chosen one is already in use. */
+  notThis: "לא זה?",
   outOfArea: "היעד מחוץ לאזור השירות כרגע",
   pickOne: "בחר את המקום הנכון",
   confirmSearch: "חפש חניה",
@@ -54,6 +56,8 @@ export const voiceHe = {
   transcriptionFailed: "שירות הקול אינו זמין כרגע. אפשר להשתמש בחיפוש הידני",
   dismiss: "סגור",
   sortPriceOption: "מחיר (מהזול)",
+  sortedNote: { price: "ממוין לפי מחיר", distance: "ממוין לפי מרחק" },
+  notSorted: (by: "price" | "distance") => `אין מספיק נתונים כדי למיין לפי ${by === "price" ? "מחיר" : "מרחק"}`,
   noContext: "אין תוצאות פעילות. אפשר לבקש חיפוש חניה חדש",
   noLots: "אין חניונים להצגה",
   selectedLot: (name: string) => `נבחר: ${name}`,
@@ -78,6 +82,7 @@ export const voiceHe = {
   privateNotChecked: "לא הצלחנו לבדוק חניות פרטיות",
   privateNeedsArrival: "חניות פרטיות לא נבדקו, כי שעת ההגעה לא ידועה",
   arrivalAt: (time: string, tomorrow: boolean) => `הגעה ${tomorrow ? "מחר " : ""}בשעה ${time}`,
+  arrivalPassed: "השעה שביקשת כבר עברה, מחפש לעכשיו",
   timeIgnored: "אי אפשר לחפש לזמן שביקשת, והחיפוש לא יתחשב בו",
   filterIgnored: {
     accessible: "הסינון לחניה נגישה עדיין לא נתמך",

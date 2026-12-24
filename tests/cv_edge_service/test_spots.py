@@ -189,3 +189,35 @@ def test_numpy_svc_export_matches_sklearn(tmp_path: Path) -> None:
     assert isinstance(loaded, NumpyRbfSvc) and loaded.crop_size == (2, 2)
     probe = rng.random((500, 12)).astype(np.float32)
     assert (loaded.predict(probe) == model.predict(probe)).all()
+
+
+async def test_counts_for_other_services_need_the_internal_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import time
+
+    import httpx
+
+    from services.cv_edge_service.main import app
+    from services.cv_edge_service.routes.spots import get_monitors
+    from services.cv_edge_service.spots import Snapshot
+    from services.shared.config import settings
+
+    m = SpotMonitor(
+        LotConfig("lot-a", "A", Path("video.mp4"), Path("mask.png")),
+        SpotClassifier(BrightIsOccupied()),
+    )
+    updated = time.time()
+    m.latest = Snapshot(1, 2, 3, [True, False, False], 0.0, updated, b"")
+    monkeypatch.setattr(settings, "INTERNAL_API_KEY", "edge-key")
+    monkeypatch.setitem(app.dependency_overrides, get_monitors, lambda: {"lot-a": m})
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://cv") as client:
+        url = "/v1/cv/spots/counts"
+        assert (await client.get(url)).status_code == 401
+        assert (await client.get(url, headers={"X-Internal-Key": "wrong"})).status_code == 401
+        r = await client.get(url, headers={"X-Internal-Key": "edge-key"})
+    assert r.status_code == 200
+    assert r.json() == [
+        {"key": "lot-a", "status": "live", "total": 3, "free": 2, "updated_at": updated}
+    ]

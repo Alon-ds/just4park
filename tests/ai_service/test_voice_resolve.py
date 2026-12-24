@@ -163,27 +163,31 @@ async def test_two_same_name_places_far_apart_resolve_to_the_one_nearest_the_cen
     searcher = FakeSearcher([place("הרצל 5, חולון", lats[0]), place("הרצל 5, רמת גן", lats[1])])
     result = await resolve_destination("הרצל 5", searcher, config(0))
     assert (result.status, result.latitude, result.confidence) == ("resolved", lats[1], "low")
-    assert result.candidates == []
+    # The other one is offered after the search, without holding it up.
+    assert [c.label for c in result.candidates] == ["הרצל 5, חולון"]
+    assert not result.confirm_recommended
 
 
-async def test_ambiguous_candidate_labels_name_the_city():
-    # The named city itself has two such streets, so only the user can tell which one.
+async def test_same_name_twice_in_the_named_city_is_the_one_nearest_the_center():
+    lats = [32.08, north_of(32.08, 600)]
     searcher = FakeSearcher(
         [
-            place("הרצל 5, 5245229 רמת גן, ישראל", 32.08),
-            place("הרצל 5, 5245230 רמת גן, ישראל", north_of(32.08, 600)),
+            place("הרצל 5, 5245230 רמת גן, ישראל", lats[1]),
+            place("הרצל 5, 5245229 רמת גן, ישראל", lats[0]),
         ]
     )
-    result = await resolve_destination("הרצל 5 רמת גן", searcher, config())
-    assert (result.status, result.label, result.latitude) == ("ambiguous", "הרצל 5", None)
-    assert [c.label for c in result.candidates] == ["הרצל 5, רמת גן", "הרצל 5, רמת גן"]
+    result = await resolve_destination("הרצל 5 רמת גן", searcher, config(0))
+    assert (result.status, result.label, result.latitude) == ("resolved", "הרצל 5, רמת גן", 32.08)
+    assert [(c.label, c.latitude) for c in result.candidates] == [("הרצל 5, רמת גן", lats[1])]
+    assert (result.confidence, result.confirm_recommended) == ("low", False)
 
 
-async def test_ambiguous_lists_each_place_once_and_at_most_three():
+async def test_other_places_are_listed_once_nearest_first_and_at_most_two():
     offsets = [0, 600, 650, 1200, 1800]
     searcher = FakeSearcher([place(f"הרצל, חולון {m}", north_of(32.01, m)) for m in offsets])
-    result = await resolve_destination("הרצל חולון", searcher, config())
-    assert [c.latitude for c in result.candidates] == [north_of(32.01, m) for m in (0, 600, 1200)]
+    result = await resolve_destination("הרצל חולון", searcher, config(0))
+    assert result.latitude == north_of(32.01, 1800)
+    assert [c.latitude for c in result.candidates] == [north_of(32.01, m) for m in (1200, 650)]
 
 
 async def test_two_same_name_places_close_are_one_place():
@@ -1149,3 +1153,144 @@ async def test_existing_house_number_is_still_exact():
     query = "אבן גבירול 200 תל אביב"
     result = await resolve_destination(query, captured(query), config())
     assert (result.label, result.confidence) == ("אבן גבירול 200", "high")
+
+
+# Owner decision: the destination is applied by default, so the server chooses and says when to ask.
+
+NEAR_HOLON = (32.015, 34.778)
+
+
+async def test_position_of_the_driver_chooses_between_places_of_the_same_name():
+    result = await resolve_destination("הרצל 5", FakeSearcher(HERZL_5), config(), NEAR_HOLON)
+    assert (result.status, result.label) == ("resolved", "הרצל 5, חולון")
+    assert [c.label for c in result.candidates] == ["הרצל 5, תל אביב - יפו", "הרצל 5, רמת גן"]
+    assert not result.confirm_recommended
+
+
+async def test_position_of_the_driver_chooses_inside_the_named_city():
+    lats = [32.08, north_of(32.08, 900)]
+    searcher = FakeSearcher([place(f"הרצל 5, 524522{i} רמת גן", lat) for i, lat in enumerate(lats)])
+    result = await resolve_destination("הרצל 5 רמת גן", searcher, config(0), (lats[1], 34.8))
+    assert (result.latitude, [c.latitude for c in result.candidates]) == (lats[1], [lats[0]])
+
+
+async def test_position_never_overrides_what_was_said():
+    result = await resolve_destination(
+        "הרצל 5 תל אביב", FakeSearcher(HERZL_5), config(), NEAR_HOLON
+    )
+    assert (result.label, result.confidence, result.candidates) == ("הרצל 5", "high", [])
+
+
+async def test_position_outside_the_service_area_is_ignored():
+    # From Eilat the southernmost place would always win, which says nothing about the destination.
+    result = await resolve_destination(
+        "הרצל 5", FakeSearcher(HERZL_5), config(), (29.5577, 34.9519)
+    )
+    assert result.label == "הרצל 5, תל אביב - יפו"
+
+
+async def test_snapped_street_keeps_the_same_street_elsewhere_as_a_candidate():
+    streets = [place("בוגרשוב, חולון", 32.02), place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)]
+    result = await resolve_destination("בוגרשוב", FakeSearcher(streets), config())
+    assert (result.source, result.confirm_recommended) == ("snapped", False)
+    assert [c.label for c in result.candidates] == ["בוגרשוב, חולון"]
+
+
+@pytest.mark.parametrize(
+    ("query", "found"),
+    [
+        ("הרצל 5 גבעתיים", HOLON),
+        ("הרצל 5 בגבעתיים", HOLON),
+        ("הרצל 5 תל אביב", HOLON),
+        ('הרצל 5 ת"א', HOLON),
+        ("Herzl 5 Tel Aviv", HOLON),
+        ("Herzl 5 Givatayim", HOLON),
+        ("הרצל 5 בת ים", TEL_AVIV),
+        ("הרצל 5 רמת גן", place("הרצל 5, רמת השרון, ישראל", 32.14, 34.84, "PointAddress")),
+        ('הרצל 5 ר"ג', HOLON),
+        # Only the street named after the city was found, not what was asked for in the city.
+        ("הרצל ירושלים", place("שדרות ירושלים, תל אביב - יפו", 32.05)),
+        ("רחוב ירושלים ירושלים", JERUSALEM_STREET),
+    ],
+)
+async def test_another_city_than_the_named_one_is_confirmed(query, found):
+    result = await resolve_destination(query, FakeSearcher([found]), config(0))
+    assert (result.status, result.confirm_recommended) == ("resolved", True)
+
+
+async def test_named_small_town_known_only_from_the_results_is_confirmed():
+    azor = place("ויצמן 5, אזור, ישראל", 32.02, 34.80, "PointAddress")
+    other = place("הרצל 5, חולון, ישראל", 32.02, 34.775, "PointAddress")
+    result = await resolve_destination("הרצל 5 אזור", FakeSearcher([other, azor]), config(0))
+    assert (result.label, result.confirm_recommended) == ("הרצל 5, חולון", True)
+
+
+@pytest.mark.parametrize(
+    "city",
+    (
+        *("גני תקווה", "גני תקוה", "כפר שמריהו", "סביון", "אלעד", "בית דגן", "אור יהודה", "יהוד"),
+        *("קריית אונו", "גבעת שמואל", "רמת השרון", "הרצליה", "פתח תקווה", "בני ברק", "רמת גן"),
+        *("גבעתיים", "חולון", "בת ים", "ראשון לציון", "לוד", "רמלה", "נס ציונה", "רחובות"),
+        *("כפר סבא", "רעננה", "הוד השרון", "ראש העין", "באר יעקב", "שוהם", "יבנה", "גדרה"),
+        *("קריית עקרון", "אבן יהודה", "כפר חב״ד", "כפר קאסם", "Ganei Tikva", "Savyon"),
+    ),
+)
+async def test_every_town_of_the_service_area_is_known(city):
+    result = await resolve_destination(f"הרצל 5 {city}", FakeSearcher([TEL_AVIV]), config(0))
+    assert (result.confidence, result.confirm_recommended) == ("low", True)
+
+
+@pytest.mark.parametrize(
+    "query", ["אזור אבן גבירול", "באזור אבן גבירול", "איזור אבן גבירול", "אבן גבירול באזור"]
+)
+@pytest.mark.parametrize("has_azor_result", [False, True])
+async def test_the_word_for_area_is_not_the_town_of_azor(query, has_azor_result):
+    found = [place("אבן גבירול, תל אביב - יפו", 32.08, 34.781)]
+    if has_azor_result:
+        found.append(place("ויצמן, אזור, ישראל", 32.02, 34.80))
+    result = await resolve_destination(query, FakeSearcher(found), config(0))
+    assert result.label.startswith("אבן גבירול")
+    assert not result.confirm_recommended
+
+
+async def test_azor_after_the_address_is_the_town():
+    result = await resolve_destination("הרצל 5 אזור", FakeSearcher([TEL_AVIV]), config(0))
+    assert result.confirm_recommended
+
+
+@pytest.mark.parametrize("query", ["כיכר רבין ירושלים", "שרונה נתניה"])
+async def test_landmark_of_tel_aviv_said_with_a_far_city_is_confirmed(query):
+    repeat = f"{query} תל אביב - יפו"
+    searcher = captured(query, *([repeat] if repeat in FIXTURES else []))
+    result = await resolve_destination(query, searcher, config())
+    assert result.status == "out_of_area" or result.confirm_recommended
+
+
+@pytest.mark.parametrize(
+    ("query", "found"),
+    [
+        ("רחוב בוגרשוב", place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)),
+        ("הרצל 5", HOLON),  # no city was named
+        ("אבן גבירול 999 תל אביב", HOME_STREET),
+        ("בוגרשוב 955", place("בוגרשוב, תל אביב - יפו", 32.0761, 34.77109)),
+        ("רחוב בן יהודה", place("בן גוריון, תל אביב - יפו", 32.083)),
+        ("רחוב ירושלים", JERUSALEM_STREET),
+        ("הרצל 5 רמת גן", RAMAT_GAN),
+        ('הרצל 5 ר"ג', RAMAT_GAN),
+        ("Herzl 5 Holon", HOLON),
+        ("הרצל 5 קריית אונו", place("הרצל 5, קרית אונו, ישראל", 32.06, 34.85, "PointAddress")),
+        ("שדרות רוטשילד 10", place("הרצל 10, חולון", 32.02)),  # not the city of Sderot
+        ("רחוב ברג", place("ברג, תל אביב - יפו", 32.05)),  # not "in ר"ג"
+        ("רחבת התיאטרון", place("רחבת הבימה, תל אביב - יפו", 32.05)),  # not Rehovot
+        ("לוינסקי בת ים", place("בת ים, תל אביב, ישראל", 32.01388, 34.74874, "Locality")),
+    ],
+)
+async def test_everything_else_is_applied_without_a_question(query, found):
+    result = await resolve_destination(query, FakeSearcher([found]), config())
+    assert (result.status, result.confirm_recommended) == ("resolved", False)
+
+
+async def test_landmark_and_far_results_recommend_no_confirmation():
+    for query, places in (("כיכר דיזנגוף", []), ("אילת", [EILAT]), ("גלגבלוש", [])):
+        result = await resolve_destination(query, FakeSearcher(places), config())
+        assert not result.confirm_recommended

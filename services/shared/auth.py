@@ -1,9 +1,10 @@
+import hmac
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import Depends
+from fastapi import Depends, Header
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import ExpiredSignatureError, JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,6 +26,17 @@ _WWW_AUTH = {"WWW-Authenticate": "Bearer"}
 def _secret() -> str:
     check_jwt_secret(settings)
     return settings.JWT_SECRET
+
+
+def require_internal_key(x_internal_key: str | None = Header(default=None)) -> None:
+    """Service-to-service calls (GIS Lambda, cv-edge-service) carry the shared internal key."""
+    expected = settings.INTERNAL_API_KEY
+    if (
+        not expected
+        or not x_internal_key
+        or not hmac.compare_digest(x_internal_key.encode(), expected.encode())
+    ):
+        raise AppError(UNAUTHENTICATED, "Invalid internal key", 401)
 
 
 def create_jwt(

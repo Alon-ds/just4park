@@ -18,6 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from scripts import seed_lots
+from services.public_lots_service.services.demo_lot import DEMO_LOT
 from services.shared.config import settings
 from services.shared.database import SessionLocal
 from services.shared.models import (
@@ -236,7 +237,9 @@ async def seed(session: AsyncSession, now: datetime | None = None) -> dict[str, 
         raise RuntimeError("Demo data seeding is allowed only in the development environment")
     now = now or datetime.now(UTC)
     summary: dict[str, int] = {}
-    if not await session.scalar(select(func.count()).select_from(PublicLot)):
+    # public-lots-service may already have added its demo lot to an empty database.
+    real_lots = select(func.count()).select_from(PublicLot).where(PublicLot.id != DEMO_LOT.id)
+    if not await session.scalar(real_lots):
         await seed_lots.seed(session)
         summary["lots_seeded"] = 1
     users = {

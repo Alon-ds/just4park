@@ -89,6 +89,17 @@ describe("parseVoiceCommand", () => {
     expect(r.candidates!.length).toBeGreaterThan(1);
   });
 
+  it("takes a whole driving sentence to a known place without a parking word", () => {
+    expectPlace("אני נוסע לכיכר דיזנגוף", "dizengoff", "he");
+    expectPlace("אני בדרך לשרונה", "sarona", "he");
+    expectPlace("תקח אותי לעזריאלי", "azrieli", "he");
+  });
+
+  it.each(["שרונה", "אני נוסע לעזריאלי חולון", "אני נוסע לרחוב גורדון", "אני נוסע משרונה", "אני נוסע לשם", "נוסעים להזמין בשרונה"])(
+    "does not take %s without a parking word", (text) => {
+      expect(parseVoiceCommand(text)).toMatchObject({ ok: false, reason: "unsupported_intent" });
+    });
+
   it("rejects unsupported intents", () => {
     expect(parseVoiceCommand("מה מזג האוויר בשרונה")).toMatchObject({ ok: false, reason: "unsupported_intent" });
     expect(parseVoiceCommand("What time is it")).toMatchObject({ ok: false, reason: "unsupported_intent" });

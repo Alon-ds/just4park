@@ -3,10 +3,10 @@ import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
 import { voice, type VoiceResolution } from "@/api/client";
 import { he } from "@/i18n/he";
-import { announceResolution, decideAfterResolve } from "./announce.ts";
+import { announceResolution, confirmPrompt, decideAfterResolve, isWorthSaying } from "./announce.ts";
 import { parseSpokenAnswer } from "./answer.ts";
 import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan.ts";
-import { ORIGIN_TIMEOUT_MS, pickOrigin, type LatLng } from "./origin.ts";
+import { nearPoint, ORIGIN_TIMEOUT_MS, pickOrigin, type LatLng } from "./origin.ts";
 import { sanitizeForLog } from "./sanitize.ts";
 import { createEndpointDetector } from "./vad.ts";
 
@@ -27,7 +27,7 @@ export type LotBrief = { name: string; total?: number | null; walkMinutes?: numb
 
 type Options = {
   /** Server-side destination resolution (landmarks, streets, snapping to the nearest known place). */
-  resolve: (text: string) => Promise<VoiceResolution>;
+  resolve: (text: string, near?: { lat: number; lon: number }) => Promise<VoiceResolution>;
   /** Run the search at the already resolved coordinates and report what came back. */
   onSearch: (s: ResolvedSearch) => Promise<SearchOutcome>;
   onSort: (by: "price" | "distance") => void;
@@ -39,6 +39,8 @@ type Options = {
   setOrigin?: (o: LatLng | null) => void;
   /** Reads the device position now (foreground permission only). Null when unavailable. */
   refreshOrigin: () => Promise<LatLng | null>;
+  /** The position the app read at start, with its timestamp (Date.now()), so one failed refresh does not discard it. */
+  initialOrigin?: { value: LatLng; at: number } | null;
 };
 
 const MAX_RECORDING_MS = 15_000; // server caps uploads at 2 MB; ~15 s of AAC is well under it
@@ -100,15 +102,17 @@ export function useVoiceSearch(options: Options) {
       sleep(ORIGIN_TIMEOUT_MS).then(() => null),
     ]);
   };
-  /** Waits for the refresh started at recording time and applies the freshness rule. */
-  const settleOrigin = async (): Promise<void> => {
+  /** Waits for the refresh started at recording time and applies the freshness rule. Returns true when no usable position exists. Silent. */
+  const settleOrigin = async (): Promise<boolean> => {
     const fresh = (await originFetch.current) ?? null;
     originFetch.current = null;
+    const seed = opts.current.initialOrigin; // the app-start fix arrives after this hook's first render
+    if (seed && seed.at > originRef.current.at) originRef.current = seed;
     const prev = originRef.current;
     const { origin, stale } = pickOrigin(fresh, prev.value, Date.now() - prev.at);
     originRef.current = fresh ? { value: fresh, at: Date.now() } : { value: origin, at: prev.at };
     opts.current.setOrigin?.(origin);
-    if (stale) await say(he.voice.originUnavailable);
+    return stale;
   };
 
   const setPending = (v: PendingSearch | null) => {
@@ -179,16 +183,17 @@ export function useVoiceSearch(options: Options) {
   );
 
   const runSearch = useCallback(
-    async (s: PendingSearch) => {
-      const id = session.current; // stop or dismiss bumps it; a search that outlives it must go quiet
+    async (s: PendingSearch, sessionId?: number) => {
+      const id = sessionId ?? session.current; // stop or dismiss bumps it; a search that outlives it must go quiet
       const stale = () => session.current !== id;
       setStatus("processing");
+      let announced: Promise<void> | null = null;
       let resolved = s.resolved; // present only when the user already said yes to this resolved place
       if (!resolved) {
         setMessage(he.voice.searching(s.destinationText));
         let res: VoiceResolution;
         try {
-          res = await opts.current.resolve(s.destinationText);
+          res = await opts.current.resolve(s.destinationText, nearPoint(originRef.current.value));
         } catch (e: any) {
           if (stale()) return;
           return say(withDetail(he.voice.unavailable, e));
@@ -198,7 +203,6 @@ export function useVoiceSearch(options: Options) {
         const decision = decideAfterResolve(res, false);
         if (decision === "stop") return say(text);
         if (res.status === "ambiguous") {
-          // Only the first candidate is asked about; "no" starts over.
           const c = res.candidates[0];
           if (!c) return say(he.voice.notFound);
           resolved = { label: c.label, lat: c.latitude, lng: c.longitude };
@@ -212,13 +216,13 @@ export function useVoiceSearch(options: Options) {
           setMessage(text);
           return speakAsync(text);
         }
-        if (res.source === "snapped") {
-          await say(text); // the user hears that we searched near a known place
-          if (stale()) return;
-        } else setMessage(text);
+        // The driver hears the choice while the search is already running.
+        if (isWorthSaying(res)) announced = say(text);
+        else setMessage(text);
       }
       setStatus("processing");
       const r = await opts.current.onSearch({ ...s, resolved });
+      await announced; // speaking the results would cut it off
       if (stale()) return;
       if (!r.ok) {
         return say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);
@@ -237,7 +241,8 @@ export function useVoiceSearch(options: Options) {
   );
 
   const execute = useCallback(
-    async (plan: VoicePlan) => {
+    async (plan: VoicePlan, id: number, originStale: boolean) => {
+      const stale = () => session.current !== id;
       switch (plan.kind) {
         case "message":
           return say(plan.message);
@@ -256,14 +261,20 @@ export function useVoiceSearch(options: Options) {
           if (opts.current.getLots().length === 0) return say(he.voice.none);
           opts.current.onNavigate(lotIndex.current);
           return say(he.voice.navigating);
-        case "search":
+        case "search": {
+          if (originStale) {
+            await say(he.voice.originUnavailable); // only a search needs a position
+            if (stale()) return;
+          }
           if (plan.needsConfirmation) {
+            const q = confirmPrompt(plan.search.destinationText, plan.ignoredNotes);
             setPending(plan.search);
             setStatus("confirm");
-            setMessage(he.voice.confirmAsk(plan.search.destinationText));
-            return speakAsync(he.voice.confirmAsk(plan.search.destinationText));
+            setMessage(q);
+            return speakAsync(q);
           }
-          return runSearch(plan.search);
+          return runSearch(plan.search, id);
+        }
       }
     },
     [readLot, runSearch, say],
@@ -272,16 +283,21 @@ export function useVoiceSearch(options: Options) {
   /** One utterance in, one action out. Returns false when voice should stop (service down, no permission). */
   const handleUtterance = useCallback(
     async (uri: string): Promise<boolean> => {
+      const id = session.current; // a stop or dismiss during any await below must silence everything after it
+      const stale = () => session.current !== id;
       setStatus("processing");
       setMessage(he.voice.thinking);
       try {
         const { transcript } = await voice.transcribe(uri);
+        if (stale()) return true;
         const pendingSearch = pendingRef.current;
         if (pendingSearch) {
           const answer = parseSpokenAnswer(transcript);
           if (answer === "yes") {
             setPending(null);
-            await runSearch(pendingSearch);
+            await settleOrigin(); // the recording started a refresh; the search must use its result, not an old position
+            if (stale()) return true;
+            await runSearch(pendingSearch, id);
             return true;
           }
           if (answer === "no") {
@@ -291,10 +307,12 @@ export function useVoiceSearch(options: Options) {
           }
           setPending(null); // anything else is a new request
         }
-        await settleOrigin();
+        const originStale = await settleOrigin();
+        if (stale()) return true;
         const lots = opts.current.getLots();
         const interpretation = await voice.interpret(transcript, { hasResults: lots.length > 0, resultCount: lots.length });
-        await execute(planFromInterpretation(interpretation));
+        if (stale()) return true;
+        await execute(planFromInterpretation(interpretation), id, originStale);
         return true;
       } catch (e: any) {
         if (e?.status === 422) {
@@ -389,7 +407,15 @@ export function useVoiceSearch(options: Options) {
   const confirm = useCallback(() => {
     const p = pendingRef.current;
     setPending(null);
-    if (p) void runSearch(p).finally(() => setStatus("idle"));
+    if (!p) return;
+    const id = session.current;
+    startOriginRefresh(); // no recording happened for this tap, so take a fresh position now
+    setStatus("processing");
+    void (async () => {
+      await settleOrigin();
+      if (session.current !== id) return;
+      await runSearch(p, id);
+    })().finally(() => setStatus((s) => (session.current === id ? "idle" : s)));
   }, [runSearch]);
 
   const dismiss = useCallback(() => {

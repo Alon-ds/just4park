@@ -15,7 +15,11 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from services.ai_service.voice.cities import with_left_out_city
+
 logger = logging.getLogger(__name__)
+
+MAX_DESTINATION_LEN = 120
 
 Intent = Literal[
     "search_parking", "refine_search", "select_result", "read_results", "navigate", "unsupported"
@@ -175,7 +179,7 @@ class VoiceInterpretation(BaseModel):
 
     intent: Intent
     confidence: Literal["high", "medium", "low"] = "high"
-    destination_text: str | None = Field(default=None, max_length=120)
+    destination_text: str | None = Field(default=None, max_length=MAX_DESTINATION_LEN)
     start_at: datetime | None = None
     duration_minutes: int | None = Field(default=None, ge=5, le=1440)
     max_price_per_hour: float | None = Field(default=None, ge=0, le=1000)
@@ -224,6 +228,18 @@ def _extract_json(raw: str) -> object:
     return json.loads(text)
 
 
+def _keep_city(transcript: str, heard: VoiceInterpretation) -> VoiceInterpretation:
+    """Put back a city that the model left out, so that the resolver can check it."""
+    text = (heard.destination_text or "").strip()
+    if not text:
+        return heard
+    city = with_left_out_city(transcript, text)[len(text) :]
+    if not city:
+        return heard
+    text = text[: MAX_DESTINATION_LEN - len(city)] + city
+    return heard.model_copy(update={"destination_text": text[:MAX_DESTINATION_LEN]})
+
+
 async def interpret_transcript(
     transcript: str, context: InterpretContext, model: LanguageModel
 ) -> VoiceInterpretation:
@@ -246,6 +262,6 @@ async def interpret_transcript(
             raise ValueError("not an object")
         payload.pop("reason", None)
         payload.pop("needs_confirmation", None)
-        return VoiceInterpretation.model_validate(payload)
+        return _keep_city(transcript, VoiceInterpretation.model_validate(payload))
     except (ValueError, ValidationError):
         return _unsupported("invalid_model_output")

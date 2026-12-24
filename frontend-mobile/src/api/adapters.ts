@@ -75,6 +75,7 @@ export function recommendedToLot(raw: unknown): Lot | null {
     walkDistanceM: num(walking?.distance_meters),
     tariff: null,
     isPrivate: false,
+    isDemo: lot.is_demo === true,
   };
 }
 
@@ -106,6 +107,7 @@ export function lotOutToLot(raw: unknown): Lot {
     walkDistanceM: null,
     tariff: null,
     isPrivate: false,
+    isDemo: lot.is_demo === true,
   };
 }
 
@@ -130,6 +132,7 @@ export function mergeLotDetail(detail: Lot, fromSearch: Lot | undefined): Lot {
   return {
     ...detail,
     price: fromSearch.price,
+    isDemo: detail.isDemo || fromSearch.isDemo,
     driveMinutes: fromSearch.driveMinutes,
     walkMinutes: fromSearch.walkMinutes,
     walkDistanceM: fromSearch.walkDistanceM,

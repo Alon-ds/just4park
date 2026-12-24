@@ -155,6 +155,11 @@ export interface RecommendedLot {
   availability: AvailabilityEvidence;
   current_occupancy?: AvailabilityEvidence | null;
   arrival_prediction?: ArrivalPrediction | null;
+  /** Exact counts, only for counted lots whose current occupancy is known. */
+  capacity?: number | null;
+  free_spots?: number | null;
+  /** Simulated lot: always labelled as a demo. */
+  is_demo?: boolean;
   distance_m: number;
   ranking: RankingExplanation;
 }

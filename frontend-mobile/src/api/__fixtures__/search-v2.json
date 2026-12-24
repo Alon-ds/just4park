@@ -36,6 +36,8 @@
         "source": "live",
         "tier": "AVAILABLE"
       },
+      "capacity": null,
+      "counts_source": null,
       "current_occupancy": {
         "confidence": 1.0,
         "freshness_minutes": 2.0,
@@ -54,6 +56,8 @@
         "provider": "test",
         "status": "exact"
       },
+      "free_spots": null,
+      "is_demo": false,
       "lat": 32.07,
       "lon": 34.78,
       "lot_id": "lot-verified-live",
@@ -126,6 +130,8 @@
         "source": "live",
         "tier": "LIMITED"
       },
+      "capacity": null,
+      "counts_source": null,
       "current_occupancy": null,
       "destination_arrival_at": null,
       "distance_m": 350.0,
@@ -137,6 +143,8 @@
         "provider": null,
         "status": "unavailable"
       },
+      "free_spots": null,
+      "is_demo": false,
       "lat": 32.07,
       "lon": 34.78,
       "lot_id": "lot-estimated-stale",
@@ -209,6 +217,8 @@
         "source": "none",
         "tier": "UNKNOWN"
       },
+      "capacity": null,
+      "counts_source": null,
       "current_occupancy": null,
       "destination_arrival_at": null,
       "distance_m": 350.0,
@@ -220,6 +230,8 @@
         "provider": "test",
         "status": "exact"
       },
+      "free_spots": null,
+      "is_demo": false,
       "lat": 32.07,
       "lon": 34.78,
       "lot_id": "lot-unknown-price",

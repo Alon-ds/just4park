@@ -16,6 +16,7 @@ const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
 const transcribeSpy = vi.fn();
 const interpretSpy = vi.fn();
+const resolveSpy = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -29,7 +30,7 @@ vi.mock("../api/services", () => ({
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
-  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a), interpret: (...a: unknown[]) => interpretSpy(...a) },
+  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a), interpret: (...a: unknown[]) => interpretSpy(...a), resolve: (...a: unknown[]) => resolveSpy(...a) },
 }));
 vi.mock("../components/VoiceSearchButton", () => ({
   VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, disabled }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; disabled?: boolean }) => (
@@ -653,6 +654,95 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
   });
 
+  describe("when the search is pressed while the arrival is still being calculated", () => {
+    const route = { arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 };
+    beforeEach(() => searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("a")])));
+
+    it("searches with that arrival, public and private, and keeps the results", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValue(new Promise((r) => { finish = r; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      expect(screen.getAllByRole("button", { name: he.search.searching })[0]).toBeDisabled();
+      await act(async () => finish(route));
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(() => new Promise((r) => setTimeout(r, 700)));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledOnce();
+      expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
+      expect(drivingEta).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: he.search.submit })).toBeEnabled();
+    });
+
+    it("calculates the arrival first when the search is pressed before the automatic calculation starts", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await click(user, he.search.calculateArrival); // no destination yet: only sets the origin
+      await user.click(screen.getByPlaceholderText(he.search.addressPlaceholder));
+      await user.click((await screen.findAllByRole("option"))[0]);
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(() => new Promise((r) => setTimeout(r, 700)));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+      expect(drivingEta).toHaveBeenCalledOnce();
+      expect(searchListings).toHaveBeenCalledOnce();
+    });
+
+    it("still searches when the calculation fails", async () => {
+      let fail!: (e: Error) => void;
+      drivingEta.mockReturnValue(new Promise((_r, reject) => { fail = reject; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      await act(async () => fail(new Error("down")));
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      expect(searchListings).not.toHaveBeenCalled();
+    });
+
+    it("stops waiting for a slow calculation, and its late result does not remove the lots", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValue(new Promise((r) => { finish = r; }));
+      const { user, arrival } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a", {}, { timeout: 6000 })).toBeInTheDocument();
+      await act(async () => finish(route));
+      await waitFor(() => expect(arrival).toHaveValue("16:45"));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+    }, 10_000);
+
+    it("keeps the results when the position arrives after them", async () => {
+      let locate!: PositionCallback;
+      Object.defineProperty(navigator, "geolocation", {
+        configurable: true, value: { getCurrentPosition: (ok: PositionCallback) => { locate = ok; } },
+      });
+      const { user, arrival } = await ready();
+      await click(user, he.search.calculateArrival);
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(async () => locate({ coords: { latitude: 31.9, longitude: 34.8 } } as GeolocationPosition));
+      await waitFor(() => expect(arrival).toHaveValue("16:45"));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+    });
+
+    it("drops the waiting search when the driver changes the destination", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "x");
+      await act(async () => finish(route));
+      expect(searchV2Spy).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: he.search.submit })).toBeInTheDocument();
+    });
+  });
+
   it("refreshes a successful live ETA on explicit recalculation", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
@@ -1054,6 +1144,66 @@ describe("SearchPage one-tap voice trip", () => {
     expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
   });
 
+  describe("with a destination that the server chose", () => {
+    const answer = (over: object) => ({
+      request_id: "r", status: "resolved", label: "כיכר דיזנגוף", latitude: 32.0777, longitude: 34.7745, source: "snapped",
+      spoken_as: "בוגרשוב", distance_to_landmark_m: 350, confidence: "low", confirm_recommended: false, candidates: [], ...over,
+    });
+    const holon = { label: "הרצל 5, חולון", latitude: 32.02, longitude: 34.775 };
+    beforeEach(() => { resolveSpy.mockReset(); });
+
+    it("searches near the square for a street, with no click and a note about it", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "אני רוצה חניה בבוגרשוב", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({}));
+      await speakTrip();
+      expect(await screen.findByText("נוסע לכיכר דיזנגוף · נמצאו 2 חניות")).toBeInTheDocument();
+      expect(screen.getByText(voiceHe.snapped("בוגרשוב", "כיכר דיזנגוף"))).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledOnce();
+      expect(resolveSpy.mock.calls[0][2]).toEqual({ lat: 32.0853, lon: 34.7818 });
+      expect(screen.getByRole("button", { name: new RegExp(he.search.changeDestination) })).toBeInTheDocument();
+      expect(screen.queryByText(voiceHe.notThis)).not.toBeInTheDocument();
+    });
+
+    it("runs the whole trip again for another candidate, with the spoken preferences and a way back", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה הכי זולה ליד הרצל 5", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, label: "הרצל 5, תל אביב - יפו", latitude: 32.06315, longitude: 34.77002, candidates: [holon] }));
+      const user = await speakTrip();
+      await screen.findByText(voiceHe.drivingFound("הרצל 5, תל אביב - יפו", 2));
+      expect(screen.getByText(voiceHe.notThis)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: holon.label }));
+      expect(await screen.findByText(voiceHe.drivingFound(holon.label, 2))).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledTimes(2);
+      expect(searchV2Spy.mock.calls[1][0]).toMatchObject({ destination: { lat: 32.02, lon: 34.775 }, origin: { lat: 32.0853, lon: 34.7818 } });
+      expect(drivingEta).toHaveBeenCalledTimes(2);
+      expect(screen.getByDisplayValue(holon.label)).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: he.search.sortBy })).toHaveValue("price");
+      expect(screen.getByRole("button", { name: "הרצל 5, תל אביב - יפו" })).toBeInTheDocument();
+    });
+
+    it("another candidate replaces a search that is still running", async () => {
+      let finish!: (v: unknown) => void;
+      searchV2Spy.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה ליד הרצל 5", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, label: "הרצל 5, תל אביב - יפו", candidates: [holon] }));
+      const user = await speakTrip();
+      await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+      await user.click(screen.getByRole("button", { name: holon.label }));
+      expect(await screen.findByText(voiceHe.drivingFound(holon.label, 2))).toBeInTheDocument();
+      await act(async () => finish(makeV2Response([makeRecommendedLot("late")])));
+      expect(screen.queryByText("Lot late")).not.toBeInTheDocument();
+    });
+
+    it("does not search in another city than the named one without a yes", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה בהרצל 5 גבעתיים", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, ...holon, confirm_recommended: true }));
+      const user = await speakTrip();
+      const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+      expect(searchV2Spy).not.toHaveBeenCalled();
+      await user.click(confirm);
+      await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    });
+  });
+
   describe("when nothing was found but not everything was checked", () => {
     it("does not say so when private parking was not searched", async () => {
       geolocate.mockImplementation(denied);
@@ -1102,6 +1252,69 @@ describe("SearchPage one-tap voice trip", () => {
       expect(searchListings).toHaveBeenCalledOnce();
     });
 
+    describe("when the question about it stayed open", () => {
+      // 16:15 today, confirmed at 16:20.
+      beforeEach(() => {
+        transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה נגישה ליד כיכר דיזנגוף בארבע ורבע", language: "he-IL" });
+        interpretSpy.mockResolvedValue({ ...heard, filters: ["accessible"], start_at: "2026-12-02T16:15:00+02:00" });
+        drivingEta.mockResolvedValue({ departure_at: "2026-12-02T14:20:00Z", arrival_at: "2026-12-02T14:32:00Z", duration_seconds: 720 });
+      });
+
+      async function confirmAt(time: string) {
+        const user = userEvent.setup();
+        renderSearchPage();
+        // An hour entered by hand earlier must not come back in place of the spoken one.
+        fireEvent.change(await screen.findByLabelText(he.arrivalTime.arrival), { target: { value: "19:00" } });
+        await user.click(screen.getByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date(time));
+        await user.click(confirm);
+        await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+      }
+
+      it("searches for now and says so when the time has passed", async () => {
+        await confirmAt("2026-12-02T14:20:00Z");
+        expect(await screen.findByText("השעה שביקשת כבר עברה, מחפש לעכשיו")).toBeInTheDocument();
+        expect(searchV2Spy.mock.calls[0][0].arrival_at).toBeUndefined();
+        expect(drivingEta.mock.calls[0][2]).toBeUndefined();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:32:00.000Z", end_at: "2026-12-02T16:32:00.000Z" });
+        expect(screen.queryByText(voiceHe.arrivalAt("16:15", false))).not.toBeInTheDocument();
+      });
+
+      it("uses now as the arrival when there is no route either", async () => {
+        drivingEta.mockRejectedValue(new Error("down"));
+        const user = userEvent.setup();
+        renderSearchPage();
+        await user.click(await screen.findByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date("2026-12-02T14:20:00Z"));
+        await user.click(confirm);
+        await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+        expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ departure_at: undefined, arrival_at: undefined });
+        expect(screen.getByLabelText(he.arrivalTime.arrival)).not.toHaveValue("16:15");
+      });
+
+      it("keeps a time that is still ahead", async () => {
+        await confirmAt("2026-12-02T14:14:00Z");
+        expect(await screen.findByText(voiceHe.arrivalAt("16:15", false))).toBeInTheDocument();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:15:00.000Z" });
+      });
+
+      it("leaves now even when a later departure was set by hand", async () => {
+        const user = userEvent.setup();
+        renderSearchPage();
+        fireEvent.change(await screen.findByLabelText(he.arrivalTime.departure), { target: { value: "18:00" } });
+        await user.click(screen.getByText("fake-mic"));
+        const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+        vi.setSystemTime(new Date("2026-12-02T14:20:00Z"));
+        await user.click(confirm);
+        await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+        expect(drivingEta).toHaveBeenCalledOnce();
+        expect(drivingEta.mock.calls[0][2]).toBeUndefined();
+        expect(searchListings.mock.calls[0][0]).toMatchObject({ start_at: "2026-12-02T14:32:00.000Z" });
+      });
+    });
+
     it("does not keep that time for the next trip, also without a position", async () => {
       const user = await speakTrip();
       await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
@@ -1111,6 +1324,64 @@ describe("SearchPage one-tap voice trip", () => {
       await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(2));
       expect(searchV2Spy.mock.calls[1][0].arrival_at).toBeUndefined();
       expect(searchListings).toHaveBeenCalledOnce();
+    });
+  });
+
+  describe("with a sort order", () => {
+    const priced = (id: string, agorot: number, meters: number) => makeRecommendedLot(id, {
+      price: { ...makeRecommendedLot(id).price, status: "exact", total_agorot: agorot, tariff_confidence: "verified" },
+      walking: { duration_seconds: meters, distance_meters: meters, status: "exact", provider: null },
+    });
+    const order = () => screen.getAllByText(/^Lot [ab]$/).map((n) => n.textContent);
+    const hear = (transcript: string) => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript, language: "he-IL" });
+      interpretSpy.mockResolvedValue({ intent: "search_parking", confidence: "high", destination_text: "כיכר דיזנגוף", reason: null, follow_up: null, needs_confirmation: false });
+    };
+    beforeEach(() => { searchV2Spy.mockResolvedValue(makeV2Response([priced("a", 3000, 100), priced("b", 900, 400)])); });
+
+    it("sorts the results of the new destination by price and says so", async () => {
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      expect(await screen.findByText("ממוין לפי מחיר")).toBeInTheDocument();
+      expect(order()).toEqual(["Lot b", "Lot a"]);
+      expect(screen.getByRole("combobox", { name: he.search.sortBy })).toHaveValue("price");
+    });
+
+    it("sorts by walking distance and says so", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([priced("b", 900, 400), priced("a", 3000, 100)]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי קרובה");
+      await speakTrip();
+      expect(await screen.findByText("ממוין לפי מרחק")).toBeInTheDocument();
+      expect(order()).toEqual(["Lot a", "Lot b"]);
+    });
+
+    it("sorts private parking as well", async () => {
+      const listing = (id: string, total: string) => ({
+        id, lat: 32.07, lon: 34.77, city: "tel_aviv", access_type: "open", package_type: "hourly", distance_m: 100, total,
+        listing_metadata: { title: `Private ${id}` }, images: [],
+      });
+      searchListings.mockResolvedValue([listing("x", "40.00"), listing("y", "9.50")]);
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      await screen.findByText("ממוין לפי מחיר");
+      const titles = screen.getAllByText(/^Private [xy]$/).map((n) => n.textContent);
+      expect(titles).toEqual(["Private y", "Private x"]);
+    });
+
+    it("does not claim an order that the data cannot give", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("a"), makeRecommendedLot("b")]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      expect(await screen.findByText(voiceHe.notSorted("price"))).toBeInTheDocument();
+      expect(screen.queryByText("ממוין לפי מחיר")).not.toBeInTheDocument();
+    });
+
+    it("says nothing about order without results or without a request for one", async () => {
+      searchV2Spy.mockResolvedValue(makeV2Response([]));
+      hear("אני נוסע לכיכר דיזנגוף תמצא לי את החניה הכי זולה");
+      await speakTrip();
+      await screen.findByText(voiceHe.drivingFound("כיכר דיזנגוף", 0));
+      expect(screen.queryByText(/ממוין|למיין/)).not.toBeInTheDocument();
     });
   });
 

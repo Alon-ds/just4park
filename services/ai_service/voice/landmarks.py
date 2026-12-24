@@ -78,18 +78,31 @@ _FILLER_WORDS = frozenset(
         *("חניה", "חנייה", "חניון", "חניות", "חניונים", "לחנות", "ליד", "בקרבת", "באזור"),
         *("תמצא", "תמצאי", "מצא", "מצאי", "לי", "לנו", "אני", "רוצה", "צריך", "צריכה"),
         *("חפש", "תחפש", "תחפשי", "לחפש", "בבקשה", "את", "איזה", "משהו", "אפשר", "תראה", "הראה"),
-        *("של", "על"),
+        *("של", "על", "יד", "מול", "סמוך", "בסמוך"),
         *("parking", "park", "lot", "lots", "garage", "spot", "near", "around", "by", "in", "at"),
         *("next", "close", "find", "me", "a", "an", "the", "search", "for", "please", "i", "need"),
         *("want", "show", "to", "some", "of", "on"),
     )
 )
+# "I'm driving to ...". "בדרך" is not here, because it is also "on the road": see _filler_positions.
+_DRIVING_WORDS = frozenset(
+    (
+        *("נוסע", "נוסעת", "נוסעים", "נוסעות", "ניסע", "הולך", "הולכת", "הולכים", "הולכות", "נלך"),
+        *("קח", "קחי", "תקח", "תיקח", "תקחי", "תיקחי", "אותי", "אותנו", "בוא", "בואי", "בואו"),
+        "אנחנו",
+    )
+)
+# With the house number of the landmark these add nothing: "רחוב הברזל 20". Without it they name
+# the street.
+_STREET_WORDS = frozenset(("רחוב", "street", "st"))
 # Kinds of place that people add to a landmark although its name does not have them.
 _FITTING_KINDS: dict[str, tuple[str, ...]] = {
-    "azrieli": ("קניון", "מגדל", "מגדלי", "mall", "tower", "towers"),
+    "azrieli": ("קניון", "הקניון", "מגדל", "מגדלי", "mall", "tower", "towers"),
     "habima": ("כיכר", "ככר", "square"),
     "hatachana": ("מתחם",),
-    "sarona": ("מתחם", "שוק", "market"),
+    "ichilov": ("החולים",),
+    "ramat-aviv-mall": ("הקניון",),
+    "sarona": ("מתחם", "שוק", "מרקט", "market"),
 }
 # The only parts of a name that stand for the whole landmark. Any other part goes to place search:
 # "בגין" is usually the road and not the park, and "יפו" is not only its port.
@@ -136,6 +149,8 @@ def _names(lm: Landmark, label: tuple[str, ...], words: list[str], neutral: set[
     """The label is in the words, and every other word is neutral or belongs to the landmark."""
     tokens, n = _tokens(" ".join(words)), len(label)
     own = _OWN_WORDS[lm.id]
+    if any(token in own and _NUMBER.fullmatch(token) for token in tokens):
+        neutral = neutral | {j for j, word in enumerate(words) if word in _STREET_WORDS}
     return any(
         tokens[i : i + n] == label
         and all(i <= j < i + n or j in neutral or token in own for j, token in enumerate(tokens))
@@ -143,12 +158,31 @@ def _names(lm: Landmark, label: tuple[str, ...], words: list[str], neutral: set[
     )
 
 
+def _is_on_the_way(words: list[str], i: int) -> bool:
+    """ "בדרך לשרונה" is on the way to Sarona, but "בדרך יפו" is a road."""
+    return words[i] == "בדרך" and i + 1 < len(words) and words[i + 1].startswith("ל")
+
+
+def _filler_positions(words: list[str]) -> set[int]:
+    return {
+        i
+        for i, word in enumerate(words)
+        if word in _FILLER_WORDS or word in _DRIVING_WORDS or _is_on_the_way(words, i)
+    }
+
+
 def _variants(text: str) -> list[list[str]]:
     """The words as said and without filler, each also without a letter attached to the first."""
     said = normalize_text(text).split()
-    variants = [said, [word for word in said if word not in _FILLER_WORDS]]
+    filler = _filler_positions(said)
+    variants = [said, [word for i, word in enumerate(said) if i not in filler]]
+    # "אני נוסע משרונה" says where the drive starts.
+    is_driving = any(
+        word in _DRIVING_WORDS or _is_on_the_way(said, i) for i, word in enumerate(said)
+    )
+    attached = "בל" if is_driving else "בלמ"
     for words in variants[:]:
-        if words and len(words[0]) > 3 and words[0][0] in "בלמ":
+        if words and len(words[0]) > 3 and words[0][0] in attached:
             variants.append([words[0][1:], *words[1:]])
     return [words for words in variants if words]
 
@@ -163,8 +197,7 @@ def match_landmark(text: str) -> Landmark | None:
         if exact:
             return next(iter(exact.values())) if len(exact) == 1 else None
     for words in variants:
-        neutral = home_city_positions(words)
-        neutral |= {i for i, word in enumerate(words) if word in _FILLER_WORDS}
+        neutral = home_city_positions(words) | _filler_positions(words)
         named = {lm.id: lm for lm, label in _LABELS if _names(lm, label, words, neutral)}
         if named:
             return next(iter(named.values())) if len(named) == 1 else None

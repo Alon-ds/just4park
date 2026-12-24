@@ -8,6 +8,7 @@
   "free_spots": 35,
   "freshness_minutes": 2.0,
   "id": "lot-verified-live",
+  "is_demo": false,
   "is_stale": false,
   "lat": 32.07,
   "lon": 34.78,
