@@ -6,6 +6,20 @@
 
 The code changed again after run 6, following a review. That code has been checked by unit tests and by replaying recorded Amazon answers, not in a live run.
 
+## Policy: apply by default
+
+**Owner decision, made after run 8.** A destination that was found is used and searched at once, whatever the confidence. The driver does not press anything, and can change the destination afterwards. This replaces the earlier rule that low confidence means a question; where the sections below say that the client asks, they describe the older rule.
+
+- The server chooses between places of the same name: the one nearest the driver when the client sends a position (`near`), otherwise the one nearest the service center. Up to two others are returned as `candidates`, and the web offers them under "לא זה?". The status `ambiguous` is no longer returned.
+- `confirm_recommended` is true only when a city was named and the chosen place is in another one ("הרצל 5 גבעתיים" found only in Holon). Then the client asks.
+- The clients also still ask about needs that the search cannot honour (accessible, covered, EV charging; on the web also an arrival time it cannot show). The web also asks when the words were not understood as a search.
+- Nothing found or out of area stops with a message. Booking, payment, cancellation and appeals are blocked first, as before.
+- `confidence` is unchanged. It now decides only what is shown or said, not whether to search.
+
+A replay of run 8's recorded answers on this code gives the same places. Only "כיכר רבין ירושלים" and "שרונה נתניה" are asked about, and Arlozorov is the only miss. The replay sends no position, so choosing by `near` is covered by unit tests only. No live run has covered this code.
+
+**What this costs.** A wrong guess now runs a search instead of a question. That includes a result that shares no word with what was said, a house number that does not exist, and, when Tel Aviv could not be checked, the same address in another city. The label of such a guess names its city, and "שינוי" is next to it.
+
 ## What was run
 
 Runs 1 to 3 used the 60 sentences that were then in `tests/ai_service/golden/voice_destinations.json`, each through the real interpretation (Bedrock, `us.anthropic.claude-haiku-5-5`) and then `resolve_destination` with real Amazon Location search, region us-east-1, from a developer Mac. Settings: snap radius 500 m, service radius 25 km.
@@ -110,6 +124,16 @@ The gold set now has 63 items, 51 of them in-area. The three new ones must not c
 | אבן גבירול 999 תל אביב | unsure | I8: no such number; **not captured** |
 | בוגרשוב 955 | unsure | I8: no such number; **not captured** |
 
+**Edited after the owner's decision to apply by default: 3 items.** The set is now 58 resolved, 6 out of area, 3 not found, 5 blocked and 5 unsure. For an unsure item the live test now accepts `confirm_recommended` where it accepted low confidence, and a resolved item fails if a question is recommended.
+
+| Item | Change | Reason |
+|---|---|---|
+| אבן גבירול 999 תל אביב | unsure -> resolved, same point and 500 m tolerance as the street item | a missing house number is no longer asked about; run 8 found the street |
+| בוגרשוב 955 | unsure -> resolved, Dizengoff Square, 150 m | the same; run 8 found the street, which snaps to the square |
+| מנחם בגין | only the note: "searched without a question" | low confidence no longer means a question |
+
+The other unsure items keep their expectation. "כיכר רבין ירושלים" and "שרונה נתניה" pass only with a question, because a far city was named.
+
 The numbered streets that share a landmark's name (גורדון 12, לוינסקי 40, הברזל 5) were already in the set.
 
 No gold item was edited between run 4 and run 6. The Gordon 12 edit makes that item stricter. It changes no result: run 6 passes with either version, and the wrong answers of runs 4 and 5 fail with either.
@@ -196,7 +220,7 @@ The interpretation prompt now includes the current time in Israel, because "tomo
 
 ## What is still unverified
 
-- The code after the final review, end to end. Run 7 covers the code up to round 5.
+- The apply-by-default code, end to end. Run 8 covers the code before it.
 - How Amazon answers mixed text such as "Herzl 5 תל אביב - יפו", the repeat search for a request in English.
 - Latency when Tel Aviv is named but not matched: up to three searches, estimated at 1.7 seconds from the measured time per search.
 - לוינסקי 40 and הברזל 5 are checked against landmarks on the same streets, not their exact addresses.
