@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from services.public_lots_service.main import app
+from services.public_lots_service.services.gate_counter import status_for
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.public_lots_service.services.ingestion import ingest_lots
 from services.shared.config import settings
@@ -351,3 +352,21 @@ async def test_event_requires_operator_identity(
     del payload["operator_id"]
     denied = await anon_client.post(f"/v1/lots/{gate_lot}/events", json=payload, headers=KEY)
     assert denied.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("occupied", "capacity", "expected"),
+    [
+        (374, 500, LotStatus.AVAILABLE),  # 126 free
+        (375, 500, LotStatus.LIMITED),  # 125 free: exactly 25%
+        (499, 500, LotStatus.LIMITED),
+        (500, 500, LotStatus.FULL),
+        (0, 0, LotStatus.UNKNOWN),
+        (None, 500, LotStatus.UNKNOWN),
+        (10, None, LotStatus.UNKNOWN),
+    ],
+)
+def test_status_for_uses_the_free_share_and_never_divides_by_zero(
+    occupied: int | None, capacity: int | None, expected: LotStatus
+) -> None:
+    assert status_for(occupied, capacity) == expected

@@ -20,8 +20,8 @@ from services.shared.models import (
 
 CV_SOURCE = "cv"
 CV_NOT_ENABLED = "CV_NOT_ENABLED"
-# Share of occupied spots from which a counted lot shows "few spots left".
-LIMITED_RATIO = 0.9
+# Occupied share from which a counted lot shows "few spots left" (free share at or below 25%).
+LIMITED_RATIO = 0.75
 
 
 @dataclass(frozen=True)
@@ -37,7 +37,10 @@ class CountState:
         return self.capacity - self.occupied
 
 
-def status_for(occupied: int, capacity: int) -> LotStatus:
+def status_for(occupied: int | None, capacity: int | None) -> LotStatus:
+    """The one status rule for every lot with exact counts; missing counts stay unknown."""
+    if occupied is None or capacity is None or capacity <= 0:
+        return LotStatus.UNKNOWN
     if occupied >= capacity:
         return LotStatus.FULL
     if occupied / capacity >= LIMITED_RATIO:
