@@ -1,3 +1,5 @@
+> Superseded by [the Dizengoff 95 demo lot design](../specs/2026-12-23-dizengoff-95-demo-lot-design.md): the lot is a database record, not a client-side injection.
+
 # Dizengoff Square Demo Lot Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.

@@ -1,3 +1,5 @@
+> Superseded by [the Dizengoff 95 demo lot design](2026-12-23-dizengoff-95-demo-lot-design.md): the lot is a database record, not a client-side injection.
+
 # Dizengoff Square demo lot (design, short)
 
 ## Intent
