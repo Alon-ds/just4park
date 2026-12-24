@@ -13,6 +13,7 @@ from typing import Literal
 from pydantic import BaseModel, PrivateAttr
 
 from services.ai_service.voice.landmarks import (
+    haversine_m,
     match_landmark,
     nearest_landmark,
     normalize_text,
@@ -23,6 +24,7 @@ from services.ai_service.voice.place_ranking import (
     Confidence,
     RankedPlace,
     ResolveConfig,
+    contradicts_named_city,
     is_apart,
     label_with_city,
     names_home_city,
@@ -32,7 +34,7 @@ from services.ai_service.voice.places_client import PlaceSearcher, PlaceSearchEr
 
 __all__ = ["Resolution", "ResolveConfig", "ResolvedCandidate", "resolve_destination"]
 
-MAX_CANDIDATES = 3
+MAX_OTHER_CANDIDATES = 2
 # For all repeat searches together (about 0.6 s each). The caller limits the whole request, so a
 # slow repeat must stop early enough to leave the first answer.
 REPEAT_SEARCH_TIMEOUT_S = 3.0
@@ -64,6 +66,9 @@ class Resolution(BaseModel):
     spoken_as: str | None = None
     distance_to_landmark_m: int | None = None
     confidence: Confidence
+    # The clients search right away unless this is set, whatever the confidence.
+    confirm_recommended: bool = False
+    # Other places of the same name, nearest first. The chosen one is above and not repeated here.
     candidates: list[ResolvedCandidate] = []
     _provisional: bool = PrivateAttr(default=False)
 
@@ -89,61 +94,61 @@ def _is_same_name(a: RankedPlace, b: RankedPlace) -> bool:
     )
 
 
-def _most_central(text: str, best: RankedPlace, others: list[RankedPlace]) -> RankedPlace | None:
-    """When no city was named and the name exists in several, the one nearest the center.
-
-    None when there is nothing to choose from.
-    """
+def _same_name_in_other_cities(
+    text: str, best: RankedPlace, others: list[RankedPlace]
+) -> list[RankedPlace]:
+    """The places of the same name when the driver did not say in which city."""
     if best.primary == 0 or best.secondary > 0 or best.is_named_city:
-        return None
+        return []
     if names_home_city(text) and best.in_home_city:
-        return None
-    rivals = [
-        other
-        for other in others
-        if _is_same_name(best, other)
-        and other.place.label != best.place.label
-        and is_apart(best, other)
-    ]
-    if not rivals:
-        return None
-    return min(
-        (best, *rivals),
-        key=lambda r: r.from_center_m,
-    )
+        return []
+    return [other for other in others if _is_same_name(best, other)]
 
 
-def _same_name_elsewhere(best: RankedPlace, others: list[RankedPlace]) -> list[ResolvedCandidate]:
-    """The places to choose from when the named city has the same name twice, far apart.
+def _same_name_in_named_city(best: RankedPlace, others: list[RankedPlace]) -> list[RankedPlace]:
+    """The places of the same name when the named city has it more than once.
 
     A better score settles it: "Herzl 5 Tel Aviv" names the city, so Ramat Gan is no rival.
     """
-
-    def is_rival(other: RankedPlace) -> bool:
-        same_score = (other.score, other.as_said) == (best.score, best.as_said)
-        return same_score and other.label_key == best.label_key
-
-    # The search can return one address twice; an identical full label is the same place.
-    by_address: dict[str, RankedPlace] = {best.place.label: best}
-    for other in others:
-        by_address.setdefault(other.place.label, other)
-    others = list(by_address.values())[1:]
-    if best.primary == 0 or not others:
-        return []
-    distinct = [best]
-    for other in others:
-        if is_rival(other) and all(is_apart(other, kept) for kept in distinct):
-            distinct.append(other)
-    if len(distinct) == 1:
+    if best.primary == 0:
         return []
     return [
-        ResolvedCandidate(
-            label=label_with_city(r.place.label),
-            latitude=r.place.lat,
-            longitude=r.place.lon,
-        )
-        for r in distinct[:MAX_CANDIDATES]
+        other
+        for other in others
+        if (other.score, other.as_said) == (best.score, best.as_said)
+        and other.label_key == best.label_key
     ]
+
+
+def _nearest_first(
+    text: str, best: RankedPlace, others: list[RankedPlace], near: tuple[float, float]
+) -> list[RankedPlace]:
+    """Every place the words mean equally well, or only the best one when there is no other."""
+    rivals = [
+        other
+        for other in _same_name_in_other_cities(text, best, others)
+        or _same_name_in_named_city(best, others)
+        # The search can return one address twice; an identical full label is the same place.
+        if other.place.label != best.place.label and is_apart(best, other)
+    ]
+    distinct: list[RankedPlace] = []
+    for place in sorted(
+        (best, *rivals), key=lambda r: haversine_m(*near, r.place.lat, r.place.lon)
+    ):
+        is_new = all(place.place.label != kept.place.label for kept in distinct)
+        if is_new and all(is_apart(place, kept) for kept in distinct):
+            distinct.append(place)
+    return distinct
+
+
+def _reference_point(
+    near: tuple[float, float] | None, config: ResolveConfig
+) -> tuple[float, float]:
+    """The driver's position, or the service center when it is unknown or far outside the area."""
+    center = (config.center_lat, config.center_lon)
+    if near is None or haversine_m(*center, *near) > config.service_radius_m:
+        return center
+    return near
 
 
 def _home_city_queries(text: str) -> list[str]:
@@ -211,10 +216,15 @@ async def _search(
 
 
 async def resolve_destination(
-    text: str, searcher: PlaceSearcher, config: ResolveConfig
+    text: str,
+    searcher: PlaceSearcher,
+    config: ResolveConfig,
+    near: tuple[float, float] | None = None,
 ) -> Resolution:
     """Resolve what was said to one place.
 
+    `near` is the driver's position as (lat, lon). It only chooses between places of the same name,
+    so an answer without `candidates` does not depend on it.
     `PlaceSearchError` propagates to the caller only when there is no usable answer.
     """
     landmark = match_landmark(text)
@@ -229,15 +239,21 @@ async def resolve_destination(
         )
 
     ranked, all_answered = await _search(text, searcher, config)
-    result = _choose(text, ranked, config, is_guess=not all_answered)
+    result = _choose(
+        text, ranked, config, _reference_point(near, config), is_guess=not all_answered
+    )
     result._provisional = not all_answered
     return result
 
 
 def _choose(
-    text: str, ranked: list[RankedPlace], config: ResolveConfig, is_guess: bool
+    text: str,
+    ranked: list[RankedPlace],
+    config: ResolveConfig,
+    near: tuple[float, float],
+    is_guess: bool,
 ) -> Resolution:
-    """The answer for ranked places. A guess is always low, so every client asks before searching."""
+    """The answer for ranked places. A guess is always low."""
     if not ranked:
         return Resolution(status="not_found", confidence="low")
 
@@ -246,16 +262,18 @@ def _choose(
     if not best.in_area:
         return Resolution(status="out_of_area", label=best.label, confidence=confidence)
 
-    others = [r for r in others if r.in_area]
-    central = _most_central(text, best, others)
-    if central is not None:
-        best, confidence = central, "low"
-    elif choices := _same_name_elsewhere(best, others):
-        return Resolution(
-            status="ambiguous", label=best.label, confidence="low", candidates=choices
+    best, *same_name = _nearest_first(text, best, [r for r in others if r.in_area], near)
+    if same_name:
+        confidence = "low"
+    confirm = contradicts_named_city(text, best, ranked)
+    candidates = [
+        ResolvedCandidate(
+            label=label_with_city(r.place.label), latitude=r.place.lat, longitude=r.place.lon
         )
+        for r in same_name[:MAX_OTHER_CANDIDATES]
+    ]
 
-    # Found by only part of what was said ("כיכר רבין ירושלים"): the question must say what and
+    # Found by only part of what was said ("כיכר רבין ירושלים"): the driver must see what and
     # where it is, and the name of a landmark would hide that.
     partly_found = best.primary > 0 and not best.complete
     nearby = (
@@ -274,13 +292,17 @@ def _choose(
             spoken_as=best.label,
             distance_to_landmark_m=round(distance),
             confidence=confidence,
+            confirm_recommended=confirm,
+            candidates=candidates,
         )
     return Resolution(
         status="resolved",
-        # The client asks about a low answer, so its label must say which city.
+        # A low answer may be another place than the driver meant, so its label says which city.
         label=label_with_city(best.place.label) if confidence == "low" else best.label,
         latitude=best.place.lat,
         longitude=best.place.lon,
         source="geocoded",
         confidence=confidence,
+        confirm_recommended=confirm,
+        candidates=candidates,
     )

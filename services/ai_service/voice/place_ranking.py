@@ -8,6 +8,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from typing import Literal
 
+from services.ai_service.voice.cities import count_name, named_cities
 from services.ai_service.voice.landmarks import (
     GENERIC_WORDS,
     haversine_m,
@@ -304,3 +305,17 @@ def is_apart(a: RankedPlace, b: RankedPlace) -> bool:
 
 def names_home_city(text: str) -> bool:
     return bool(_home_city_words(text))
+
+
+def contradicts_named_city(text: str, chosen: RankedPlace, ranked: list[RankedPlace]) -> bool:
+    """Whether the driver named a city and the chosen place is in another one."""
+    city = tuple(chosen.city.split())
+    others = {r.city for r in ranked if not r.in_home_city}
+    # Only a full match explains a city name as the name of the street: "הרצל ירושלים" does not
+    # mean Jerusalem Street.
+    named = named_cities(text, chosen.label if chosen.full_match else "", others)
+    if any(count_name(city, name, with_prefix=False) for names in named for name in names):
+        return False
+    if names_home_city(text):
+        return not chosen.in_home_city
+    return bool(named)

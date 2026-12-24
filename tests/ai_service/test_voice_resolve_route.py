@@ -215,3 +215,77 @@ async def test_out_of_area_guess_after_a_failed_repeat_search_returns_503(
 
     monkeypatch.setattr(searcher, "search", search)
     assert_unavailable(await client.post(URL, json={"text": "הרצל 5"}))
+
+
+def herzl(city: str, lat: float, lon: float) -> PlaceCandidate:
+    return PlaceCandidate("raw", f"הרצל 5, {city}, ישראל", "PointAddress", lat, lon)
+
+
+HERZL_5 = [herzl("תל אביב - יפו", 32.06315, 34.77002), herzl("חולון", 32.02, 34.775)]
+NEAR_HOLON = {"lat": 32.015, "lon": 34.778}
+
+
+@pytest.fixture
+def herzl_searcher(searcher: FakeSearcher, monkeypatch: pytest.MonkeyPatch) -> FakeSearcher:
+    async def search(*_args: object) -> list[PlaceCandidate]:
+        searcher.calls += 1
+        return HERZL_5
+
+    monkeypatch.setattr(searcher, "search", search)
+    return searcher
+
+
+async def test_response_says_whether_to_confirm(client: httpx.AsyncClient) -> None:
+    body = (await client.post(URL, json={"text": SAID})).json()
+    assert body["confirm_recommended"] is False
+    body = (await client.post(URL, json={"text": f"{SAID} חולון"})).json()
+    assert body["confirm_recommended"] is True
+
+
+async def test_near_chooses_between_same_named_places(
+    client: httpx.AsyncClient, herzl_searcher: FakeSearcher
+) -> None:
+    body = (await client.post(URL, json={"text": "הרצל 5", "near": NEAR_HOLON})).json()
+    assert (body["status"], body["label"]) == ("resolved", "הרצל 5, חולון")
+    assert [c["label"] for c in body["candidates"]] == ["הרצל 5, תל אביב - יפו"]
+
+
+@pytest.mark.parametrize("near_first", [True, False])
+async def test_choice_by_position_is_never_shared_through_the_cache(
+    client: httpx.AsyncClient, herzl_searcher: FakeSearcher, near_first: bool
+) -> None:
+    requests = [({"near": NEAR_HOLON}, "הרצל 5, חולון"), ({}, "הרצל 5, תל אביב - יפו")]
+    for extra, label in requests if near_first else requests[::-1]:
+        body = (await client.post(URL, json={"text": "הרצל 5", **extra})).json()
+        assert body["label"] == label
+
+
+async def test_answer_without_a_choice_is_cached_for_every_position(
+    client: httpx.AsyncClient, searcher: FakeSearcher
+) -> None:
+    for extra in ({"near": NEAR_HOLON}, {}, {"near": {"lat": 32.1, "lon": 34.8}}):
+        assert (await client.post(URL, json={"text": SAID, **extra})).status_code == 200
+    assert searcher.calls == 1
+
+
+@pytest.mark.parametrize(
+    "near",
+    [{"lat": 91, "lon": 34}, {"lat": 32, "lon": -181}, {"lat": 32}, {"lat": "x", "lon": 34}, []],
+)
+async def test_invalid_near_is_rejected(
+    client: httpx.AsyncClient, searcher: FakeSearcher, near: object
+) -> None:
+    assert (await client.post(URL, json={"text": SAID, "near": near})).status_code == 422
+    assert searcher.calls == 0
+
+
+async def test_position_is_never_logged(
+    client: httpx.AsyncClient, searcher: FakeSearcher, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    searcher.fail = True
+    r = await client.post(URL, json={"text": SAID, "near": {"lat": 32.01599, "lon": 34.77899}})
+    assert r.status_code == 503
+    assert any(record.name == voice.logger.name for record in caplog.records)
+    for record in caplog.records:
+        assert "32.01599" not in record.getMessage() + repr(record.__dict__)

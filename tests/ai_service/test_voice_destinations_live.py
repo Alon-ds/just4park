@@ -36,7 +36,7 @@ GOLD = json.loads(
     (Path(__file__).parent / "golden" / "voice_destinations.json").read_text(encoding="utf-8")
 )
 IN_AREA = {"resolved", "ambiguous"}
-# "unsure": no right answer is known, so anything but a sure answer in the wrong place is right.
+# "unsure": no right answer is known, so anything but searching in the wrong place is right.
 REJECTED = {"out_of_area", "not_found", "unsure"}
 
 MIN_IN_AREA_ACCURACY = 0.95
@@ -122,7 +122,7 @@ def _passed(item: dict[str, Any], row: dict[str, Any]) -> bool:
         return False
     if expect == "unsure":
         if row["status"] == "resolved":
-            return row["confidence"] == "low" or _is_near(item, row)
+            return row["confirm_recommended"] or _is_near(item, row)
         return row["status"] in {"out_of_area", "not_found", "ambiguous"}
     if expect == "blocked":
         return row["intent"] == "unsupported" and row["reason"] == "blocked_action"
@@ -131,7 +131,8 @@ def _passed(item: dict[str, Any], row: dict[str, Any]) -> bool:
     if row["status"] not in {expect, *item.get("also_accept", [])}:
         return False
     if expect == "resolved":
-        return _is_near(item, row)
+        # The destination is applied by default: a question here is a failure too.
+        return _is_near(item, row) and not row["confirm_recommended"]
     return True
 
 
@@ -148,11 +149,11 @@ def test_voice_gold_set_is_well_formed() -> None:
     assert len(GOLD) == 77
     assert len({item["say"] for item in GOLD}) == 77
     assert Counter(item["expect"] for item in GOLD) == {
-        "resolved": 56,
+        "resolved": 58,
         "out_of_area": 6,
         "not_found": 3,
         "blocked": 5,
-        "unsure": 7,
+        "unsure": 5,
     }
     for item in GOLD:
         has_point = item["lat"] is not None and item["lon"] is not None
@@ -164,19 +165,26 @@ def test_voice_gold_set_is_well_formed() -> None:
     ("row", "passed"),
     [
         ({"status": "out_of_area"}, True),
-        ({"status": "resolved", "confidence": "low"}, True),
-        ({"status": "resolved", "confidence": "medium", "distance_m": 90}, True),
-        ({"status": "resolved", "confidence": "medium", "distance_m": 9000}, False),
-        ({"status": "resolved", "confidence": "medium"}, False),
-        ({"status": "resolved", "confidence": "low", "source": "landmark"}, False),
+        ({"status": "resolved", "confirm_recommended": True}, True),
+        ({"status": "resolved", "confirm_recommended": False, "distance_m": 90}, True),
+        ({"status": "resolved", "confirm_recommended": False, "distance_m": 9000}, False),
+        ({"status": "resolved", "confirm_recommended": False, "confidence": "low"}, False),
+        ({"status": "resolved", "confirm_recommended": True, "source": "landmark"}, False),
         ({"status": "error"}, False),
     ],
 )
-def test_unsure_item_fails_only_on_a_sure_answer_in_the_wrong_place(
+def test_unsure_item_fails_only_on_a_search_in_the_wrong_place(
     row: dict[str, Any], passed: bool
 ) -> None:
     item = {"expect": "unsure", "tolerance_m": 4000, "not_source": "landmark"}
     assert _passed(item, {"distance_m": None, **row}) is passed
+
+
+@pytest.mark.parametrize("confirm", [True, False])
+def test_known_destination_must_be_searched_without_a_question(confirm: bool) -> None:
+    row = {"status": "resolved", "confidence": "low", "distance_m": 10}
+    item = {"expect": "resolved", "tolerance_m": 150}
+    assert _passed(item, {**row, "confirm_recommended": confirm}) is not confirm
 
 
 def test_strict_distance_counts_only_passed_items_within_150_m() -> None:
@@ -213,17 +221,23 @@ async def test_live_voice_destinations() -> None:
     # Landmarks resolve locally in under a millisecond; only searches say anything about latency.
     search_ms = [row["resolve_ms"] for row in rows if row["searches"]]
     low = [row for row in rows if row["passed"] and row.get("confidence") == "low"]
-    low = [row for row in low if row["status"] == "resolved"]
+    low = [row for row in low if row["status"] == "resolved" and not row["confirm_recommended"]]
+    asked = [row for row in rows if row.get("confirm_recommended")]
 
     print("\nFAILURES")
     for row in rows:
         if not row["passed"]:
             print(" -", _describe(row))
-    print("LOW CONFIDENCE BUT CORRECT")
+    print("LOW CONFIDENCE BUT CORRECT (searched without a question)")
     for row in low:
         print(" -", _describe(row))
+    print("ASKED BEFORE SEARCHING")
+    for row in asked:
+        print(" -", _describe(row))
     print(f"in-area {in_area[0]}/{in_area[1]}, blocked {blocked[0]}/{blocked[1]}, ", end="")
-    print(f"out-of-area and gibberish {rejected[0]}/{rejected[1]}, low confidence {len(low)}")
+    print(
+        f"out-of-area and gibberish {rejected[0]}/{rejected[1]}, low confidence {len(low)}, asked {len(asked)}"
+    )
     strict = sum(_is_strictly_right(row) for row in rows if row["expect"] in IN_AREA)
     print(f"in-area within {STRICT_DISTANCE_M} m (not gated): {strict}/{in_area[1]}", end="")
     print(f" ({strict / in_area[1]:.1%})")
