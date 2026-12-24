@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     CV_VIDEO_DIR: str = "data/cv_videos"
     CV_SAMPLE_VIDEO: str = "data/cv_sample/gate-demo.mp4"
     CV_MAX_UPLOAD_MB: int = 100
+    CV_EDGE_SERVICE_URL: str = "http://localhost:8006"
+    # Simulated neighbourhood lot at Dizengoff 95 (public-lots-service). Never on in production.
+    DEMO_LOT_ENABLED: bool = False
     # Per-spot occupancy (whole-lot camera): model.p + one dir per lot (video.mp4, mask.png)
     CV_SPOTS_DIR: str = "data/parking_spots"
     CV_SPOTS_INTERVAL_S: float = Field(default=2.0, gt=0.1, le=60, allow_inf_nan=False)

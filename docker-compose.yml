@@ -81,6 +81,7 @@ services:
       HISTORICAL_S3_AGGREGATE_MANIFEST_KEY: ${HISTORICAL_S3_AGGREGATE_MANIFEST_KEY:-manifests/prediction/historical-availability-aggregate.json}
       SEARCH_V2_CANONICAL_ALIASES_ENABLED: ${SEARCH_V2_CANONICAL_ALIASES_ENABLED:-true}
       GIS_LOCAL_INGEST_ENABLED: ${GIS_LOCAL_INGEST_ENABLED:-true}
+      CV_EDGE_SERVICE_URL: http://cv-edge-service:8006  # demo lot counts (DEMO_LOT_ENABLED)
     ports:
       - "127.0.0.1:8002:8002"
     volumes:
