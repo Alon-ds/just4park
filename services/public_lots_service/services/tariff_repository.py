@@ -17,6 +17,8 @@ from services.public_lots_service.services.pricing import CapPolicy, PricingWind
 from services.public_lots_service.services.tariff_registry import stay_dates
 from services.shared.models import ParkingOperator, ParkingTariff, PublicLot
 
+DEMO_TARIFF_RULE = "demo_hourly"  # the only rule type of the demo lot's invented tariff
+
 
 def _fingerprint(
     *,
@@ -446,6 +448,14 @@ def _select_published_estimate(
     requested_record: ParkingTariff | None = None,
 ) -> tuple[ParkingTariff | None, Tariff | None]:
     """Resolve explicitly modeled public source estimates, never exact prices."""
+    demo_candidates = [
+        record
+        for record in ([requested_record] if requested_record is not None else records)
+        if record.lot_id == lot_id and _demo_tariff(record) is not None
+    ]
+    if demo_candidates:
+        record = max(demo_candidates, key=lambda item: item.version)
+        return record, _demo_tariff(record)
     policy_candidates = [
         record
         for record in records
@@ -817,6 +827,23 @@ def _select_published_estimate(
         if estimate is not None:
             return record, estimate
     return None, None
+
+
+def _demo_tariff(record: ParkingTariff) -> Tariff | None:
+    if len(record.rules) != 1 or record.rules[0].get("type") != DEMO_TARIFF_RULE:
+        return None
+    hourly = record.rules[0].get("hourly_agorot")
+    daily_max = record.rules[0].get("daily_max_agorot")
+    if not isinstance(hourly, int) or not isinstance(daily_max, int):
+        return None
+    return Tariff(
+        hourly_agorot=hourly,
+        daily_max_agorot=daily_max,
+        source=record.source_url,
+        currency="ILS",
+        demo=True,
+        estimate_limitations=("מחיר הדגמה בלבד, לא תעריף של חניון אמיתי.",),
+    )
 
 
 def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:

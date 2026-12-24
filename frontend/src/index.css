@@ -355,18 +355,7 @@ button:disabled:hover { background: var(--primary); }
 /* ============================================================ RECOMMENDED LOT */
 
 .recommended-lot { border-inline-start: 3px solid var(--text); }
-.forecast-primary { margin: 8px 0 0; padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--bg-grouped); }
-.forecast-primary-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.forecast-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
 .current-occupancy { margin: 4px 0; }
-.recommended-lot .forecast-primary-head { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; }
-.recommended-lot .forecast-primary-head strong { font-size: 13px; color: var(--text-secondary); font-weight: 500; }
-.recommended-lot .forecast-value { grid-column: 1 / -1; font-size: 20px; font-weight: 600; color: var(--text); }
-.recommended-lot .facts { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 12px 0 0; }
-.recommended-lot .facts dt { color: var(--text-secondary); font-size: var(--text-label); }
-.recommended-lot .facts dd { margin: 0; font-weight: 500; text-align: start; }
-.recommended-lot .facts .price { font-size: var(--text-title); color: var(--text); font-weight: 600; }
-.rank-badge { display: inline-grid; place-items: center; min-width: 28px; min-height: 28px; border-radius: 50%; color: var(--primary-on); background: var(--primary); font-weight: 600; font-size: 13px; }
 
 /* ============================================================ APPEALS */
 
@@ -762,8 +751,6 @@ progress { width: 100%; accent-color: var(--text); }
     font-size: 16px; box-shadow: var(--shadow-md);
   }
 
-  .recommended-lot .booking-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .recommended-lot .booking-actions > * { width: 100%; }
   .compare-table-wrapper { overflow-x: auto; }
   .compare-table { min-width: 620px; }
   .legend { gap: 6px; font-size: 11px; padding-inline: 4px; }

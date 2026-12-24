@@ -4,6 +4,8 @@ import { MAX_RECORDING_SECONDS, voiceHe, type VoiceError, type VoiceState } from
 export type VoiceSearchButtonProps = {
   onRecordingComplete: (audio: Blob) => void;
   onError: (error: VoiceError) => void;
+  /** A recording was asked for. Called right away, before the microphone permission is answered. */
+  onRecordingStart?: () => void;
   /** Parent is uploading/transcribing the audio. */
   busy?: boolean;
   disabled?: boolean;
@@ -33,7 +35,7 @@ export function isVoiceSupported(): boolean {
     && typeof MediaRecorder !== "undefined";
 }
 
-export function VoiceSearchButton({ onRecordingComplete, onError, busy = false, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
+export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingStart, busy = false, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
   const [state, setState] = useState<VoiceState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -47,8 +49,8 @@ export function VoiceSearchButton({ onRecordingComplete, onError, busy = false, 
   // Bumped on every start/cancel so a late getUserMedia result can be recognised as stale.
   const attemptRef = useRef(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const callbacksRef = useRef({ onRecordingComplete, onError });
-  callbacksRef.current = { onRecordingComplete, onError };
+  const callbacksRef = useRef({ onRecordingComplete, onError, onRecordingStart });
+  callbacksRef.current = { onRecordingComplete, onError, onRecordingStart };
 
   const releaseStream = useCallback(() => {
     if (audioCtxRef.current) {
@@ -118,6 +120,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, busy = false, 
     }
     cancelledRef.current = false;
     const attempt = ++attemptRef.current;
+    callbacksRef.current.onRecordingStart?.();
     setMessage(null);
     setElapsed(0);
     setState("requesting_permission");

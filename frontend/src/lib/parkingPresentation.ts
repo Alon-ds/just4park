@@ -11,6 +11,9 @@ export function formatParkingPrice(lot: RecommendedLot): string {
   const prefix = status === "estimated" ? "כ־" : "";
   const provider = tariff_source?.includes("פנגו") ? " · פנגו" : "";
   const average = applied_tariff_rules.some((rule) => rule.toLowerCase().includes("average"));
+  if (status === "estimated" && lot.is_demo) {
+    return `${he.lot.demoCost}: ${prefix}${amount} ${he.common.shekel}`;
+  }
   if (status === "estimated") {
     return `${average ? "מחיר משוער לפי ממוצע" : he.lot.estimatedCost}: ${prefix}${amount} ${he.common.shekel}${provider}`;
   }

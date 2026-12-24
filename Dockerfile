@@ -14,5 +14,17 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 COPY docs/rag ./docs/rag
 RUN pip install --no-cache-dir .
+# Voice search (ai-service only): ffmpeg decoder + Amazon Transcribe streaming SDK.
+# --no-deps: amazon-transcribe pins an older awscrt than botocore[crt], so pip cannot resolve
+# the `voice` extra; it works with the newer awscrt (verified end to end).
+# Off by default so the other services keep slim images; enable with --build-arg WITH_VOICE=1.
+ARG WITH_VOICE=0
+RUN if [ "$WITH_VOICE" = "1" ]; then \
+      apt-get update \
+      && apt-get install -y --no-install-recommends ffmpeg \
+      && rm -rf /var/lib/apt/lists/* \
+      && pip install --no-cache-dir --no-deps "amazon-transcribe>=0.6,<1" \
+      && pip install --no-cache-dir aiofile; \
+    fi
 EXPOSE 8001
 CMD ["uvicorn", "services.user_service.main:app", "--host", "0.0.0.0", "--port", "8001"]

@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import { lots as lotsApi, type Lot } from "@/api/client";
+import { priceHint } from "@/api/lot";
 
 export default function LotDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,7 +43,6 @@ export default function LotDetailScreen() {
     );
   }
 
-  const isEstimated = !!lot.price?.isEstimated;
 
   return (
     <View style={styles.root}>
@@ -61,6 +61,7 @@ export default function LotDetailScreen() {
             <Text style={styles.statusPillText}>{he.status[lot.status as keyof typeof he.status] ?? lot.status}</Text>
           </View>
           <Text style={styles.name}>{lot.name}</Text>
+          {lot.isDemo && <Text style={styles.address}>{he.lot.demoTag}</Text>}
           {lot.address && <Text style={styles.address}>{lot.address}</Text>}
         </View>
 
@@ -70,7 +71,7 @@ export default function LotDetailScreen() {
           <Text style={styles.priceValue}>
             {lot.price?.total ?? "—"} <Text style={styles.priceCurrency}>{he.common.nis}</Text>
           </Text>
-          <Text style={styles.priceHint}>{isEstimated ? he.lot.estimated : he.lot.verified}</Text>
+          <Text style={styles.priceHint}>{priceHint(lot)}</Text>
         </View>
 
         {/* Availability grid */}

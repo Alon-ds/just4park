@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions,
+  View, Text, StyleSheet, Pressable, Platform, ActivityIndicator, Dimensions, Linking,
 } from "react-native";
 import { useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
@@ -13,6 +13,10 @@ import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/t
 import { he } from "@/i18n/he";
 import { MapPin } from "@/components/MapPin";
 import { LotCard } from "@/components/LotCard";
+import { VoiceButton } from "@/components/VoiceButton";
+import { voice as voiceApi } from "@/api/client";
+import { useVoiceSearch, type ResolvedSearch, type SearchOutcome } from "@/voice/useVoiceSearch";
+import { countWithinBudget, DEFAULT_DURATION_MINUTES } from "@/voice/plan";
 import { lots as lotsApi, type Lot, type LatLng } from "@/api/client";
 
 // Tel Aviv default region (White City — matches the user's screenshot)
@@ -31,10 +35,28 @@ export default function HomeScreen() {
   const mapRef = useRef<MapView>(null);
   const sheetRef = useRef<BottomSheet>(null);
 
-  const [origin, setOrigin] = useState<LatLng | null>(null);
+  const [origin, setOriginState] = useState<LatLng | null>(null);
+  const originRef = useRef<LatLng | null>(null); // what searches use; voice refreshes it at every recording
+  const setOrigin = useCallback((o: LatLng | null) => {
+    originRef.current = o;
+    setOriginState(o);
+  }, []);
+  const startOrigin = useRef<{ value: LatLng; at: number } | null>(null); // the app-start fix, handed to voice
+  /** Foreground position read; null when denied or failed. */
+  const readPosition = useCallback(async (): Promise<LatLng | null> => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") return null;
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      return { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    } catch {
+      return null;
+    }
+  }, []);
   const [destination, setDestination] = useState<LatLng | null>(null);
   const [destinationLabel, setDestinationLabel] = useState<string>("");
   const [results, setResults] = useState<Lot[]>([]);
+  const resultsRef = useRef<Lot[]>([]); // always the displayed order, readable from async voice code
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sort, setSort] = useState<SortKey>("recommended");
@@ -52,36 +74,95 @@ export default function HomeScreen() {
         const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         const o: LatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setOrigin(o);
+        startOrigin.current = { value: o, at: Date.now() };
         mapRef.current?.animateCamera({ center: { latitude: o.lat, longitude: o.lng }, zoom: 15 }, { duration: 500 });
       } catch { /* silent */ }
     })();
   }, []);
 
-  const runSearch = useCallback(async (dest: LatLng, label: string) => {
+  const runSearch = useCallback(async (
+    dest: LatLng,
+    label: string,
+    opts: { durationMinutes?: number; departAt?: string | null; privateOnly?: boolean; sortKey?: SortKey } = {},
+  ): Promise<Lot[]> => {
     setDestination(dest);
     setDestinationLabel(label);
     setLoading(true);
     try {
       const { results } = await lotsApi.search({
         destination: dest,
-        origin,
-        departAt: null,
-        durationMinutes: 120,
+        origin: originRef.current,
+        departAt: opts.departAt ?? null,
+        durationMinutes: opts.durationMinutes ?? DEFAULT_DURATION_MINUTES,
         radiusMeters: 800,
+        parkingKind: opts.privateOnly ? "private" : "public",
       });
-      setResults(sortLots(results, sort));
+      const shown = sortLots(results, opts.sortKey ?? sort);
+      if (opts.sortKey) setSort(opts.sortKey);
+      resultsRef.current = shown;
+      setResults(shown);
       sheetRef.current?.snapToIndex(1);
+      return shown;
     } catch (err) {
+      resultsRef.current = [];
       setResults([]);
+      throw err;
     } finally {
       setLoading(false);
     }
-  }, [origin, sort]);
+  }, [sort]);
 
   const onSortChange = (k: SortKey) => {
     setSort(k);
-    setResults((prev) => sortLots(prev, k));
+    resultsRef.current = sortLots(resultsRef.current, k);
+    setResults(resultsRef.current);
   };
+
+  // Voice: speak a destination, resolve it and run the same search as typing it.
+  const voiceSearch = useCallback(async (v: ResolvedSearch): Promise<SearchOutcome> => {
+    const { lat, lng, label } = v.resolved;
+    try {
+      const shown = await runSearch({ lat, lng }, label, {
+        durationMinutes: v.durationMinutes,
+        departAt: v.departAt,
+        privateOnly: v.privateOnly,
+        sortKey: v.maxPricePerHour !== null ? "price" : undefined,
+      });
+      mapRef.current?.animateCamera({ center: { latitude: lat, longitude: lng }, zoom: 15 }, { duration: 500 });
+      return {
+        ok: true,
+        count: shown.length,
+        label,
+        withinBudget: v.maxPricePerHour !== null ? countWithinBudget(shown, v.durationMinutes, v.maxPricePerHour) : null,
+      };
+    } catch {
+      return { ok: false, reason: "failed" };
+    }
+  }, [runSearch]);
+
+  const voiceSort = useCallback((by: "price" | "distance") => onSortChange(by), []);
+  const voice = useVoiceSearch({
+    resolve: voiceApi.resolve,
+    refreshOrigin: readPosition,
+    initialOrigin: startOrigin.current,
+    setOrigin,
+    onSearch: voiceSearch,
+    onSort: voiceSort,
+    getLots: () =>
+      resultsRef.current.map((l) => ({ name: l.name, total: l.price?.total, walkMinutes: l.walkMinutes })),
+    onSelectLot: (i) => {
+      const lot = resultsRef.current[i];
+      if (!lot) return;
+      setSelectedId(lot.id);
+      mapRef.current?.animateCamera({ center: { latitude: lot.lat, longitude: lot.lng }, zoom: 16 }, { duration: 400 });
+    },
+    onNavigate: (i) => {
+      const lot = resultsRef.current[i];
+      if (!lot) return;
+      const q = `${lot.lat},${lot.lng}`;
+      void Linking.openURL(Platform.OS === "ios" ? `http://maps.apple.com/?daddr=${q}` : `google.navigation:q=${q}`);
+    },
+  });
 
   const recenter = () => {
     if (!origin) return;
@@ -203,6 +284,19 @@ export default function HomeScreen() {
           )}
         />
       </BottomSheet>
+
+      {/* Voice search: one tap, say the destination, results appear */}
+      <View style={styles.voiceDock} pointerEvents="box-none">
+        <VoiceButton
+          status={voice.status}
+          message={voice.message}
+          handsFree={voice.handsFree}
+          onToggle={voice.toggle}
+          onToggleHandsFree={voice.toggleHandsFree}
+          onConfirm={voice.confirm}
+          onDismiss={voice.dismiss}
+        />
+      </View>
     </View>
   );
 }
@@ -268,6 +362,8 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
     ...shadow.card,
   },
+
+  voiceDock: { position: "absolute", left: 0, right: 0, bottom: "17%", alignItems: "center" },
 
   // Bottom sheet
   sheetBg: { backgroundColor: colors.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24 },

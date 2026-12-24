@@ -47,7 +47,10 @@ class TranscribeTranscriber:
             raise TranscriptionError("unsupported language")
         try:
             pcm = await self._decoder.to_pcm16(audio, content_type)
-        except Exception:
+        except Exception as exc:
+            logger.warning(
+                "voice decode failed", extra={"stage": "decode", "error_type": type(exc).__name__}
+            )
             raise TranscriptionError("audio could not be decoded") from None
         if not pcm:
             raise TranscriptionError("decoded audio is empty")
@@ -56,8 +59,13 @@ class TranscribeTranscriber:
             async for event in self._client.stream(pcm, language, PCM_SAMPLE_RATE):
                 if not event.is_partial and event.text.strip():
                     segments.append(event.text.strip())
-        except Exception:
-            # Never log audio, transcript or provider messages.
-            logger.warning("voice streaming transcription failed")
+        except Exception as exc:
+            # Only the exception class is logged: never audio, transcript or provider messages,
+            # which can carry account ids or ARNs. The class is enough to tell, for example, a
+            # credentials failure from a throttle or a network error.
+            logger.warning(
+                "voice streaming transcription failed",
+                extra={"stage": "stream", "error_type": type(exc).__name__},
+            )
             raise TranscriptionError("streaming transcription failed") from None
         return " ".join(segments)

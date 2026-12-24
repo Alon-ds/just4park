@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { he } from "../i18n/he";
@@ -62,6 +62,46 @@ function makePrediction(
 }
 
 describe("RecommendedLotCard", () => {
+  it("shows exact counts with the free share under the status pill", () => {
+    render(<RecommendedLotCard lot={makeLot({ capacity: 500, free_spots: 312 })} />);
+    expect(screen.getByText("312 פנויות מתוך 500 (62% פנוי)")).toBeInTheDocument();
+  });
+
+  it.each([
+    { capacity: 0, free_spots: 0 },
+    { capacity: null, free_spots: null },
+    { capacity: 500, free_spots: null },
+    {},
+  ])("shows no count line without usable counts: %o", (counts) => {
+    const { container } = render(<RecommendedLotCard lot={makeLot(counts)} />);
+    expect(container).not.toHaveTextContent("NaN");
+    expect(container).not.toHaveTextContent("פנויות מתוך");
+  });
+
+  it("labels a demo lot and its price as a demo, never as a verified or published tariff", async () => {
+    const lot = makeLot({ is_demo: true, name: "חניון שכונתי (הדמיה)" });
+    lot.price = {
+      ...lot.price,
+      total_agorot: 2400,
+      status: "estimated",
+      tariff_confidence: "published_estimate",
+      tariff_source: "הדמיה - תעריף לדוגמה",
+      tariff_source_url: "https://example.invalid/just4park-demo-tariff",
+    };
+    const { container } = render(<RecommendedLotCard lot={lot} />);
+    expect(screen.getByTestId("demo-tag")).toHaveTextContent(/^הדמיה$/);
+    expect(screen.getByText("מחיר הדגמה")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: he.lot.showTariffs, hidden: true }));
+    expect(container).not.toHaveTextContent("תעריף מאומת");
+    expect(container).not.toHaveTextContent(he.lot.estimateDisclaimer);
+    expect(container.querySelector('a[href*="example.invalid"]')).toBeNull();
+  });
+
+  it("has no demo tag on a real lot", () => {
+    render(<RecommendedLotCard lot={makeLot()} />);
+    expect(screen.queryByTestId("demo-tag")).not.toBeInTheDocument();
+  });
+
   it("renders lot name, rank and price", () => {
     render(<RecommendedLotCard lot={makeLot()} rank={1} />);
     expect(screen.getByRole("heading", { name: /\u05d7\u05e0\u05d9\u05d5\u05df/ })).toBeInTheDocument();
@@ -233,7 +273,7 @@ describe("RecommendedLotCard", () => {
       arrival_prediction: makePrediction(probability),
     })} />);
 
-    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(within(screen.getByTestId("arrival-forecast")).getByText(label)).toBeInTheDocument();
     expect(screen.queryByTestId("forecast-availability-scale")).not.toBeInTheDocument();
     expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument();
   });
@@ -382,5 +422,56 @@ describe("RecommendedLotCard", () => {
   it("hides address when null", () => {
     render(<RecommendedLotCard lot={makeLot({ address: null })} rank={1} />);
     expect(screen.queryByText(he.lot.address)).not.toBeInTheDocument();
+  });
+
+  it("shows only the deciding facts and one action until more details are opened", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(<RecommendedLotCard lot={makeLot()} durationMinutes={120} onSelect={onSelect} onToggleCompare={vi.fn()} />);
+    expect(screen.getByText("15.50 ₪")).toBeVisible();
+    expect(screen.getByText(he.lot.priceForStay(120))).toBeVisible();
+    expect(screen.getByText(he.lot.minutes(10))).toBeVisible();
+    expect(screen.getByRole("link", { name: he.lot.navigateLot })).toHaveTextContent(he.lot.navigateShort);
+    expect(screen.getByText(he.lot.showOnMap)).not.toBeVisible();
+    expect(screen.getByText(he.lot.addToCompare)).not.toBeVisible();
+    expect(screen.getByText(he.lot.drivingDuration)).not.toBeVisible();
+    await user.click(screen.getByText(he.lot.moreDetails));
+    expect(onSelect).not.toHaveBeenCalled();
+    screen.getByText(he.lot.moreDetails).closest("details")!.open = true;
+    expect(screen.getByText(he.lot.showOnMap)).toBeVisible();
+    expect(screen.getByText(he.lot.drivingDuration)).toBeVisible();
+  });
+
+  it("labels an estimate next to the price without opening details", () => {
+    render(<RecommendedLotCard lot={makeLot({
+      price: { ...makeLot().price, status: "estimated", tariff_confidence: "published_estimate", tariff_source: "פנגו" },
+    })} />);
+    expect(screen.getByText("כ־15.50 ₪")).toBeVisible();
+    expect(screen.getByText(`${he.lot.estimatedCost} · פנגו`)).toBeVisible();
+  });
+
+  it("shows an unknown price in words, with no number or stay length", () => {
+    const { container } = render(<RecommendedLotCard durationMinutes={120} lot={makeLot({
+      price: { ...makeLot().price, total_agorot: null, status: "unavailable" },
+    })} />);
+    expect(screen.getByText(he.lot.unknownCost)).toBeVisible();
+    expect(screen.queryByText(he.lot.priceForStay(120))).not.toBeInTheDocument();
+    expect(container.querySelector(".lot-key-facts")).not.toHaveTextContent("₪");
+  });
+
+  it("replaces an unknown walk with the labelled straight-line distance, never an invented time", () => {
+    render(<RecommendedLotCard lot={makeLot({ walking: { duration_seconds: null, status: "unavailable", provider: null } })} />);
+    expect(screen.getByText(he.lot.walkUnknown)).toBeVisible();
+    expect(screen.getByText(he.lot.straightLine(450))).toBeVisible();
+  });
+
+  it("folds missing availability into one line, but keeps a stale warning visible", () => {
+    const none = { tier: "UNKNOWN" as const, source: "none" as const, is_stale: false, freshness_minutes: null, confidence: 0 };
+    const { rerender } = render(<RecommendedLotCard lot={makeLot({ availability: none })} />);
+    expect(screen.getByText(he.lot.availabilityMissing)).toBeVisible();
+    expect(screen.queryByTestId("arrival-forecast")).not.toBeInTheDocument();
+    rerender(<RecommendedLotCard lot={makeLot({ availability: { ...none, tier: "AVAILABLE", source: "live", is_stale: true, freshness_minutes: 15 } })} />);
+    expect(screen.queryByText(he.lot.availabilityMissing)).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toBeVisible();
   });
 });

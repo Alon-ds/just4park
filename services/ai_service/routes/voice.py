@@ -15,11 +15,18 @@ from services.ai_service.voice.interpret import (
     VoiceInterpretation,
     interpret_transcript,
 )
+from services.ai_service.voice.places_client import (
+    AmazonPlaceSearcher,
+    PlaceSearcher,
+    PlaceSearchError,
+)
 from services.ai_service.voice.provider import (
     Transcriber,
     TranscriptionError,
     UnconfiguredTranscriber,
 )
+from services.ai_service.voice.resolution_cache import ResolutionCache, cache_key
+from services.ai_service.voice.resolve import Resolution, ResolveConfig, resolve_destination
 from services.ai_service.voice.transcribe import TranscribeTranscriber
 from services.shared.auth import get_current_user
 from services.shared.config import settings
@@ -127,3 +134,65 @@ async def interpret(
     except TimeoutError:
         result = VoiceInterpretation(intent="unsupported", reason="model_unavailable")
     return InterpretResponse(**result.model_dump(), request_id=request_id)
+
+
+class NearPoint(BaseModel):
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+class ResolveRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+    # The driver's position, when known. Used for this answer only: never stored or logged.
+    near: NearPoint | None = None
+
+
+class ResolveResponse(Resolution):
+    request_id: str
+
+
+_resolution_cache = ResolutionCache(
+    settings.VOICE_RESOLVE_CACHE_TTL_S, settings.VOICE_RESOLVE_CACHE_MAX
+)
+
+
+def get_place_searcher() -> PlaceSearcher:
+    return AmazonPlaceSearcher(settings.AWS_REGION)
+
+
+@router.post("/resolve-destination", response_model=ResolveResponse)
+async def resolve_destination_route(
+    body: ResolveRequest,
+    _user: User = Depends(get_current_user),
+    searcher: PlaceSearcher = Depends(get_place_searcher),
+) -> ResolveResponse:
+    request_id = f"voice-{uuid.uuid4()}"
+    if not settings.VOICE_RESOLVE_ENABLED:
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        )
+    key = cache_key(body.text)
+    cached = _resolution_cache.get(key)
+    # Candidates mean that the position could have chosen another place.
+    if cached is not None and (body.near is None or not cached.candidates):
+        return ResolveResponse(**cached.model_copy(deep=True).model_dump(), request_id=request_id)
+    config = ResolveConfig(
+        snap_radius_m=settings.VOICE_SNAP_RADIUS_M,
+        center_lat=settings.VOICE_SERVICE_CENTER_LAT,
+        center_lon=settings.VOICE_SERVICE_CENTER_LON,
+        service_radius_m=settings.VOICE_SERVICE_RADIUS_M,
+    )
+    near = (body.near.lat, body.near.lon) if body.near else None
+    try:
+        result = await asyncio.wait_for(
+            resolve_destination(body.text, searcher, config, near), settings.VOICE_TIMEOUT_SECONDS
+        )
+    except (TimeoutError, PlaceSearchError):
+        # Never log the destination text or the provider's error text.
+        logger.warning("voice destination resolution failed request_id=%s", request_id)
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        ) from None
+    if near is None or not result.candidates:
+        _resolution_cache.put(key, result.model_copy(deep=True))
+    return ResolveResponse(**result.model_dump(), request_id=request_id)

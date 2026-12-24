@@ -236,6 +236,7 @@ class RecommendedLotSchema(BaseModel):
     lat: float
     lon: float
     address: str | None = None
+    is_demo: bool = False  # simulated lot; clients must label it as a demo
 
     # Timing
     parking_arrival_at: datetime | None = None  # when the driver arrives at the lot
@@ -252,6 +253,11 @@ class RecommendedLotSchema(BaseModel):
     availability: AvailabilityEvidenceSchema
     current_occupancy: CurrentOccupancySchema | None = None
     arrival_prediction: ArrivalPredictionSchema
+    # Exact counts, only for counted lots whose current occupancy is known.
+    capacity: int | None = None
+    free_spots: int | None = None
+    # Demo lot only: its occupancy counts as fresh also when a recorded loop or a constant gave it.
+    counts_source: Literal["live", "recorded", "fixed"] | None = None
 
     # Raw
     distance_m: float

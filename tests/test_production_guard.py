@@ -8,6 +8,7 @@ _GOOD = {
     "ENV": "prod",
     "JWT_SECRET": "example-unit-test-signing-secret-with-32-bytes",
     "INTERNAL_API_KEY": "k",
+    "DEMO_LOT_ENABLED": "false",  # a local .env may turn it on
 }
 
 
@@ -65,3 +66,13 @@ def test_env_defaults_to_prod(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_guard_message_points_developers_at_env_dev() -> None:
     with pytest.raises(RuntimeError, match="ENV=dev"):
         check_production_settings(_s(JWT_SECRET=""))
+
+
+@pytest.mark.parametrize("env", ["prod", "staging", ""])
+def test_demo_lot_is_refused_outside_development(env: str) -> None:
+    with pytest.raises(RuntimeError, match="DEMO_LOT_ENABLED"):
+        check_production_settings(_s(ENV=env, DEMO_LOT_ENABLED="true"))
+
+
+def test_demo_lot_is_allowed_in_development() -> None:
+    check_production_settings(_s(ENV="dev", DEMO_LOT_ENABLED="true"))

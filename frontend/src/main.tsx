@@ -8,6 +8,7 @@ import "./index.css";
 import "./premium.css";
 import "./appeals.css";
 import "./desktop.css";
+import "./driver-search.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

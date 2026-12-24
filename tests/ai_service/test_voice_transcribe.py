@@ -94,6 +94,21 @@ async def test_stream_failure_hides_provider_details() -> None:
     assert "stream broke" not in str(info.value)
 
 
+async def test_stream_failure_logs_only_stage_and_error_class(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level("WARNING"), pytest.raises(TranscriptionError):
+        await TranscribeTranscriber(FakeClient([], fail=True), FakeDecoder()).transcribe(
+            b"x", "audio/webm", "he-IL"
+        )
+    record = next(
+        r for r in caplog.records if r.getMessage() == "voice streaming transcription failed"
+    )
+    assert record.stage == "stream"  # type: ignore[attr-defined]
+    assert record.error_type == "RuntimeError"  # type: ignore[attr-defined]
+    assert "stream broke" not in caplog.text
+
+
 async def test_no_final_text_returns_empty_string() -> None:
     client = FakeClient([TranscriptEvent("noise", is_partial=True)])
     text = await TranscribeTranscriber(client, FakeDecoder()).transcribe(

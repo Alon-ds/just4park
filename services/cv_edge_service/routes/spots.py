@@ -16,7 +16,7 @@ from jose import JWTError, jwt
 from pydantic import BaseModel
 
 from services.cv_edge_service.spots import SpotMonitor, mjpeg_frames
-from services.shared.auth import ALGORITHM, _secret, get_current_user
+from services.shared.auth import ALGORITHM, _secret, get_current_user, require_internal_key
 from services.shared.errors import FORBIDDEN, NOT_FOUND, AppError
 from services.shared.models import User
 
@@ -126,6 +126,24 @@ async def list_lots(
     _host: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
 ) -> list[SpotLotOut]:
     return [_out(m) for m in monitors.values()]
+
+
+class SpotCountsOut(BaseModel):
+    key: str
+    status: str
+    total: int
+    free: int | None
+    updated_at: float | None
+
+
+@router.get(
+    "/counts", response_model=list[SpotCountsOut], dependencies=[Depends(require_internal_key)]
+)
+async def list_counts(
+    monitors: dict[str, SpotMonitor] = Depends(get_monitors),
+) -> list[SpotCountsOut]:
+    """The same counts as ``/lots`` for other services (public-lots-service demo lot)."""
+    return [SpotCountsOut.model_validate(_out(m), from_attributes=True) for m in monitors.values()]
 
 
 @router.get("/lots/{key}", response_model=SpotLotOut)

@@ -1,0 +1,441 @@
+/* ============================================================
+   Driver search: destination, time of day, recommended lots.
+   Loaded last. Large, calm, few details; no element is smaller
+   than a 44px touch target.
+   ============================================================ */
+
+:root {
+  --ds-ink: #0A0A0A;
+  --ds-ink-2: #5A5F66;
+  --ds-line: rgba(10, 10, 10, 0.16);
+  --ds-fill: #F5F6F8;
+  --ds-ok: #17713F;
+  --ds-ok-soft: #E7F5EC;
+}
+
+/* ------------------------------------------------ DESTINATION */
+.destination-field { display: flex; flex-direction: column; gap: 6px; }
+.address-field { position: relative; }
+.address-field > input { width: 100%; }
+
+/* The same height while editing and once chosen, so nothing below moves. */
+.search-layout .destination-field .address-field > input {
+  height: 60px;
+  padding-inline: 16px;
+  font-size: 17px;
+}
+.search-layout .destination-field .is-chosen .address-field > input {
+  padding-inline: 50px 86px;
+  border-color: var(--ds-ok);
+  background: var(--ds-ok-soft);
+  color: var(--ds-ink);
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+}
+.address-check {
+  position: absolute;
+  inset-inline-start: 14px;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.address-check circle { fill: var(--ds-ok); }
+.address-check path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+.search-layout .address-input button.address-change,
+.search-layout .address-input button.address-yes {
+  width: auto;
+  min-width: 56px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.search-layout .address-input button.address-change {
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.search-layout .address-input button.address-change:hover { background: rgba(10, 10, 10, 0.06); }
+.search-layout .address-field > button.address-change {
+  position: absolute;
+  inset-inline-end: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.address-hint { margin: 8px 2px 0; font-size: 14px; color: var(--ds-ink-2); }
+.address-guess {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: var(--ds-fill);
+}
+.address-guess p { flex: 1 1 150px; margin: 0; font-size: 16px; font-weight: 600; color: var(--ds-ink); }
+
+/* "Not this one?": quiet, but each place is a full-size target. */
+.other-places { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; color: var(--ds-ink-2); }
+.address-input > .other-places { margin-top: 4px; padding-inline: 2px; }
+.voice-trip > .other-places { order: 1; flex: 1 1 100%; }
+.search-layout .stack .search-form .other-places button {
+  width: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* ------------------------------------------------ VOICE ROW */
+/* Microphone, hands-free, map pick and swap share one row; a voice answer opens below it. */
+.destination-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.destination-tools > .voice-panel { display: contents; }
+.voice-panel > .voice-result, .voice-panel > .error { order: 1; flex: 1 1 100%; }
+.voice-panel > .voice-search { display: flex; align-items: center; gap: 6px; }
+.voice-panel > label.small { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+/* The global input style removes the native box and stretched this checkbox into an empty text field. */
+.search-layout .voice-panel input[type="checkbox"] {
+  -webkit-appearance: auto;
+  appearance: auto;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ds-ink);
+}
+.search-layout .stack .search-form button.tool-btn {
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink-2);
+  box-shadow: none;
+}
+.search-layout .stack .search-form button.tool-btn:hover:not(:disabled) { background: var(--ds-fill); color: var(--ds-ink); }
+.search-layout .stack .search-form button.voice-btn { border-radius: 12px; background: var(--ds-fill); font-size: 18px; }
+.search-form .dest-tools { margin-top: 0; }
+.search-layout > .stack .search-form button.search-submit[type="submit"] { min-height: 56px; border-radius: 14px; font-size: 18px; }
+.search-layout > .stack .search-form button.search-reset { min-height: 44px; }
+
+/* "Recording received" is only useful to screen readers: the next line on screen says what happens. */
+.voice-search[data-state="success"] > [role="status"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.voice-panel > .voice-result { padding: 14px 16px; border-radius: 14px; background: var(--ds-fill); }
+.voice-result [role="status"] > p { margin: 10px 0 0; font-size: 15px; color: var(--ds-ink-2); }
+.voice-result [role="status"] > p:first-child { font-size: 18px; font-weight: 650; color: var(--ds-ink); }
+.search-layout > .stack .search-form .voice-result [role="status"] > button { width: 100%; min-height: 52px; margin-top: 12px; border-radius: 14px; font-size: 17px; }
+
+/* What a spoken trip is doing, in one glance. */
+.voice-trip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--ds-fill);
+}
+.voice-trip > [role="status"] { flex: 1 1 0; min-width: 0; }
+.voice-trip p { margin: 0; }
+.voice-trip .voice-trip-text { font-size: 18px; font-weight: 650; line-height: 1.35; color: var(--ds-ink); }
+.voice-trip .voice-trip-note { margin-top: 4px; font-size: 15px; color: var(--ds-ink-2); }
+.search-layout > .stack .search-form .voice-trip button {
+  flex: none;
+  width: auto;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+/* ------------------------------------------------ TIME OF DAY */
+.search-layout .arrival-time-field {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  overflow: visible;
+}
+.search-layout .arrival-time-field > .time-tile {
+  grid-column: auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px 10px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: var(--ds-fill);
+}
+/* One focus ring, around the whole tile. */
+.search-layout .arrival-time-field > .time-tile:has(input:focus-visible) { background: #fff; outline: 2px solid var(--focus); outline-offset: 2px; }
+.search-layout .arrival-time-field .time-tile input:focus-visible { outline: none; box-shadow: none; }
+.time-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; }
+.search-layout .time-tile-head label { font-size: 14px; font-weight: 500; color: var(--ds-ink-2); }
+.day-tag { padding: 1px 8px; border-radius: 999px; background: #DDEBFF; color: #0B4A9E; font-size: 13px; font-weight: 600; }
+
+.search-layout .arrival-time-field input[type="time"] {
+  position: relative;
+  width: 100%;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ds-ink);
+  font-size: 30px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  text-align: end;
+  cursor: pointer;
+}
+.search-layout .arrival-time-field input[type="time"]::-webkit-datetime-edit { padding: 0; text-align: end; }
+.search-layout .arrival-time-field input[type="time"]::-webkit-date-and-time-value { text-align: end; }
+/* The whole tile opens the native picker; typing the hour still works from the keyboard. */
+.search-layout .arrival-time-field input[type="time"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.search-layout .time-tile.is-placeholder input[type="time"] { color: var(--ds-ink-2); font-weight: 500; }
+
+.time-note { display: flex; align-items: center; min-height: 44px; font-size: 13px; line-height: 1.35; color: var(--ds-ink-2); }
+.search-layout .stack .arrival-time-field button.now-chip,
+.search-layout .stack .arrival-time-field button.restore-auto {
+  align-self: flex-start;
+  width: auto;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: none;
+}
+.search-layout .stack .arrival-time-field button.now-chip {
+  position: relative;
+  z-index: 0;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink);
+}
+/* The visible chip is slim; the touch target around it stays 44px. */
+.now-chip::before {
+  content: "";
+  position: absolute;
+  inset: 7px 0;
+  z-index: -1;
+  border: 1px solid var(--ds-line);
+  border-radius: 999px;
+  background: #fff;
+}
+.search-layout .stack .arrival-time-field button.now-chip[aria-pressed="true"] { color: #fff; }
+.now-chip[aria-pressed="true"]::before { border-color: var(--ds-ink); background: var(--ds-ink); }
+.search-layout .stack .arrival-time-field button.restore-auto {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ds-ink);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.search-layout .stack .arrival-time-field button.calculate-arrival {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.search-layout .stack .arrival-time-field button.calculate-arrival:hover:not(:disabled) { border-color: var(--ds-ink); }
+@media (max-width: 374px) {
+  .search-layout .arrival-time-field { gap: 8px; }
+  .search-layout .arrival-time-field > .time-tile { padding-inline: 10px; }
+  .search-layout .arrival-time-field input[type="time"] { font-size: 25px; }
+}
+
+/* ------------------------------------------------ RESULTS */
+.results .results-head { justify-content: space-between; align-items: center; margin: 8px 0 16px; }
+.search-layout > .results .results-head h2 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
+.results-tools { gap: 16px; align-items: center; }
+.results .results-tools label { flex: 0 0 auto; gap: 10px; font-size: 15px; color: var(--ds-ink-2); }
+.results .results-tools select {
+  min-height: 44px;
+  padding-block: 0;
+  padding-inline: 16px 36px;
+  border: 1px solid var(--ds-line);
+  border-radius: 999px;
+  /* The shared input background removes the global select arrow; draw it at the inline end. */
+  background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%235A5F66' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m1.5 1.5 4.5 4.5 4.5-4.5'/></svg>") no-repeat 16px 50% / 12px 8px;
+  color: var(--ds-ink);
+  font-size: 15px !important;
+}
+.search-layout > .results .results-tools button.link { width: auto; min-height: 44px; color: var(--ds-ink); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+
+/* Private parking was not searched yet: one clear step to add it. */
+.private-prompt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 18px;
+  margin: 8px 0 24px;
+  padding: 20px 22px;
+  border: 1px solid rgba(10, 10, 10, 0.09);
+  border-radius: 20px;
+  background: var(--ds-fill);
+}
+.private-prompt-icon { width: 44px; height: 44px; fill: none; stroke: var(--ds-ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.search-layout > .results .private-prompt h2 { margin: 0 0 2px; font-size: 21px; font-weight: 700; letter-spacing: -0.015em; }
+.private-prompt p { margin: 0; font-size: 16px; color: var(--ds-ink-2); }
+.private-prompt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.search-layout > .results .private-prompt-actions button { width: auto; min-height: 52px; padding: 0 22px; border-radius: 14px; font-size: 17px; font-weight: 650; }
+.search-layout > .results .private-prompt-actions button.secondary { border: 1px solid var(--ds-line); background: #fff; color: var(--ds-ink); font-size: 15px; font-weight: 600; }
+.private-prompt p.private-prompt-error { grid-column: 1 / -1; color: #A3231B; }
+@media (max-width: 1100px) {
+  .private-prompt { grid-template-columns: auto minmax(0, 1fr); }
+  .private-prompt-actions { grid-column: 1 / -1; }
+  .search-layout > .results .private-prompt-actions button { flex: 1 1 220px; }
+}
+
+/* ------------------------------------------------ LOT CARD */
+.search-layout .card.recommended-lot {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid rgba(10, 10, 10, 0.09);
+  border-radius: 20px;
+  background: #fff;
+}
+.search-layout .card.recommended-lot.selected { border-color: var(--ds-ink); box-shadow: 0 0 0 1px var(--ds-ink); }
+
+.lot-title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.recommended-lot .lot-title h3 { min-width: 0; margin: 0; font-size: 21px; font-weight: 700; line-height: 1.25; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.lot-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ds-ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.lot-key-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.lot-fact { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 62px; }
+.lot-fact + .lot-fact { padding-inline-start: 16px; border-inline-start: 1px solid rgba(10, 10, 10, 0.1); }
+.lot-fact strong { font-size: 30px; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ds-ink); }
+.lot-fact small { font-size: 14px; line-height: 1.35; color: var(--ds-ink-2); }
+/* Missing facts stay readable but never compete with real numbers. */
+.lot-fact.is-unknown strong { font-size: 17px; font-weight: 600; letter-spacing: 0; color: var(--ds-ink-2); }
+
+/* Room for the pill and the forecast line, so the buttons of neighbouring cards line up. */
+.lot-status { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; min-height: 66px; }
+.lot-availability { --tone: #475569; --tone-soft: #EEF1F4; margin: 0; max-width: 100%; }
+.lot-availability[data-tier="AVAILABLE"] { --tone: #17713F; --tone-soft: #E3F4E9; }
+.lot-availability[data-tier="LIMITED"] { --tone: #85500A; --tone-soft: #FDF1D3; }
+.lot-availability[data-tier="FULL"] { --tone: #B42318; --tone-soft: #FDE7E5; }
+.lot-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 14px; border-radius: 999px; background: var(--tone-soft); color: var(--tone); font-size: 16px; font-weight: 650; }
+.lot-status-icon { flex: none; width: 20px; height: 20px; }
+.lot-status-icon circle { fill: var(--tone); }
+.lot-status-icon path { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.lot-availability.is-missing .lot-pill { padding: 0; background: none; font-size: 15px; font-weight: 500; }
+.lot-counts { margin: 8px 0 0; font-size: 15px; color: var(--ds-ink-2); font-variant-numeric: tabular-nums; }
+.lot-demo-tag { flex: none; margin-inline-start: auto; padding: 3px 10px; border: 1px solid rgba(10, 10, 10, 0.16); border-radius: 999px; color: var(--ds-ink-2); font-size: 13px; }
+.lot-stale { margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #FDF1D3; color: #6F4208; font-size: 14px; }
+.lot-forecast { margin: 0; font-size: 15px; color: var(--ds-ink-2); }
+.lot-forecast strong { color: var(--ds-ink); }
+
+.search-layout .recommended-lot a.lot-navigate {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--ds-ink);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 650;
+}
+.search-layout .recommended-lot a.lot-navigate:hover { background: #1F2227; }
+.lot-navigate svg { width: 20px; height: 20px; fill: currentColor; }
+
+.lot-more { margin: -8px 0; cursor: auto; }
+.lot-more > summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  border-radius: 10px;
+  list-style: none;
+  color: var(--ds-ink-2);
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.lot-more > summary::-webkit-details-marker { display: none; }
+.lot-more > summary:hover { background: var(--ds-fill); color: var(--ds-ink); }
+.lot-more > summary::after { content: ""; width: 8px; height: 8px; margin-top: -4px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.lot-more[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.lot-more-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 14px; }
+.search-layout .recommended-lot .lot-more-actions > * { width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--ds-line); border-radius: 10px; background: #fff; color: var(--ds-ink); font-size: 14px; font-weight: 600; }
+.search-layout .recommended-lot .lot-more-actions > :hover { background: var(--ds-fill); }
+.lot-more .lot-tariffs-toggle { grid-column: 1 / -1; }
+.lot-more .details-grid { gap: 8px 12px; margin: 0 0 12px; font-size: 14px; }
+.lot-more .details-grid > span { color: var(--ds-ink-2); }
+.lot-more .details-grid strong { color: var(--ds-ink); font-weight: 600; }
+.lot-more .details-grid strong[dir="ltr"] { justify-self: start; }
+.lot-more .pricing-duration-control { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 400; color: var(--ds-ink-2); }
+.lot-more .pricing-duration-control input { width: 110px; min-height: 44px; border: 1px solid var(--ds-line); background: #fff; }
+
+@media (min-width: 768px) {
+  .search-layout > .results { padding: 16px 24px 40px; }
+  .search-layout > .results .cards { gap: 20px; }
+}
+@media (max-width: 767px) {
+  .search-layout .card.recommended-lot { padding: 18px; }
+  .search-layout > .results .results-head h2 { font-size: 22px; }
+  /* Sized from the sheet, not the screen, so the button is never cut and the next card peeks in. */
+  .search-layout > .results .cards { align-items: flex-start; }
+  .search-layout > .results .cards > .card.recommended-lot { flex: 0 0 min(94%, 340px); }
+}
+
+/* Remaining small controls in the search panel meet the 44px target too. */
+.search-layout > .stack .origin-selector button { min-height: 44px; }
+.search-layout > .stack .search-form .radius-field input[type="range"] { height: 44px; min-height: 44px; }

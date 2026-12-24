@@ -33,7 +33,7 @@ npm install
 npx expo start
 ```
 
-סרוק את ה-QR עם **Expo Go** באייפון/אנדרואיד. האפליקציה תתחבר ל-backend ב-`http://10.100.102.14:5443`
+סרוק את ה-QR עם **Expo Go** באייפון/אנדרואיד. האפליקציה תתחבר ל-backend ב-`http://10.100.102.14:8081`
 (ניתן לשנות ב-`app.json` → `extra.apiBaseUrl`).
 
 ### חשוב — הטלפון והמחשב באותה רשת
@@ -79,3 +79,15 @@ npx expo start
 - **בלי "אחוזי חיזוי" או סרגלי confidence** בממשק (לפי המפרט)
 - **מחירים משוערים מסומנים במפורש** (`isEstimated`) כדי לא להטעות
 - **טיפוגרפיה**: System font (SF Pro ב-iOS / Roboto ב-Android) — 4 גדלים בלבד
+
+## Build profiles
+
+`app.config.ts` (on top of `app.json`) picks `extra` by `APP_ENV`:
+
+| Profile | `APP_ENV` | `API_BASE_URL` | dev login |
+|---|---|---|---|
+| development | unset / `development` | optional (default: LAN Metro proxy URL) | yes (only when `__DEV__`) |
+| preview | `preview` | **required**, `https://` | no |
+| production | `production` | **required**, `https://` | no |
+
+A non-development build without an https `API_BASE_URL` fails at config time.

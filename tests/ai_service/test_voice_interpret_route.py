@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import AsyncGenerator
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -144,3 +145,70 @@ def test_interpret_model_is_independent_of_bedrock_model(monkeypatch) -> None:
     model = voice_route.get_language_model()
     assert model._model_id == voice_route.settings.VOICE_INTERPRET_MODEL
     assert "sonnet" not in model._model_id
+
+
+DESTINATION_RULES = [
+    "destination_text must contain the place exactly as the user said it, in the same words",
+    'keep type words like "רחוב", "שדרות", "כיכר", "דרך", "street" when the user said them',
+    "keep the house number and the city when the user said them",
+    "never add a city, street word or number the user did not say",
+    'remove only filler such as "חניה ליד", "תמצא לי", "בבקשה"',
+]
+
+
+@pytest.mark.parametrize("rule", DESTINATION_RULES)
+def test_prompt_pins_destination_text_rules(rule: str) -> None:
+    assert rule.lower() in build_system_prompt(InterpretContext()).lower()
+
+
+async def test_validation_does_not_rewrite_the_destination_text(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    model.reply = json.dumps({"intent": "search_parking", "destination_text": "רחוב ירושלים"})
+    r = await client.post("/v1/voice/interpret", json={"transcript": "חניה ברחוב ירושלים"})
+    assert r.status_code == 200
+    assert r.json()["destination_text"] == "רחוב ירושלים"
+
+
+def test_prompt_treats_driving_to_a_place_as_a_parking_search() -> None:
+    for context in (InterpretContext(), InterpretContext(has_results=True, result_count=5)):
+        prompt = build_system_prompt(context)
+        assert "I'm driving/going/on my way to X" in prompt
+        assert "take me to X" in prompt and "let's go to X" in prompt
+        assert "mean search_parking near X, even when results are on screen" in prompt
+        assert "navigate is only for a result already on screen" in prompt
+        # The earlier rules stay.
+        assert "Never output booking, payment, cancellation or appeal intents" in prompt
+        assert "destination_text must contain the place exactly as the user said it" in prompt
+
+
+async def test_a_driving_phrase_destination_passes_through_unchanged(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    model.reply = json.dumps(
+        {"intent": "search_parking", "confidence": "high", "destination_text": "כיכר דיזנגוף"}
+    )
+    r = await client.post(
+        "/v1/voice/interpret",
+        json={"transcript": "אני נוסע לכיכר דיזנגוף", "has_results": True, "result_count": 5},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["intent"], body["destination_text"]) == ("search_parking", "כיכר דיזנגוף")
+    assert body["needs_confirmation"] is False and model.calls == 1
+
+
+async def test_a_driving_phrase_does_not_unblock_a_booking(
+    client: httpx.AsyncClient, model: FakeModel
+) -> None:
+    r = await client.post(
+        "/v1/voice/interpret", json={"transcript": "אני נוסע לשרונה תזמין לי חניה"}
+    )
+    assert r.json()["reason"] == "blocked_action" and model.calls == 0
+
+
+def test_prompt_tells_the_model_the_time_in_israel() -> None:
+    # "Tomorrow at eight" has no date without it.
+    now = datetime(2026, 12, 23, 21, 30, tzinfo=UTC)
+    prompt = build_system_prompt(InterpretContext(), now)
+    assert "Wednesday 2026-12-23T23:30+02:00" in prompt

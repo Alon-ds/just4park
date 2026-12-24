@@ -68,6 +68,8 @@ class Tariff:
     # into a verified tariff.
     policy_rules: dict[str, dict[str, object]] | None = None
     policy_schedule: dict[str, list[dict[str, str]]] | None = None
+    # Invented price of the demo lot: always "estimated", never a published tariff.
+    demo: bool = False
 
 
 @dataclass(frozen=True)
@@ -92,6 +94,8 @@ def calculate_price(
     """Calculate a conservative estimate; unknown tariffs never become free."""
     if duration_minutes <= 0:
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
+    if tariff.demo:
+        return _calculate_demo_estimate(duration_minutes, tariff)
     if tariff.estimate_only:
         if tariff.policy_rules is not None and tariff.policy_schedule is not None:
             return _calculate_policy_estimate(
@@ -173,6 +177,25 @@ def calculate_price(
     else:
         return PriceCalculation("unavailable", None, 0, False, "daily cap policy is unavailable")
     return PriceCalculation("exact", total, billed_hours, total < hourly_total)
+
+
+def _calculate_demo_estimate(duration_minutes: int, tariff: Tariff) -> PriceCalculation:
+    hourly, cap = tariff.hourly_agorot, tariff.daily_max_agorot
+    if hourly is None or cap is None:
+        return PriceCalculation("unavailable", None, 0, False, "demo tariff is incomplete")
+    days, rest = divmod(duration_minutes, 24 * 60)
+    rest_hours = (rest + 59) // 60
+    total = days * min(24 * hourly, cap) + min(rest_hours * hourly, cap)
+    hours = days * 24 + rest_hours
+    return PriceCalculation(
+        "estimated",
+        total,
+        hours,
+        total < hours * hourly,
+        rule_summary=(
+            f"תעריף הדגמה: {hourly / 100:g} ₪ לכל שעה שהתחילה, עד {cap / 100:g} ₪ ל-24 שעות."
+        ),
+    )
 
 
 def _calculate_published_estimate(

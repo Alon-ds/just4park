@@ -78,7 +78,6 @@ button.link { padding: 0; min-height: auto; border-radius: 0; }
 
 /* ---- NUMERIC DISPLAYS — Tesla-style tabular ---- */
 .price,
-.forecast-value,
 .quote-result strong,
 .host-earnings,
 .gate-stats .big,
@@ -151,16 +150,6 @@ input:focus, select:focus, textarea:focus {
   border-radius: 8px;
 }
 .topbar nav a.active { color: var(--text); background: transparent; font-weight: 600; }
-
-/* ---- Rank badges — solid black like the mockup ---- */
-.rank-badge {
-  background: var(--text);
-  color: var(--bg);
-  min-width: 26px;
-  min-height: 26px;
-  font-size: 12px;
-  font-weight: 600;
-}
 
 /* ---- Suggestion/callout: flatter ---- */
 .suggestion {
@@ -236,14 +225,6 @@ input:focus, select:focus, textarea:focus {
     letter-spacing: -0.015em;
   }
   .mobile-driver-search input::placeholder { color: var(--text-tertiary); }
-}
-
-/* ============================================================ Price on lot card = Tesla-style stat ============================================================ */
-
-.recommended-lot .facts .price {
-  font-size: 24px;
-  letter-spacing: -0.028em;
-  color: var(--text);
 }
 
 /* ============================================================ Focus ring = iOS blue inner glow ============================================================ */

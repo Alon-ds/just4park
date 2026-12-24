@@ -121,6 +121,10 @@ jobs:
           --allow-skip 'tests.scripts.test_prepare_pricing_policy_v2::test_policy_has_complete_week_and_required_pango_counts'
           --allow-skip 'tests.scripts.test_prepare_pricing_policy_v2::test_policy_rejects_activation_flag'
           --allow-skip 'tests.appeals_service.test_v10_paid_eval::test_v10_two_request_api_evaluation'
+          --allow-skip 'tests.ai_service.test_voice_adapters::test_boto_resolver_maps_boto3_credentials_for_the_sdk'
+          --allow-skip 'tests.ai_service.test_voice_adapters::test_boto_resolver_returns_none_without_credentials'
+          --allow-skip 'tests.ai_service.test_voice_adapters::test_default_client_uses_the_boto_credential_resolver'
+          --allow-skip 'tests.ai_service.test_voice_destinations_live::test_live_voice_destinations'
 
       - name: Retain baseline test evidence
         if: always()

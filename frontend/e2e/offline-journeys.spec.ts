@@ -296,7 +296,9 @@ test("changing destination while search is pending does not show stale results",
   await page.goto("/");
   await chooseDestination(page);
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
-  await chooseDestination(page);
+  // The destination is set, so the field shows it until the driver asks to change it.
+  await page.getByRole("button", { name: he.search.changeDestination }).click();
+  await page.getByRole("option").nth(1).click();
   await page.getByRole("button", { name: he.search.submit, exact: true }).click();
   const card = page.getByTestId("recommended-lot-card");
   await expect(card).toContainText(publicLot.name);
@@ -568,7 +570,7 @@ test("live ETA refreshes after completion but blocks duplicate clicks while pend
   await expect(duration).toContainText(he.arrivalTime.trafficDrivingDuration(15));
   expect(requests).toHaveLength(2);
   expect(requests[1]).not.toHaveProperty("departure_at");
-  await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("2030-01-02T10:16");
+  await expect(page.getByLabel(he.arrivalTime.arrival)).toHaveValue("10:16");
 });
 
 test("the host navigation fits the search page at supported viewport widths", async ({ page }) => {

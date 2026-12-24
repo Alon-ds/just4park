@@ -44,7 +44,7 @@ const FILLER_WORDS = new Set([
 ]);
 // Words that introduce the destination. Checked on whole tokens only.
 const MARKERS: string[][] = [
-  ["ליד"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
+  ["ליד"], ["על", "יד"], ["מול"], ["סמוך"], ["בסמוך"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
   ["next", "to"], ["close", "to"], ["close", "by"],
 ];
 
@@ -75,8 +75,8 @@ function indexOfSequence(tokens: string[], seq: string[]): number {
   return -1;
 }
 
-function extractDestination(tokens: string[]): string {
-  let rest = tokens;
+/** Where the first word that introduces a destination is, and where the destination itself starts. */
+function findMarker(tokens: string[]): { at: number; end: number } | null {
   let best = -1;
   let bestLen = 0;
   for (const marker of MARKERS) {
@@ -86,68 +86,204 @@ function extractDestination(tokens: string[]): string {
       bestLen = marker.length;
     }
   }
-  if (best >= 0) rest = tokens.slice(best + bestLen);
-  return rest.filter((t) => !PARKING_WORDS.has(t) && !FILLER_WORDS.has(t)).join(" ");
+  return best >= 0 ? { at: best, end: best + bestLen } : null;
+}
+
+/** What follows that word, or everything when there is none. */
+function afterMarker(tokens: string[]): string[] {
+  return tokens.slice(findMarker(tokens)?.end ?? 0);
+}
+
+/** The words before the one that introduces the destination. The local rules do not look at them. */
+export function wordsBeforeDestination(transcript: string): string[] {
+  const tokens = normalizeTranscript(transcript).split(" ").filter(Boolean);
+  return tokens.slice(0, findMarker(tokens)?.at ?? 0);
+}
+
+function extractDestination(tokens: string[]): string {
+  return afterMarker(tokens).filter((t) => !PARKING_WORDS.has(t) && !FILLER_WORDS.has(t)).join(" ");
 }
 
 function containsSequence(haystack: string[], needle: string[]): boolean {
   return needle.length > 0 && indexOfSequence(haystack, needle) >= 0;
 }
 
-type Labeled = { place: Place; tokens: string[] };
+/**
+ * Hebrew can be spelled with or without the vowel letters י and ו ("דיזנגוף" / "דיזינגוף"), and a transcriber
+ * picks either. Matching compares this consonant skeleton, so both spellings meet. Non-Hebrew words are untouched.
+ */
+export function skeleton(token: string): string {
+  if (!/[\u05d0-\u05ea]/.test(token)) return token;
+  const stripped = token.replace(/[יו]/g, "");
+  // "לכיכר" is pronounced "le-khikar" and transcribed as "לחיכר"; "חיכר" is not a word of its own.
+  if (stripped === "חכר") return "ככר";
+  return stripped.length > 0 ? stripped : token;
+}
 
-const LABELS: Labeled[] = PLACES.flatMap((place) =>
-  [place.name, ...(place.aliases ?? [])].map((label) => ({
-    place,
-    tokens: normalizeTranscript(label).split(" ").filter(Boolean),
-  })),
-);
+const skeletonTokens = (tokens: string[]) => tokens.map(skeleton);
+
+// Words around a destination that say nothing about which place it is.
+// "I'm driving to ...". "בדרך" is not here, because it is also "on the road": see isOnTheWay.
+const DRIVING_WORDS = new Set([
+  "נוסע", "נוסעת", "נוסעים", "נוסעות", "ניסע", "הולך", "הולכת", "הולכים", "הולכות", "נלך",
+  "קח", "קחי", "תקח", "תיקח", "תקחי", "תיקחי", "אותי", "אותנו", "בוא", "בואי", "בואו", "אנחנו",
+]);
+// With the house number of the landmark these add nothing: "רחוב הברזל 20". Without it they name the street.
+const STREET_WORDS = new Set(["רחוב", "street", "st"]);
+const NEUTRAL_WORDS = new Set([...PARKING_WORDS, ...FILLER_WORDS, ...DRIVING_WORDS, ...MARKERS.flat(), "של", "על", "of", "on"]);
+// Kinds of place that people add to a landmark although its name does not have them.
+const FITTING_KINDS: Record<string, string[]> = {
+  azrieli: ["קניון", "הקניון", "מגדל", "מגדלי", "mall", "tower", "towers"],
+  habima: ["כיכר", "ככר", "square"],
+  hatachana: ["מתחם"],
+  ichilov: ["החולים"],
+  "ramat-aviv-mall": ["הקניון"],
+  sarona: ["מתחם", "שוק", "מרקט", "market"],
+};
+// The only parts of a name that stand for the whole landmark. Any other part is looked up: "בגין" is usually the
+// road and not the park, and "יפו" is not only its port.
+const SHORT_NAMES: Record<string, string[]> = {
+  dizengoff: ["דיזנגוף", "dizengoff"],
+  habima: ["הבימה"],
+  carmel: ["הכרמל"],
+  "expo-tel-aviv": ["אקספו", "expo"],
+  blumfield: ["bloomfield"],
+};
+// In normalized text, where ת"א is "תא" and a Hebrew hyphen may join the words around it.
+const HOME_CITY =
+  /תל ?אביב( ?יפו)?(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[במל]?תא(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])tel ?aviv( (yafo|jaffa))?(?![\p{L}\p{N}])/gu;
+
+/** Words around a destination that say nothing about which place is meant. */
+export function isNeutralWord(word: string): boolean {
+  return NEUTRAL_WORDS.has(word);
+}
+
+/** Neutral, or a kind of street: missing from an address it does not make it another place. */
+export function isPlainWord(word: string): boolean {
+  return NEUTRAL_WORDS.has(word) || /^[בלמ]?רחוב$/.test(word) || STREET_WORDS.has(word);
+}
+
+/** "ליד", "near": what follows is a place. */
+export function hasDestinationMarker(tokens: string[]): boolean {
+  return MARKERS.some((marker) => indexOfSequence(tokens, marker) >= 0);
+}
+
+type Labeled = { place: Place; tokens: string[]; short: boolean };
+
+const toLabel = (place: Place, label: string, short: boolean): Labeled => ({
+  place, short, tokens: skeletonTokens(normalizeTranscript(label).split(" ").filter(Boolean)),
+});
+
+const LABELS: Labeled[] = PLACES.flatMap((place) => [
+  ...[place.name, ...(place.aliases ?? [])].map((label) => toLabel(place, label, false)),
+  ...(SHORT_NAMES[place.id] ?? []).map((label) => toLabel(place, label, true)),
+]);
+
+// Beside a label of the landmark these add nothing new: "איכילוב בית חולים", "קניון עזריאלי".
+const OWN_WORDS = new Map(PLACES.map((place) => [
+  place.id,
+  new Set([
+    ...LABELS.filter((l) => l.place.id === place.id).flatMap((l) => l.tokens),
+    ...skeletonTokens(FITTING_KINDS[place.id] ?? []),
+  ]),
+]));
 
 function uniquePlaces(items: Labeled[]): Place[] {
   return [...new Map(items.map((i) => [i.place.id, i.place])).values()];
 }
 
-type Match =
-  | { kind: "match"; place: Place; confidence: "high" | "medium" }
-  | { kind: "ambiguous"; candidates: Place[] }
-  | { kind: "none" };
-
-function matchOne(dest: string): Match {
-  const tokens = dest.split(" ").filter(Boolean);
-  if (tokens.length === 0) return { kind: "none" };
-
-  const exact = LABELS.filter((l) => l.tokens.join(" ") === dest);
-  const exactPlaces = uniquePlaces(exact);
-  if (exactPlaces.length === 1) return { kind: "match", place: exactPlaces[0], confidence: "high" };
-  if (exactPlaces.length > 1) return { kind: "ambiguous", candidates: exactPlaces };
-
-  // The spoken text contains a full known label ("כיכר רבין בבקשה" style leftovers).
-  const contained = LABELS.filter((l) => containsSequence(tokens, l.tokens));
-  if (contained.length > 0) {
-    const longest = Math.max(...contained.map((l) => l.tokens.length));
-    const places = uniquePlaces(contained.filter((l) => l.tokens.length === longest));
-    if (places.length === 1) return { kind: "match", place: places[0], confidence: "high" };
-    return { kind: "ambiguous", candidates: places };
-  }
-
-  // The spoken text is part of a label ("דיזנגוף" for "כיכר דיזנגוף"). Too short is noise.
-  if (dest.length >= 3) {
-    const partial = uniquePlaces(LABELS.filter((l) => containsSequence(l.tokens, tokens)));
-    if (partial.length === 1) return { kind: "match", place: partial[0], confidence: "medium" };
-    if (partial.length > 1) return { kind: "ambiguous", candidates: partial };
-  }
-  return { kind: "none" };
+/** Which of the words say Tel Aviv, with any attached prefix letter. */
+function homeCityPositions(words: string[]): Set<number> {
+  const said = [...words.join(" ").matchAll(HOME_CITY)].map((m) => [m.index, m.index + m[0].length]);
+  const positions = new Set<number>();
+  let start = 0;
+  words.forEach((word, i) => {
+    const end = start + word.length;
+    if (said.some(([from, to]) => start < to && end > from)) positions.add(i);
+    start = end + 1;
+  });
+  return positions;
 }
 
-function matchDestination(dest: string): Match {
-  const direct = matchOne(dest);
-  if (direct.kind !== "none") return direct;
-  // Hebrew attaches ב/ל/מ to the next word ("בשרונה", "לנמל").
-  const tokens = dest.split(" ");
-  if (/^[בלמ]/.test(tokens[0]) && tokens[0].length > 3) {
-    return matchOne([tokens[0].slice(1), ...tokens.slice(1)].join(" "));
+/** The label is in the words, and every other word is neutral or belongs to the place. */
+function names(label: Labeled, words: string[], neutral: Set<number>): boolean {
+  const tokens = skeletonTokens(words);
+  const own = OWN_WORDS.get(label.place.id)!;
+  const n = label.tokens.length;
+  const hasOwnNumber = tokens.some((token) => /^\d+[א-תa-z]?$/.test(token) && own.has(token));
+  const isNeutral = (j: number) => neutral.has(j) || (hasOwnNumber && STREET_WORDS.has(words[j]));
+  return tokens.some((_, at) =>
+    label.tokens.every((token, k) => tokens[at + k] === token)
+    && tokens.every((token, j) => (j >= at && j < at + n) || isNeutral(j) || own.has(token)));
+}
+
+/** "בדרך לשרונה" is on the way to Sarona, but "בדרך יפו" is a road. */
+function isOnTheWay(words: string[], i: number): boolean {
+  return words[i] === "בדרך" && (words[i + 1]?.startsWith("ל") ?? false);
+}
+
+const isFiller = (words: string[], i: number) => NEUTRAL_WORDS.has(words[i]) || isOnTheWay(words, i);
+
+function isDriving(words: string[]): boolean {
+  return words.some((word, i) => DRIVING_WORDS.has(word) || isOnTheWay(words, i));
+}
+
+/** The words as said and without filler, each also without a letter attached to the first ("בשרונה", "לנמל"). */
+function variantsOf(said: string[]): string[][] {
+  const variants = [said, said.filter((_, i) => !isFiller(said, i))];
+  // "אני נוסע משרונה" says where the drive starts.
+  const attached = isDriving(said) ? /^[בל]/ : /^[בלמ]/;
+  for (const words of [...variants]) {
+    if (words[0]?.length > 3 && attached.test(words[0])) variants.push([words[0].slice(1), ...words.slice(1)]);
   }
-  return { kind: "none" };
+  return variants.filter((words) => words.length > 0);
+}
+
+type KnownPlace = { place: Place; confidence: "high" | "medium" };
+
+function single(found: Labeled[]): KnownPlace | null {
+  if (uniquePlaces(found).length !== 1) return null;
+  return { place: found[0].place, confidence: found.every((l) => l.short) ? "medium" : "high" };
+}
+
+/**
+ * The one curated place the words name, or null when they name none, several or something else.
+ *
+ * The result may be used without asking, so every word must belong to the place: "עזריאלי חולון" is another mall
+ * and "רחוב גורדון" is a street, not the beach. "medium" is a short name ("דיזנגוף"). The server follows the same
+ * rules (services/ai_service/voice/landmarks.py), and both are tested against matcher_cases.json: change them together.
+ */
+function matchKnownPlace(said: string[]): KnownPlace | null {
+  const variants = variantsOf(said);
+  // The words as said come first: "park" is a parking word, and also part of "Menachem Begin Park".
+  for (const words of variants) {
+    const wanted = skeletonTokens(words).join(" ");
+    const exact = LABELS.filter((l) => l.tokens.join(" ") === wanted);
+    if (exact.length > 0) return single(exact);
+  }
+  for (const words of variants) {
+    const neutral = homeCityPositions(words);
+    words.forEach((_, i) => { if (isFiller(words, i)) neutral.add(i); });
+    const named = LABELS.filter((l) => names(l, words, neutral));
+    if (named.length > 0) return single(named);
+  }
+  return null;
+}
+
+/** Curated places that share a name with the words. Good enough to offer, never to apply. */
+function similarPlaces(dest: string): { places: Place[]; isPartOfName: boolean } {
+  const variants = variantsOf(dest.split(" ").filter(Boolean)).map(skeletonTokens);
+  for (const tokens of variants) {
+    const contained = LABELS.filter((l) => containsSequence(tokens, l.tokens));
+    if (contained.length > 0) {
+      const longest = Math.max(...contained.map((l) => l.tokens.length));
+      return { places: uniquePlaces(contained.filter((l) => l.tokens.length === longest)), isPartOfName: false };
+    }
+    // Too short is noise.
+    const partial = dest.length >= 3 ? uniquePlaces(LABELS.filter((l) => containsSequence(l.tokens, tokens))) : [];
+    if (partial.length > 0) return { places: partial, isPartOfName: true };
+  }
+  return { places: [], isPartOfName: false };
 }
 
 /**
@@ -161,14 +297,16 @@ export function parseVoiceCommand(transcript: string): VoiceCommandResult {
 
   const tokens = normalized.split(" ");
   const mentionsParking = tokens.some((t) => PARKING_WORDS.has(t));
-  const blocked = tokens.some((t) => BLOCKED_WORDS.has(t));
-  if (!mentionsParking || blocked) return { ok: false, reason: "unsupported_intent", transcript, language };
+  const blocked = hasBlockedWord(tokens);
+  // "אני נוסע לכיכר דיזנגוף" asks for parking there, when every word of it is understood.
+  const drivesToKnownPlace = !mentionsParking && !blocked && isDriving(tokens) && matchKnownPlace(tokens) !== null;
+  if (blocked || !(mentionsParking || drivesToKnownPlace)) return { ok: false, reason: "unsupported_intent", transcript, language };
 
   const destination = extractDestination(tokens);
   if (!destination) return { ok: false, reason: "unknown_destination", transcript, language };
 
-  const match = matchDestination(destination);
-  if (match.kind === "match") {
+  const match = matchKnownPlace(afterMarker(tokens));
+  if (match) {
     return {
       ok: true,
       intent: "search_parking",
@@ -181,11 +319,36 @@ export function parseVoiceCommand(transcript: string): VoiceCommandResult {
       transcript,
     };
   }
-  if (match.kind === "ambiguous") {
-    return {
-      ok: false, reason: "ambiguous_destination", transcript, language,
-      destination_text: destination, candidates: match.candidates,
-    };
-  }
-  return { ok: false, reason: "unknown_destination", transcript, language, destination_text: destination };
+  const { places, isPartOfName } = similarPlaces(destination);
+  // "תל אביב" is in several names. One similar name is only a suggestion: the words may mean another place.
+  const isAmbiguous = isPartOfName && places.length > 1;
+  return {
+    ok: false, reason: isAmbiguous ? "ambiguous_destination" : "unknown_destination", transcript, language,
+    destination_text: destination, ...(places.length > 0 ? { candidates: places } : {}),
+  };
+}
+
+/** The destination part of typed text: a parking phrase is dropped, a plain address is kept as typed. */
+export function typedDestinationText(text: string): string {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return "";
+  const asksForParking = tokens.some((t) => PARKING_WORDS.has(t)) || MARKERS[0][0] === tokens[0];
+  return asksForParking ? extractDestination(tokens) : text.trim();
+}
+
+/**
+ * A typed destination that means exactly one curated place, or null. Coordinates only ever come from `PLACES`.
+ * "high" is a full name or alias; "medium" is a short name ("דיזנגוף"), which may still be the start of another one.
+ */
+export function resolveTypedDestination(text: string): KnownPlace | null {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (tokens.length === 0 || hasBlockedWord(tokens)) return null;
+  return matchKnownPlace(tokens);
+}
+
+/** Curated places that share a name with the typed text. Offered for a click only, never applied. */
+export function relatedPlaces(text: string): Place[] {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return [];
+  return similarPlaces(extractDestination(tokens)).places;
 }

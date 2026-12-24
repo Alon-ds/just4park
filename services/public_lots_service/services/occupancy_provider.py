@@ -8,6 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.public_lots_service.services.demo_lot import (
+    COUNTS_ORIGINS,
+    DEMO_LOT,
+    CountsOrigin,
+)
 from services.shared.config import settings
 from services.shared.models import LotStat, LotStatus, OccupancySnapshot
 
@@ -21,6 +26,7 @@ FORECAST_MAX_CONFIDENCE = 0.75
 FORECAST_CONFIDENCE_SCALE = 20
 FULL_THRESHOLD = 0.9
 LIMITED_THRESHOLD = 0.6
+SYNC_RACE = timedelta(seconds=10)
 logger = logging.getLogger(__name__)
 
 
@@ -35,6 +41,8 @@ class OccupancyReading:
     free_spots: int | None = None  # exact count, only from a gate camera
     observed_at: datetime | None = None
     fetched_at: datetime | None = None
+    # Demo lot only: the reading above is as fresh as a live one also for a recorded loop.
+    counts_origin: CountsOrigin | None = None
 
 
 def _forecast_status(avg_occupancy: float) -> LotStatus:
@@ -49,7 +57,12 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
     """Only the latest reported snapshot can represent current occupancy."""
     if snapshot.status == LotStatus.UNKNOWN:
         return None
-    age = now - snapshot.observed_at
+    observed_at = snapshot.observed_at
+    counts_origin = COUNTS_ORIGINS.get(snapshot.source)
+    if counts_origin and observed_at - now < SYNC_RACE:
+        # Rewritten every few seconds, so a sync can land just after this request took "now".
+        observed_at = min(observed_at, now)
+    age = now - observed_at
     if not timedelta(0) <= age <= SNAPSHOT_MAX_AGE:
         return None
     if age > STALE_AFTER:
@@ -59,7 +72,7 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
             source="none",
             is_stale=True,
             freshness_minutes=age.total_seconds() / 60,
-            observed_at=snapshot.observed_at,
+            observed_at=observed_at,
             fetched_at=snapshot.fetched_at,
         )
     return OccupancyReading(
@@ -69,8 +82,9 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
         is_stale=False,
         freshness_minutes=age.total_seconds() / 60,
         free_spots=snapshot.free_spots,
-        observed_at=snapshot.observed_at,
+        observed_at=observed_at,
         fetched_at=snapshot.fetched_at,
+        counts_origin=counts_origin,
     )
 
 
@@ -113,6 +127,7 @@ async def get_occupancies(
     readings: dict[str, OccupancyReading] = {}
 
     if at - now <= FORECAST_AFTER:
+        snapshot_ids = lot_ids
         if settings.GIS_S3_LATEST_ENABLED:
             from services.public_lots_service.services.s3_occupancy_reader import (
                 get_latest_occupancies,
@@ -142,11 +157,13 @@ async def get_occupancies(
                     observed_at=state.observed_at,
                     fetched_at=state.fetched_at,
                 )
-        else:
+            # The municipal feed never carries the demo lot; its counts are only in PostgreSQL.
+            snapshot_ids = [i for i in lot_ids if i == DEMO_LOT.id]
+        if snapshot_ids:
             snapshots = (
                 await session.scalars(
                     select(OccupancySnapshot)
-                    .where(OccupancySnapshot.lot_id.in_(lot_ids))
+                    .where(OccupancySnapshot.lot_id.in_(snapshot_ids))
                     .ext(distinct_on(OccupancySnapshot.lot_id))
                     .order_by(
                         OccupancySnapshot.lot_id,

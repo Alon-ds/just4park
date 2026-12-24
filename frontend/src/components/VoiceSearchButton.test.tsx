@@ -51,6 +51,15 @@ describe("VoiceSearchButton", () => {
     expect(trackStop).toHaveBeenCalled();
   });
 
+  it("reports the start of a recording once per press, not on render", async () => {
+    const onStart = vi.fn();
+    render(<VoiceSearchButton onRecordingComplete={vi.fn()} onError={vi.fn()} onRecordingStart={onStart} />);
+    expect(onStart).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: voiceHe.start }));
+    await userEvent.click(await screen.findByRole("button", { name: voiceHe.stop }));
+    expect(onStart).toHaveBeenCalledTimes(1);
+  });
+
   it("cancel releases the microphone and never delivers audio", async () => {
     const onDone = vi.fn();
     render(<VoiceSearchButton onRecordingComplete={onDone} onError={vi.fn()} />);

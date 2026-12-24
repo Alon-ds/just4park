@@ -15,7 +15,11 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from services.ai_service.voice.cities import with_left_out_city
+
 logger = logging.getLogger(__name__)
+
+MAX_DESTINATION_LEN = 120
 
 Intent = Literal[
     "search_parking", "refine_search", "select_result", "read_results", "navigate", "unsupported"
@@ -32,7 +36,6 @@ _BLOCKED_STEMS = frozenset(
         "תזמיני",
         "אזמין",
         "להזמין",
-        "זמן",
         "בטל",
         "תבטל",
         "תבטלי",
@@ -51,6 +54,63 @@ _BLOCKED_STEMS = frozenset(
         "זיכוי",
         "מחק",
         "תמחק",
+        "הזמנתי",
+        "הזמנת",
+        "הזמינו",
+        "הזמיני",
+        "יזמין",
+        "נזמין",
+        "זמנתי",
+        "בטלי",
+        "בטלתי",
+        "יבטל",
+        "נבטל",
+        "אבטל",
+        "ביטלתי",
+        "בוטל",
+        "שלמי",
+        "שילם",
+        "שילמתי",
+        "שילמת",
+        "נשלם",
+        "אשלם",
+        "ישלם",
+        "ערערי",
+        "ערערתי",
+        "תערער",
+        "תערערי",
+        "אערער",
+        "נערער",
+        "יערער",
+        "מחקי",
+        "מחקתי",
+        "תמחקי",
+        "אמחק",
+        "נמחק",
+        "ימחק",
+        "מחיקה",
+        "מחוק",
+        "החזרים",
+        "החזרתי",
+        "זיכויים",
+        "ערעורי",
+        "להחזיר",
+        "תחזיר",
+        "תחזירי",
+        "נחזיר",
+        "אחזיר",
+        "יחזיר",
+        "אחייב",
+        "תחייב",
+        "תחייבי",
+        "נחייב",
+        "יחייב",
+        "לחייב",
+        "חיוב",
+        "חיובים",
+        "ביטולים",
+        "תשלומים",
+        "בוק",
         "book",
         "booking",
         "reserve",
@@ -68,6 +128,9 @@ _BLOCKED_STEMS = frozenset(
     }
 )
 _HEBREW_PREFIXES = "ולהבשכמ"
+# Future-tense prefixes (you/he/we/I). Stripped only when the rest is itself a blocked stem,
+# so ordinary words such as תחנה, תל, תמצא, תחפש stay allowed.
+_FUTURE_PREFIXES = "תינא"
 
 
 def normalize(text: str) -> str:
@@ -78,11 +141,35 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def _is_blocked_stem_with_prefix(token: str) -> bool:
+    if token in _BLOCKED_STEMS:
+        return True
+    return len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS
+
+
+_FINAL_FORMS = {"מ": "ם", "נ": "ן", "כ": "ך", "צ": "ץ", "פ": "ף"}
+
+
+def _is_blocked_form(token: str) -> bool:
+    if _is_blocked_stem_with_prefix(token):
+        return True
+    return (
+        len(token) > 3 and token[0] in _FUTURE_PREFIXES and _is_blocked_stem_with_prefix(token[1:])
+    )
+
+
 def contains_blocked_action(transcript: str) -> bool:
     for token in normalize(transcript).split():
-        if token in _BLOCKED_STEMS:
+        if _is_blocked_form(token):
             return True
-        if len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS:
+        # Plural suffixes (בטלו, תבטלו, ביטולים): strip only when the rest is a blocked form.
+        if (
+            len(token) > 3
+            and token[-1] == "ו"
+            and _is_blocked_form(token[:-1][:-1] + _FINAL_FORMS.get(token[-2], token[-2]))
+        ):
+            return True
+        if len(token) > 4 and token[-2:] in ("ים", "ות") and _is_blocked_form(token[:-2]):
             return True
     return False
 
@@ -92,7 +179,7 @@ class VoiceInterpretation(BaseModel):
 
     intent: Intent
     confidence: Literal["high", "medium", "low"] = "high"
-    destination_text: str | None = Field(default=None, max_length=120)
+    destination_text: str | None = Field(default=None, max_length=MAX_DESTINATION_LEN)
     start_at: datetime | None = None
     duration_minutes: int | None = Field(default=None, ge=5, le=1440)
     max_price_per_hour: float | None = Field(default=None, ge=0, le=1000)
@@ -141,6 +228,18 @@ def _extract_json(raw: str) -> object:
     return json.loads(text)
 
 
+def _keep_city(transcript: str, heard: VoiceInterpretation) -> VoiceInterpretation:
+    """Put back a city that the model left out, so that the resolver can check it."""
+    text = (heard.destination_text or "").strip()
+    if not text:
+        return heard
+    city = with_left_out_city(transcript, text)[len(text) :]
+    if not city:
+        return heard
+    text = text[: MAX_DESTINATION_LEN - len(city)] + city
+    return heard.model_copy(update={"destination_text": text[:MAX_DESTINATION_LEN]})
+
+
 async def interpret_transcript(
     transcript: str, context: InterpretContext, model: LanguageModel
 ) -> VoiceInterpretation:
@@ -150,9 +249,12 @@ async def interpret_transcript(
         return _unsupported("blocked_action")
     try:
         raw = await model.complete(transcript, context)
-    except Exception:
-        # Never log the transcript or the model reply.
-        logger.warning("voice interpretation model call failed")
+    except Exception as exc:
+        # Never log the transcript or the model reply; the exception class name only.
+        logger.warning(
+            "voice interpretation model call failed",
+            extra={"stage": "model", "error_type": type(exc).__name__},
+        )
         return _unsupported("model_unavailable")
     try:
         payload = _extract_json(raw)
@@ -160,6 +262,6 @@ async def interpret_transcript(
             raise ValueError("not an object")
         payload.pop("reason", None)
         payload.pop("needs_confirmation", None)
-        return VoiceInterpretation.model_validate(payload)
+        return _keep_city(transcript, VoiceInterpretation.model_validate(payload))
     except (ValueError, ValidationError):
         return _unsupported("invalid_model_output")

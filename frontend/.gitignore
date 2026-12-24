@@ -3,4 +3,5 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
-public/lot-demo/
+public/lot-demo/*
+!public/lot-demo/lot-demo.json

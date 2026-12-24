@@ -18,6 +18,7 @@
       "bundleIdentifier": "com.just4park.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות אליך.",
+        "NSMicrophoneUsageDescription": "האפליקציה משתמשת במיקרופון כדי לחפש חניה בקול.",
         "NSCameraUsageDescription": "האפליקציה משתמשת במצלמה כדי לצלם דוחות חניה לערעור.",
         "NSPhotoLibraryUsageDescription": "האפליקציה משתמשת בגלריה כדי להעלות תמונות של דוחות חניה."
       }
@@ -28,16 +29,31 @@
         "backgroundColor": "#FFFFFF"
       },
       "package": "com.just4park.app",
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "CAMERA"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-router",
       "expo-font",
-      ["expo-location", { "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות." }]
+      [
+        "expo-av",
+        {
+          "microphonePermission": "האפליקציה משתמשת במיקרופון כדי לחפש חניה בקול."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "האפליקציה משתמשת במיקום כדי למצוא חניות קרובות."
+        }
+      ]
     ],
-    "experiments": { "typedRoutes": true },
-    "extra": {
-      "apiBaseUrl": "http://10.100.102.14:5443"
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }
