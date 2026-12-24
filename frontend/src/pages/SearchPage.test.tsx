@@ -654,6 +654,95 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
   });
 
+  describe("when the search is pressed while the arrival is still being calculated", () => {
+    const route = { arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 };
+    beforeEach(() => searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("a")])));
+
+    it("searches with that arrival, public and private, and keeps the results", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValue(new Promise((r) => { finish = r; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      expect(screen.getAllByRole("button", { name: he.search.searching })[0]).toBeDisabled();
+      await act(async () => finish(route));
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(() => new Promise((r) => setTimeout(r, 700)));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledOnce();
+      expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
+      expect(drivingEta).toHaveBeenCalledOnce();
+      expect(screen.getByRole("button", { name: he.search.submit })).toBeEnabled();
+    });
+
+    it("calculates the arrival first when the search is pressed before the automatic calculation starts", async () => {
+      const user = userEvent.setup();
+      renderSearchPage();
+      await click(user, he.search.calculateArrival); // no destination yet: only sets the origin
+      await user.click(screen.getByPlaceholderText(he.search.addressPlaceholder));
+      await user.click((await screen.findAllByRole("option"))[0]);
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(() => new Promise((r) => setTimeout(r, 700)));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+      expect(drivingEta).toHaveBeenCalledOnce();
+      expect(searchListings).toHaveBeenCalledOnce();
+    });
+
+    it("still searches when the calculation fails", async () => {
+      let fail!: (e: Error) => void;
+      drivingEta.mockReturnValue(new Promise((_r, reject) => { fail = reject; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      await act(async () => fail(new Error("down")));
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      expect(searchListings).not.toHaveBeenCalled();
+    });
+
+    it("stops waiting for a slow calculation, and its late result does not remove the lots", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValue(new Promise((r) => { finish = r; }));
+      const { user, arrival } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a", {}, { timeout: 6000 })).toBeInTheDocument();
+      await act(async () => finish(route));
+      await waitFor(() => expect(arrival).toHaveValue("16:45"));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+    }, 10_000);
+
+    it("keeps the results when the position arrives after them", async () => {
+      let locate!: PositionCallback;
+      Object.defineProperty(navigator, "geolocation", {
+        configurable: true, value: { getCurrentPosition: (ok: PositionCallback) => { locate = ok; } },
+      });
+      const { user, arrival } = await ready();
+      await click(user, he.search.calculateArrival);
+      await click(user, he.search.submit);
+      expect(await screen.findByText("Lot a")).toBeInTheDocument();
+      await act(async () => locate({ coords: { latitude: 31.9, longitude: 34.8 } } as GeolocationPosition));
+      await waitFor(() => expect(arrival).toHaveValue("16:45"));
+      expect(screen.getByText("Lot a")).toBeInTheDocument();
+    });
+
+    it("drops the waiting search when the driver changes the destination", async () => {
+      let finish!: (v: unknown) => void;
+      drivingEta.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+      const { user } = await ready();
+      await click(user, he.search.calculateArrival);
+      await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
+      await click(user, he.search.submit);
+      await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "x");
+      await act(async () => finish(route));
+      expect(searchV2Spy).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: he.search.submit })).toBeInTheDocument();
+    });
+  });
+
   it("refreshes a successful live ETA on explicit recalculation", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);

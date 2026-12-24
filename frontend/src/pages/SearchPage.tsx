@@ -70,13 +70,13 @@ type VoiceTrip = {
 } & ({ phase: "searching"; name: string } | { phase: "done"; text: string; results: Results });
 
 const DEFAULT_DURATION_MINUTES = 120;
-// The recording already gave the device a few seconds; after this the driver gets results without a position.
-const VOICE_POSITION_WAIT_MS = 4000;
+// A search improves with a position and a route, but the driver gets results without them after this long.
+const MAX_WAIT_MS = 4000;
 
-function withinWait(position: Promise<GeoResult | null>): Promise<GeoResult | null> {
+function withinWait<T>(pending: Promise<T | null>): Promise<T | null> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(null), VOICE_POSITION_WAIT_MS);
-    void position.then((pos) => { clearTimeout(timer); resolve(pos); });
+    const timer = setTimeout(() => resolve(null), MAX_WAIT_MS);
+    void pending.then((value) => { clearTimeout(timer); resolve(value); });
   });
 }
 
@@ -546,12 +546,7 @@ export function SearchPage() {
   }
 
   function applyEtaResult(nav: NavigationResult) {
-    const latestForm = latestFormRef.current;
-    if (!latestForm.arrivalIsManual &&
-        (latestForm.arrivalAt !== nav.arrivalAt || !arrivalConfirmedRef.current)) {
-      // Not a change made by the driver: a flow that is waiting for this route goes on.
-      clearSearch();
-    }
+    // Not a change made by the driver, so a search that is running or already has results stays.
     setEta(nav);
     setNavStatus("success");
     setRouteError(null);
@@ -606,7 +601,7 @@ export function SearchPage() {
         return;
       }
       const gps = { lat: pos.lat, lon: pos.lon };
-      invalidatePendingSearch();
+      // The driver may have searched in the meantime; those results stay.
       setOriginRaw({ ...gps, label: he.origin.currentLocation, fromGps: true, accuracyM: pos.accuracyM });
       if (confirmedDest) {
         await fetchEta(gps, confirmedDest, routeDeparture);
@@ -640,7 +635,7 @@ export function SearchPage() {
     // Skip if we already have a valid result for these exact inputs, or a flow is calculating it
     if (arrivalConfirmedRef.current || flowRef.current.active) return;
     const timer = setTimeout(() => {
-      if (!arrivalConfirmedRef.current) void fetchEta(origin, confirmedDest, routeDeparture);
+      if (!arrivalConfirmedRef.current && !flowRef.current.active) void fetchEta(origin, confirmedDest, routeDeparture);
     }, 500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -675,6 +670,12 @@ export function SearchPage() {
       setError(he.search.chooseSuggestedDestination);
       return;
     }
+    // The arrival is being calculated, or is about to be: private parking can only be searched with it.
+    const isArrivalPending = !arrivalConfirmed && (navStatus === "idle" || navStatus === "calculating");
+    if (origin && isArrivalPending) {
+      void searchAfterRoute(confirmedDest, origin);
+      return;
+    }
     void runSearch(
       confirmedDest,
       form.departureAt,
@@ -685,6 +686,29 @@ export function SearchPage() {
       form.exitTimeFixed,
       arrivalConfirmed,
     );
+  }
+
+  /** Wait a little for the arrival and search with it, or without it when it is late or failed. */
+  async function searchAfterRoute(target: { lat: number; lon: number }, from: OriginCoords) {
+    const isCurrent = beginFlow();
+    setBusy(true);
+    setError(null);
+    try {
+      const route = await withinWait(fetchEta({ lat: from.lat, lon: from.lon }, target, routeDeparture));
+      if (!isCurrent()) return;
+      const latest = latestFormRef.current;
+      await (route
+        ? searchWithRoute(latest, route, from)
+        : runSearch(
+            target, latest.departureAt, latest.arrivalAt, latest.exitAt, latest.parkingKind, from,
+            latest.exitTimeFixed, false, false, latest,
+          ));
+    } finally {
+      if (isCurrent()) {
+        endFlow();
+        setBusy(false);
+      }
+    }
   }
 
   // The whole trip from one recording: destination, current position, route, arrival, search. The panel already
