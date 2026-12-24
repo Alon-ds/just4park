@@ -35,14 +35,16 @@ test("unsupported intent gives the unsupported message", () => {
   assert.deepEqual(planFromInterpretation(make({ intent: "unsupported" })), { kind: "message", message: he.voice.unsupported });
 });
 
-test("low confidence needs confirmation", () => {
-  const p = planFromInterpretation(make({ destination_text: "הבימה", confidence: "low" }));
-  assert.equal(p.kind === "search" && p.needsConfirmation, true);
+test("a destination is searched by default, also when the model is unsure", () => {
+  for (const extra of [{ confidence: "low" }, { needs_confirmation: true }]) {
+    const p = planFromInterpretation(make({ destination_text: "הבימה", ...extra }));
+    assert.equal(p.kind === "search" && p.needsConfirmation, false);
+  }
 });
 
-test("needs_confirmation needs confirmation", () => {
-  const p = planFromInterpretation(make({ destination_text: "הבימה", needs_confirmation: true }));
-  assert.equal(p.kind === "search" && p.needsConfirmation, true);
+test("a blocked action wins over a destination", () => {
+  const p = planFromInterpretation(make({ destination_text: "הבימה", reason: "blocked_action" }));
+  assert.deepEqual(p, { kind: "message", message: he.voice.blocked });
 });
 
 test("a confident destination does not", () => {

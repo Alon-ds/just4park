@@ -50,7 +50,8 @@ export function planFromInterpretation(i: VoiceInterpretation): VoicePlan {
     return {
       kind: "search",
       ignoredNotes,
-      needsConfirmation: i.needs_confirmation || i.confidence === "low" || ignoredNotes.length > 0,
+      // A destination is searched by default, also when the model is unsure; it can be changed afterwards.
+      needsConfirmation: ignoredNotes.length > 0,
       search: {
         destinationText: dest,
         durationMinutes: i.duration_minutes ?? DEFAULT_DURATION_MINUTES,

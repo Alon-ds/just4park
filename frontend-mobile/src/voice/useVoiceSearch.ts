@@ -3,10 +3,10 @@ import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
 import { voice, type VoiceResolution } from "@/api/client";
 import { he } from "@/i18n/he";
-import { announceResolution, confirmPrompt, decideAfterResolve } from "./announce.ts";
+import { announceResolution, confirmPrompt, decideAfterResolve, isWorthSaying } from "./announce.ts";
 import { parseSpokenAnswer } from "./answer.ts";
 import { planFromInterpretation, type VoicePlan, type VoiceSearch } from "./plan.ts";
-import { ORIGIN_TIMEOUT_MS, pickOrigin, type LatLng } from "./origin.ts";
+import { nearPoint, ORIGIN_TIMEOUT_MS, pickOrigin, type LatLng } from "./origin.ts";
 import { sanitizeForLog } from "./sanitize.ts";
 import { createEndpointDetector } from "./vad.ts";
 
@@ -27,7 +27,7 @@ export type LotBrief = { name: string; total?: number | null; walkMinutes?: numb
 
 type Options = {
   /** Server-side destination resolution (landmarks, streets, snapping to the nearest known place). */
-  resolve: (text: string) => Promise<VoiceResolution>;
+  resolve: (text: string, near?: { lat: number; lon: number }) => Promise<VoiceResolution>;
   /** Run the search at the already resolved coordinates and report what came back. */
   onSearch: (s: ResolvedSearch) => Promise<SearchOutcome>;
   onSort: (by: "price" | "distance") => void;
@@ -187,12 +187,13 @@ export function useVoiceSearch(options: Options) {
       const id = sessionId ?? session.current; // stop or dismiss bumps it; a search that outlives it must go quiet
       const stale = () => session.current !== id;
       setStatus("processing");
+      let announced: Promise<void> | null = null;
       let resolved = s.resolved; // present only when the user already said yes to this resolved place
       if (!resolved) {
         setMessage(he.voice.searching(s.destinationText));
         let res: VoiceResolution;
         try {
-          res = await opts.current.resolve(s.destinationText);
+          res = await opts.current.resolve(s.destinationText, nearPoint(originRef.current.value));
         } catch (e: any) {
           if (stale()) return;
           return say(withDetail(he.voice.unavailable, e));
@@ -202,7 +203,6 @@ export function useVoiceSearch(options: Options) {
         const decision = decideAfterResolve(res, false);
         if (decision === "stop") return say(text);
         if (res.status === "ambiguous") {
-          // Only the first candidate is asked about; "no" starts over.
           const c = res.candidates[0];
           if (!c) return say(he.voice.notFound);
           resolved = { label: c.label, lat: c.latitude, lng: c.longitude };
@@ -216,13 +216,13 @@ export function useVoiceSearch(options: Options) {
           setMessage(text);
           return speakAsync(text);
         }
-        if (res.source === "snapped") {
-          await say(text); // the user hears that we searched near a known place
-          if (stale()) return;
-        } else setMessage(text);
+        // The driver hears the choice while the search is already running.
+        if (isWorthSaying(res)) announced = say(text);
+        else setMessage(text);
       }
       setStatus("processing");
       const r = await opts.current.onSearch({ ...s, resolved });
+      await announced; // speaking the results would cut it off
       if (stale()) return;
       if (!r.ok) {
         return say(r.reason === "place_not_found" ? he.voice.placeNotFound(s.destinationText) : he.voice.unavailable);

@@ -228,12 +228,16 @@ export type VoiceResolution = {
   spoken_as: string | null;
   distance_to_landmark_m: number | null;
   confidence: "high" | "medium" | "low";
+  /** True only when a city was named and the place is in another one. Anything else is searched without asking. */
+  confirm_recommended: boolean;
+  /** Other places of the same name; the chosen one is not repeated. */
   candidates: { label: string; latitude: number; longitude: number }[];
   request_id?: string;
 };
 
 export const voice = {
-  resolve: (text: string) => api.post<VoiceResolution>("/api/assistant/v1/voice/resolve-destination", { text }),
+  resolve: (text: string, near?: { lat: number; lon: number }) =>
+    api.post<VoiceResolution>("/api/assistant/v1/voice/resolve-destination", { text, near }),
   /** `audioUri` is a local m4a file produced by expo-av. Audio is never stored on the server. */
   transcribe: (audioUri: string, language: "he-IL" | "en-US" = "he-IL") => {
     const body = new FormData();
