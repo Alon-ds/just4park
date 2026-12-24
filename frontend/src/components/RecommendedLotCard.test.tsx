@@ -62,6 +62,46 @@ function makePrediction(
 }
 
 describe("RecommendedLotCard", () => {
+  it("shows exact counts with the free share under the status pill", () => {
+    render(<RecommendedLotCard lot={makeLot({ capacity: 500, free_spots: 312 })} />);
+    expect(screen.getByText("312 פנויות מתוך 500 (62% פנוי)")).toBeInTheDocument();
+  });
+
+  it.each([
+    { capacity: 0, free_spots: 0 },
+    { capacity: null, free_spots: null },
+    { capacity: 500, free_spots: null },
+    {},
+  ])("shows no count line without usable counts: %o", (counts) => {
+    const { container } = render(<RecommendedLotCard lot={makeLot(counts)} />);
+    expect(container).not.toHaveTextContent("NaN");
+    expect(container).not.toHaveTextContent("פנויות מתוך");
+  });
+
+  it("labels a demo lot and its price as a demo, never as a verified or published tariff", async () => {
+    const lot = makeLot({ is_demo: true, name: "חניון שכונתי (הדמיה)" });
+    lot.price = {
+      ...lot.price,
+      total_agorot: 2400,
+      status: "estimated",
+      tariff_confidence: "published_estimate",
+      tariff_source: "הדמיה - תעריף לדוגמה",
+      tariff_source_url: "https://example.invalid/just4park-demo-tariff",
+    };
+    const { container } = render(<RecommendedLotCard lot={lot} />);
+    expect(screen.getByTestId("demo-tag")).toHaveTextContent(/^הדמיה$/);
+    expect(screen.getByText("מחיר הדגמה")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: he.lot.showTariffs, hidden: true }));
+    expect(container).not.toHaveTextContent("תעריף מאומת");
+    expect(container).not.toHaveTextContent(he.lot.estimateDisclaimer);
+    expect(container.querySelector('a[href*="example.invalid"]')).toBeNull();
+  });
+
+  it("has no demo tag on a real lot", () => {
+    render(<RecommendedLotCard lot={makeLot()} />);
+    expect(screen.queryByTestId("demo-tag")).not.toBeInTheDocument();
+  });
+
   it("renders lot name, rank and price", () => {
     render(<RecommendedLotCard lot={makeLot()} rank={1} />);
     expect(screen.getByRole("heading", { name: /\u05d7\u05e0\u05d9\u05d5\u05df/ })).toBeInTheDocument();

@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { LotStatus } from "../types";
+import { he } from "../i18n/he";
 import just4parkStyleContract from "../map/just4park-map-style.json";
 import appleInspiredStyle from "../map/just4park-apple-inspired.json";
 
@@ -37,6 +38,9 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
   UNKNOWN: "#929AA4",
   PRIVATE: "#2563eb",
 };
+
+/** Simulated lots have a "demo-" id on the server, so their pins are labelled as a demo too. */
+export const isDemoMarker = (id: string) => id.startsWith("lot:demo-");
 
 const MAPLIBRE_STYLE_URL = import.meta.env.VITE_MAPLIBRE_STYLE_URL as string | undefined;
 const MAP_STYLE_PREVIEWS: Record<string, string> = {
@@ -208,6 +212,10 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
       node.style.setProperty("--marker-color", MARKER_COLORS[marker.kind]);
       node.innerHTML = `<svg viewBox="0 0 32 40" aria-hidden="true" focusable="false"><path d="M16 2C8.3 2 2 8.3 2 16c0 9.7 14 22 14 22s14-12.3 14-22C30 8.3 23.7 2 16 2Z" fill="currentColor" stroke="white" stroke-width="2.5"/><circle cx="16" cy="16" r="4" fill="white"/></svg>`;
       node.setAttribute("aria-label", typeof marker.label === "string" ? marker.label : marker.id);
+      if (isDemoMarker(marker.id)) {
+        node.title = he.lot.demoPin;
+        node.setAttribute("aria-label", he.lot.demoPin);
+      }
       node.addEventListener("click", (event) => { event.stopPropagation(); onMarkerClick?.(marker.id); });
       return new maplibregl.Marker({ element: node, anchor: "bottom" }).setLngLat([marker.lon, marker.lat]).addTo(map);
     });
@@ -318,7 +326,7 @@ export function Map({
           icon={icons[m.id === selectedId ? `${m.kind}:sel` : m.kind]}
           eventHandlers={{ click: () => onMarkerClick?.(m.id) }}
         >
-          <Popup><div>{m.label}</div></Popup>
+          <Popup><div>{isDemoMarker(m.id) && <small>{he.lot.demoTag}</small>}{m.label}</div></Popup>
         </Marker>
       ))}
     </MapContainer>
