@@ -3,4 +3,7 @@ dist/
 *.tsbuildinfo
 test-results/
 playwright-report/
-public/lot-demo/
+# The recorded video stays local; the small count timeline is tracked because a backend test compares it
+# with services/public_lots_service/services/demo_lot_timeline.json.
+public/lot-demo/*
+!public/lot-demo/lot-demo.json
