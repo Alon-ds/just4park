@@ -1,0 +1,300 @@
+"""Read the addresses that place search returns and rank them against what was said.
+
+The spoken text is personal data: nothing here prints or stores it.
+"""
+
+import re
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
+from typing import Literal
+
+from services.ai_service.voice.landmarks import (
+    GENERIC_WORDS,
+    haversine_m,
+    normalize_text,
+    number_tokens,
+    skeleton,
+)
+from services.ai_service.voice.places_client import PlaceCandidate
+
+Confidence = Literal["high", "medium", "low"]
+
+MIN_WORD_LEN = 2
+MIN_FUZZY_STRIPPED_LEN = 4
+SAME_PLACE_M = 400
+EXACT_ADDRESS = "PointAddress"
+CITY = "Locality"
+NAMED_PLACE_TYPES = frozenset({"PointOfInterest", "District"})
+PRECISE_PLACE_TYPES = frozenset({EXACT_ADDRESS, "Street"})
+COUNTRIES = frozenset({"ישראל", "israel"})
+# The short name is also Amazon's administrative district.
+HOME_CITY_NAMES = frozenset({"תל אביב", "tel aviv"})
+# Short words that name no place. Any other short word counts: "בת ים" is made of two.
+FILLER_WORDS = frozenset(
+    (*("שד", "רח", "מס", "דר", "של", "על", "את", "לי"), *("in", "at", "on", "of", "to", "rd"))
+)
+ATTACHED_PREFIXES = "בלמהוש"
+_POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
+# In normalized text, where ת"א is "תא" and a Hebrew hyphen joins the words around it.
+_HOME_CITY = re.compile(r"תל ?אביב( ?יפו)?\b|\b[במל]?תא\b|\btel ?aviv( (yafo|jaffa))?\b")
+
+
+@dataclass(frozen=True)
+class ResolveConfig:
+    snap_radius_m: int
+    center_lat: float
+    center_lon: float
+    service_radius_m: int
+
+
+@dataclass(frozen=True)
+class RankedPlace:
+    place: PlaceCandidate
+    label: str
+    primary: int  # query words found in the place name (before the first comma)
+    secondary: int  # words found in the rest of the address (the city), beyond those in the name
+    number_match: int  # house numbers in the name; a tie-break, never evidence on its own
+    from_center_m: float
+    in_area: bool
+    as_said: int  # matches that did not need a prefix letter removed; the last tie-break
+    # Every word that names something is in the address, and Tel Aviv, if said, is its city.
+    complete: bool
+    has_numbers: bool  # every spoken house number is in the name
+    is_named_city: bool  # a city, and its name is all that was said
+    city_was_said: bool  # the city of this place, and not only a name that resembles it
+
+    @property
+    def full_match(self) -> bool:
+        return self.complete and self.primary > 0
+
+    @property
+    def score(self) -> tuple[bool, int, int, int, bool]:
+        # Full match first: a two-word city matches more words than the street that was asked for.
+        # The named city last: "Jerusalem" is the city, not Jerusalem Street in Bat Yam.
+        return (
+            self.full_match,
+            self.primary,
+            self.secondary,
+            self.number_match,
+            self.is_named_city,
+        )
+
+    @property
+    def in_home_city(self) -> bool:
+        return _is_in_home_city(self.place)
+
+    @property
+    def is_exact_place(self) -> bool:
+        """Moving it to a landmark would only lose accuracy.
+
+        A house number, or a place found by its own name. Streets are long, so they do move, also
+        when the search lists them as a point of interest called "רחוב ...".
+        """
+        if self.place.place_type == EXACT_ADDRESS:
+            return True
+        is_street = any(token in GENERIC_WORDS for token in normalize_text(self.label).split())
+        return self.place.place_type in NAMED_PLACE_TYPES and self.full_match and not is_street
+
+    @property
+    def city(self) -> str:
+        return _city(self.place)
+
+    @property
+    def is_named_place(self) -> bool:
+        return self.place.place_type in NAMED_PLACE_TYPES
+
+    @property
+    def label_key(self) -> tuple[str, ...]:
+        return tuple(skeleton(t) for t in normalize_text(self.label).split())
+
+    @property
+    def name_key(self) -> tuple[str, ...]:
+        """The label without its street word: "שדרות רוטשילד 10" is also "רוטשילד 10"."""
+        tokens = normalize_text(self.label).split()
+        return tuple(skeleton(t) for t in tokens if t not in GENERIC_WORDS)
+
+    @property
+    def confidence(self) -> Confidence:
+        # Nobody asked for another city than Tel Aviv, so being there is a guess.
+        elsewhere_unasked = not self.in_home_city and not self.city_was_said
+        if self.primary == 0 or not self.complete or elsewhere_unasked:
+            return "low"
+        precise = self.place.place_type in PRECISE_PLACE_TYPES and self.has_numbers
+        return "high" if precise else "medium"
+
+
+def _address_parts(address: str) -> tuple[str, list[str]]:
+    """The place name, and the rest up to the city, without postal code, district and country.
+
+    "גורדון, הרצליה, תל אביב, ישראל" is in Herzliya: a bare "תל אביב" after a city is the
+    administrative district.
+    """
+    name, *rest = (part.strip() for part in address.split(","))
+    if rest and normalize_text(rest[-1]) in COUNTRIES:
+        rest.pop()
+    rest = [part for part in (_POSTAL_CODE.sub("", part).strip() for part in rest) if part]
+    if len(rest) > 1 and normalize_text(rest[-1]) in HOME_CITY_NAMES:
+        rest.pop()
+    return name, rest
+
+
+def _city(place: PlaceCandidate) -> str:
+    name, rest = _address_parts(place.label)
+    return normalize_text(rest[-1] if rest else name if place.place_type == CITY else "")
+
+
+def _is_in_home_city(place: PlaceCandidate) -> bool:
+    return _HOME_CITY.match(_city(place)) is not None
+
+
+def label_with_city(address: str) -> str:
+    """The address without postal code, district and country: "Herzl 5, Ramat Gan"."""
+    name, rest = _address_parts(address)
+    return ", ".join((name, *rest))
+
+
+@dataclass(frozen=True)
+class _Word:
+    """A query word as said, and without its first letter when that may be a prefix."""
+
+    as_said: str
+    stripped: str | None
+
+    @property
+    def distinctive(self) -> bool:
+        return self.as_said not in FILLER_WORDS
+
+    def is_as_said_in(self, tokens: AbstractSet[str]) -> bool:
+        return skeleton(self.as_said) in {skeleton(token) for token in tokens}
+
+    def is_in(self, tokens: AbstractSet[str]) -> bool:
+        if self.is_as_said_in(tokens):
+            return True
+        if self.stripped is None:
+            return False
+        # A short remainder is compared literally: by skeleton "בגין" would become "גן".
+        if len(self.stripped) < MIN_FUZZY_STRIPPED_LEN:
+            return self.stripped in tokens
+        return skeleton(self.stripped) in {skeleton(token) for token in tokens}
+
+
+def _query_words(text: str) -> list[_Word]:
+    """Every word worth looking for, as often as it was said."""
+    words, numbers = [], number_tokens(text)
+    for token in normalize_text(text).split():
+        if len(token) < MIN_WORD_LEN or token in numbers:
+            continue
+        has_prefix = token[0] in ATTACHED_PREFIXES and len(token) > MIN_WORD_LEN
+        stripped = token[1:] if has_prefix else None
+        word = _Word(token, stripped)
+        if not word.is_in(GENERIC_WORDS):
+            words.append(word)
+    return words
+
+
+def _count_beyond_name(words: list[_Word], name: str, in_rest: AbstractSet[_Word]) -> int:
+    """How many words are in the rest of the address and not already used up by the name.
+
+    "בן יהודה" is a street, so it does not name the city of "בן יהודה, אור יהודה" as well.
+    A word that was said twice can name both.
+    """
+    unused, beyond = normalize_text(name).split(), set()
+    for word in words:
+        used = next((t for t in unused if word.is_as_said_in({t})), None)
+        used = used or next((t for t in unused if word.is_in({t})), None)
+        if used is not None:
+            unused.remove(used)
+        elif word in in_rest:
+            beyond.add(word)
+    return len(beyond)
+
+
+def _is_city_said(words: list[_Word], place: PlaceCandidate) -> bool:
+    """Whether the words name the city of the place, beside or inside its own name.
+
+    Streets are often named after cities, so for them only a word beside the name counts.
+    """
+    name, _ = _address_parts(place.label)
+    city = _city(place).split()
+    in_city = {word for word in words if word.is_in(set(city))}
+    if _count_beyond_name(words, name, in_city) > 0:
+        return True
+    is_street = place.place_type not in NAMED_PLACE_TYPES | {CITY}
+    return (
+        not is_street
+        and bool(city)
+        and all(any(word.is_in({token}) for word in words) for token in city)
+    )
+
+
+def _home_city_words(text: str) -> set[str]:
+    """The words of the text that say Tel Aviv, with any attached prefix letter."""
+    text = normalize_text(text)
+    said = _HOME_CITY.search(text)
+    if said is None:
+        return set()
+    tokens = re.finditer(r"\S+", text)
+    return {t.group() for t in tokens if t.start() < said.end() and t.end() > said.start()}
+
+
+def _is_whole_query(text: str, name: str) -> bool:
+    """The name is everything that was said, give or take an attached prefix letter."""
+    said, name = normalize_text(text), normalize_text(name)
+    return name in (said, said[1:] if said[:1] in ATTACHED_PREFIXES else said)
+
+
+def rank_places(
+    text: str, places: list[PlaceCandidate], config: ResolveConfig
+) -> list[RankedPlace]:
+    """Places matching every spoken word first, then by name, city, house number, the bare
+    name of a city, in-area and words matched as said.
+
+    Remaining ties keep the search order.
+
+    The raw title can be garbled, so a place without an address label is dropped.
+    """
+    said, numbers = _query_words(text), number_tokens(text)
+    words = set(said)
+    distinctive = {word for word in words if word.distinctive}
+    home_city_words = _home_city_words(text)
+    ranked = []
+    for place in places:
+        name, rest = _address_parts(place.label)
+        if not name:
+            continue
+        name_tokens, rest_tokens = (
+            set(normalize_text(part).split()) for part in (name, " ".join(rest))
+        )
+        in_name = {word for word in words if word.is_in(name_tokens)}
+        in_rest = {word for word in words if word.is_in(rest_tokens)}
+        in_home_city = _is_in_home_city(place)
+        if in_home_city:  # said in English, written in Hebrew
+            in_rest |= {word for word in words if word.as_said in home_city_words}
+        as_said = [word for word in words if word.is_as_said_in(name_tokens | rest_tokens)]
+        name_numbers = number_tokens(name)
+        from_center = haversine_m(config.center_lat, config.center_lon, place.lat, place.lon)
+        ranked.append(
+            RankedPlace(
+                place=place,
+                label=name,
+                primary=len(in_name),
+                secondary=_count_beyond_name(said, name, in_rest),
+                number_match=len(numbers & name_numbers),
+                from_center_m=from_center,
+                in_area=from_center <= config.service_radius_m,
+                as_said=len(as_said),
+                complete=distinctive <= in_name | in_rest and (not home_city_words or in_home_city),
+                has_numbers=numbers <= name_numbers,
+                is_named_city=place.place_type == CITY and _is_whole_query(text, name),
+                city_was_said=_is_city_said(said, place),
+            )
+        )
+    return sorted(ranked, key=lambda r: (*r.score, r.in_area, r.as_said), reverse=True)
+
+
+def is_apart(a: RankedPlace, b: RankedPlace) -> bool:
+    return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
+
+
+def names_home_city(text: str) -> bool:
+    return bool(_home_city_words(text))

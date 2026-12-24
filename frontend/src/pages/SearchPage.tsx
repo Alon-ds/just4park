@@ -1,28 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
 import { errorMessage } from "../api/client";
-import { lotsApi, marketplaceApi, savedLocationsApi, voiceApi } from "../api/services";
+import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
 import type { RecommendedLot } from "../api/services";
 import { AddressInput } from "../components/AddressInput";
+import { useNavigate } from "react-router-dom";
+import { navigateUrl } from "../lib/places";
+import { VoiceSearchPanel, type FollowUpOutcome, type VoicePrefs } from "../components/VoiceSearchPanel";
+import { voiceHe } from "../lib/voice";
+import type { FollowUpIntent } from "../lib/voiceFollowUp";
+import { formatParkingPriceShort } from "../lib/parkingPresentation";
+import { summarizeBudget } from "../lib/voiceBudget";
 import { ArrivalTimeField } from "../components/ArrivalTimeField";
 import { ListingCard } from "../components/ListingCard";
 import { ListingCover } from "../components/ListingCover";
 import { Map, MARKER_COLORS } from "../components/Map";
 import type { MapMarker, MapPolyline } from "../components/Map";
 import { OriginSelector } from "../components/OriginSelector";
-import { VoiceSearchButton, type VoiceFollowUpResult } from "../components/VoiceSearchButton";
-import type { VoiceCommand } from "../lib/voiceCommand";
 import type { OriginCoords } from "../components/OriginSelector";
 import { LotComparePanel } from "../components/LotComparePanel";
 import { RecommendedLotCard } from "../components/RecommendedLotCard";
 import { useAuth } from "../auth/AuthProvider";
+import { useSavedLotIds } from "../lib/useSavedLotIds";
 import { he } from "../i18n/he";
 import { forecastLabel } from "../lib/forecastLabel";
 import { currentOccupancyLabel } from "../lib/currentOccupancy";
-import { formatParkingPrice, formatParkingPriceShort, knownPriceAgorot } from "../lib/parkingPresentation";
+import { formatParkingPrice } from "../lib/parkingPresentation";
 import { getCurrentPositionWithRetry, isGeoError } from "../lib/geolocation";
-import { useSavedLotIds } from "../lib/useSavedLotIds";
 import type { NavigationResult, NavigationStatus } from "../lib/navigation-state";
 import {
   abortInflight,
@@ -33,8 +37,9 @@ import {
   removeInflight,
   setInflight,
 } from "../lib/navigation-state";
-import { navigateUrl, TEL_AVIV_CENTER } from "../lib/places";
+import { TEL_AVIV_CENTER } from "../lib/places";
 import { localInputToUtcIso, toLocalInput } from "../lib/time";
+import { arrivalFromTime, toTimeValue } from "../lib/timeOfDay";
 import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
 interface Results {
@@ -102,8 +107,22 @@ function resetAutoArrival(form: SearchFormState): SearchFormState {
   };
 }
 
+/** Only hours are shown, so a manual arrival hour is always the first one at or after the departure. */
+function withDeparture(form: SearchFormState, departureAt: string): SearchFormState {
+  const arrivalAt = form.arrivalIsManual ? arrivalFromTime(toTimeValue(form.arrivalAt), departureAt) : departureAt;
+  return {
+    ...form,
+    departureAt,
+    arrivalAt,
+    exitAt: form.exitTimeFixed ? form.exitAt : computeExitAt(arrivalAt, form.durationMinutes),
+  };
+}
+
 type MapPinTarget = "origin" | "destination";
 type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving" | "price";
+
+// Voice follow-ups only make sense for a short while after the results were shown.
+const VOICE_CONTEXT_TTL_MS = 10 * 60_000;
 
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
@@ -135,10 +154,9 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
       return bp - ap;
     }
     if (key === "price") {
-      // Unknown or unverified prices go last; they are never treated as cheap.
-      const ap = knownPriceAgorot(a) ?? Infinity;
-      const bp = knownPriceAgorot(b) ?? Infinity;
-      return ap === bp ? ai - bi : ap - bp;
+      // Same validity rules as the price shown on the card; unknown prices go last.
+      const priced = (l: RecommendedLot) => (formatParkingPriceShort(l) === he.lot.unknownCost ? Infinity : l.price.total_agorot ?? Infinity);
+      return priced(a) - priced(b) || ai - bi;
     }
     if (key === "walking") {
       const aw = a.walking.duration_seconds ?? Infinity;
@@ -157,14 +175,10 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   return sorted.map(({ lot }) => lot);
 }
 
-function voiceEnabled(): boolean {
-  return import.meta.env.VITE_VOICE_ENABLED === "true";
-}
-
 export function SearchPage() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const favorites = useSavedLotIds(!!user);
+  const navigate = useNavigate();
   const [form, setForm] = useState<SearchFormState>(initialFormState);
   const [departNow, setDepartNow] = useState(true);
   const [origin, setOriginRaw] = useState<OriginCoords | null>(null);
@@ -230,6 +244,70 @@ export function SearchPage() {
     setError(null);
   }
 
+  // Follow-up voice context = the live results. It dies with them (new search, changed destination,
+  // logout) and after a timeout, so "the first one" can never refer to something stale.
+  const [voiceContextExpired, setVoiceContextExpired] = useState(false);
+  const [voiceBudget, setVoiceBudget] = useState<number | null>(null);
+  useEffect(() => {
+    setVoiceContextExpired(false);
+    if (!results) return;
+    const timer = setTimeout(() => setVoiceContextExpired(true), VOICE_CONTEXT_TTL_MS);
+    return () => clearTimeout(timer);
+  }, [results]);
+  const lastUserIdRef = useRef(user?.id ?? null);
+  useEffect(() => {
+    const previous = lastUserIdRef.current;
+    lastUserIdRef.current = user?.id ?? null;
+    if (previous !== null && previous !== (user?.id ?? null)) invalidatePendingSearch();
+  }, [user?.id]);
+  const voiceFollowUpEnabled = results !== null && !voiceContextExpired;
+
+  function handleVoiceFollowUp(intent: FollowUpIntent): FollowUpOutcome {
+    if (!results || voiceContextExpired) return { message: voiceHe.noContext };
+    const lots = results.recommendations ?? [];
+    const selectedLot = selected?.startsWith("lot:") ? lots.find((l) => `lot:${l.lot_id}` === selected) : undefined;
+    switch (intent) {
+      case "select_first": {
+        const first = sortLots(lots, sortBy).slice(0, showAllLots ? undefined : 3)[0];
+        if (!first) return { message: voiceHe.noLots };
+        setSelected(`lot:${first.lot_id}`);
+        return { message: voiceHe.selectedLot(first.name) };
+      }
+      case "ask_price":
+        return selectedLot
+          ? { message: voiceHe.lotPrice(selectedLot.name, formatParkingPriceShort(selectedLot)) }
+          : { message: voiceHe.chooseLotFirst };
+      case "sort_cheaper":
+        if (lots.length === 0) return { message: voiceHe.noLots };
+        setSortBy("price");
+        return { message: voiceHe.sortedByPrice };
+      case "sort_closer":
+        if (lots.length === 0) return { message: voiceHe.noLots };
+        setSortBy("walkDistance");
+        return { message: voiceHe.sortedByDistance };
+      case "navigate":
+        return selectedLot
+          ? {
+              message: voiceHe.selectedLot(selectedLot.name),
+              action: {
+                label: voiceHe.openNavigation,
+                run: () => window.open(navigateUrl(selectedLot.lat, selectedLot.lon), "_blank", "noopener,noreferrer"),
+              },
+            }
+          : { message: voiceHe.chooseLotFirst };
+      case "show_private":
+        if (!confirmedDest) return { message: voiceHe.needDestination };
+        setForm((f) => ({ ...f, parkingKind: "private" }));
+        void runSearch(
+          confirmedDest, form.departureAt, form.arrivalAt, form.exitAt, "private", origin,
+          form.exitTimeFixed, arrivalConfirmed, form.arrivalIsManual, { ...form, parkingKind: "private" },
+        );
+        return { message: voiceHe.searchingPrivate };
+      case "open_bookings":
+        return { message: voiceHe.openBookings, action: { label: voiceHe.openBookings, run: () => navigate("/bookings") } };
+    }
+  }
+
   function invalidatePendingRoute() {
     if (activeEtaKeyRef.current) abortInflight(activeEtaKeyRef.current);
     activeEtaKeyRef.current = null;
@@ -266,16 +344,6 @@ export function SearchPage() {
     return null;
   }, [form.destinationLat, form.destinationLon]);
 
-  // A voice-confirmed destination starts the normal search once the form state has caught up with it.
-  const [voiceSearch, setVoiceSearch] = useState<{ lat: number; lon: number } | null>(null);
-  useEffect(() => {
-    if (!voiceSearch) return;
-    if (confirmedDest?.lat !== voiceSearch.lat || confirmedDest?.lon !== voiceSearch.lon) return;
-    setVoiceSearch(null);
-    startSearch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per voice confirmation, with that render's form state
-  }, [voiceSearch, confirmedDest]);
-
   const routeDeparture = departNow ? "now" : form.departureAt;
   const currentEtaKey = origin && confirmedDest ? etaRequestKey(origin, confirmedDest, routeDeparture) : "";
   const latestEtaKeyRef = useRef(currentEtaKey);
@@ -284,54 +352,6 @@ export function SearchPage() {
     form.arrivalIsManual || (eta?.key === currentEtaKey && eta.arrivalAt === form.arrivalAt);
   const arrivalConfirmedRef = useRef(arrivalConfirmed);
   arrivalConfirmedRef.current = arrivalConfirmed;
-
-  function changeDestination(label: string, coords: { lat: number; lon: number } | null) {
-    invalidatePendingRoute();
-    invalidatePendingSearch();
-    setForm((f) => ({
-      ...f,
-      destinationLabel: label,
-      destinationLat: coords?.lat ?? null,
-      destinationLon: coords?.lon ?? null,
-    }));
-    if (mapPinTarget === "destination") cancelMapSelection();
-  }
-
-  function handleVoiceFollowUp(command: VoiceCommand): VoiceFollowUpResult {
-    const text = he.voice.followUp;
-    if (command.intent === "show_bookings") {
-      return { message: text.bookings, action: { label: text.bookingsAction, onClick: () => navigate("/bookings") } };
-    }
-    const lots = results?.recommendations ?? [];
-    if (lots.length === 0) return { message: text.noResults };
-    const selectedLot = lots.find((lot) => selected === `lot:${lot.lot_id}`) ?? null;
-    switch (command.intent) {
-      case "sort_price":
-        setSortBy("price");
-        return { message: text.sortedByPrice };
-      case "sort_distance":
-        setSortBy("walkDistance");
-        return { message: text.sortedByDistance };
-      case "select_first": {
-        const first = sortLots(lots, sortBy)[0];
-        setSelected(`lot:${first.lot_id}`);
-        return { message: text.selectedFirst(first.name) };
-      }
-      case "read_price":
-        return selectedLot
-          ? { message: text.price(selectedLot.name, formatParkingPriceShort(selectedLot)) }
-          : { message: text.noSelection };
-      case "navigate":
-        return selectedLot
-          ? {
-              message: text.navigateReady(selectedLot.name),
-              action: { label: text.navigateAction, href: navigateUrl(selectedLot.lat, selectedLot.lon) },
-            }
-          : { message: text.noSelection };
-      default:
-        return { message: he.voice.commandUnsupported };
-    }
-  }
 
   function startMapSelection(target: MapPinTarget) {
     setMapPinTarget(target);
@@ -570,10 +590,6 @@ export function SearchPage() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    startSearch();
-  }
-
-  function startSearch() {
     if (!confirmedDest || mapPinTarget !== null) {
       setError(he.search.chooseSuggestedDestination);
       return;
@@ -587,6 +603,43 @@ export function SearchPage() {
       origin,
       form.exitTimeFixed,
       arrivalConfirmed,
+    );
+  }
+
+  // Voice has already validated the place against the curated list; apply it exactly like a picked
+  // suggestion, then reuse the normal search with the unchanged origin, times, kind and filters.
+  function searchVoiceDestination(place: { name: string; lat: number; lon: number }, prefs?: VoicePrefs) {
+    invalidatePendingRoute();
+    invalidatePendingSearch();
+    if (mapPinTarget === "destination") cancelMapSelection();
+    setVoiceBudget(prefs?.maxPricePerHour ?? null);
+    if (prefs?.maxPricePerHour) setSortBy("price");
+    const minutes = prefs?.durationMinutes
+      ? Math.min(1440, Math.max(15, Math.round(prefs.durationMinutes / 15) * 15))
+      : form.durationMinutes;
+    const exitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, minutes);
+    const nextForm: SearchFormState = {
+      ...form,
+      destinationLabel: place.name,
+      destinationLat: place.lat,
+      destinationLon: place.lon,
+      durationMinutes: minutes,
+      exitAt,
+      parkingKind: prefs?.privateOnly ? "private" : form.parkingKind,
+    };
+    setForm(() => nextForm);
+    void runSearch(
+      { lat: place.lat, lon: place.lon },
+      form.departureAt,
+      form.arrivalAt,
+      exitAt,
+      nextForm.parkingKind,
+      origin,
+      form.exitTimeFixed,
+      // An ETA belongs to the previous destination, so only a manual arrival counts as confirmed.
+      form.arrivalIsManual,
+      form.arrivalIsManual,
+      nextForm,
     );
   }
 
@@ -850,39 +903,44 @@ export function SearchPage() {
             savedLocations={savedLocations}
           />
           {/* Destination */}
-          <label>
-            {he.search.destination}
+          <div className="destination-field">
+            <label htmlFor="search-destination">{he.search.destination}</label>
             <AddressInput
+              id="search-destination"
+              autoResolve
+              confirmed={confirmedDest !== null}
               value={form.destinationLabel}
-              onChange={changeDestination}
+              onChange={(label, coords) => {
+                invalidatePendingRoute();
+                invalidatePendingSearch();
+                setForm((f) => ({
+                  ...f,
+                  destinationLabel: label,
+                  destinationLat: coords?.lat ?? null,
+                  destinationLon: coords?.lon ?? null,
+                }));
+                if (mapPinTarget === "destination") cancelMapSelection();
+              }}
               placeholder={he.search.addressPlaceholder}
             />
-          </label>
-          <div className="dest-tools">
-            {voiceEnabled() && (
-              <VoiceSearchButton
-                transcribe={(recording) => voiceApi.transcribe(recording).then((r) => r.transcript)}
-                onFollowUp={handleVoiceFollowUp}
-                onDestination={(place) => {
-                  changeDestination(place.name, { lat: place.lat, lon: place.lon });
-                  setVoiceSearch({ lat: place.lat, lon: place.lon });
-                }}
-                disabled={busy}
-              />
-            )}
-            <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
-              {he.search.chooseDestinationOnMap}
-            </button>
-            <button
-              type="button"
-              className="tool-btn"
-              onClick={swapOriginDest}
-              disabled={!confirmedDest}
-              aria-label={he.search.swapOriginDest}
-              title={he.search.swapOriginDest}
-            >
-              &#x21C5;
-            </button>
+          </div>
+          <div className="destination-tools">
+            <VoiceSearchPanel onConfirmDestination={searchVoiceDestination} followUpEnabled={voiceFollowUpEnabled} onFollowUp={handleVoiceFollowUp} disabled={busy || mapPinTarget === "origin"} />
+            <div className="dest-tools">
+              <button type="button" className="tool-btn" onClick={() => startMapSelection("destination")}>
+                {he.search.chooseDestinationOnMap}
+              </button>
+              <button
+                type="button"
+                className="tool-btn"
+                onClick={swapOriginDest}
+                disabled={!confirmedDest}
+                aria-label={he.search.swapOriginDest}
+                title={he.search.swapOriginDest}
+              >
+                &#x21C5;
+              </button>
+            </div>
           </div>
           {routeError && <p className="error" role="status">{routeError}</p>}
           {import.meta.env.DEV && routeDiagnostic && (
@@ -897,8 +955,7 @@ export function SearchPage() {
               invalidatePendingSearch();
               setDepartNow(true);
               const now = toLocalInput(new Date());
-              setForm((f) => ({ ...f, departureAt: now, arrivalAt: f.arrivalIsManual ? f.arrivalAt : now,
-                exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : now, f.durationMinutes) }));
+              setForm((f) => withDeparture(f, now));
             }}
             arrivalAt={form.arrivalAt}
             arrivalIsManual={form.arrivalIsManual}
@@ -908,16 +965,17 @@ export function SearchPage() {
             etaSeconds={eta?.key === currentEtaKey ? eta.durationSeconds : null}
             etaSource={eta?.key === currentEtaKey ? eta.source : undefined}
             navStatus={navStatus}
+            // Arrival is recalculated automatically; this is a manual refresh.
+            arrivalAction={
+              <button type="button" className="secondary calculate-arrival" onClick={() => void calculateArrival()} disabled={routeBusy}>
+                {routeBusy ? he.common.loading : he.search.calculateArrival}
+              </button>
+            }
             onDepartureChange={(v) => {
               setDepartNow(false);
               invalidatePendingRoute();
               invalidatePendingSearch();
-              setForm((f) => ({
-                ...f,
-                departureAt: v,
-                arrivalAt: f.arrivalIsManual ? f.arrivalAt : v,
-                exitAt: f.exitTimeFixed ? f.exitAt : computeExitAt(f.arrivalIsManual ? f.arrivalAt : v, f.durationMinutes),
-              }));
+              setForm((f) => withDeparture(f, v));
             }}
             onArrivalChange={(v, isManual) => {
               invalidatePendingRoute();
@@ -950,12 +1008,6 @@ export function SearchPage() {
               }));
             }}
           />
-          {/* Arrival is recalculated automatically; this is a manual refresh. */}
-          <div className="dest-tools">
-            <button type="button" className="tool-btn" onClick={() => void calculateArrival()} disabled={routeBusy}>
-              {routeBusy ? he.common.loading : he.search.calculateArrival}
-            </button>
-          </div>
           {/* Radius */}
           <div className="radius-field">
             <div className="radius-header">
@@ -1061,27 +1113,26 @@ export function SearchPage() {
           )}
           {results.parkingKind !== "private" && results.recommendations !== null && (
             <section>
-              <div className="row results-head" style={{ justifyContent: "space-between", alignItems: "center" }}>
+              <div className="row results-head">
                 <h2>{he.search.topLotsHeading}</h2>
                 {results.recommendations.length > 1 && (
-                  <div className="row" style={{ gap: ".4rem" }}>
-                    <label className="inline small">
+                  <div className="row results-tools">
+                    <label className="inline">
                       {he.search.sortBy}
                       <select
                         value={sortBy}
                         onChange={(e) => setSortBy(e.target.value as LotSortKey)}
-                        style={{ minHeight: "36px", fontSize: "var(--text-label)" }}
                       >
                         <option value="recommended">{he.search.sortRecommended}</option>
                         <option value="availability">{he.search.sortAvailability}</option>
                         <option value="walkDistance">{he.search.sortWalkingDistance}</option>
                         <option value="walking">{he.search.sortWalking}</option>
                         <option value="driving">{he.search.sortDriving}</option>
-                        <option value="price">{he.search.sortPrice}</option>
+                        <option value="price">{voiceHe.sortPriceOption}</option>
                       </select>
                     </label>
                     {results.recommendations.length > 3 && (
-                      <button type="button" className="link small" onClick={() => setShowAllLots((v) => !v)}>
+                      <button type="button" className="link" onClick={() => setShowAllLots((v) => !v)}>
                         {showAllLots ? he.search.showTopLots : he.search.showAllLots}
                       </button>
                     )}
@@ -1091,6 +1142,14 @@ export function SearchPage() {
               {results.recommendations.length === 0 && (
                 <p className="muted">{he.search.noRecommendations}</p>
               )}
+              {voiceBudget !== null && results.recommendations.length > 0 && (() => {
+                const b = summarizeBudget(results.recommendations, voiceBudget);
+                return (
+                  <p className="muted small" role="status">
+                    {voiceHe.budgetSummary(b.within, b.total, voiceBudget, b.unknown)}
+                  </p>
+                );
+              })()}
               {favorites.problem && (
                 <p className="warning" role="alert">{favorites.problem}</p>
               )}
@@ -1155,7 +1214,7 @@ export function SearchPage() {
             </section>
           )}
           {results.arrivalUnconfirmed && (
-            <div className="card stack" role="status">
+            <div className="private-notice" role="status">
               <p>{he.search.arrivalUnconfirmed}</p>
               <button
                 type="button"

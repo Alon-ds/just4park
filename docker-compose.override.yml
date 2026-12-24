@@ -4,3 +4,14 @@ services:
       - AWS_ACCESS_KEY_ID
       - AWS_SECRET_ACCESS_KEY
       - AWS_SESSION_TOKEN
+  ai-service:
+    build:
+      args:
+        WITH_VOICE: "1"
+    environment:
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_SESSION_TOKEN
+    # Local .env sets AWS_PROFILE for host tools; the container has no profile files,
+    # so boto3 would raise ProfileNotFound. Drop it and use the passed-through keys.
+    command: sh -c "unset AWS_PROFILE; exec uvicorn services.ai_service.main:app --host 0.0.0.0 --port 8004"

@@ -1,17 +1,33 @@
 import asyncio
 import logging
+import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from services.ai_service.voice.stt import (
-    DEFAULT_LANGUAGE,
-    SUPPORTED_LANGUAGES,
-    VOICE_TIMEOUT,
-    SpeechToText,
-    get_speech_to_text,
-    rate_limiter,
+from services.ai_service.voice.amazon_client import AmazonTranscribeClient
+from services.ai_service.voice.bedrock_model import BedrockLanguageModel, make_bedrock_client
+from services.ai_service.voice.ffmpeg_decoder import FfmpegDecoder
+from services.ai_service.voice.interpret import (
+    InterpretContext,
+    LanguageModel,
+    VoiceInterpretation,
+    interpret_transcript,
 )
+from services.ai_service.voice.places_client import (
+    AmazonPlaceSearcher,
+    PlaceSearcher,
+    PlaceSearchError,
+)
+from services.ai_service.voice.provider import (
+    Transcriber,
+    TranscriptionError,
+    UnconfiguredTranscriber,
+)
+from services.ai_service.voice.resolution_cache import ResolutionCache, cache_key
+from services.ai_service.voice.resolve import Resolution, ResolveConfig, resolve_destination
+from services.ai_service.voice.transcribe import TranscribeTranscriber
 from services.shared.auth import get_current_user
 from services.shared.config import settings
 from services.shared.errors import AppError
@@ -21,80 +37,152 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/v1/voice", tags=["voice"])
 
-VOICE_INVALID_AUDIO = "VOICE_INVALID_AUDIO"
-VOICE_AUDIO_TOO_LARGE = "VOICE_AUDIO_TOO_LARGE"
-VOICE_UNSUPPORTED_MEDIA = "VOICE_UNSUPPORTED_MEDIA"
-VOICE_RATE_LIMITED = "VOICE_RATE_LIMITED"
-
-CONTENT_TYPE_FORMATS = {
-    "audio/webm": "webm",
-    "audio/ogg": "ogg",
-    "audio/mp4": "mp4",
-    "audio/x-m4a": "mp4",
-    "audio/wav": "wav",
-    "audio/x-wav": "wav",
-    "audio/wave": "wav",
-}
-# Allowed slack over the limit for clients that round the recorded duration up.
-DURATION_TOLERANCE_MS = 500
+VOICE_UNAVAILABLE = "VOICE_TRANSCRIPTION_UNAVAILABLE"
+VOICE_UNAVAILABLE_MESSAGE = "שירות הקול אינו זמין כרגע"
+VOICE_BAD_AUDIO = "VOICE_INVALID_AUDIO"
+SUPPORTED_LANGUAGES = {"he-IL", "en-US"}
+ALLOWED_MIME = {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav"}
 
 
-class TranscribeResponse(BaseModel):
+class TranscriptionResponse(BaseModel):
+    request_id: str
     transcript: str
     language: str
-    duration_ms: int | None = None
 
 
-def _matches_container(audio: bytes, media_format: str) -> bool:
-    if media_format == "webm":
-        return audio.startswith(b"\x1a\x45\xdf\xa3")
-    if media_format == "ogg":
-        return audio.startswith(b"OggS")
-    if media_format == "mp4":
-        return audio[4:8] == b"ftyp"
-    if media_format == "wav":
-        return audio.startswith(b"RIFF") and audio[8:12] == b"WAVE"
-    return False
+def get_transcriber() -> Transcriber:
+    if settings.VOICE_PROVIDER == "transcribe":
+        return TranscribeTranscriber(AmazonTranscribeClient(settings.AWS_REGION), FfmpegDecoder())
+    return UnconfiguredTranscriber()
 
 
-@router.post("/transcribe", response_model=TranscribeResponse)
-async def transcribe(
+@router.post("/transcriptions", response_model=TranscriptionResponse)
+async def create_transcription(
     audio: UploadFile = File(...),
-    language: str = Form(DEFAULT_LANGUAGE),
-    duration_ms: int | None = Form(default=None, ge=0),
-    user: User = Depends(get_current_user),
-    stt: SpeechToText = Depends(get_speech_to_text),
-) -> TranscribeResponse:
-    if not rate_limiter.allow(
-        str(user.id),
-        settings.VOICE_REQUESTS_PER_USER_PER_MINUTE,
-        settings.VOICE_REQUESTS_PER_USER_PER_DAY,
-    ):
+    language: str = Form("he-IL"),
+    _user: User = Depends(get_current_user),
+    transcriber: Transcriber = Depends(get_transcriber),
+) -> TranscriptionResponse:
+    request_id = f"voice-{uuid.uuid4()}"
+    if not settings.VOICE_TRANSCRIPTION_ENABLED:
         raise AppError(
-            VOICE_RATE_LIMITED, "Too many voice requests", 429, headers={"Retry-After": "60"}
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
         )
-
     if language not in SUPPORTED_LANGUAGES:
-        raise AppError(VOICE_INVALID_AUDIO, "Unsupported language", 400)
-    base_type = (audio.content_type or "").split(";")[0].strip().lower()
-    media_format = CONTENT_TYPE_FORMATS.get(base_type)
-    if media_format is None:
-        raise AppError(VOICE_UNSUPPORTED_MEDIA, "Unsupported audio type", 415)
-    max_seconds_ms = int(settings.VOICE_MAX_AUDIO_SECONDS * 1000)
-    if duration_ms is not None and duration_ms > max_seconds_ms + DURATION_TOLERANCE_MS:
-        raise AppError(VOICE_AUDIO_TOO_LARGE, "Recording is too long", 413)
+        raise AppError(VOICE_BAD_AUDIO, "שפה לא נתמכת", 400, {"request_id": request_id})
+    mime = (audio.content_type or "").split(";")[0].strip().lower()
+    if mime not in ALLOWED_MIME:
+        raise AppError(VOICE_BAD_AUDIO, "סוג ההקלטה אינו נתמך", 415, {"request_id": request_id})
 
-    data = await audio.read(settings.VOICE_MAX_AUDIO_BYTES + 1)
-    if len(data) > settings.VOICE_MAX_AUDIO_BYTES:
-        raise AppError(VOICE_AUDIO_TOO_LARGE, "Audio file is too large", 413)
-    if not data or not _matches_container(data, media_format):
-        raise AppError(VOICE_INVALID_AUDIO, "Audio file is not valid", 400)
+    # Read at most limit+1 bytes so an oversized upload is rejected without buffering it all.
+    limit = settings.VOICE_MAX_AUDIO_BYTES
+    data = await audio.read(limit + 1)
+    if len(data) > limit:
+        raise AppError(VOICE_BAD_AUDIO, "ההקלטה ארוכה מדי", 413, {"request_id": request_id})
+    if not data:
+        raise AppError(VOICE_BAD_AUDIO, "ההקלטה ריקה", 400, {"request_id": request_id})
 
     try:
         transcript = await asyncio.wait_for(
-            stt.transcribe(data, media_format, language), settings.VOICE_TIMEOUT_SECONDS
+            transcriber.transcribe(data, mime, language), settings.VOICE_TIMEOUT_SECONDS
+        )
+    except (TimeoutError, TranscriptionError):
+        # Never log audio or transcript content.
+        logger.warning("voice transcription failed request_id=%s", request_id)
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        ) from None
+    transcript = transcript.strip()
+    if not transcript:
+        raise AppError(VOICE_BAD_AUDIO, "לא זוהה דיבור", 422, {"request_id": request_id})
+    return TranscriptionResponse(request_id=request_id, transcript=transcript, language=language)
+
+
+class InterpretRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=500)
+    has_results: bool = False
+    result_count: int = Field(default=0, ge=0, le=100)
+    language: Literal["he", "en"] = "he"
+
+
+class InterpretResponse(VoiceInterpretation):
+    request_id: str
+
+
+def get_language_model() -> LanguageModel:
+    return BedrockLanguageModel(make_bedrock_client(), settings.VOICE_INTERPRET_MODEL)
+
+
+@router.post("/interpret", response_model=InterpretResponse)
+async def interpret(
+    body: InterpretRequest,
+    _user: User = Depends(get_current_user),
+    model: LanguageModel = Depends(get_language_model),
+) -> InterpretResponse:
+    request_id = f"voice-{uuid.uuid4()}"
+    if not settings.VOICE_INTERPRET_ENABLED:
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        )
+    context = InterpretContext(
+        has_results=body.has_results, result_count=body.result_count, language=body.language
+    )
+    try:
+        result = await asyncio.wait_for(
+            interpret_transcript(body.transcript, context, model), settings.VOICE_TIMEOUT_SECONDS
         )
     except TimeoutError:
-        raise AppError(VOICE_TIMEOUT, "Transcription timed out", 504) from None
-    logger.info("voice transcription ok: %d bytes, %d chars", len(data), len(transcript))
-    return TranscribeResponse(transcript=transcript, language=language, duration_ms=duration_ms)
+        result = VoiceInterpretation(intent="unsupported", reason="model_unavailable")
+    return InterpretResponse(**result.model_dump(), request_id=request_id)
+
+
+class ResolveRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=200)
+
+
+class ResolveResponse(Resolution):
+    request_id: str
+
+
+_resolution_cache = ResolutionCache(
+    settings.VOICE_RESOLVE_CACHE_TTL_S, settings.VOICE_RESOLVE_CACHE_MAX
+)
+
+
+def get_place_searcher() -> PlaceSearcher:
+    return AmazonPlaceSearcher(settings.AWS_REGION)
+
+
+@router.post("/resolve-destination", response_model=ResolveResponse)
+async def resolve_destination_route(
+    body: ResolveRequest,
+    _user: User = Depends(get_current_user),
+    searcher: PlaceSearcher = Depends(get_place_searcher),
+) -> ResolveResponse:
+    request_id = f"voice-{uuid.uuid4()}"
+    if not settings.VOICE_RESOLVE_ENABLED:
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        )
+    key = cache_key(body.text)
+    cached = _resolution_cache.get(key)
+    if cached is not None:
+        return ResolveResponse(**cached.model_copy(deep=True).model_dump(), request_id=request_id)
+    config = ResolveConfig(
+        snap_radius_m=settings.VOICE_SNAP_RADIUS_M,
+        center_lat=settings.VOICE_SERVICE_CENTER_LAT,
+        center_lon=settings.VOICE_SERVICE_CENTER_LON,
+        service_radius_m=settings.VOICE_SERVICE_RADIUS_M,
+    )
+    try:
+        result = await asyncio.wait_for(
+            resolve_destination(body.text, searcher, config), settings.VOICE_TIMEOUT_SECONDS
+        )
+    except (TimeoutError, PlaceSearchError):
+        # Never log the destination text or the provider's error text.
+        logger.warning("voice destination resolution failed request_id=%s", request_id)
+        raise AppError(
+            VOICE_UNAVAILABLE, VOICE_UNAVAILABLE_MESSAGE, 503, {"request_id": request_id}
+        ) from None
+    _resolution_cache.put(key, result.model_copy(deep=True))
+    return ResolveResponse(**result.model_dump(), request_id=request_id)

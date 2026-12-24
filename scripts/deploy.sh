@@ -5,7 +5,7 @@
 # Python deps are installed editable (`pip install -e .`): the services run from
 # the /opt/just4park checkout, so a `git reset` is all it takes to update code.
 #
-# Usage: deploy.sh [COMMIT_SHA]   (default: origin/main-1; CD passes the SHA that CI tested)
+# Usage: deploy.sh [COMMIT_SHA]   (default: origin/main1; CD passes the SHA that CI tested)
 set -euo pipefail
 
 APP_DIR="${APP_DIR:-/opt/just4park}"
@@ -18,8 +18,8 @@ HEALTH_ENDPOINTS=(user:8001 lots:8002 marketplace:8003 ai:8004 appeals:8005)
 log() { printf '==> %s\n' "$*"; }
 die() { printf '!! %s\n' "$*" >&2; exit 1; }
 
-TARGET="${1:-origin/main-1}"
-if [ "$TARGET" != "origin/main-1" ] && ! [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
+TARGET="${1:-origin/main1}"
+if [ "$TARGET" != "origin/main1" ] && ! [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Usage: deploy.sh [40-hex commit SHA]; got: $TARGET" >&2
   exit 2
 fi
@@ -44,7 +44,7 @@ git reset --hard "$TARGET"
 
 # Verify we landed on the expected commit
 ACTUAL="$(git rev-parse HEAD)"
-if [ "$TARGET" != "origin/main-1" ] && [ "$ACTUAL" != "$TARGET" ]; then
+if [ "$TARGET" != "origin/main1" ] && [ "$ACTUAL" != "$TARGET" ]; then
   die "Expected HEAD=$TARGET but got $ACTUAL after reset"
 fi
 
@@ -79,6 +79,8 @@ fi
 
 log "Database migrations"
 .venv/bin/alembic upgrade head
+log "Schema compatibility check"
+.venv/bin/python -m scripts.check_schema_compatibility
 
 # --- Build frontend ---
 log "Building frontend"

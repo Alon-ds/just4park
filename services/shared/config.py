@@ -23,18 +23,24 @@ class Settings(BaseSettings):
     GOOGLE_MOBILE_CLIENT_IDS: str = ""
     ANTHROPIC_API_KEY: str = ""
     ASSISTANT_PROVIDER: str = "disabled"
-    ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)
-    # Voice search. Fail-closed: transcription stays off until explicitly enabled.
-    VOICE_ENABLED: bool = False
-    VOICE_STT_PROVIDER: str = "disabled"  # "disabled" | "aws_transcribe"
-    VOICE_MAX_AUDIO_BYTES: int = Field(default=1_000_000, ge=1_000, le=5_000_000)
-    VOICE_MAX_AUDIO_SECONDS: float = Field(default=20, gt=0, le=60)
+    # Voice transcription kill switch and limits. Off by default; no paid provider is wired in.
+    VOICE_TRANSCRIPTION_ENABLED: bool = False
+    VOICE_PROVIDER: str = "disabled"
+    # Bedrock-backed interpretation of transcripts. Off by default (paid).
+    VOICE_INTERPRET_ENABLED: bool = False
+    # Small, cheap model by design: it only maps a sentence to JSON. Independent of BEDROCK_MODEL.
+    VOICE_INTERPRET_MODEL: str = "us.anthropic.claude-haiku-5-5"
+    VOICE_MAX_AUDIO_BYTES: int = Field(default=2_000_000, gt=0, le=10_000_000)
     VOICE_TIMEOUT_SECONDS: float = Field(default=15, gt=0, le=60)
-    VOICE_REQUESTS_PER_USER_PER_MINUTE: int = Field(default=10, ge=1)
-    VOICE_REQUESTS_PER_USER_PER_DAY: int = Field(default=100, ge=1)
-    # Temporary audio is uploaded under this prefix and deleted right after transcription.
-    VOICE_S3_BUCKET: str = ""
-    VOICE_S3_PREFIX: str = "voice-tmp/"
+    # Destination resolution (Amazon Location). Off by default (paid).
+    VOICE_RESOLVE_ENABLED: bool = False
+    VOICE_SNAP_RADIUS_M: int = Field(default=500, gt=0)
+    VOICE_SERVICE_CENTER_LAT: float = 32.0780
+    VOICE_SERVICE_CENTER_LON: float = 34.7740
+    VOICE_SERVICE_RADIUS_M: int = Field(default=25000, gt=0)
+    VOICE_RESOLVE_CACHE_TTL_S: int = Field(default=86400, gt=0)
+    VOICE_RESOLVE_CACHE_MAX: int = Field(default=1000, gt=0)
+    ASSISTANT_TURN_TIMEOUT_SECONDS: float = Field(default=60, gt=0, le=120)
     LANGFUSE_PUBLIC_KEY: str = ""
     LANGFUSE_SECRET_KEY: str = ""
     INTERNAL_API_KEY: str = ""

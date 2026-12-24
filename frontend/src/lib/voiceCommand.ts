@@ -1,187 +1,269 @@
 import { PLACES, type Place } from "./places";
 
-// Hebrew words are written as Unicode escapes (repo rule: English-only source files).
-const STOP_WORDS = new Set<string>(["\u05ea\u05de\u05e6\u05d0", "\u05ea\u05de\u05e6\u05d0\u05d9", "\u05de\u05e6\u05d0", "\u05de\u05e6\u05d0\u05d9", "\u05dc\u05de\u05e6\u05d5\u05d0", "\u05d7\u05e4\u05e9", "\u05d7\u05e4\u05e9\u05d9", "\u05ea\u05d7\u05e4\u05e9", "\u05ea\u05d7\u05e4\u05e9\u05d9", "\u05d4\u05e6\u05d2", "\u05ea\u05e8\u05d0\u05d4", "\u05ea\u05df", "\u05dc\u05d9", "\u05d0\u05e0\u05d9", "\u05e8\u05d5\u05e6\u05d4", "\u05e6\u05e8\u05d9\u05da", "\u05e6\u05e8\u05d9\u05db\u05d4", "\u05d7\u05e0\u05d9\u05d4", "\u05d7\u05e0\u05d9\u05d9\u05d4", "\u05d7\u05e0\u05d9\u05d5\u05df", "\u05d7\u05e0\u05d9\u05d5\u05ea", "\u05dc\u05d7\u05e0\u05d5\u05ea", "\u05d1\u05d1\u05e7\u05e9\u05d4", "\u05dc\u05d9\u05d3", "\u05d1\u05e7\u05e8\u05d1\u05ea", "\u05d1\u05d0\u05d6\u05d5\u05e8", "\u05d1\u05e1\u05d1\u05d9\u05d1\u05ea", "\u05d1\u05e1\u05d1\u05d9\u05d1\u05d4", "\u05e2\u05dc", "\u05d9\u05d3", "\u05d0\u05ea", "\u05e9\u05dc", "\u05e7\u05e8\u05d5\u05d1", "\u05e7\u05e8\u05d5\u05d1\u05d4", "\u05d4\u05db\u05d9", "\u05de\u05e7\u05d5\u05dd", "find", "me", "a", "an", "the", "parking", "park", "spot", "place", "lot", "near", "in", "at", "to", "close", "next", "around", "by", "please", "i", "want", "need", "search", "for", "look", "looking", "show", "nearby", "of", "my"]);
-const PARKING_WORDS = new Set<string>(["\u05d7\u05e0\u05d9\u05d4", "\u05d7\u05e0\u05d9\u05d9\u05d4", "\u05d7\u05e0\u05d9\u05d5\u05df", "\u05d7\u05e0\u05d9\u05d5\u05ea", "\u05dc\u05d7\u05e0\u05d5\u05ea", "parking", "park"]);
-// Money-moving or irreversible actions are never run by voice; they are refused with an explanation.
-const TRANSACTION_WORDS = new Set<string>(["\u05ea\u05e9\u05dc\u05d5\u05dd", "\u05e9\u05dc\u05dd", "\u05dc\u05e9\u05dc\u05dd", "\u05ea\u05e9\u05dc\u05dd", "\u05ea\u05e9\u05dc\u05de\u05d9", "\u05e9\u05dc\u05de\u05d9", "\u05d1\u05d9\u05d8\u05d5\u05dc", "\u05d1\u05d8\u05dc", "\u05d1\u05d8\u05dc\u05d9", "\u05dc\u05d1\u05d8\u05dc", "\u05d4\u05d6\u05de\u05df", "\u05d4\u05d6\u05de\u05d9\u05e0\u05d9", "\u05dc\u05d4\u05d6\u05de\u05d9\u05df", "\u05ea\u05d6\u05de\u05d9\u05df", "pay", "payment", "cancel", "book", "reserve", "purchase", "buy"]);
-const BOOKING_WORDS = new Set<string>(["\u05d4\u05d6\u05de\u05e0\u05d5\u05ea", "bookings"]);
-const NAVIGATE_WORDS = new Set<string>(["\u05e0\u05d5\u05d5\u05d8", "\u05ea\u05e0\u05d5\u05d5\u05d8", "\u05e0\u05d5\u05d5\u05d8\u05d9", "\u05ea\u05e0\u05d5\u05d5\u05d8\u05d9", "\u05e0\u05d9\u05d5\u05d5\u05d8", "navigate", "navigation", "directions"]);
-const PRICE_WORDS = new Set<string>(["\u05de\u05d7\u05d9\u05e8", "price", "cost", "costs"]);
-const CHEAP_WORDS = new Set<string>(["\u05d6\u05d5\u05dc", "\u05d6\u05d5\u05dc\u05d4", "\u05d6\u05d5\u05dc\u05d9\u05dd", "\u05d6\u05d5\u05dc\u05d5\u05ea", "cheaper", "cheap", "cheapest"]);
-const EXPENSIVE_WORDS = new Set<string>(["\u05d9\u05e7\u05e8", "\u05d9\u05e7\u05e8\u05d4", "\u05d9\u05e7\u05e8\u05d9\u05dd"]);
-const CLOSE_WORDS = new Set<string>(["\u05e7\u05e8\u05d5\u05d1", "\u05e7\u05e8\u05d5\u05d1\u05d4", "\u05e7\u05e8\u05d5\u05d1\u05d9\u05dd", "\u05e7\u05e8\u05d5\u05d1\u05d5\u05ea", "near", "close"]);
-const CLOSER_WORDS = new Set<string>(["closer", "nearer", "nearest"]);
-const MORE_WORDS = new Set<string>(["\u05d9\u05d5\u05ea\u05e8", "\u05d4\u05db\u05d9", "more", "most"]);
-const FIRST_WORDS = new Set<string>(["\u05e8\u05d0\u05e9\u05d5\u05df", "\u05e8\u05d0\u05e9\u05d5\u05e0\u05d4", "first"]);
-// Single-letter Hebrew prefixes (in, to, the, and, from, like). "that" is left out so "my" is not read as "me".
-const PREFIX_LETTERS = "\u05d1\u05dc\u05d4\u05d5\u05de\u05db";
+export type ParseFailureReason =
+  | "empty_transcript"
+  | "unsupported_intent"
+  | "unknown_destination"
+  | "ambiguous_destination";
 
-export type VoiceIntent =
-  | "search_parking"
-  | "sort_price"
-  | "sort_distance"
-  | "select_first"
-  | "read_price"
-  | "navigate"
-  | "show_bookings"
-  | "unsupported";
-// "command" is a follow-up on the current search results (sort, select, price, navigate, bookings).
-export type VoiceStatus = "matched" | "ambiguous" | "not_found" | "unsupported" | "command";
+export type VoiceCommandResult =
+  | {
+      ok: true;
+      intent: "search_parking";
+      destination_label: string;
+      place_id: string;
+      latitude: number;
+      longitude: number;
+      language: "he" | "en";
+      confidence: "high" | "medium";
+      transcript: string;
+    }
+  | {
+      ok: false;
+      reason: ParseFailureReason;
+      transcript: string;
+      language: "he" | "en";
+      /** What was heard as the destination, to prefill an editable field. */
+      destination_text?: string;
+      /** Places the user may have meant (ambiguous or near-miss). */
+      candidates?: Place[];
+    };
 
-export interface VoicePlaceMatch {
-  id: string;
-  name: string;
-  lat: number;
-  lon: number;
-  score: number;
+const PARKING_WORDS = new Set([
+  "חניה", "חנייה", "חניון", "חניות", "חניונים", "לחנות", "parking", "park", "lot", "lots", "garage", "spot",
+]);
+// Anything that is not a plain search must never be treated as one, even if it mentions parking.
+const BLOCKED_WORDS = new Set([
+  "הזמן", "תזמין", "הזמנה", "בטל", "תבטל", "ביטול", "שלם", "תשלם", "תשלום", "ערעור", "ערער",
+  "book", "reserve", "pay", "cancel", "refund", "appeal", "delete",
+]);
+const FILLER_WORDS = new Set([
+  "תמצא", "תמצאי", "מצא", "מצאי", "לי", "לנו", "אני", "רוצה", "צריך", "צריכה", "חפש", "תחפש", "תחפשי", "לחפש",
+  "בבקשה", "את", "איזה", "משהו", "אפשר", "תראה", "הראה",
+  "find", "me", "a", "an", "the", "search", "for", "please", "i", "need", "want", "show", "to", "some",
+]);
+// Words that introduce the destination. Checked on whole tokens only.
+const MARKERS: string[][] = [
+  ["ליד"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
+  ["next", "to"], ["close", "to"], ["close", "by"],
+];
+
+/** True when the tokens ask for booking, payment, cancellation or an appeal. Never executed by voice. */
+export function hasBlockedWord(tokens: string[]): boolean {
+  return tokens.some((t) => BLOCKED_WORDS.has(t));
 }
 
-export interface VoiceCommand {
-  intent: VoiceIntent;
-  language: "he" | "en" | "unknown";
-  destination: string | null;
-  status: VoiceStatus;
-  matches: VoicePlaceMatch[];
-  /** Why an unsupported command was refused: a money-moving action, or simply not understood. */
-  reason: "transaction" | "unknown" | null;
-}
-
-const MAX_AMBIGUOUS_MATCHES = 5;
-const FULL_SCORE = 1;
-const PARTIAL_SCORE = 0.6;
-
-function normalize(text: string): string {
+export function normalizeTranscript(text: string): string {
   return text
+    .normalize("NFKC")
+    .replace(/[\u0591-\u05c7]/g, "") // niqqud and cantillation
+    .replace(/[\u05f3\u05f4'’"“”]/g, "") // geresh, gershayim, quotes
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
     .toLocaleLowerCase()
-    .replace(/[\u0591-\u05c7]/g, "") // Hebrew vowel and cantillation marks
-    .replace(/[\u05f3\u05f4"'`.,!?;:()\u2013\u2014-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function tokenize(text: string): string[] {
-  const normalized = normalize(text);
-  return normalized === "" ? [] : normalized.split(" ");
+function detectLanguage(text: string): "he" | "en" {
+  return /[\u0590-\u05ff]/.test(text) ? "he" : "en";
 }
 
-function detectLanguage(text: string): VoiceCommand["language"] {
-  if (/[\u0590-\u05ff]/.test(text)) return "he";
-  if (/[a-z]/i.test(text)) return "en";
-  return "unknown";
+function indexOfSequence(tokens: string[], seq: string[]): number {
+  for (let i = 0; i + seq.length <= tokens.length; i++) {
+    if (seq.every((word, j) => tokens[i + j] === word)) return i;
+  }
+  return -1;
 }
 
-function dropPrefix(token: string, known: (candidate: string) => boolean): string {
-  if (known(token)) return token;
-  if (token.length > 2 && PREFIX_LETTERS.includes(token[0]) && known(token.slice(1))) return token.slice(1);
-  return token;
-}
-
-interface LabelIndex {
-  place: Place;
-  labels: string[][];
-}
-
-function buildIndex(places: Place[]): { index: LabelIndex[]; vocab: Set<string> } {
-  const vocab = new Set<string>();
-  const index = places.map((place) => {
-    const labels = [place.name, ...(place.aliases ?? [])].map(tokenize).filter((t) => t.length > 0);
-    labels.forEach((tokens) => tokens.forEach((t) => vocab.add(t)));
-    return { place, labels };
-  });
-  return { index, vocab };
+function extractDestination(tokens: string[]): string {
+  let rest = tokens;
+  let best = -1;
+  let bestLen = 0;
+  for (const marker of MARKERS) {
+    const at = indexOfSequence(tokens, marker);
+    if (at >= 0 && (best < 0 || at < best)) {
+      best = at;
+      bestLen = marker.length;
+    }
+  }
+  if (best >= 0) rest = tokens.slice(best + bestLen);
+  return rest.filter((t) => !PARKING_WORDS.has(t) && !FILLER_WORDS.has(t)).join(" ");
 }
 
 function containsSequence(haystack: string[], needle: string[]): boolean {
-  for (let i = 0; i + needle.length <= haystack.length; i += 1) {
-    if (needle.every((token, j) => haystack[i + j] === token)) return true;
-  }
-  return false;
+  return needle.length > 0 && indexOfSequence(haystack, needle) >= 0;
 }
 
 /**
- * Turns a spoken sentence into a structured parking command. Only curated places are matched, so an
- * unknown destination is reported as not_found and never guessed.
+ * Hebrew can be spelled with or without the vowel letters י and ו ("דיזנגוף" / "דיזינגוף"), and a transcriber
+ * picks either. Matching compares this consonant skeleton, so both spellings meet. Non-Hebrew words are untouched.
  */
-export function parseVoiceCommand(transcript: string, places: Place[] = PLACES): VoiceCommand {
-  const language = detectLanguage(transcript);
-  const { index, vocab } = buildIndex(places);
-  const rawTokens = tokenize(transcript);
-  const tokens = rawTokens.map((t) => dropPrefix(t, (c) => vocab.has(c)));
-
-  const isStop = (token: string) =>
-    STOP_WORDS.has(token) || (token.length > 1 && PREFIX_LETTERS.includes(token[0]) && STOP_WORDS.has(token.slice(1)));
-  const destinationTokens = tokens.filter((t) => !isStop(t));
-
-  const full: VoicePlaceMatch[] = [];
-  const partial: VoicePlaceMatch[] = [];
-  for (const { place, labels } of index) {
-    const toMatch = (score: number): VoicePlaceMatch => ({
-      id: place.id,
-      name: place.name,
-      lat: place.lat,
-      lon: place.lon,
-      score,
-    });
-    if (labels.some((label) => containsSequence(tokens, label))) {
-      full.push(toMatch(FULL_SCORE));
-    } else if (
-      destinationTokens.length > 0 &&
-      labels.some((label) => destinationTokens.every((t) => label.includes(t)))
-    ) {
-      partial.push(toMatch(PARTIAL_SCORE));
-    }
-  }
-  const candidates = full.length > 0 ? full : partial;
-
-  const has = (words: Set<string>) =>
-    rawTokens.some(
-      (t) => words.has(t) || (t.length > 1 && PREFIX_LETTERS.includes(t[0]) && words.has(t.slice(1))),
-    );
-  const base = { language, destination: null, matches: [] as VoicePlaceMatch[], reason: null };
-
-  if (has(TRANSACTION_WORDS)) {
-    return { ...base, intent: "unsupported", status: "unsupported", reason: "transaction" };
-  }
-  if (has(BOOKING_WORDS)) return { ...base, intent: "show_bookings", status: "command" };
-
-  // A named place wins: "find cheaper parking near Sarona" is a new search, not a follow-up.
-  if (full.length === 0) {
-    const followUp = detectFollowUp(has);
-    if (followUp) return { ...base, intent: followUp, status: "command" };
-  }
-
-  const hasParkingWord = has(PARKING_WORDS);
-  if (!hasParkingWord && candidates.length === 0) {
-    return { ...base, intent: "unsupported", status: "unsupported", reason: "unknown" };
-  }
-
-  if (candidates.length === 1) {
-    return { ...base, intent: "search_parking", destination: candidates[0].name, status: "matched", matches: candidates };
-  }
-  if (candidates.length > 1) {
-    return { ...base, intent: "search_parking", status: "ambiguous", matches: candidates.slice(0, MAX_AMBIGUOUS_MATCHES) };
-  }
-  return {
-    ...base,
-    intent: "search_parking",
-    destination: destinationTokens.length > 0 ? destinationTokens.join(" ") : null,
-    status: "not_found",
-  };
+function skeleton(token: string): string {
+  if (!/[\u05d0-\u05ea]/.test(token)) return token;
+  const stripped = token.replace(/[יו]/g, "");
+  return stripped.length > 0 ? stripped : token;
 }
 
-type FollowUpIntent = Exclude<VoiceIntent, "search_parking" | "unsupported" | "show_bookings">;
+const skeletonTokens = (tokens: string[]) => tokens.map(skeleton);
 
-function detectFollowUp(has: (words: Set<string>) => boolean): FollowUpIntent | null {
-  if (has(NAVIGATE_WORDS) || (has(new Set(["\u05e7\u05d7", "\u05e7\u05d7\u05d9"])) && has(new Set(["\u05d0\u05d5\u05ea\u05d9"])))) {
-    return "navigate";
+type Labeled = { place: Place; tokens: string[] };
+
+const LABELS: Labeled[] = PLACES.flatMap((place) =>
+  [place.name, ...(place.aliases ?? [])].map((label) => ({
+    place,
+    tokens: skeletonTokens(normalizeTranscript(label).split(" ").filter(Boolean)),
+  })),
+);
+
+function uniquePlaces(items: Labeled[]): Place[] {
+  return [...new Map(items.map((i) => [i.place.id, i.place])).values()];
+}
+
+type Match =
+  | { kind: "match"; place: Place; confidence: "high" | "medium" }
+  | { kind: "ambiguous"; candidates: Place[] }
+  | { kind: "none" };
+
+function matchOne(dest: string): Match {
+  const tokens = skeletonTokens(dest.split(" ").filter(Boolean));
+  if (tokens.length === 0) return { kind: "none" };
+
+  const exact = LABELS.filter((l) => l.tokens.join(" ") === tokens.join(" "));
+  const exactPlaces = uniquePlaces(exact);
+  if (exactPlaces.length === 1) return { kind: "match", place: exactPlaces[0], confidence: "high" };
+  if (exactPlaces.length > 1) return { kind: "ambiguous", candidates: exactPlaces };
+
+  // The spoken text contains a full known label ("כיכר רבין בבקשה" style leftovers).
+  const contained = LABELS.filter((l) => containsSequence(tokens, l.tokens));
+  if (contained.length > 0) {
+    const longest = Math.max(...contained.map((l) => l.tokens.length));
+    const places = uniquePlaces(contained.filter((l) => l.tokens.length === longest));
+    if (places.length === 1) return { kind: "match", place: places[0], confidence: "high" };
+    return { kind: "ambiguous", candidates: places };
   }
-  const asksHowMuch =
-    (has(new Set(["\u05db\u05de\u05d4"])) && has(new Set(["\u05e2\u05d5\u05dc\u05d4", "\u05e2\u05d5\u05dc\u05d9\u05dd"]))) ||
-    (has(new Set(["how"])) && has(new Set(["much"])));
-  if (has(PRICE_WORDS) || asksHowMuch) return "read_price";
-  if (has(CHEAP_WORDS) || (has(new Set(["\u05e4\u05d7\u05d5\u05ea"])) && has(EXPENSIVE_WORDS))) return "sort_price";
-  if ((has(MORE_WORDS) && has(CLOSE_WORDS)) || has(CLOSER_WORDS)) return "sort_distance";
-  if (has(FIRST_WORDS)) return "select_first";
+
+  // The spoken text is part of a label ("דיזנגוף" for "כיכר דיזנגוף"). Too short is noise.
+  if (dest.length >= 3) {
+    const partial = uniquePlaces(LABELS.filter((l) => containsSequence(l.tokens, tokens)));
+    if (partial.length === 1) return { kind: "match", place: partial[0], confidence: "medium" };
+    if (partial.length > 1) return { kind: "ambiguous", candidates: partial };
+  }
+  return { kind: "none" };
+}
+
+function matchDestination(dest: string): Match {
+  const direct = matchOne(dest);
+  if (direct.kind !== "none") return direct;
+  // Hebrew attaches ב/ל/מ to the next word ("בשרונה", "לנמל").
+  const tokens = dest.split(" ");
+  if (/^[בלמ]/.test(tokens[0]) && tokens[0].length > 3) {
+    return matchOne([tokens[0].slice(1), ...tokens.slice(1)].join(" "));
+  }
+  return { kind: "none" };
+}
+
+/**
+ * Turns a transcript into a parking search for a KNOWN place, or explains why it cannot.
+ * Coordinates only ever come from `PLACES`; nothing is geocoded or guessed.
+ */
+export function parseVoiceCommand(transcript: string): VoiceCommandResult {
+  const language = detectLanguage(transcript);
+  const normalized = normalizeTranscript(transcript);
+  if (!normalized) return { ok: false, reason: "empty_transcript", transcript, language };
+
+  const tokens = normalized.split(" ");
+  const mentionsParking = tokens.some((t) => PARKING_WORDS.has(t));
+  const blocked = tokens.some((t) => BLOCKED_WORDS.has(t));
+  if (!mentionsParking || blocked) return { ok: false, reason: "unsupported_intent", transcript, language };
+
+  const destination = extractDestination(tokens);
+  if (!destination) return { ok: false, reason: "unknown_destination", transcript, language };
+
+  const match = matchDestination(destination);
+  if (match.kind === "match") {
+    return {
+      ok: true,
+      intent: "search_parking",
+      destination_label: match.place.name,
+      place_id: match.place.id,
+      latitude: match.place.lat,
+      longitude: match.place.lon,
+      language,
+      confidence: match.confidence,
+      transcript,
+    };
+  }
+  if (match.kind === "ambiguous") {
+    return {
+      ok: false, reason: "ambiguous_destination", transcript, language,
+      destination_text: destination, candidates: match.candidates,
+    };
+  }
+  return { ok: false, reason: "unknown_destination", transcript, language, destination_text: destination };
+}
+
+// Kinds of places. Alone they do not name one, even when a single curated place happens to use the word,
+// and a driver who pauses after "פארק" is usually still typing.
+const CATEGORY_WORDS = new Set([
+  "כיכר", "שוק", "נמל", "תיאטרון", "תחנה", "חוף", "בית", "חולים", "מרכז", "מסחרי", "שדרות", "רחוב", "אצטדיון", "היכל",
+  "קניון", "אוניברסיטת", "פארק", "רמת", "square", "theater", "market", "port", "station", "hospital", "center", "beach",
+  "stadium", "arena", "mall", "university", "park",
+]);
+
+/** The destination part of typed text: a parking phrase is dropped, a plain address is kept as typed. */
+export function typedDestinationText(text: string): string {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return "";
+  const asksForParking = tokens.some((t) => PARKING_WORDS.has(t)) || MARKERS[0][0] === tokens[0];
+  return asksForParking ? extractDestination(tokens) : text.trim();
+}
+
+const STREET_WORDS = new Set(["רחוב", "רח", "שדרות", "שד", "דרך", "street", "st", "boulevard", "road"]);
+
+/** Words before "near" that are neither a parking request nor filler: "רמת גן ליד עזריאלי". */
+function hasWordsBeforeMarker(tokens: string[]): boolean {
+  const at = Math.min(...MARKERS.map((m) => indexOfSequence(tokens, m)).filter((i) => i >= 0), tokens.length);
+  return at < tokens.length && tokens.slice(0, at).some((t) => !PARKING_WORDS.has(t) && !FILLER_WORDS.has(t));
+}
+
+/**
+ * A typed destination that means exactly one curated place, or null. Coordinates only ever come from `PLACES`.
+ *
+ * Stricter than the voice rules, because the result is applied without asking: every word must belong to the
+ * place. "עזריאלי חולון" is another city and "רחוב גורדון" is a street, not the beach. "high" is a full name or
+ * alias; "medium" is a part of one name ("דיזנגוף").
+ */
+export function resolveTypedDestination(text: string): { place: Place; confidence: "high" | "medium" } | null {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (tokens.length === 0 || hasBlockedWord(tokens)) return null;
+
+  // The text as typed comes first: "park" is both a parking word and part of "Menachem Begin Park".
+  const variants = [tokens];
+  if (!hasWordsBeforeMarker(tokens)) variants.push(extractDestination(tokens).split(" ").filter(Boolean));
+  for (const words of [...variants]) {
+    // Hebrew attaches ב/ל/מ to the next word ("בשרונה", "לנמל").
+    if (words[0]?.length > 3 && /^[בלמ]/.test(words[0])) variants.push([words[0].slice(1), ...words.slice(1)]);
+  }
+
+  for (const words of variants) {
+    const wanted = skeletonTokens(words).join(" ");
+    const full = uniquePlaces(LABELS.filter((l) => l.tokens.join(" ") === wanted));
+    if (full.length > 0) return full.length === 1 ? { place: full[0], confidence: "high" } : null;
+  }
+  // A street is never satisfied by a landmark that only shares its name.
+  if (variants.some((words) => STREET_WORDS.has(words[0]))) return null;
+  for (const words of variants) {
+    if (words.join(" ").length < 3 || words.every((w) => CATEGORY_WORDS.has(w))) continue;
+    const partial = uniquePlaces(LABELS.filter((l) => containsSequence(l.tokens, skeletonTokens(words))));
+    if (partial.length > 0) return partial.length === 1 ? { place: partial[0], confidence: "medium" } : null;
+  }
   return null;
+}
+
+/** Curated places that share a name with the typed text. Offered for a click only, never applied. */
+export function relatedPlaces(text: string): Place[] {
+  const tokens = normalizeTranscript(text).split(" ").filter(Boolean);
+  if (hasBlockedWord(tokens)) return [];
+  const match = matchDestination(extractDestination(tokens));
+  return match.kind === "match" ? [match.place] : match.kind === "ambiguous" ? match.candidates : [];
 }

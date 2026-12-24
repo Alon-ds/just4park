@@ -1,5 +1,7 @@
 # Voice interface: technical design and API contract (Phase 1)
 
+> **After merging `devloper` (read this first).** The voice layer in this repository is now the one from `devloper`: `POST /api/assistant/v1/voice/transcriptions`, `/interpret` and `/resolve-destination` on the server, `frontend/src/components/VoiceSearchButton.tsx` on the web and `frontend-mobile/src/voice/` plus `VoiceButton` on the map screen. The earlier voice implementation described in sections 1 to 8 below (`/voice/transcribe`, the browser-side `parseVoiceCommand`, `VoiceSearchPanel`, follow-up commands on mobile, `scripts.voice_eval`, the `VOICE_STT_PROVIDER` and `VOICE_S3_*` settings) was removed in the merge and is kept here only as history. The draft CloudFormation template in `infra/aws/just4park-voice-staging.yaml` was written for those removed settings and must be reviewed against `devloper`'s voice configuration before anyone uses it. What this branch adds on top of `devloper` is outside voice: saved lots (backend, web, mobile), saved places on mobile, bookings and appeals tabs, Google sign-in on mobile and the contract fixtures.
+
 Status: Phases 1-8 prepared (web voice search complete behind flags; mobile voice layer and AWS staging template are drafts; nothing deployed or tried on a device) behind flags (`VITE_VOICE_ENABLED`, `VOICE_ENABLED`). The Amazon Transcribe provider is tested only against fakes; it has not run against real AWS.
 
 ## 1. What exists today (verified in the code)

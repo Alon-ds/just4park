@@ -34,6 +34,8 @@ dependencies = [
 [project.optional-dependencies]
 # Local only: scripts/appeal_autofill.py (then run `playwright install chromium`)
 autofill = ["playwright"]
+# ai-service voice transcription (VOICE_PROVIDER=transcribe); also needs the ffmpeg binary.
+voice = ["amazon-transcribe>=0.6,<1"]
 dev = [
     "pytest",
     "pytest-asyncio",
@@ -60,6 +62,7 @@ asyncio_default_test_loop_scope = "session"
 testpaths = ["tests"]
 markers = [
     "live: calls the real Anthropic model; skipped unless ANTHROPIC_API_KEY is set",
+    "live_voice: real Bedrock and Amazon Location calls (paid); skipped unless J4P_LIVE_VOICE=1",
     "integration: end-to-end flows across all four services (in-process, real Postgres)",
     "yolo: runs the real YOLO model on the sample video; skipped unless ultralytics is installed",
 ]

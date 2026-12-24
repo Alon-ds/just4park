@@ -13,7 +13,7 @@ SECRET_NAMES = ("EC2_HOST", "EC2_USER", "EC2_SSH_KEY", "EC2_KNOWN_HOSTS")
 def _run(**overrides: str) -> subprocess.CompletedProcess[str]:
     env = {
         **os.environ,
-        "GITHUB_REF": "refs/heads/main-1",
+        "GITHUB_REF": "refs/heads/main1",
         "DEPLOY_SHA": "a" * 40,
         "EC2_HOST": "example.test",
         "EC2_USER": "ubuntu",

@@ -1,265 +1,245 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { errorMessage } from "../api/client";
-import { he } from "../i18n/he";
-import { useVoiceRecorder, type VoiceRecording } from "../lib/useVoiceRecorder";
-import { parseVoiceCommand, type VoiceCommand, type VoicePlaceMatch } from "../lib/voiceCommand";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MAX_RECORDING_SECONDS, voiceHe, type VoiceError, type VoiceState } from "../lib/voice";
 
-export interface VoiceFollowUpResult {
-  message: string;
-  /** Needs the user's tap: leaving the page or opening another app is never done by voice alone. */
-  action?: { label: string; onClick?: () => void; href?: string };
-}
-
-const MUTE_KEY = "j4p_voice_muted";
-
-function speechSupported(): boolean {
-  return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
-}
-
-function readMuted(): boolean {
-  try {
-    return localStorage.getItem(MUTE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-export interface VoiceSearchButtonProps {
-  onRecorded?: (recording: VoiceRecording) => void;
-  /** Converts a recording to text. Without it the component only records. */
-  transcribe?: (recording: VoiceRecording) => Promise<string>;
-  onTranscript?: (text: string) => void;
-  /** Called only after the user confirms (or picks) a recognised place. */
-  onDestination?: (place: { name: string; lat: number; lon: number }) => void;
-  /** Runs a follow-up on the current results (sort, select, price, navigate, bookings). */
-  onFollowUp?: (command: VoiceCommand) => VoiceFollowUpResult;
+export type VoiceSearchButtonProps = {
+  onRecordingComplete: (audio: Blob) => void;
+  onError: (error: VoiceError) => void;
+  /** Parent is uploading/transcribing the audio. */
+  busy?: boolean;
   disabled?: boolean;
+  /** Increment to start listening without a click (hands-free). */
+  autoStartSignal?: number;
+  /** Stop by itself after the speaker goes quiet; give up if nothing is said. */
+  autoStop?: boolean;
+};
+
+const SILENCE_MS = 1400;
+const NO_SPEECH_MS = 6000;
+
+function classifyError(err: unknown): VoiceError {
+  const name = err instanceof DOMException || err instanceof Error ? err.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") {
+    return { code: "PERMISSION_DENIED", message: voiceHe.permissionDenied };
+  }
+  if (name === "NotFoundError" || name === "OverconstrainedError") {
+    return { code: "NO_MICROPHONE", message: voiceHe.noMicrophone };
+  }
+  return { code: "RECORDER_FAILED", message: voiceHe.recorderFailed };
 }
 
-function formatElapsed(ms: number): string {
-  const total = Math.floor(ms / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+export function isVoiceSupported(): boolean {
+  return typeof navigator !== "undefined"
+    && !!navigator.mediaDevices?.getUserMedia
+    && typeof MediaRecorder !== "undefined";
 }
 
-// Records a short voice request and shows an editable transcript. The transcript never starts a search by itself.
-export function VoiceSearchButton({ onRecorded, transcribe, onTranscript, onDestination, onFollowUp, disabled }: VoiceSearchButtonProps) {
-  const [transcribing, setTranscribing] = useState(false);
-  const [transcript, setTranscript] = useState<string | null>(null);
-  const [transcribeError, setTranscribeError] = useState<string | null>(null);
-  const [confirmedId, setConfirmedId] = useState<string | null>(null);
-  const [followUp, setFollowUp] = useState<VoiceFollowUpResult | null>(null);
-  const [muted, setMuted] = useState(readMuted);
+export function VoiceSearchButton({ onRecordingComplete, onError, busy = false, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
+  const [state, setState] = useState<VoiceState>("idle");
+  const [elapsed, setElapsed] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const cancelledRef = useRef(false);
+  const mountedRef = useRef(true);
+  // Bumped on every start/cancel so a late getUserMedia result can be recognised as stale.
   const attemptRef = useRef(0);
-  const mutedRef = useRef(muted);
-  mutedRef.current = muted;
-  const onFollowUpRef = useRef(onFollowUp);
-  onFollowUpRef.current = onFollowUp;
-  const transcribeRef = useRef(transcribe);
-  transcribeRef.current = transcribe;
-  const onTranscriptRef = useRef(onTranscript);
-  onTranscriptRef.current = onTranscript;
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const callbacksRef = useRef({ onRecordingComplete, onError });
+  callbacksRef.current = { onRecordingComplete, onError };
 
-  useEffect(() => () => {
-    attemptRef.current += 1;
-    if (speechSupported()) window.speechSynthesis.cancel();
+  const releaseStream = useCallback(() => {
+    if (audioCtxRef.current) {
+      void audioCtxRef.current.close().catch(() => undefined);
+      audioCtxRef.current = null;
+    }
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (timerRef.current !== null) {
+      window.clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
   }, []);
 
-  function speak(text: string) {
-    if (mutedRef.current || !speechSupported()) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "he-IL";
-    window.speechSynthesis.speak(utterance);
-  }
-
-  function toggleMuted() {
-    const next = !muted;
-    setMuted(next);
-    try {
-      localStorage.setItem(MUTE_KEY, next ? "1" : "0");
-    } catch {
-      /* storage unavailable: the choice lasts for this page only */
+  const fail = useCallback((error: VoiceError) => {
+    releaseStream();
+    recorderRef.current = null;
+    chunksRef.current = [];
+    if (mountedRef.current) {
+      setState("error");
+      setMessage(error.message);
+      setElapsed(0);
     }
-    if (next && speechSupported()) window.speechSynthesis.cancel();
-  }
+    callbacksRef.current.onError(error);
+  }, [releaseStream]);
 
-  function runFollowUp(command: VoiceCommand) {
-    const result = onFollowUpRef.current?.(command);
-    if (!result) return;
-    setFollowUp(result);
-    speak(result.message);
-  }
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelledRef.current = true;
+      attemptRef.current += 1;
+      const rec = recorderRef.current;
+      if (rec && rec.state !== "inactive") {
+        try { rec.stop(); } catch { /* already stopped */ }
+      }
+      releaseStream();
+    };
+  }, [releaseStream]);
 
-  const command = useMemo(() => (transcript === null ? null : parseVoiceCommand(transcript)), [transcript]);
+  const stop = useCallback(() => {
+    const rec = recorderRef.current;
+    if (!rec || rec.state === "inactive") return;
+    setState("stopping");
+    try { rec.stop(); } catch { fail({ code: "RECORDER_FAILED", message: voiceHe.recorderFailed }); }
+  }, [fail]);
 
-  function chooseDestination(place: VoicePlaceMatch) {
-    setConfirmedId(place.id);
-    onDestination?.({ name: place.name, lat: place.lat, lon: place.lon });
-  }
-
-  function handleRecorded(recording: VoiceRecording) {
-    onRecorded?.(recording);
-    const run = transcribeRef.current;
-    if (!run) return;
-    const attempt = ++attemptRef.current;
-    setTranscribing(true);
-    setTranscribeError(null);
-    setTranscript(null);
-    setConfirmedId(null);
-    setFollowUp(null);
-    run(recording)
-      .then((text) => {
-        if (attemptRef.current !== attempt) return;
-        setTranscript(text);
-        onTranscriptRef.current?.(text);
-        const spoken = parseVoiceCommand(text);
-        if (spoken.status === "command") runFollowUp(spoken);
-        else if (spoken.reason === "transaction") speak(he.voice.transactionNeedsScreen);
-      })
-      .catch((err: unknown) => {
-        if (attemptRef.current !== attempt) return;
-        setTranscribeError(errorMessage(err));
-      })
-      .finally(() => {
-        if (attemptRef.current === attempt) setTranscribing(false);
-      });
-  }
-
-  const { status, error, elapsedMs, limitReached, start, stop, cancel } = useVoiceRecorder(handleRecorded);
-
-  function discardTranscription() {
+  const cancel = useCallback(() => {
+    cancelledRef.current = true;
     attemptRef.current += 1;
-    setTranscribing(false);
-    setTranscript(null);
-    setTranscribeError(null);
-    setConfirmedId(null);
-    setFollowUp(null);
-    if (speechSupported()) window.speechSynthesis.cancel();
-  }
+    const rec = recorderRef.current;
+    if (rec && rec.state !== "inactive") {
+      try { rec.stop(); } catch { /* already stopped */ }
+    }
+    releaseStream();
+    recorderRef.current = null;
+    chunksRef.current = [];
+    setElapsed(0);
+    setMessage(null);
+    setState("idle");
+  }, [releaseStream]);
 
-  function startRecording() {
-    discardTranscription();
-    void start();
-  }
+  const start = useCallback(async () => {
+    if (!isVoiceSupported()) {
+      fail({ code: "UNSUPPORTED", message: voiceHe.unsupported });
+      return;
+    }
+    cancelledRef.current = false;
+    const attempt = ++attemptRef.current;
+    setMessage(null);
+    setElapsed(0);
+    setState("requesting_permission");
 
-  function cancelAll() {
-    discardTranscription();
-    cancel();
-  }
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      if (attempt === attemptRef.current) fail(classifyError(err));
+      return;
+    }
+    if (attempt !== attemptRef.current || !mountedRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      return;
+    }
 
-  const showStart = (status === "idle" || status === "recorded" || status === "error") && !transcribing;
+    streamRef.current = stream;
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream);
+    } catch (err) {
+      fail(classifyError(err));
+      return;
+    }
+    recorderRef.current = recorder;
+    chunksRef.current = [];
+
+    recorder.ondataavailable = (e: BlobEvent) => {
+      if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+    };
+    recorder.onerror = () => fail({ code: "RECORDER_FAILED", message: voiceHe.recorderFailed });
+    recorder.onstop = () => {
+      const wasCancelled = cancelledRef.current;
+      const chunks = chunksRef.current;
+      const type = recorder.mimeType || chunks[0]?.type || "audio/webm";
+      releaseStream();
+      recorderRef.current = null;
+      chunksRef.current = [];
+      if (wasCancelled || !mountedRef.current) return;
+      const blob = new Blob(chunks, { type });
+      if (blob.size === 0) {
+        fail({ code: "EMPTY_RECORDING", message: voiceHe.emptyRecording });
+        return;
+      }
+      setState("success");
+      setElapsed(0);
+      callbacksRef.current.onRecordingComplete(blob);
+    };
+
+    recorder.start();
+    setState("recording");
+    const startedAt = Date.now();
+    timerRef.current = window.setInterval(() => {
+      const seconds = Math.floor((Date.now() - startedAt) / 1000);
+      setElapsed(Math.min(seconds, MAX_RECORDING_SECONDS));
+      if (seconds >= MAX_RECORDING_SECONDS) stop();
+    }, 250);
+    if (autoStop && typeof AudioContext !== "undefined") {
+      const ctx = new AudioContext();
+      audioCtxRef.current = ctx;
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      let heard = false;
+      let lastLoud = Date.now();
+      const vad = window.setInterval(() => {
+        if (attempt !== attemptRef.current || audioCtxRef.current !== ctx) { window.clearInterval(vad); return; }
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        const now = Date.now();
+        if (peak > 12) { heard = true; lastLoud = now; }
+        if (heard && now - lastLoud > SILENCE_MS) { window.clearInterval(vad); stop(); }
+        else if (!heard && now - startedAt > NO_SPEECH_MS) { window.clearInterval(vad); cancel(); }
+      }, 100);
+    }
+  }, [autoStop, cancel, fail, releaseStream, stop]);
+
+  useEffect(() => {
+    if (autoStartSignal > 0) void start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStartSignal]);
+
+  const effective: VoiceState = busy && (state === "idle" || state === "success") ? "uploading" : state;
+  const recording = effective === "recording";
+  const working = effective === "requesting_permission" || effective === "stopping" || effective === "uploading";
+
+  const statusText =
+    effective === "requesting_permission" ? voiceHe.requesting
+    : effective === "recording" ? voiceHe.recording
+    : effective === "stopping" ? voiceHe.stopping
+    : effective === "uploading" ? voiceHe.uploading
+    : effective === "error" ? message
+    : effective === "success" ? voiceHe.success
+    : null;
+
+  const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
+  const ss = String(elapsed % 60).padStart(2, "0");
 
   return (
-    <div className="voice-search">
-      {showStart && (
-        <button
-          type="button"
-          className="tool-btn"
-          aria-label={he.voice.startAria}
-          disabled={disabled}
-          onClick={startRecording}
-        >
-          {he.voice.start}
-        </button>
-      )}
-      {status === "requesting" && (
+    <div className="voice-search" data-state={effective}>
+      <button
+        type="button"
+        className={`tool-btn voice-btn${recording ? " recording" : ""}`}
+        aria-label={recording ? voiceHe.stop : voiceHe.start}
+        aria-pressed={recording}
+        disabled={disabled || working}
+        onClick={() => { if (recording) stop(); else void start(); }}
+      >
+        <span aria-hidden="true">{recording ? "⏹" : "🎤"}</span>
+      </button>
+      {recording && (
         <>
-          <span role="status" className="muted small">{he.voice.requesting}</span>
-          <button type="button" className="tool-btn" onClick={cancelAll}>{he.voice.cancel}</button>
-        </>
-      )}
-      {status === "recording" && (
-        <>
-          <span role="status" className="muted small">
-            {he.voice.recording} {formatElapsed(elapsedMs)}
-          </span>
-          <button type="button" className="tool-btn" onClick={stop}>{he.voice.stop}</button>
-          <button type="button" className="tool-btn" onClick={cancelAll}>{he.voice.cancel}</button>
-        </>
-      )}
-      {status === "recorded" && !transcribing && transcript === null && !transcribeError && (
-        <span role="status" className="muted small">
-          {limitReached ? he.voice.limitReached : he.voice.recorded} ({formatElapsed(elapsedMs)})
-        </span>
-      )}
-      {transcribing && (
-        <>
-          <span role="status" className="muted small">{he.voice.transcribing}</span>
-          <button type="button" className="tool-btn" onClick={discardTranscription}>{he.voice.cancel}</button>
-        </>
-      )}
-      {transcript !== null && (
-        <label className="muted small">
-          {he.voice.transcriptLabel}
-          <input
-            type="text"
-            dir="rtl"
-            value={transcript}
-            onChange={(e) => {
-              setTranscript(e.target.value);
-              setConfirmedId(null);
-              setFollowUp(null);
-              onTranscriptRef.current?.(e.target.value);
-            }}
-          />
-        </label>
-      )}
-      {command && command.status === "matched" && confirmedId === null && (
-        <div className="muted small">
-          {he.voice.foundDestination} <strong>{command.matches[0].name}</strong>
-          <button type="button" className="tool-btn" onClick={() => chooseDestination(command.matches[0])}>
-            {he.voice.confirmDestination}
+          <span className="voice-indicator" aria-hidden="true" style={{ color: "#d33" }}>●</span>
+          <span className="voice-timer" aria-hidden="true">{mm}:{ss}</span>
+          <button type="button" className="tool-btn" aria-label={voiceHe.cancel} onClick={cancel}>
+            ✕
           </button>
-        </div>
+        </>
       )}
-      {command && command.status === "ambiguous" && confirmedId === null && (
-        <div className="muted small" role="group" aria-label={he.voice.chooseDestination}>
-          {he.voice.chooseDestination}
-          {command.matches.map((match) => (
-            <button key={match.id} type="button" className="tool-btn" onClick={() => chooseDestination(match)}>
-              {match.name}
-            </button>
-          ))}
-        </div>
-      )}
-      {command && confirmedId !== null && (
-        <span role="status" className="muted small">{he.voice.destinationSet}</span>
-      )}
-      {command && command.status === "not_found" && (
-        <p role="status" className="muted small" style={{ margin: "0.25rem 0" }}>{he.voice.destinationNotFound}</p>
-      )}
-      {command && command.status === "unsupported" && (
-        <p role="status" className="muted small" style={{ margin: "0.25rem 0" }}>
-          {command.reason === "transaction" ? he.voice.transactionNeedsScreen : he.voice.commandUnsupported}
-        </p>
-      )}
-      {command && command.status === "command" && followUp === null && onFollowUp && (
-        <button type="button" className="tool-btn" onClick={() => runFollowUp(command)}>{he.voice.runCommand}</button>
-      )}
-      {followUp && (
-        <div className="muted small">
-          <span role="status">{followUp.message}</span>
-          {followUp.action?.href && (
-            <a className="tool-btn" href={followUp.action.href} target="_blank" rel="noopener noreferrer">
-              {followUp.action.label}
-            </a>
-          )}
-          {followUp.action && !followUp.action.href && (
-            <button type="button" className="tool-btn" onClick={followUp.action.onClick}>{followUp.action.label}</button>
-          )}
-        </div>
-      )}
-      {speechSupported() && (
-        <button type="button" className="tool-btn" aria-pressed={muted} onClick={toggleMuted}>
-          {muted ? he.voice.unmute : he.voice.mute}
-        </button>
-      )}
-      {status === "error" && error && (
-        <p role="alert" className="muted small" style={{ margin: "0.25rem 0" }}>{he.voice[error]}</p>
-      )}
-      {transcribeError && (
-        <p role="alert" className="muted small" style={{ margin: "0.25rem 0" }}>{transcribeError}</p>
-      )}
+      {statusText && <span role="status" aria-live="polite" className="muted small">{statusText}</span>}
     </div>
   );
 }

@@ -1,147 +1,190 @@
 import { describe, expect, it } from "vitest";
 import { PLACES } from "./places";
-import { parseVoiceCommand } from "./voiceCommand";
+import { normalizeTranscript, parseVoiceCommand, relatedPlaces, resolveTypedDestination, typedDestinationText } from "./voiceCommand";
 
-// Hebrew test strings are written as Unicode escapes (repo rule: English-only source).
-const FIND_SARONA = "\u05ea\u05de\u05e6\u05d0 \u05dc\u05d9 \u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05e8\u05d5\u05e0\u05d4"; // find_sarona
-const PREFIXED = "\u05d7\u05e0\u05d9\u05d4 \u05d1\u05e9\u05e8\u05d5\u05e0\u05d4"; // prefixed
-const WANT_DIZ = "\u05d0\u05e0\u05d9 \u05e8\u05d5\u05e6\u05d4 \u05dc\u05d7\u05e0\u05d5\u05ea \u05d1\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3"; // want_diz
-const PLACE_ONLY = "\u05e9\u05e8\u05d5\u05e0\u05d4"; // place_only
-const PUNCT = "\u05ea\u05de\u05e6\u05d0 \u05dc\u05d9 \u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3, \u05e9\u05e8\u05d5\u05e0\u05d4!"; // punct
-const AMBIG_TLV = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05ea\u05dc \u05d0\u05d1\u05d9\u05d1"; // ambig_tlv
-const AMBIG_MARKET = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05d5\u05e7"; // ambig_market
-const AMBIG_PORT = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d4\u05e0\u05de\u05dc"; // ambig_port
-const UNKNOWN_HOME = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d4\u05d1\u05d9\u05ea \u05e9\u05dc\u05d9"; // unknown_home
-const UNKNOWN_KOTEL = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d4\u05db\u05d5\u05ea\u05dc"; // unknown_kotel
-const NO_DEST = "\u05ea\u05de\u05e6\u05d0 \u05dc\u05d9 \u05d7\u05e0\u05d9\u05d4"; // no_dest
-const BOOKINGS = "\u05ea\u05e8\u05d0\u05d4 \u05dc\u05d9 \u05d0\u05ea \u05d4\u05d4\u05d6\u05de\u05e0\u05d5\u05ea \u05e9\u05dc\u05d9"; // bookings
-const CANCEL_AT_PLACE = "\u05d1\u05d8\u05dc \u05d4\u05d6\u05de\u05e0\u05d4 \u05d1\u05e9\u05e8\u05d5\u05e0\u05d4"; // cancel_at_place
-const BLUMFIELD = "\u05d7\u05e0\u05d9\u05d4 \u05dc\u05d9\u05d3 \u05d0\u05e6\u05d8\u05d3\u05d9\u05d5\u05df \u05d1\u05dc\u05d5\u05de\u05e4\u05d9\u05dc\u05d3"; // blumfield
-const NIQQUD = "\u05ea\u05b4\u05de\u05b0\u05e6\u05b8\u05d0 \u05dc\u05b4\u05d9 \u05d7\u05b2\u05e0\u05b8\u05d9\u05b8\u05d4 \u05dc\u05b0\u05d9\u05b7\u05d3 \u05e9\u05b8\u05c1\u05e8\u05d5\u05b9\u05e0\u05b8\u05d4"; // niqqud
-const CHEAPER = "\u05ea\u05de\u05e6\u05d0 \u05d7\u05e0\u05d9\u05d4 \u05d9\u05d5\u05ea\u05e8 \u05d6\u05d5\u05dc\u05d4";
-const LESS_EXPENSIVE = "\u05d7\u05e0\u05d9\u05d4 \u05e4\u05d7\u05d5\u05ea \u05d9\u05e7\u05e8\u05d4";
-const CLOSER = "\u05ea\u05de\u05e6\u05d0 \u05de\u05e9\u05d4\u05d5 \u05d9\u05d5\u05ea\u05e8 \u05e7\u05e8\u05d5\u05d1";
-const CLOSER_2 = "\u05d7\u05e0\u05d9\u05d4 \u05e7\u05e8\u05d5\u05d1 \u05d9\u05d5\u05ea\u05e8";
-const FIRST_LOT = "\u05d1\u05d7\u05e8 \u05d0\u05ea \u05d4\u05d7\u05e0\u05d9\u05d5\u05df \u05d4\u05e8\u05d0\u05e9\u05d5\u05df";
-const PRICE_Q = "\u05de\u05d4 \u05d4\u05de\u05d7\u05d9\u05e8";
-const HOW_MUCH = "\u05db\u05de\u05d4 \u05d6\u05d4 \u05e2\u05d5\u05dc\u05d4";
-const NAVIGATE = "\u05e0\u05d5\u05d5\u05d8 \u05d0\u05dc\u05d9\u05d5";
-const TAKE_ME = "\u05e7\u05d7 \u05d0\u05d5\u05ea\u05d9 \u05dc\u05e9\u05dd";
-const PAY = "\u05ea\u05e9\u05dc\u05dd \u05e2\u05dc \u05d4\u05d7\u05e0\u05d9\u05d4";
-const CHEAP_AT_PLACE = "\u05ea\u05de\u05e6\u05d0 \u05d7\u05e0\u05d9\u05d4 \u05d6\u05d5\u05dc\u05d4 \u05dc\u05d9\u05d3 \u05e9\u05e8\u05d5\u05e0\u05d4";
-const NEAR_PLACE = "\u05d7\u05e0\u05d9\u05d4 \u05e7\u05e8\u05d5\u05d1 \u05dc\u05e9\u05e8\u05d5\u05e0\u05d4";
+const sarona = PLACES.find((p) => p.id === "sarona")!;
 
-const ids = (c: ReturnType<typeof parseVoiceCommand>) => c.matches.map((m) => m.id).sort();
+function expectPlace(text: string, id: string, language: "he" | "en") {
+  const r = parseVoiceCommand(text);
+  expect(r.ok, text).toBe(true);
+  if (!r.ok) return;
+  const place = PLACES.find((p) => p.id === id)!;
+  expect(r.place_id).toBe(id);
+  expect(r.latitude).toBe(place.lat);
+  expect(r.longitude).toBe(place.lon);
+  expect(r.intent).toBe("search_parking");
+  expect(r.language).toBe(language);
+  expect(r.transcript).toBe(text);
+}
 
 describe("parseVoiceCommand", () => {
-  it("matches a Hebrew parking request to the curated place", () => {
-    const sarona = PLACES.find((p) => p.id === "sarona")!;
-    const result = parseVoiceCommand(FIND_SARONA);
-    expect(result).toMatchObject({ intent: "search_parking", language: "he", status: "matched", destination: sarona.name });
-    expect(result.matches).toEqual([{ id: "sarona", name: sarona.name, lat: sarona.lat, lon: sarona.lon, score: 1 }]);
+  it("parses Hebrew commands", () => {
+    expectPlace("תמצא לי חניה ליד שרונה", "sarona", "he");
+    expectPlace("חניה ליד שרונה", "sarona", "he");
+    expectPlace("תמצא חניון ליד כיכר רבין", "rabin", "he");
   });
 
-  it("matches a place with an attached Hebrew prefix", () => {
-    expect(ids(parseVoiceCommand(PREFIXED))).toEqual(["sarona"]);
+  it("tolerates Hebrew plene/defective spelling that the transcriber may choose", () => {
+    // Amazon Transcribe wrote "דיזינגוף" (extra yod); the curated name is "דיזנגוף".
+    expectPlace("חניה ליד כיכר דיזינגוף", "dizengoff", "he");
+    expectPlace("חניה ליד דיזנגוף", "dizengoff", "he");
+    expectPlace("תמצא חניה ליד כיכר רבין", "rabin", "he");
+    expectPlace("חניה ליד איכילוב", "ichilov", "he");
   });
 
-  it("matches a multi-word place from a longer sentence", () => {
-    const result = parseVoiceCommand(WANT_DIZ);
-    expect(result.status).toBe("matched");
-    expect(ids(result)).toEqual(["dizengoff"]);
+  it("does not match unrelated places through the spelling tolerance", () => {
+    const r = parseVoiceCommand("חניה ליד כיכר ציון");
+    expect(r.ok).toBe(false);
   });
 
-  it("matches an English request and reports the language", () => {
-    const result = parseVoiceCommand("Find me parking near Sarona please");
-    expect(result).toMatchObject({ intent: "search_parking", language: "en", status: "matched" });
-    expect(ids(result)).toEqual(["sarona"]);
+  it("parses English commands", () => {
+    expectPlace("Find parking near Sarona", "sarona", "en");
+    expectPlace("Parking near Dizengoff Square", "dizengoff", "en");
   });
 
-  it("treats a bare place name as a parking search", () => {
-    expect(parseVoiceCommand(PLACE_ONLY)).toMatchObject({ intent: "search_parking", status: "matched" });
+  it("returns exact coordinates for the example", () => {
+    const r = parseVoiceCommand("תמצא לי חניה ליד שרונה");
+    expect(r).toMatchObject({ ok: true, latitude: sarona.lat, longitude: sarona.lon, confidence: "high" });
   });
 
-  it("ignores punctuation and Hebrew vowel marks", () => {
-    expect(ids(parseVoiceCommand(PUNCT))).toEqual(["sarona"]);
-    expect(ids(parseVoiceCommand(NIQQUD))).toEqual(["sarona"]);
+  it("matches aliases, including English aliases in a Hebrew sentence", () => {
+    expectPlace("חניה ליד Azrieli", "azrieli", "he");
+    expectPlace("parking near Kikar Hamedina", "medinat-hakikar", "en");
   });
 
-  it("asks for clarification when several places fit", () => {
-    const tlv = parseVoiceCommand(AMBIG_TLV);
-    expect(tlv.status).toBe("ambiguous");
-    expect(ids(tlv)).toEqual(["expo-tel-aviv", "tel-aviv-port", "tel-aviv-university"]);
-    expect(tlv.destination).toBeNull();
-    expect(ids(parseVoiceCommand(AMBIG_MARKET))).toEqual(["carmel", "levinsky-market"]);
-    expect(ids(parseVoiceCommand(AMBIG_PORT))).toEqual(["jaffa", "tel-aviv-port"]);
+  it("matches a partial name with medium confidence", () => {
+    const r = parseVoiceCommand("חניה ליד דיזנגוף");
+    expect(r).toMatchObject({ ok: true, place_id: "dizengoff", confidence: "medium" });
   });
 
-  it("never guesses an unknown destination", () => {
-    const home = parseVoiceCommand(UNKNOWN_HOME);
-    expect(home).toMatchObject({ intent: "search_parking", status: "not_found", matches: [] });
-    expect(home.destination).not.toBeNull();
-    expect(parseVoiceCommand(UNKNOWN_KOTEL)).toMatchObject({ status: "not_found", matches: [] });
+  it("handles an attached Hebrew preposition", () => {
+    expectPlace("חניה בשרונה", "sarona", "he");
   });
 
-  it("reports a missing destination", () => {
-    expect(parseVoiceCommand(NO_DEST)).toMatchObject({ intent: "search_parking", status: "not_found", destination: null });
+  it("ignores punctuation, extra spaces and case", () => {
+    expectPlace("  תמצא   לי חניה,  ליד  שרונה!!  ", "sarona", "he");
+    expectPlace("FIND   PARKING, near   SARONA.", "sarona", "en");
   });
 
-  it("marks commands it does not understand as unsupported", () => {
-    expect(parseVoiceCommand("what is the weather")).toMatchObject({ intent: "unsupported", status: "unsupported", reason: "unknown", matches: [] });
-    expect(parseVoiceCommand("   ")).toMatchObject({ intent: "unsupported", language: "unknown" });
+  it("rejects an empty transcript", () => {
+    expect(parseVoiceCommand("   ")).toMatchObject({ ok: false, reason: "empty_transcript" });
+    expect(parseVoiceCommand("...")).toMatchObject({ ok: false, reason: "empty_transcript" });
   });
 
-  it("matches aliases", () => {
-    expect(ids(parseVoiceCommand(BLUMFIELD))).toEqual(["blumfield"]);
-    expect(ids(parseVoiceCommand("parking at Azrieli"))).toEqual(["azrieli"]);
+  it("rejects an unknown destination without coordinates", () => {
+    const r = parseVoiceCommand("תמצא לי חניה ליד הר הצופים");
+    expect(r).toMatchObject({ ok: false, reason: "unknown_destination", destination_text: "הר הצופים" });
+    expect(r).not.toHaveProperty("latitude");
   });
 
-  it("only uses the places it is given", () => {
-    const only = PLACES.filter((p) => p.id === "carmel");
-    expect(parseVoiceCommand(FIND_SARONA, only).status).toBe("not_found");
-    expect(ids(parseVoiceCommand(AMBIG_MARKET, only))).toEqual(["carmel"]);
-  });
-});
-
-describe("parseVoiceCommand follow-up commands", () => {
-  const intent = (text: string) => parseVoiceCommand(text);
-
-  it.each([
-    [CHEAPER, "sort_price"],
-    [LESS_EXPENSIVE, "sort_price"],
-    ["find cheaper parking", "sort_price"],
-    [CLOSER, "sort_distance"],
-    [CLOSER_2, "sort_distance"],
-    ["find something closer", "sort_distance"],
-    [FIRST_LOT, "select_first"],
-    ["select the first parking lot", "select_first"],
-    [PRICE_Q, "read_price"],
-    [HOW_MUCH, "read_price"],
-    ["what is the price", "read_price"],
-    ["how much is it", "read_price"],
-    [NAVIGATE, "navigate"],
-    [TAKE_ME, "navigate"],
-    ["navigate there", "navigate"],
-    [BOOKINGS, "show_bookings"],
-    ["show my bookings", "show_bookings"],
-  ])("understands %s as %s", (text, expected) => {
-    expect(intent(text)).toMatchObject({ intent: expected, status: "command", matches: [], reason: null });
+  it("rejects a command without a destination", () => {
+    expect(parseVoiceCommand("תמצא לי חניה")).toMatchObject({ ok: false, reason: "unknown_destination" });
   });
 
-  it("never runs bookings, payments or cancellations by voice", () => {
-    for (const text of [PAY, CANCEL_AT_PLACE, "book parking at Sarona", "pay for parking", "cancel my booking"]) {
-      expect(intent(text)).toMatchObject({ intent: "unsupported", status: "unsupported", reason: "transaction" });
+  it("reports ambiguous destinations with candidates", () => {
+    const r = parseVoiceCommand("חניה ליד תל אביב");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.reason).toBe("ambiguous_destination");
+    expect(r.candidates!.length).toBeGreaterThan(1);
+  });
+
+  it("rejects unsupported intents", () => {
+    expect(parseVoiceCommand("מה מזג האוויר בשרונה")).toMatchObject({ ok: false, reason: "unsupported_intent" });
+    expect(parseVoiceCommand("What time is it")).toMatchObject({ ok: false, reason: "unsupported_intent" });
+  });
+
+  it("never treats booking, payment or cancellation as a search", () => {
+    for (const text of ["הזמן חניה ליד שרונה", "בטל חניה ליד שרונה", "שלם על חניה ליד שרונה", "book parking near Sarona"]) {
+      expect(parseVoiceCommand(text), text).toMatchObject({ ok: false, reason: "unsupported_intent" });
     }
   });
 
-  it("treats a named place as a new search, not a follow-up", () => {
-    expect(intent(CHEAP_AT_PLACE)).toMatchObject({ intent: "search_parking", status: "matched" });
-    expect(ids(intent(CHEAP_AT_PLACE))).toEqual(["sarona"]);
-    expect(intent(NEAR_PLACE)).toMatchObject({ intent: "search_parking", status: "matched" });
+  it("handles mixed Hebrew and English", () => {
+    expectPlace("תמצא parking ליד Sarona", "sarona", "he");
   });
 
-  it("does not take a plain parking search for a follow-up", () => {
-    expect(intent(FIND_SARONA).intent).toBe("search_parking");
-    expect(intent(NO_DEST)).toMatchObject({ intent: "search_parking", status: "not_found" });
+  it("preserves the original transcript on failure", () => {
+    const text = "  משהו לא ברור ";
+    expect(parseVoiceCommand(text).transcript).toBe(text);
+  });
+});
+
+describe("normalizeTranscript", () => {
+  it("strips niqqud and punctuation", () => {
+    expect(normalizeTranscript("שָׁרוֹנָה!")).toBe("שרונה");
+  });
+});
+
+describe("resolveTypedDestination", () => {
+  it.each([
+    ["חניה ליד כיכר דיזנגוף", "dizengoff", "high"],
+    ["תמצא לי חניה בכיכר דיזנגוף", "dizengoff", "high"],
+    ["parking near Dizengoff Square", "dizengoff", "high"],
+    ["כיכר דיזנגוף", "dizengoff", "high"],
+    ["כיכר דיזינגוף", "dizengoff", "high"],
+    ["Dizengoff Square", "dizengoff", "high"],
+    ["דיזנגוף", "dizengoff", "medium"],
+    ["הברזל 20", "barzel-20", undefined],
+  ] as const)("resolves %s", (text, id, confidence) => {
+    const r = resolveTypedDestination(text);
+    expect(r?.place.id).toBe(id);
+    if (confidence) expect(r?.confidence).toBe(confidence);
+  });
+
+  it.each([
+    ["an unknown place", "הר הצופים"],
+    ["an ambiguous name", "תל אביב"],
+    ["an ambiguous category", "כיכר"],
+    ["a category that only one curated place happens to use", "פארק"],
+    ["a category that only one curated place happens to use", "חוף"],
+    ["a street address that is not the curated place", "גורדון 20"],
+    ["a parking phrase without a place", "חניה ליד"],
+    ["empty text", "   "],
+  ])("returns null for %s", (_why, text) => {
+    expect(resolveTypedDestination(text)).toBeNull();
+  });
+
+  it.each([
+    "עזריאלי חולון", "קניון עזריאלי חיפה", "שרונה נתניה", "גורדון גבעתיים", "רחוב גורדון", "ברחוב גורדון",
+    "התחנה המרכזית", "חניה ליד עזריאלי חולון", "רמת גן ליד עזריאלי", "שדרות רוטשילד", "בשדרות רוטשילד",
+    "רחוב דיזנגוף", "כיכר דיזנגוף סנטר", "Azrieli Holon", "Gordon street",
+  ])("does not replace %s with a curated place that is only part of it", (text) => {
+    expect(resolveTypedDestination(text)).toBeNull();
+  });
+
+  it.each([
+    ["Menachem Begin Park", "menachem-begin-park"],
+    ["שדרות רוטשילד 1", "rothschild-1"],
+    ["חניה בבקשה ליד שרונה", "sarona"],
+    ["לשרונה", "sarona"],
+  ])("still takes the full name %s", (text, id) => {
+    expect(resolveTypedDestination(text)).toMatchObject({ place: { id }, confidence: "high" });
+  });
+
+  it("never resolves booking, payment, cancellation or appeal requests", () => {
+    for (const verb of ["הזמן", "בטל", "שלם על", "ערער על"]) {
+      expect(resolveTypedDestination(`${verb} חניה ליד שרונה`), verb).toBeNull();
+    }
+  });
+});
+
+describe("typedDestinationText", () => {
+  it("drops a leading parking phrase and leaves a plain address untouched", () => {
+    expect(typedDestinationText("חניה ליד רחוב בוגרשוב")).toBe("רחוב בוגרשוב");
+    expect(typedDestinationText(" בוגרשוב 12, תל אביב ")).toBe("בוגרשוב 12, תל אביב");
+  });
+
+  it("returns nothing for a blocked request", () => {
+    expect(typedDestinationText("בטל חניה ליד שרונה")).toBe("");
+  });
+});
+
+describe("relatedPlaces", () => {
+  it("offers the curated place for a click when extra words prevent applying it", () => {
+    expect(relatedPlaces("כיכר דיזנגוף תל אביב").map((p) => p.id)).toEqual(["dizengoff"]);
+    expect(relatedPlaces("קניון עזריאלי").map((p) => p.id)).toEqual(["azrieli"]);
+    expect(relatedPlaces("הר הצופים")).toEqual([]);
+    expect(relatedPlaces("בטל חניה ליד שרונה")).toEqual([]);
   });
 });

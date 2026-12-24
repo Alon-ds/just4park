@@ -25,6 +25,7 @@ export type SearchQuery = {
   departAt?: string | null; // ISO
   durationMinutes: number;
   radiusMeters?: number;
+  parkingKind?: "public" | "private";
 };
 
 export type AuthUser = { id: string; email: string; roles: string[] };

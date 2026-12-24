@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AxiosError } from "axios";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
+import { voiceHe } from "../lib/voice";
 import type { RecommendedLot } from "../api/services";
 import type { Routine } from "../types";
 import { SearchPage } from "./SearchPage";
@@ -14,9 +14,7 @@ const searchV2Spy = vi.fn();
 const searchListings = vi.fn();
 const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
-const listSavedLots = vi.fn();
-const saveLot = vi.fn();
-const removeLot = vi.fn();
+const transcribeSpy = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -29,13 +27,13 @@ vi.mock("../api/services", () => ({
     searchV2: (p: unknown) => searchV2Spy(p),
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
-  usersApi: { me: () => Promise.resolve({ id: "u1", email: "driver@example.test", roles: ["driver"] }) },
-  savedLotsApi: {
-    list: () => listSavedLots(),
-    save: (id: string) => saveLot(id),
-    remove: (id: string) => removeLot(id),
-  },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
+  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a) },
+}));
+vi.mock("../components/VoiceSearchButton", () => ({
+  VoiceSearchButton: ({ onRecordingComplete }: { onRecordingComplete: (b: Blob) => void }) => (
+    <button type="button" onClick={() => onRecordingComplete(new Blob(["a"], { type: "audio/webm" }))}>fake-mic</button>
+  ),
 }));
 vi.mock("../components/Map", () => ({
   Map: () => <div data-testid="map" />,
@@ -143,9 +141,6 @@ describe("SearchPage frozen surfaces", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
-    listSavedLots.mockReset().mockResolvedValue([]);
-    saveLot.mockReset().mockResolvedValue({});
-    removeLot.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -157,7 +152,7 @@ describe("SearchPage frozen surfaces", () => {
     await user.click(screen.getByRole("button", { name: he.search.suggestion.action }));
     // applySuggestion populates form; user must click Submit
     await waitFor(() => expect(screen.getByRole("button", { name: he.search.submit })).not.toBeDisabled());
-    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-11-29T08:45" } });
+    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "08:45" } });
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
     expect(searchV2Spy.mock.calls[0][0]).toMatchObject({
@@ -266,9 +261,6 @@ describe("SearchPage redesigned form", () => {
     searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
     searchListings.mockReset().mockResolvedValue([]);
     drivingEta.mockReset();
-    listSavedLots.mockReset().mockResolvedValue([]);
-    saveLot.mockReset().mockResolvedValue({});
-    removeLot.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => vi.useRealTimers());
 
@@ -282,7 +274,7 @@ describe("SearchPage redesigned form", () => {
 
   /** Private parking is only searched for a confirmed arrival. */
   function enterArrival() {
-    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T16:45" } });
+    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "16:45" } });
   }
 
   it("does not expose a public price filter", async () => {
@@ -306,6 +298,19 @@ describe("SearchPage redesigned form", () => {
   it("requires destination before searching", async () => {
     renderSearchPage();
     expect(screen.getByRole("button", { name: he.search.submit })).toBeDisabled();
+  });
+
+  it("enables the search as soon as a typed destination is applied by default", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    const input = screen.getByPlaceholderText(he.search.addressPlaceholder);
+    await user.type(input, "חניה ליד כיכר דיזנגוף");
+    const submit = screen.getByRole("button", { name: he.search.submit });
+    await waitFor(() => expect(submit).toBeEnabled());
+    expect(input).toHaveValue("כיכר דיזנגוף");
+    await user.click(submit);
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ destination: { lat: 32.0777, lon: 34.7745 } });
   });
 
   it("does not expose duration or fixed-exit controls in search", () => {
@@ -339,71 +344,6 @@ describe("SearchPage redesigned form", () => {
     await user.click(screen.getByRole("button", { name: he.search.submit }));
     await waitFor(() => expect(screen.getAllByTestId("recommended-lot-card")).toHaveLength(3));
     expect(screen.getByLabelText(he.search.sortBy)).toBeInTheDocument();
-  });
-
-  it("lets the driver save a result as a favorite", async () => {
-    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
-    const user = userEvent.setup();
-    renderSearchPage();
-    await pickDestination(user);
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-    const save = await screen.findByRole("button", { name: he.lot.saveFavorite });
-    expect(save).toHaveAttribute("aria-pressed", "false");
-
-    await user.click(save);
-
-    expect(saveLot).toHaveBeenCalledWith("lot0");
-    expect(await screen.findByRole("button", { name: he.lot.removeFavorite })).toHaveAttribute("aria-pressed", "true");
-    await user.click(screen.getByRole("button", { name: he.lot.removeFavorite }));
-    expect(removeLot).toHaveBeenCalledWith("lot0");
-    expect(await screen.findByRole("button", { name: he.lot.saveFavorite })).toBeInTheDocument();
-  });
-
-  it("shows lots that were already saved as favorites", async () => {
-    // The saved list is only loaded for a signed-in driver.
-    localStorage.setItem("j4p_token", "test-token");
-    listSavedLots.mockResolvedValue([{ lot_id: "lot0", name: "x", lat: 1, lon: 1, address: null, city: "tel_aviv", saved_at: "2026-12-01T00:00:00Z" }]);
-    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0"), makeRecommendedLot("lot1")]));
-    const user = userEvent.setup();
-    renderSearchPage();
-    await pickDestination(user);
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-    await screen.findAllByTestId("recommended-lot-card");
-    await waitFor(() => expect(screen.getAllByRole("button", { name: he.lot.removeFavorite })).toHaveLength(1));
-    expect(screen.getAllByRole("button", { name: he.lot.saveFavorite })).toHaveLength(1);
-    localStorage.removeItem("j4p_token");
-  });
-
-  it("puts the button back and says so when saving fails", async () => {
-    saveLot.mockRejectedValue(new Error("offline"));
-    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
-    const user = userEvent.setup();
-    renderSearchPage();
-    await pickDestination(user);
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-
-    await user.click(await screen.findByRole("button", { name: he.lot.saveFavorite }));
-
-    expect(await screen.findByText(he.favorites.saveFailed)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: he.lot.saveFavorite })).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("explains the favorites limit", async () => {
-    saveLot.mockRejectedValue(
-      new AxiosError("x", "ERR_BAD_REQUEST", undefined, undefined, {
-        status: 409,
-        data: { error: { code: "SAVED_LOT_LIMIT", message: "x" } },
-      } as never),
-    );
-    searchV2Spy.mockResolvedValue(makeV2Response([makeRecommendedLot("lot0")]));
-    const user = userEvent.setup();
-    renderSearchPage();
-    await pickDestination(user);
-    await user.click(screen.getByRole("button", { name: he.search.submit }));
-
-    await user.click(await screen.findByRole("button", { name: he.lot.saveFavorite }));
-
-    expect(await screen.findByText(he.favorites.limit)).toBeInTheDocument();
   });
 
   it("sorts availability evidence before unknown status", async () => {
@@ -482,8 +422,8 @@ describe("SearchPage redesigned form", () => {
     const arrival = screen.getByLabelText(he.arrivalTime.arrival) as HTMLInputElement;
     const departure = screen.getAllByLabelText(he.arrivalTime.departure)[0] as HTMLInputElement;
     const automaticValue = departure.value;
-    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
-    expect(arrival.value).toBe("2026-12-02T18:00");
+    fireEvent.change(arrival, { target: { value: "18:00" } });
+    expect(arrival.value).toBe("18:00");
     await user.click(screen.getByRole("button", { name: he.arrivalTime.restoreAuto }));
     expect(arrival.value).toBe(automaticValue);
   });
@@ -538,15 +478,15 @@ describe("SearchPage redesigned form", () => {
       expect(getCurrentPosition).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), expect.objectContaining({ maximumAge: 60000 }));
       expect(drivingEta.mock.calls[0][2]).toBeUndefined();
       const arrival = screen.getByLabelText(he.arrivalTime.arrival);
-      await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
+      await waitFor(() => expect(arrival).toHaveValue("16:45"));
       await user.clear(arrival);
-      await user.type(arrival, "2026-12-02T18:00");
-      expect(arrival).toHaveValue("2026-12-02T18:00");
+      await user.type(arrival, "18:00");
+      expect(arrival).toHaveValue("18:00");
       await user.click(screen.getByRole("button", { name: he.search.calculateArrival }));
       await waitFor(() => expect(drivingEta).toHaveBeenCalledTimes(2));
       // After first GPS call, origin coords are cached — second click reuses them.
       expect(getCurrentPosition).toHaveBeenCalledTimes(1);
-      expect(arrival).toHaveValue("2026-12-02T18:00");
+      expect(arrival).toHaveValue("18:00");
     } finally {
       Object.defineProperty(navigator, "geolocation", { configurable: true, value: original });
     }
@@ -624,13 +564,13 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(screen.queryByText(he.search.arrivalUnconfirmed)).not.toBeInTheDocument();
     expect(searchV2Spy.mock.calls[1][0].arrival_at).toBe(searchListings.mock.calls[0][0].start_at);
     expect(searchListings.mock.calls[0][0].start_at).toBe(new Date("2026-12-02T14:00:00Z").toISOString());
-    expect(departure.value).toBe("2026-12-02T16:00");
+    expect(departure.value).toBe("16:00");
   });
 
   it("searches private parking with a calculated arrival", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
+    await waitFor(() => expect(arrival).toHaveValue("16:45"));
     await click(user, he.search.submit);
     await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
     expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-02T14:45:00.000Z");
@@ -639,11 +579,11 @@ describe("SearchPage arrival confirmation and constraints", () => {
   it("refreshes a successful live ETA on explicit recalculation", async () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
+    await waitFor(() => expect(arrival).toHaveValue("16:45"));
     vi.setSystemTime(new Date("2026-12-02T14:10:00Z"));
     drivingEta.mockResolvedValue({ departure_at: "2026-12-02T14:10:00Z", arrival_at: "2026-12-02T15:00:00Z", duration_seconds: 3000, source: "amazon_location_routes" });
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T17:00"));
+    await waitFor(() => expect(arrival).toHaveValue("17:00"));
     expect(drivingEta).toHaveBeenCalledTimes(2);
     expect(drivingEta.mock.calls[1][2]).toBeUndefined();
     expect(screen.getByTestId("driving-duration")).toHaveTextContent(he.arrivalTime.trafficDrivingDuration(50));
@@ -655,19 +595,19 @@ describe("SearchPage arrival confirmation and constraints", () => {
     const { user, arrival, departure } = await ready();
     await click(user, he.search.calculateArrival);
     await waitFor(() => expect(drivingEta).toHaveBeenCalled());
-    fireEvent.change(departure, { target: { value: "2026-12-02T19:00" } });
+    fireEvent.change(departure, { target: { value: "19:00" } });
     await act(async () => resolve({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
-    expect(arrival).toHaveValue("2026-12-02T19:00");
+    expect(arrival).toHaveValue("19:00");
   });
 
   it("drops the calculated arrival when the route for new inputs fails", async () => {
     const { user, arrival, departure } = await ready();
     await click(user, he.search.calculateArrival);
-    await waitFor(() => expect(arrival).toHaveValue("2026-12-02T16:45"));
+    await waitFor(() => expect(arrival).toHaveValue("16:45"));
     drivingEta.mockRejectedValue(new Error("no route"));
-    fireEvent.change(departure, { target: { value: "2026-12-02T19:00" } });
+    fireEvent.change(departure, { target: { value: "19:00" } });
     expect(await screen.findByText(he.search.routeUnavailable)).toBeInTheDocument();
-    expect(arrival).toHaveValue("2026-12-02T19:00");
+    expect(arrival).toHaveValue("19:00");
     await click(user, he.search.submit);
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
     expect(searchListings).not.toHaveBeenCalled();
@@ -698,13 +638,24 @@ describe("SearchPage arrival confirmation and constraints", () => {
   });
 
   /* Price filters are intentionally not part of the public search UI. */
+  it("keeps a manual arrival hour after the departure when the departure moves past it", async () => {
+    const { user, arrival, departure } = await ready();
+    fireEvent.change(arrival, { target: { value: "18:00" } });
+    fireEvent.change(departure, { target: { value: "19:00" } });
+    expect(arrival).toHaveValue("18:00");
+    expect(screen.getByText(he.arrivalTime.tomorrow)).toBeInTheDocument();
+    await click(user, he.search.submit);
+    await waitFor(() => expect(searchListings).toHaveBeenCalledOnce());
+    expect(searchListings.mock.calls[0][0].start_at).toBe("2026-12-03T16:00:00.000Z");
+  });
+
   it("discards a pending search after the form changes", async () => {
     let resolveSearch!: (value: unknown) => void;
     searchV2Spy.mockReturnValueOnce(new Promise((resolve) => { resolveSearch = resolve; }));
     const { user } = await ready();
     await click(user, he.search.submit);
     await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
-    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "2026-12-02T18:00" } });
+    fireEvent.change(screen.getByLabelText(he.arrivalTime.arrival), { target: { value: "18:00" } });
     await act(async () => resolveSearch(makeV2Response([makeRecommendedLot("stale")])));
     expect(screen.queryByText("Lot stale")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: he.search.submit })).not.toBeDisabled();
@@ -720,9 +671,9 @@ describe("SearchPage arrival confirmation and constraints", () => {
     const { user, arrival } = await ready();
     await click(user, he.search.calculateArrival);
     await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
-    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
+    fireEvent.change(arrival, { target: { value: "18:00" } });
     await act(async () => rejectRoute(new Error("old route")));
-    expect(arrival).toHaveValue("2026-12-02T18:00");
+    expect(arrival).toHaveValue("18:00");
     expect(screen.queryByText(he.search.routeUnavailable)).not.toBeInTheDocument();
   });
 
@@ -734,12 +685,12 @@ describe("SearchPage arrival confirmation and constraints", () => {
     await waitFor(() => expect(drivingEta).toHaveBeenCalledOnce());
     const signal = drivingEta.mock.calls[0][3] as AbortSignal | undefined;
 
-    fireEvent.change(arrival, { target: { value: "2026-12-02T18:00" } });
+    fireEvent.change(arrival, { target: { value: "18:00" } });
     const wasAborted = signal?.aborted ?? false;
     await act(async () => resolveRoute({ arrival_at: "2026-12-02T14:45:00Z", duration_seconds: 2700 }));
 
     expect(wasAborted).toBe(true);
-    expect(arrival).toHaveValue("2026-12-02T18:00");
+    expect(arrival).toHaveValue("18:00");
   });
 
   it("uses the 120 minute internal pricing default without exposing a duration filter", async () => {
@@ -749,5 +700,141 @@ describe("SearchPage arrival confirmation and constraints", () => {
     expect(searchV2Spy.mock.calls[0][0].duration_minutes).toBe(120);
     expect(searchV2Spy.mock.calls[0][0].exit_at).toBeUndefined();
     expect(screen.queryByLabelText(he.search.parkingDuration)).not.toBeInTheDocument();
+  });
+});
+
+describe("SearchPage voice search", () => {
+  beforeEach(() => {
+    listRoutines.mockReset().mockResolvedValue([]);
+    listSavedLocations.mockReset().mockResolvedValue([]);
+    searchV2Spy.mockReset().mockResolvedValue(makeV2Response());
+    searchListings.mockReset().mockResolvedValue([]);
+    drivingEta.mockReset().mockResolvedValue({ arrival_at: "2026-11-29T07:15:00Z", duration_seconds: 4500 });
+    transcribeSpy.mockReset();
+  });
+
+  it("confirms a spoken destination and reuses the existing public search", async () => {
+    transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "תמצא לי חניה ליד שרונה", language: "he-IL" });
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByDisplayValue("תמצא לי חניה ליד שרונה")).toBeInTheDocument();
+    expect(searchV2Spy).not.toHaveBeenCalled(); // never searches before confirmation
+    await user.click(await screen.findByRole("button", { name: "חפש חניה" }));
+    await waitFor(() => expect(searchV2Spy).toHaveBeenCalledTimes(1));
+    expect(searchV2Spy.mock.calls[0][0]).toMatchObject({ destination: { lat: 32.0719, lon: 34.7872 } });
+    expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
+    // Opening "change" and leaving again must not lose a destination that was set by voice.
+    await user.click(screen.getByRole("button", { name: new RegExp(he.search.changeDestination) }));
+    await user.tab();
+    expect(screen.getByRole("button", { name: he.search.submit })).toBeEnabled();
+  });
+
+  it("keeps manual search available and the transcript editable after an unknown destination", async () => {
+    transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה ליד הר הצופים", language: "he-IL" });
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByText(/לא הצלחנו להבין את היעד/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "חפש חניה" })).not.toBeInTheDocument();
+    expect(searchV2Spy).not.toHaveBeenCalled();
+    const field = screen.getByDisplayValue("חניה ליד הר הצופים");
+    await user.clear(field);
+    await user.type(field, "חניה ליד שרונה");
+    expect(await screen.findByRole("button", { name: "חפש חניה" })).toBeInTheDocument();
+  });
+
+  it("shows a safe message when transcription fails", async () => {
+    transcribeSpy.mockRejectedValue(new Error("boom"));
+    const user = userEvent.setup();
+    renderSearchPage();
+    await user.click(await screen.findByText("fake-mic"));
+    expect(await screen.findByText(/שירות הקול אינו זמין כרגע/)).toBeInTheDocument();
+    expect(screen.queryByText(/boom/)).not.toBeInTheDocument();
+  });
+});
+
+describe("SearchPage voice follow-ups", () => {
+  const lotA = makeRecommendedLot("a", { name: "Alpha Lot", price: { ...makeRecommendedLot("a").price, status: "exact", total_agorot: 2000, tariff_confidence: "verified" } });
+  const lotB = makeRecommendedLot("b", { name: "Beta Lot", price: { ...makeRecommendedLot("a").price, status: "exact", total_agorot: 900, tariff_confidence: "verified" } });
+
+  beforeEach(() => {
+    listRoutines.mockReset().mockResolvedValue([]);
+    listSavedLocations.mockReset().mockResolvedValue([]);
+    searchV2Spy.mockReset().mockResolvedValue(makeV2Response([lotA, lotB]));
+    searchListings.mockReset().mockResolvedValue([]);
+    transcribeSpy.mockReset();
+  });
+
+  async function searchSarona(user: ReturnType<typeof userEvent.setup>) {
+    transcribeSpy.mockResolvedValueOnce({ request_id: "r", transcript: "חניה ליד שרונה", language: "he-IL" });
+    await user.click(await screen.findByText("fake-mic"));
+    await user.click(await screen.findByRole("button", { name: "חפש חניה" }));
+    await screen.findByText("Alpha Lot");
+  }
+  async function say(user: ReturnType<typeof userEvent.setup>, text: string) {
+    transcribeSpy.mockResolvedValueOnce({ request_id: "r", transcript: text, language: "he-IL" });
+    await user.click(screen.getByText("fake-mic"));
+  }
+
+  it("selects the first result and reads its price", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText("נבחר: Alpha Lot")).toBeInTheDocument();
+    await say(user, "מה המחיר שלו?");
+    expect(await screen.findByText(/Alpha Lot: 20/)).toBeInTheDocument();
+  });
+
+  it("re-sorts by price when asked for something cheaper", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "תמצא לי משהו זול יותר");
+    expect(await screen.findByText(voiceHe.sortedByPrice)).toBeInTheDocument();
+    const names = screen.getAllByText(/^(Alpha|Beta) Lot$/).map((n) => n.textContent);
+    expect(names[0]).toBe("Beta Lot");
+  });
+
+  it("asks for a selection before navigating and never opens anything on its own", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "נווט אותי לשם");
+    expect(await screen.findByText(voiceHe.chooseLotFirst)).toBeInTheDocument();
+    await say(user, "בחר את הראשון");
+    await screen.findByText("נבחר: Alpha Lot");
+    await say(user, "נווט אותי לשם");
+    expect(open).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: voiceHe.openNavigation }));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it("has no follow-up context before a search", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText(voiceHe.noContext)).toBeInTheDocument();
+  });
+
+  it("never acts on booking or cancellation requests", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await say(user, "הזמן את הראשון");
+    expect(await screen.findByText(voiceHe.unsupportedCommand)).toBeInTheDocument();
+    expect(screen.queryByText(/נבחר:/)).not.toBeInTheDocument();
+  });
+
+  it("drops the context when the destination changes", async () => {
+    const user = userEvent.setup();
+    renderSearchPage();
+    await searchSarona(user);
+    await user.type(screen.getByPlaceholderText(he.search.addressPlaceholder), "x");
+    await say(user, "בחר את הראשון");
+    expect(await screen.findByText(voiceHe.noContext)).toBeInTheDocument();
   });
 });

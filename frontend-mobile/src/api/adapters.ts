@@ -119,7 +119,7 @@ export function buildSearchRequest(q: SearchQuery): Record<string, unknown> {
     duration_minutes: q.durationMinutes,
     radius_m: q.radiusMeters ?? 800,
     include_unknown_price_alternatives: false,
-    parking_kind: "public",
+    parking_kind: q.parkingKind ?? "public",
     routing_enabled: origin !== null,
   };
 }

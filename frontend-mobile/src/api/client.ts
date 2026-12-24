@@ -175,15 +175,51 @@ export const appeals = {
   },
 };
 
-export type VoiceTranscription = { transcript: string; language: string; duration_ms: number | null };
+export type VoiceInterpretation = {
+  request_id: string;
+  intent: "search_parking" | "refine_search" | "select_result" | "read_results" | "navigate" | "unsupported";
+  confidence: "high" | "medium" | "low";
+  destination_text: string | null;
+  start_at: string | null;
+  duration_minutes: number | null;
+  max_price_per_hour: number | null;
+  filters: ("covered" | "private" | "ev" | "accessible")[];
+  follow_up: "cheaper" | "closer" | "next" | "previous" | "select_first" | "repeat" | null;
+  needs_confirmation: boolean;
+  reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
+};
+
+export type VoiceResolution = {
+  status: "resolved" | "ambiguous" | "not_found" | "out_of_area";
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  source: "landmark" | "geocoded" | "snapped" | null;
+  /** For snapped results: the words the user said. */
+  spoken_as: string | null;
+  distance_to_landmark_m: number | null;
+  confidence: "high" | "medium" | "low";
+  candidates: { label: string; latitude: number; longitude: number }[];
+  request_id?: string;
+};
 
 export const voice = {
-  transcribe: (recording: { uri: string; mimeType: string; durationMs: number }) => {
-    const form = new FormData();
-    // React Native uploads a file from its local uri; the cast is the documented FormData shape.
-    form.append("audio", { uri: recording.uri, name: "voice.m4a", type: recording.mimeType } as unknown as Blob);
-    form.append("language", "he-IL");
-    form.append("duration_ms", String(Math.round(recording.durationMs)));
-    return api.postForm<VoiceTranscription>("/api/assistant/v1/voice/transcribe", form);
+  resolve: (text: string) => api.post<VoiceResolution>("/api/assistant/v1/voice/resolve-destination", { text }),
+  /** `audioUri` is a local m4a file produced by expo-av. Audio is never stored on the server. */
+  transcribe: (audioUri: string, language: "he-IL" | "en-US" = "he-IL") => {
+    const body = new FormData();
+    body.append("audio", { uri: audioUri, name: "voice.m4a", type: "audio/mp4" } as any);
+    body.append("language", language);
+    return api.postForm<{ request_id: string; transcript: string; language: string }>(
+      "/api/assistant/v1/voice/transcriptions",
+      body,
+    );
   },
+  interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number }) =>
+    api.post<VoiceInterpretation>("/api/assistant/v1/voice/interpret", {
+      transcript,
+      has_results: ctx.hasResults,
+      result_count: ctx.resultCount,
+      language: "he",
+    }),
 };

@@ -694,3 +694,140 @@ def test_known_alembic_merge_heads_are_allowed_but_unknown_heads_are_rejected() 
         assert "unknown schema revision" in str(exc)
     else:
         raise AssertionError("unknown members of multiple migration heads must be rejected")
+
+
+def _rds_upgrade_target(**changes):
+    from scripts.database_target_guard import SnapshotAttestation
+
+    target = _development_target(
+        environment="rds_schema_upgrade",
+        url_host="just4park-dev.ccay0xhcdaic.us-east-1.rds.amazonaws.com",
+        url_port=5432,
+        url_username="j4p_admin",
+        database_user="j4p_admin",
+        database_owner="j4p_admin",
+        schema_revision="f5a601b2c3d4",
+        destination_revision="c3d4e5f60718",
+        known_schema_revisions=frozenset(
+            {"f5a601b2c3d4", "b16c0ffee001", "b17c0ffee002", "c3d4e5f60718"}
+        ),
+        compose=None,
+        snapshot=SnapshotAttestation(
+            snapshot_id="just4park-dev-pre-booking-fix-20261216",
+            instance_id="just4park-dev",
+            status="available",
+            percent_progress=100,
+            snapshot_type="manual",
+        ),
+    )
+    return replace(target, **changes)
+
+
+def _validate(target, **kwargs):
+    from scripts.database_target_guard import validate_migration_target
+
+    validate_migration_target(
+        target, repository_root="/workspace/just4park", expected_revision="abc1234", **kwargs
+    )
+
+
+def test_rds_schema_upgrade_accepts_only_exact_transition(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID", "just4park-dev-pre-booking-fix-20261216"
+    )
+    _validate(_rds_upgrade_target())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"url_host": "other.rds.amazonaws.com"},
+        {"url_port": 5433},
+        {"url_database": "just4park_test", "database_name": "just4park_test"},
+        {"url_username": "just4park_app", "database_user": "just4park_app"},
+        {"database_owner": "postgres"},
+        {"git_branch": "main"},
+        {"git_revision": "deadbee"},
+        {"schema_revision": "c2d3e4f5a601"},
+        {"schema_revision": "c3d4e5f60718"},
+        {"schema_revision": None},
+        {"destination_revision": "head"},
+        {"destination_revision": "b17c0ffee002"},
+        {"destination_revision": None},
+    ],
+)
+def test_rds_schema_upgrade_rejects_identity_or_revision_drift(monkeypatch, change) -> None:
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID", "just4park-dev-pre-booking-fix-20261216"
+    )
+    with pytest.raises(ValueError):
+        _validate(_rds_upgrade_target(**change))
+
+
+@pytest.mark.parametrize(
+    "snapshot_change",
+    [
+        {"status": "creating"},
+        {"percent_progress": 99},
+        {"instance_id": "just4park-prod"},
+        {"snapshot_id": "just4park-dev-pre-final-cutover-20261210-1127"},
+        {"snapshot_type": "automated"},
+    ],
+)
+def test_rds_schema_upgrade_requires_complete_manual_snapshot(monkeypatch, snapshot_change) -> None:
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID", "just4park-dev-pre-booking-fix-20261216"
+    )
+    target = _rds_upgrade_target()
+    with pytest.raises(ValueError, match="snapshot"):
+        _validate(replace(target, snapshot=replace(target.snapshot, **snapshot_change)))
+    with pytest.raises(ValueError, match="snapshot"):
+        _validate(replace(target, snapshot=None))
+
+
+def test_rds_schema_upgrade_requires_snapshot_env_and_rejects_ci(monkeypatch) -> None:
+    with pytest.raises(ValueError):
+        _validate(_rds_upgrade_target())
+    monkeypatch.setenv("JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID", "some-other-snapshot")
+    with pytest.raises(ValueError):
+        _validate(_rds_upgrade_target())
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID", "just4park-dev-pre-booking-fix-20261216"
+    )
+    with pytest.raises(ValueError):
+        _validate(_rds_upgrade_target(), ci=True)
+
+
+def test_rds_cutover_profile_does_not_authorize_booking_group_upgrade(monkeypatch) -> None:
+    monkeypatch.setenv(
+        "JUST4PARK_RDS_CUTOVER_SNAPSHOT_ID", "just4park-dev-pre-final-cutover-20261210-1127"
+    )
+    with pytest.raises(ValueError, match="RDS cutover"):
+        _validate(_rds_upgrade_target(environment="rds_cutover"))
+
+
+def test_describe_rds_snapshot_reads_state_and_fails_closed() -> None:
+    from scripts.database_target_guard import describe_rds_snapshot
+
+    class Client:
+        def describe_db_snapshots(self, DBSnapshotIdentifier):  # noqa: N803
+            return {
+                "DBSnapshots": [
+                    {
+                        "DBSnapshotIdentifier": DBSnapshotIdentifier,
+                        "DBInstanceIdentifier": "just4park-dev",
+                        "Status": "available",
+                        "PercentProgress": 100,
+                        "SnapshotType": "manual",
+                    }
+                ]
+            }
+
+    class Broken:
+        def describe_db_snapshots(self, **_):
+            raise RuntimeError("no credentials")
+
+    result = describe_rds_snapshot(Client(), "just4park-dev-pre-booking-fix-20261216")
+    assert result.status == "available" and result.percent_progress == 100
+    with pytest.raises(ValueError, match="snapshot"):
+        describe_rds_snapshot(Broken(), "x")

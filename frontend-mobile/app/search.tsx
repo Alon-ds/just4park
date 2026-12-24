@@ -7,10 +7,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { colors, radius, space, type as T } from "@/theme/tokens";
 import { he } from "@/i18n/he";
-import { VoiceSearchPanel, type VoiceDestination } from "@/components/VoiceSearchPanel";
 import { filterPlaces, PLACES } from "@/lib/voice/places";
 import { destinationParams, pickOnMapParams } from "@/lib/destinationHandoff";
-import { VOICE_ENABLED } from "@/lib/voiceFlag";
 import { getCurrentPosition, PositionError } from "@/lib/currentPosition";
 import { savedPlaces, type SavedPlace } from "@/api/client";
 
@@ -80,7 +78,7 @@ export default function SearchScreen() {
   const [problem, setProblem] = useState<string | null>(null);
 
   // A chosen, located or voice-confirmed place goes back to the map screen, which runs the search for it.
-  const pickDestination = (place: VoiceDestination) => {
+  const pickDestination = (place: { name: string; lat: number; lng: number }) => {
     router.navigate({ pathname: "/", params: destinationParams(place) });
   };
 
@@ -135,7 +133,6 @@ export default function SearchScreen() {
         </View>
       </View>
 
-      {VOICE_ENABLED && <VoiceSearchPanel onDestination={pickDestination} />}
       {locating && <Text style={styles.status} accessibilityLiveRegion="polite">{he.search.locating}</Text>}
       {problem && <Text style={styles.status} accessibilityRole="alert">{problem}</Text>}
 

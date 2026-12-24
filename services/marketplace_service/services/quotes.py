@@ -55,7 +55,9 @@ def _units(duration: timedelta, unit: timedelta) -> int:
     return -(-duration // unit)
 
 
-def price_for(window: AvailabilityWindow, start_at: datetime, end_at: datetime) -> Decimal:
+def price_for(
+    window: AvailabilityWindow | AvailabilityWindowCreate, start_at: datetime, end_at: datetime
+) -> Decimal:
     duration = end_at - start_at
     if window.package_type is PackageType.HOURLY:
         total = window.price * _units(duration, timedelta(hours=1))
@@ -85,7 +87,11 @@ def covering_window(
     start_at: datetime,
     end_at: datetime,
 ) -> AvailabilityWindow | AvailabilityWindowCreate | None:
-    """The first single window containing [start_at, end_at)."""
+    """The single window that prices [start_at, end_at).
+
+    An exact 30-day stay uses a monthly window. Otherwise the cheapest covering package
+    wins; ties are broken by fixed window fields, never by database row order.
+    """
     covering = [
         window for window in windows if window.start_at <= start_at and end_at <= window.end_at
     ]
@@ -101,7 +107,15 @@ def covering_window(
     candidates = valid_monthly or valid_non_monthly or covering
     if not candidates:
         return None
-    return min(candidates, key=lambda window: window.start_at)
+    return min(
+        candidates,
+        key=lambda window: (
+            price_for(window, start_at, end_at),
+            window.start_at,
+            window.end_at,
+            window.package_type.value,
+        ),
+    )
 
 
 def overlapping_bookings_stmt(

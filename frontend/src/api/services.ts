@@ -239,6 +239,62 @@ export const assistantApi = {
       .then((r) => r.data),
 };
 
+export interface VoiceTranscription {
+  request_id: string;
+  transcript: string;
+  language: string;
+}
+
+export interface VoiceInterpretation {
+  request_id: string;
+  intent: "search_parking" | "refine_search" | "select_result" | "read_results" | "navigate" | "unsupported";
+  confidence: "high" | "medium" | "low";
+  destination_text: string | null;
+  start_at: string | null;
+  duration_minutes: number | null;
+  max_price_per_hour: number | null;
+  filters: Array<"covered" | "private" | "ev" | "accessible">;
+  follow_up: "cheaper" | "closer" | "next" | "previous" | "select_first" | "repeat" | null;
+  needs_confirmation: boolean;
+  reason: "blocked_action" | "invalid_model_output" | "model_unavailable" | "empty_transcript" | null;
+}
+
+export interface VoiceResolution {
+  status: "resolved" | "ambiguous" | "not_found" | "out_of_area";
+  label: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  source: "landmark" | "geocoded" | "snapped" | null;
+  spoken_as: string | null;
+  distance_to_landmark_m: number | null;
+  confidence: "high" | "medium" | "low";
+  candidates: { label: string; latitude: number; longitude: number }[];
+  request_id: string;
+}
+
+export const voiceApi = {
+  resolve: (text: string, signal?: AbortSignal) =>
+    http
+      .post<VoiceResolution>(`${API.assistant}/v1/voice/resolve-destination`, { text }, { timeout: 20_000, signal })
+      .then((r) => r.data),
+  interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number; language?: "he" | "en" }, signal?: AbortSignal) =>
+    http
+      .post<VoiceInterpretation>(
+        `${API.assistant}/v1/voice/interpret`,
+        { transcript, has_results: ctx.hasResults, result_count: ctx.resultCount, language: ctx.language ?? "he" },
+        { timeout: 20_000, signal },
+      )
+      .then((r) => r.data),
+  transcribe: (audio: Blob, language = "he-IL", signal?: AbortSignal) => {
+    const body = new FormData();
+    body.append("audio", audio, "voice.webm");
+    body.append("language", language);
+    return http
+      .post<VoiceTranscription>(`${API.assistant}/v1/voice/transcriptions`, body, { timeout: 30_000, signal })
+      .then((r) => r.data);
+  },
+};
+
 const appealsBase = `${API.appeals}/v1/appeals`;
 
 export const appealsApi = {
@@ -313,25 +369,4 @@ export const spotsApi = {
     http
       .get<Blob>(`${API.cv}/v1/cv/spots/lots/${encodeURIComponent(key)}/frame`, { responseType: "blob" })
       .then((r) => r.data),
-};
-
-export interface VoiceTranscription {
-  transcript: string;
-  language: string;
-  duration_ms: number | null;
-}
-
-const VOICE_REQUEST_TIMEOUT_MS = 20_000;
-
-export const voiceApi = {
-  transcribe: (recording: { blob: Blob; mimeType: string; durationMs: number }) => {
-    const form = new FormData();
-    const extension = recording.mimeType.includes("mp4") ? "mp4" : recording.mimeType.includes("ogg") ? "ogg" : "webm";
-    form.append("audio", new File([recording.blob], `voice.${extension}`, { type: recording.mimeType }));
-    form.append("language", "he-IL");
-    form.append("duration_ms", String(Math.round(recording.durationMs)));
-    return http
-      .post<VoiceTranscription>(`${API.assistant}/v1/voice/transcribe`, form, { timeout: VOICE_REQUEST_TIMEOUT_MS })
-      .then((r) => r.data);
-  },
 };

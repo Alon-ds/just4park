@@ -8,8 +8,7 @@
     "android": "expo start --android",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
-    "sync:voice": "node scripts/sync-voice.mjs"
+    "test": "vitest run && node --experimental-strip-types --test src/voice/*.test.ts"
   },
   "dependencies": {
     "@expo/vector-icons": "~14.0.4",

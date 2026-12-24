@@ -1,4 +1,4 @@
-// GENERATED COPY of frontend/src/lib/places.ts. Do not edit; run "npm run sync:voice" after changing the original.
+// A copy of the web app's known-places list (frontend/src/lib/places.ts), used for place suggestions.
 export interface Place {
   id: string;
   name: string;

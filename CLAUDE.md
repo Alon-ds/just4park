@@ -4,7 +4,7 @@ Follow [AGENTS.md](AGENTS.md) as the authoritative project-wide development poli
 
 For the owner, the only active workspace is `/Users/alon/just4park` (`~/just4park`) on branch `devloper`. All terminal commands, Docker, AWS, frontend, backend, tests and development changes must target this checkout. Do not use the historical canonical checkout or integration branch. Verify the current working directory and branch before any changes. On remote machines and CI, use the actual repository root.
 
-The only stable release branch and promotion target is `main-1`. Release PRs must target `main-1` from `devloper`. The separate `main1` (without a hyphen) and old `main` branches are historical; do not push, merge or deploy from it. Do not merge to `main-1` or deploy without owner approval. Preserve local secrets, data and unrelated Docker stacks.
+The only stable release branch and promotion target is `main1` (no hyphen). It is the protected GitHub default branch. Release PRs must target `main1` from `devloper`. The hyphenated `main-1` is a legacy staging branch and the old `main` is historical; do not open new PRs against, push to, or deploy from them. Do not merge to `main1` or deploy without owner approval. Preserve local secrets, data and unrelated Docker stacks.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance

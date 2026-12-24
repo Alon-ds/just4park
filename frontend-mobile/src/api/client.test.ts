@@ -121,12 +121,12 @@ describe("real backend endpoints", () => {
   });
 
   it("uploads voice as multipart without forcing a JSON content type", async () => {
-    respond = () => json({ transcript: "x", language: "he-IL", duration_ms: 1000 });
-    await voice.transcribe({ uri: "file:///a.m4a", mimeType: "audio/mp4", durationMs: 1234.4 });
-    expect(calls[0].url).toBe("http://dev.test:5173/api/assistant/v1/voice/transcribe");
+    respond = () => json({ request_id: "r1", transcript: "x", language: "he-IL" });
+    await voice.transcribe("file:///a.m4a");
+    expect(calls[0].url).toBe("http://dev.test:5173/api/assistant/v1/voice/transcriptions");
     expect(calls[0].init.body).toBeInstanceOf(FormData);
     expect((calls[0].init.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
-    expect((calls[0].init.body as FormData).get("duration_ms")).toBe("1234");
+    expect((calls[0].init.body as FormData).get("language")).toBe("he-IL");
   });
 });
 
