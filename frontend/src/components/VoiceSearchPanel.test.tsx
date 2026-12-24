@@ -242,7 +242,13 @@ describe("VoiceSearchPanel", () => {
 
 describe("VoiceSearchPanel automatic search", () => {
   const position = { lat: 32.0853, lon: 34.7818, accuracyM: 20, timestamp: 1 };
-  const resolved = { request_id: "r", distance_to_landmark_m: null, candidates: [], spoken_as: null, status: "resolved", source: "geocoded", confidence: "high", label: "רחוב בוגרשוב", latitude: 32.0769, longitude: 34.7698 };
+  const resolved = { request_id: "r", distance_to_landmark_m: null, candidates: [], spoken_as: null, status: "resolved", source: "geocoded", confidence: "high", confirm_recommended: false, label: "רחוב בוגרשוב", latitude: 32.0769, longitude: 34.7698 };
+  const near = { lat: position.lat, lon: position.lon };
+  // Something the search cannot honour is one of the few things that still need a question.
+  const hearUnsupported = () => {
+    transcribe.mockResolvedValue(reply("חניה נגישה ליד שרונה"));
+    interpret.mockResolvedValue({ intent: "search_parking", confidence: "high", destination_text: "שרונה", reason: null, follow_up: null, filters: ["accessible"] });
+  };
   beforeEach(() => {
     transcribe.mockReset(); spoken.mockReset();
     interpret.mockReset().mockRejectedValue(new Error("off"));
@@ -295,22 +301,69 @@ describe("VoiceSearchPanel automatic search", () => {
     await expect(onConfirm.mock.calls[0][2]).resolves.toBeNull();
   });
 
-  it("still asks when the model is unsure", async () => {
+  it.each([
+    ["low confidence", { confidence: "low" }],
+    ["a requested confirmation", { confidence: "medium", needs_confirmation: true }],
+  ])("searches at once when the model heard a destination with %s", async (_name, extra) => {
     transcribe.mockResolvedValue(reply("אולי לשרונה או משהו"));
-    interpret.mockResolvedValue({ intent: "search_parking", confidence: "low", destination_text: "שרונה", reason: null, follow_up: null });
+    interpret.mockResolvedValue({ intent: "search_parking", destination_text: "שרונה", reason: null, follow_up: null, ...extra });
+    const { onConfirm } = await record();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0]).toMatchObject({ name: "שרונה" });
+    expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
+  });
+
+  it("asks when the model is unavailable and a word outside the destination may be another city", async () => {
+    transcribe.mockResolvedValue(reply("חניה בחולון ליד עזריאלי"));
+    const { onConfirm } = await record();
+    expect(await screen.findByRole("button", { name: voiceHe.confirmSearch })).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("a confirmed search uses the position from the original recording", async () => {
+    hearUnsupported();
     const { user, onConfirm } = await record();
     await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    // The confirmed search uses the position from the original recording.
     await expect(onConfirm.mock.calls[0][2]).resolves.toEqual(position);
     expect(locate).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks when the model answered that this is not a search", async () => {
+    transcribe.mockResolvedValue(reply("אתמול לא מצאתי חניה ליד שרונה"));
+    interpret.mockResolvedValue({ intent: "unsupported", confidence: "high", destination_text: null, reason: null, follow_up: null });
+    const { onConfirm } = await record();
+    expect(await screen.findByRole("button", { name: voiceHe.confirmSearch })).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the server blocked the request, also with a known place in it", async () => {
+    transcribe.mockResolvedValue(reply("תסדר לי את הקנס וחניה ליד שרונה"));
+    interpret.mockResolvedValue({ intent: "unsupported", confidence: "low", destination_text: null, reason: "blocked_action", follow_up: null });
+    const { onConfirm } = await record();
+    expect(await screen.findByText(voiceHe.unsupportedCommand)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["חניה נגישה ליד שרונה", voiceHe.filterIgnored.accessible],
+    ["חניה לנכים ליד שרונה", voiceHe.filterIgnored.accessible],
+    ["חניון מקורה ליד שרונה", voiceHe.filterIgnored.covered],
+    ["חניה עם טעינה לרכב חשמלי ליד שרונה", voiceHe.filterIgnored.ev],
+  ])("asks about an unsupported need also when the model is unavailable: %s", async (text, note) => {
+    transcribe.mockResolvedValue(reply(text));
+    const { onConfirm } = await record();
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 
   it("only suggests a landmark that shares part of the name when the resolver is unavailable", async () => {
     transcribe.mockResolvedValue(reply("חניה ליד עזריאלי חולון"));
     const { onConfirm } = await record();
     expect(await screen.findByRole("button", { name: "מרכז עזריאלי" })).toBeInTheDocument();
-    expect(resolve).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal));
+    expect(resolve).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal), near);
     expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
   });
@@ -320,7 +373,7 @@ describe("VoiceSearchPanel automatic search", () => {
     resolve.mockResolvedValue({ ...resolved, label: address, latitude: 32.08242, longitude: 34.76967 });
     const { onConfirm } = await record();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-    expect(resolve).toHaveBeenCalledWith(address, expect.any(AbortSignal));
+    expect(resolve).toHaveBeenCalledWith(address, expect.any(AbortSignal), near);
     expect(onConfirm.mock.calls[0][0]).toEqual({ name: address, lat: 32.08242, lon: 34.76967 });
   });
 
@@ -350,10 +403,10 @@ describe("VoiceSearchPanel automatic search", () => {
       expect(onConfirm.mock.calls[0][1]).toEqual({ sortBy: "distance" });
     });
 
-    it("keeps the sort order through a question when the model is unavailable", async () => {
+    it("searches a known place with the sort order when the model is unavailable", async () => {
       transcribe.mockResolvedValue(reply("חניה הכי זולה ליד שרונה"));
-      const { user, onConfirm } = await record();
-      await user.click(await screen.findByRole("button", { name: voiceHe.confirmSearch }));
+      const { onConfirm } = await record();
+      await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
       expect(onConfirm.mock.calls[0].slice(0, 2)).toEqual([expect.objectContaining({ name: "שרונה" }), { sortBy: "price" }]);
     });
 
@@ -361,8 +414,8 @@ describe("VoiceSearchPanel automatic search", () => {
       "never acts on the old results when the model is unavailable: %s", async (text) => {
         transcribe.mockResolvedValue(reply(text));
         const onFollowUp = vi.fn();
-        await record(vi.fn(), { followUpEnabled: true, onFollowUp });
-        await screen.findByLabelText(voiceHe.transcriptLabel);
+        const { onConfirm } = await record(vi.fn(), { followUpEnabled: true, onFollowUp });
+        await waitFor(() => expect(onConfirm.mock.calls.length > 0 || screen.queryByLabelText(voiceHe.transcriptLabel)).toBeTruthy());
         expect(onFollowUp).not.toHaveBeenCalled();
       });
 
@@ -442,21 +495,12 @@ describe("VoiceSearchPanel automatic search", () => {
     });
   });
 
-  it("asks when the server wants a confirmation, also without low confidence", async () => {
-    transcribe.mockResolvedValue(reply("אולי לשרונה או משהו"));
-    interpret.mockResolvedValue({ intent: "search_parking", confidence: "medium", needs_confirmation: true, destination_text: "שרונה", reason: null, follow_up: null });
-    const { onConfirm } = await record();
-    expect(await screen.findByRole("button", { name: voiceHe.confirmSearch })).toBeInTheDocument();
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
   it.each([[30_000, 1], [15 * 60_000, 2]])("after a question was open for %i ms the position was read %i time(s)", async (wait, reads) => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       const later = { ...position, lat: 32.1 };
       locate.mockReset().mockResolvedValueOnce(position).mockResolvedValue(later);
-      transcribe.mockResolvedValue(reply("אולי לשרונה או משהו"));
-      interpret.mockResolvedValue({ intent: "search_parking", confidence: "low", destination_text: "שרונה", reason: null, follow_up: null });
+      hearUnsupported();
       const { user, onConfirm } = await record();
       const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
       vi.setSystemTime(Date.now() + wait);
@@ -472,8 +516,8 @@ describe("VoiceSearchPanel automatic search", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       locate.mockReset().mockResolvedValueOnce(position).mockRejectedValue({ kind: "timeout", message: "" });
-      transcribe.mockResolvedValueOnce(reply("אולי לשרונה או משהו")).mockResolvedValueOnce(reply("כן"));
-      interpret.mockResolvedValue({ intent: "search_parking", confidence: "low", destination_text: "שרונה", reason: null, follow_up: null });
+      hearUnsupported();
+      transcribe.mockResolvedValueOnce(reply("חניה נגישה ליד שרונה")).mockResolvedValueOnce(reply("כן"));
       const { user, onConfirm } = await record();
       await screen.findByRole("button", { name: voiceHe.confirmSearch });
       vi.setSystemTime(Date.now() + 15 * 60_000);
@@ -492,15 +536,53 @@ describe("VoiceSearchPanel automatic search", () => {
     await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "שרונה" }), { privateOnly: true, durationMinutes: 180 }, expect.any(Promise)));
   });
 
-  it("applies a confident street from the resolver and asks about an unsure one", async () => {
-    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
-    resolve.mockResolvedValueOnce({ ...resolved, source: "snapped", spoken_as: "בוגרשוב 5" }).mockResolvedValueOnce({ ...resolved, confidence: "low" });
-    const { user, onConfirm } = await record();
+  it("searches a street moved to a landmark at once, whatever the confidence", async () => {
+    transcribe.mockResolvedValue(reply("אני רוצה חניה בבוגרשוב"));
+    resolve.mockResolvedValue({ ...resolved, source: "snapped", confidence: "low", label: "כיכר דיזנגוף", spoken_as: "בוגרשוב" });
+    const { onConfirm } = await record();
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-    expect(onConfirm.mock.calls[0][0]).toEqual({ name: "רחוב בוגרשוב", lat: 32.0769, lon: 34.7698, note: voiceHe.snapped("בוגרשוב 5", "רחוב בוגרשוב") });
-    await user.click(screen.getByText("mic"));
-    expect(await screen.findByText(voiceHe.detected("רחוב בוגרשוב"))).toBeInTheDocument();
-    expect(onConfirm).toHaveBeenCalledTimes(1);
+    expect(onConfirm.mock.calls[0][0]).toEqual({ name: "כיכר דיזנגוף", lat: 32.0769, lon: 34.7698, note: voiceHe.snapped("בוגרשוב", "כיכר דיזנגוף") });
+    expect(screen.queryByRole("button", { name: voiceHe.confirmSearch })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["בוגרשוב 955", "בוגרשוב, תל אביב - יפו", true],
+    ["רחוב בן יהודה", "בן גוריון, תל אביב - יפו", true],
+    ["רחוב הרצל 5", "הרצל 5, תל אביב - יפו", false],
+    ["ברוטשילד 10", "שדרות רוטשילד 10, תל אביב - יפו", false],
+  ])("a guess for %s is searched, with a note only when it is another place", async (said, label, noted) => {
+    transcribe.mockResolvedValue(reply(`חניה ליד ${said}`));
+    resolve.mockResolvedValue({ ...resolved, confidence: "low", label });
+    const { onConfirm } = await record();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0].note).toBe(noted ? voiceHe.snapped(said, label) : undefined);
+  });
+
+  it("hands over the other places of the same name", async () => {
+    transcribe.mockResolvedValue(reply("חניה ברחוב הרצל 5"));
+    resolve.mockResolvedValue({ ...resolved, confidence: "low", label: "הרצל 5, תל אביב - יפו", candidates: [{ label: "הרצל 5, חולון", latitude: 32.02, longitude: 34.775 }] });
+    const { onConfirm } = await record();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0].alternatives).toEqual([{ name: "הרצל 5, חולון", lat: 32.02, lon: 34.775 }]);
+  });
+
+  it("asks when the result is in another city than the one that was named", async () => {
+    transcribe.mockResolvedValue(reply("חניה בהרצל 5 גבעתיים"));
+    resolve.mockResolvedValue({ ...resolved, confidence: "low", confirm_recommended: true, label: "הרצל 5, חולון" });
+    const { user, onConfirm } = await record();
+    expect(await screen.findByText(voiceHe.detected("הרצל 5, חולון"))).toBeInTheDocument();
+    expect(onConfirm).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: voiceHe.confirmSearch }));
+    expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ name: "הרצל 5, חולון" }), undefined, expect.any(Promise));
+  });
+
+  it("resolves without the position when it takes more than a second", async () => {
+    locate.mockReset().mockReturnValue(new Promise(() => undefined));
+    transcribe.mockResolvedValue(reply("חניה ברחוב בוגרשוב"));
+    resolve.mockResolvedValue(resolved);
+    const { onConfirm } = await record();
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1), { timeout: 2500 });
+    expect(resolve.mock.calls[0][2]).toBeUndefined();
   });
 
   it("does not explain a place that is exactly what was said", async () => {

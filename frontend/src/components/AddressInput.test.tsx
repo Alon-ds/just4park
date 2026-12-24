@@ -154,7 +154,7 @@ describe("AddressInput autoResolve", () => {
   const change = () => screen.queryByRole("button", { name: new RegExp(he.search.changeDestination) });
   const resolution = (over: object = {}) => ({
     status: "resolved", label: "בוגרשוב, תל אביב", latitude: 32.0761, longitude: 34.7698, source: "geocoded",
-    spoken_as: null, distance_to_landmark_m: null, confidence: "high", candidates: [], request_id: "r", ...over,
+    spoken_as: null, distance_to_landmark_m: null, confidence: "high", confirm_recommended: false, candidates: [], request_id: "r", ...over,
   });
 
   it("applies a typed place by default after a short pause", async () => {
@@ -256,7 +256,7 @@ describe("AddressInput autoResolve", () => {
     type(`${input().value} סנטר`);
     expect(input()).toHaveValue("דיזנגוף סנטר");
     fireEvent.blur(input());
-    expect(resolveSpy).toHaveBeenCalledWith("דיזנגוף סנטר", expect.any(AbortSignal));
+    expect(resolveSpy).toHaveBeenCalledWith("דיזנגוף סנטר", expect.any(AbortSignal), undefined);
   });
 
   it("gives back the typed words when they continue after a full name was applied", async () => {
@@ -298,7 +298,7 @@ describe("AddressInput autoResolve", () => {
     await pause();
     expect(resolveSpy).not.toHaveBeenCalled();
     await enter();
-    expect(resolveSpy).toHaveBeenCalledWith("בוגרשוב", expect.any(AbortSignal));
+    expect(resolveSpy).toHaveBeenCalledWith("בוגרשוב", expect.any(AbortSignal), undefined);
     expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
     expect(change()).toBeInTheDocument();
   });
@@ -311,8 +311,42 @@ describe("AddressInput autoResolve", () => {
     expect(screen.getByText(voiceHe.snapped("בוגרשוב", DIZENGOFF_NAME))).toBeInTheDocument();
   });
 
-  it("asks before using a low-confidence guess", async () => {
+  it("applies a low-confidence guess by default and says what it chose", async () => {
     resolveSpy.mockResolvedValue(resolution({ confidence: "low" }));
+    render(<Harness />);
+    type("בוגרשוב 955");
+    await enter();
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
+    expect(screen.getByText(voiceHe.snapped("בוגרשוב 955", "בוגרשוב, תל אביב"))).toBeInTheDocument();
+    expect(screen.queryByText(he.search.didYouMean("בוגרשוב, תל אביב"))).not.toBeInTheDocument();
+    expect(change()).toBeInTheDocument();
+  });
+
+  it("offers the other places of the same name, and the way back", async () => {
+    resolveSpy.mockResolvedValue(resolution({ confidence: "low", candidates: [{ label: "בוגרשוב, חולון", latitude: 32.02, longitude: 34.77 }] }));
+    render(<Harness />);
+    type("בוגרשוב");
+    await enter();
+    expect(screen.getByText(voiceHe.notThis)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "בוגרשוב, חולון" }));
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, חולון", { lat: 32.02, lon: 34.77 });
+    expect(change()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "בוגרשוב, תל אביב" }));
+    expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
+    type("אלנבי");
+    expect(screen.queryByText(voiceHe.notThis)).not.toBeInTheDocument();
+  });
+
+  it("passes the driver's position to the resolver", async () => {
+    resolveSpy.mockResolvedValue(resolution());
+    render(<AddressInput autoResolve value="" near={{ lat: 32.1, lon: 34.8 }} onChange={onChange} />);
+    type("בוגרשוב");
+    await enter();
+    expect(resolveSpy).toHaveBeenCalledWith("בוגרשוב", expect.any(AbortSignal), { lat: 32.1, lon: 34.8 });
+  });
+
+  it("asks before using a place in another city than the one that was named", async () => {
+    resolveSpy.mockResolvedValue(resolution({ confidence: "low", confirm_recommended: true }));
     render(<Harness />);
     type("בוגרשו");
     await enter();
@@ -325,8 +359,8 @@ describe("AddressInput autoResolve", () => {
     expect(onChange).toHaveBeenLastCalledWith("בוגרשוב, תל אביב", { lat: 32.0761, lon: 34.7698 });
   });
 
-  it("lets the driver decline a low-confidence guess", async () => {
-    resolveSpy.mockResolvedValue(resolution({ confidence: "low" }));
+  it("lets the driver decline such a place", async () => {
+    resolveSpy.mockResolvedValue(resolution({ confidence: "low", confirm_recommended: true }));
     render(<Harness />);
     type("בוגרשו");
     await enter();
@@ -396,7 +430,7 @@ describe("AddressInput autoResolve", () => {
     await pause();
     expect(screen.getByRole("option")).toHaveTextContent("מרכז עזריאלי");
     await enter();
-    expect(resolveSpy).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal));
+    expect(resolveSpy).toHaveBeenCalledWith("עזריאלי חולון", expect.any(AbortSignal), undefined);
     expect(onChange).toHaveBeenLastCalledWith("עזריאלי חולון", null);
     expect(change()).not.toBeInTheDocument();
   });

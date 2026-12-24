@@ -257,14 +257,18 @@ export interface VoiceResolution {
   spoken_as: string | null;
   distance_to_landmark_m: number | null;
   confidence: "high" | "medium" | "low";
+  /** True only when a city was named and the place is in another one. Anything else is used without asking. */
+  confirm_recommended: boolean;
+  /** Other places of the same name; the chosen one is not repeated. */
   candidates: { label: string; latitude: number; longitude: number }[];
   request_id: string;
 }
 
 export const voiceApi = {
-  resolve: (text: string, signal?: AbortSignal) =>
+  /** `near` is the driver's position. It only chooses between places of the same name. */
+  resolve: (text: string, signal?: AbortSignal, near?: { lat: number; lon: number }) =>
     http
-      .post<VoiceResolution>(`${API.assistant}/v1/voice/resolve-destination`, { text }, { timeout: 20_000, signal })
+      .post<VoiceResolution>(`${API.assistant}/v1/voice/resolve-destination`, { text, near }, { timeout: 20_000, signal })
       .then((r) => r.data),
   interpret: (transcript: string, ctx: { hasResults: boolean; resultCount: number; language?: "he" | "en" }, signal?: AbortSignal) =>
     http

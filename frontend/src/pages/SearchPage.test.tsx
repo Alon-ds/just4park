@@ -16,6 +16,7 @@ const listSavedLocations = vi.fn();
 const drivingEta = vi.fn();
 const transcribeSpy = vi.fn();
 const interpretSpy = vi.fn();
+const resolveSpy = vi.fn();
 
 vi.mock("../api/services", () => ({
   routinesApi: {
@@ -29,7 +30,7 @@ vi.mock("../api/services", () => ({
     drivingEta: (o: unknown, d: unknown, at?: string, signal?: AbortSignal) => drivingEta(o, d, at, signal),
   },
   marketplaceApi: { searchListings: (p: unknown) => searchListings(p) },
-  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a), interpret: (...a: unknown[]) => interpretSpy(...a) },
+  voiceApi: { transcribe: (...a: unknown[]) => transcribeSpy(...a), interpret: (...a: unknown[]) => interpretSpy(...a), resolve: (...a: unknown[]) => resolveSpy(...a) },
 }));
 vi.mock("../components/VoiceSearchButton", () => ({
   VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, disabled }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; disabled?: boolean }) => (
@@ -1052,6 +1053,66 @@ describe("SearchPage one-tap voice trip", () => {
     await act(async () => finishFirst(makeV2Response([makeRecommendedLot("late")])));
     expect(screen.queryByText("Lot late")).not.toBeInTheDocument();
     expect(screen.getByDisplayValue("שרונה")).toBeInTheDocument();
+  });
+
+  describe("with a destination that the server chose", () => {
+    const answer = (over: object) => ({
+      request_id: "r", status: "resolved", label: "כיכר דיזנגוף", latitude: 32.0777, longitude: 34.7745, source: "snapped",
+      spoken_as: "בוגרשוב", distance_to_landmark_m: 350, confidence: "low", confirm_recommended: false, candidates: [], ...over,
+    });
+    const holon = { label: "הרצל 5, חולון", latitude: 32.02, longitude: 34.775 };
+    beforeEach(() => { resolveSpy.mockReset(); });
+
+    it("searches near the square for a street, with no click and a note about it", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "אני רוצה חניה בבוגרשוב", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({}));
+      await speakTrip();
+      expect(await screen.findByText("נוסע לכיכר דיזנגוף · נמצאו 2 חניות")).toBeInTheDocument();
+      expect(screen.getByText(voiceHe.snapped("בוגרשוב", "כיכר דיזנגוף"))).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledOnce();
+      expect(resolveSpy.mock.calls[0][2]).toEqual({ lat: 32.0853, lon: 34.7818 });
+      expect(screen.getByRole("button", { name: new RegExp(he.search.changeDestination) })).toBeInTheDocument();
+      expect(screen.queryByText(voiceHe.notThis)).not.toBeInTheDocument();
+    });
+
+    it("runs the whole trip again for another candidate, with the spoken preferences and a way back", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה הכי זולה ליד הרצל 5", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, label: "הרצל 5, תל אביב - יפו", latitude: 32.06315, longitude: 34.77002, candidates: [holon] }));
+      const user = await speakTrip();
+      await screen.findByText(voiceHe.drivingFound("הרצל 5, תל אביב - יפו", 2));
+      expect(screen.getByText(voiceHe.notThis)).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: holon.label }));
+      expect(await screen.findByText(voiceHe.drivingFound(holon.label, 2))).toBeInTheDocument();
+      expect(searchV2Spy).toHaveBeenCalledTimes(2);
+      expect(searchV2Spy.mock.calls[1][0]).toMatchObject({ destination: { lat: 32.02, lon: 34.775 }, origin: { lat: 32.0853, lon: 34.7818 } });
+      expect(drivingEta).toHaveBeenCalledTimes(2);
+      expect(screen.getByDisplayValue(holon.label)).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: he.search.sortBy })).toHaveValue("price");
+      expect(screen.getByRole("button", { name: "הרצל 5, תל אביב - יפו" })).toBeInTheDocument();
+    });
+
+    it("another candidate replaces a search that is still running", async () => {
+      let finish!: (v: unknown) => void;
+      searchV2Spy.mockReturnValueOnce(new Promise((r) => { finish = r; }));
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה ליד הרצל 5", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, label: "הרצל 5, תל אביב - יפו", candidates: [holon] }));
+      const user = await speakTrip();
+      await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+      await user.click(screen.getByRole("button", { name: holon.label }));
+      expect(await screen.findByText(voiceHe.drivingFound(holon.label, 2))).toBeInTheDocument();
+      await act(async () => finish(makeV2Response([makeRecommendedLot("late")])));
+      expect(screen.queryByText("Lot late")).not.toBeInTheDocument();
+    });
+
+    it("does not search in another city than the named one without a yes", async () => {
+      transcribeSpy.mockResolvedValue({ request_id: "r", transcript: "חניה בהרצל 5 גבעתיים", language: "he-IL" });
+      resolveSpy.mockResolvedValue(answer({ source: "geocoded", spoken_as: null, ...holon, confirm_recommended: true }));
+      const user = await speakTrip();
+      const confirm = await screen.findByRole("button", { name: voiceHe.confirmSearch });
+      expect(searchV2Spy).not.toHaveBeenCalled();
+      await user.click(confirm);
+      await waitFor(() => expect(searchV2Spy).toHaveBeenCalledOnce());
+    });
   });
 
   describe("when nothing was found but not everything was checked", () => {

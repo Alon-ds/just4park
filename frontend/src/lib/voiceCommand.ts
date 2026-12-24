@@ -75,8 +75,8 @@ function indexOfSequence(tokens: string[], seq: string[]): number {
   return -1;
 }
 
-/** What follows the first word that introduces a destination, or everything when there is none. */
-function afterMarker(tokens: string[]): string[] {
+/** Where the first word that introduces a destination is, and where the destination itself starts. */
+function findMarker(tokens: string[]): { at: number; end: number } | null {
   let best = -1;
   let bestLen = 0;
   for (const marker of MARKERS) {
@@ -86,7 +86,18 @@ function afterMarker(tokens: string[]): string[] {
       bestLen = marker.length;
     }
   }
-  return best >= 0 ? tokens.slice(best + bestLen) : tokens;
+  return best >= 0 ? { at: best, end: best + bestLen } : null;
+}
+
+/** What follows that word, or everything when there is none. */
+function afterMarker(tokens: string[]): string[] {
+  return tokens.slice(findMarker(tokens)?.end ?? 0);
+}
+
+/** The words before the one that introduces the destination. The local rules do not look at them. */
+export function wordsBeforeDestination(transcript: string): string[] {
+  const tokens = normalizeTranscript(transcript).split(" ").filter(Boolean);
+  return tokens.slice(0, findMarker(tokens)?.at ?? 0);
 }
 
 function extractDestination(tokens: string[]): string {
@@ -101,7 +112,7 @@ function containsSequence(haystack: string[], needle: string[]): boolean {
  * Hebrew can be spelled with or without the vowel letters י and ו ("דיזנגוף" / "דיזינגוף"), and a transcriber
  * picks either. Matching compares this consonant skeleton, so both spellings meet. Non-Hebrew words are untouched.
  */
-function skeleton(token: string): string {
+export function skeleton(token: string): string {
   if (!/[\u05d0-\u05ea]/.test(token)) return token;
   const stripped = token.replace(/[יו]/g, "");
   // "לכיכר" is pronounced "le-khikar" and transcribed as "לחיכר"; "חיכר" is not a word of its own.
@@ -145,6 +156,11 @@ const HOME_CITY =
 /** Words around a destination that say nothing about which place is meant. */
 export function isNeutralWord(word: string): boolean {
   return NEUTRAL_WORDS.has(word);
+}
+
+/** Neutral, or a kind of street: missing from an address it does not make it another place. */
+export function isPlainWord(word: string): boolean {
+  return NEUTRAL_WORDS.has(word) || /^[בלמ]?רחוב$/.test(word) || STREET_WORDS.has(word);
 }
 
 /** "ליד", "near": what follows is a place. */

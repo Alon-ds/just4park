@@ -56,7 +56,8 @@ const FOLLOW_UP_WORDS = new Set([
   "this", "that", "those", "only", "more", "does", "driving", "going", "heading", "way", "im", "lets", "go", "destination",
 ]);
 
-function belongsToFollowUp(word: string): boolean {
+/** A word of a request that names no place, such as "cheapest" or "for three hours". */
+export function belongsToFollowUp(word: string): boolean {
   const known = (w: string) => isNeutralWord(w) || FOLLOW_UP_WORDS.has(w);
   return known(word) || (word.length > 3 && /^[הולבשמ]/.test(word) && known(word.slice(1)));
 }

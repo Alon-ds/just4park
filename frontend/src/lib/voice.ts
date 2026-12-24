@@ -44,6 +44,8 @@ export const voiceHe = {
   transcriptLabel: "מה שנאמר (אפשר לערוך)",
   detected: (name: string) => `האם התכוונת ל${name}?`,
   snapped: (spoken: string, landmark: string) => `${spoken}, מחפש ליד ${landmark}`,
+  /** Before other places of the same name, once the chosen one is already in use. */
+  notThis: "לא זה?",
   outOfArea: "היעד מחוץ לאזור השירות כרגע",
   pickOne: "בחר את המקום הנכון",
   confirmSearch: "חפש חניה",

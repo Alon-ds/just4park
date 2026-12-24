@@ -3,11 +3,13 @@ import { voiceApi } from "../api/services";
 import { getCurrentPosition, type GeoResult } from "../lib/geolocation";
 import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
-import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDestination } from "../lib/voiceCommand";
+import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDestination, wordsBeforeDestination } from "../lib/voiceCommand";
 import { spokenArrival } from "../lib/voiceArrival";
-import { parseFollowUp, placeSignal, sortPreference, type FollowUpIntent, type SortPreference } from "../lib/voiceFollowUp";
+import { belongsToFollowUp, parseFollowUp, placeSignal, sortPreference, type FollowUpIntent, type SortPreference } from "../lib/voiceFollowUp";
 import { parseSpokenAnswer } from "../lib/voiceConfirm";
 import { speak, stopSpeaking } from "../lib/voiceSpeech";
+import { chosenPlace, type PlacePoint } from "../lib/voiceResolution";
+import { OtherPlaces } from "./OtherPlaces";
 import { VoiceSearchButton } from "./VoiceSearchButton";
 
 const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
@@ -18,26 +20,50 @@ const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
 // may already return a position that is up to a minute old.
 const MAX_POSITION_AGE_MS = 60_000;
 
+// Choosing between places of the same name is not worth a longer wait.
+const NEAR_WAIT_MS = 1000;
+
 const requestPosition = () => ({ requestedAt: Date.now(), position: getCurrentPosition().catch(() => null) });
+
+/** The driver's position for the resolver, if it is recent and known by now or very soon. */
+async function nearDriver(request: ReturnType<typeof requestPosition> | null): Promise<{ lat: number; lon: number } | undefined> {
+  if (!request || Date.now() - request.requestedAt > MAX_POSITION_AGE_MS) return undefined;
+  const wait = new Promise<null>((done) => { setTimeout(() => done(null), NEAR_WAIT_MS); });
+  const position = await Promise.race([request.position, wait]);
+  return position ? { lat: position.lat, lon: position.lon } : undefined;
+}
+
+// Used only when the model could not be asked: it understands these needs better.
+const UNSUPPORTED_NEEDS: [keyof typeof voiceHe.filterIgnored, RegExp][] = [
+  ["accessible", /(^| )[הל]?(נגיש|נכה|נכים|accessible|disabled)/],
+  ["covered", /(^| )[הבל]?(מקורה|מקורים|מקורות|covered|indoor)( |$)/],
+  ["ev", /(^| )[הבל]?(טעינה|חשמלי|חשמלית|electric|charging|charger)( |$)/],
+];
+
+function unsupportedNeeds(transcript: string): string[] {
+  const text = normalizeTranscript(transcript);
+  return UNSUPPORTED_NEEDS.filter(([, words]) => words.test(text)).map(([need]) => voiceHe.filterIgnored[need]);
+}
 
 interface Heard {
   /** False when the model could not be asked, so nothing may be concluded from what is missing here. */
   answered: boolean;
+  /** Booking, payment, cancellation or an appeal, in words that only the server knows. */
+  blocked: boolean;
   followUp: FollowUpIntent | null;
   destinationText: string | null;
   /** Null unless the model heard a parking search. */
   prefs: VoicePrefs | null;
   /** What was asked for and will not be respected, in words for the driver. */
   ignored: string[];
-  unsure: boolean;
 }
 
 // The model only suggests; every result is re-checked by the same local allowlist and place list.
 async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal): Promise<Heard> {
-  const nothing: Heard = { answered: false, followUp: null, destinationText: null, prefs: null, ignored: [], unsure: false };
+  const nothing: Heard = { answered: false, blocked: false, followUp: null, destinationText: null, prefs: null, ignored: [] };
   try {
     const r = await voiceApi.interpret(transcript, { hasResults, resultCount: hasResults ? 1 : 0 }, signal);
-    if (r.reason) return nothing;
+    if (r.reason) return { ...nothing, blocked: r.reason === "blocked_action" };
     const none = { ...nothing, answered: true };
     if (r.intent === "navigate") return { ...none, followUp: "navigate" as const };
     if (r.intent === "refine_search" || r.intent === "select_result") {
@@ -55,19 +81,11 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
       if (arrival?.kind === "at") prefs.arrivalAt = arrival.arrivalAt;
       if (arrival?.kind === "unsupported") ignored.push(voiceHe.timeIgnored);
       for (const filter of r.filters ?? []) if (filter !== "private") ignored.push(voiceHe.filterIgnored[filter]);
-      return { ...none, destinationText: r.destination_text, prefs, ignored, unsure: r.needs_confirmation || r.confidence === "low" };
+      return { ...none, destinationText: r.destination_text, prefs, ignored };
     }
     return none;
   } catch { /* the local result stands */ }
   return nothing;
-}
-
-/**
- * Every word of the request belongs to this place. The voice rules alone skip what comes before "near" ("a cheap
- * spot near Sarona"), which is fine for a question but not for driving there without one.
- */
-function namesOnly(request: string, placeId: string): boolean {
-  return resolveTypedDestination(request)?.place.id === placeId;
 }
 
 /** Extra preferences the model heard that the search form can honour. */
@@ -83,6 +101,8 @@ export interface VoicePrefs {
 export interface VoiceDestination extends Pick<Place, "name" | "lat" | "lon"> {
   /** What to tell the driver when the place is not exactly what they said. */
   note?: string;
+  /** Other places of the same name, to offer while the chosen one is already searched. */
+  alternatives?: PlacePoint[];
 }
 
 export interface FollowUpOutcome {
@@ -96,14 +116,13 @@ export interface VoiceSearchPanelProps {
   followUpEnabled?: boolean;
   onFollowUp?: (intent: FollowUpIntent) => FollowUpOutcome;
   /**
-   * Called with a validated place: after the user confirms it or, with `autoSearch`, right away when it was
-   * clearly understood. `position` was requested when the recording started (null without `autoSearch`) and
+   * Called with a validated place: right away with `autoSearch`, otherwise after the user confirms it. `position` was requested when the recording started (null without `autoSearch`) and
    * resolves to null when it is unavailable. May resolve to a sentence that hands-free mode says aloud.
    */
   onConfirmDestination: (
     place: VoiceDestination, prefs: VoicePrefs | undefined, position: Promise<GeoResult | null> | null,
   ) => void | Promise<string | null>;
-  /** Pressing the microphone also asks for the current position, and a clear destination needs no confirmation. */
+  /** Pressing the microphone also asks for the current position, and a destination is searched without a confirmation. */
   autoSearch?: boolean;
   onRecordingStart?: () => void;
   /** Increment to drop whatever is being processed or asked, e.g. when the destination was changed by hand. */
@@ -111,8 +130,9 @@ export interface VoiceSearchPanelProps {
   disabled?: boolean;
 }
 
-// Records, transcribes and parses a voice request. Anything that was not clearly understood is reviewed
-// and confirmed by the user first.
+// Records, transcribes and parses a voice request. With `autoSearch` any destination that was found is searched
+// at once and can be changed afterwards. Only three things wait for the driver: a place in another city than the
+// one they named, a need that the search cannot honour, and words that were not understood as a search there.
 export function VoiceSearchPanel({
   onConfirmDestination, autoSearch = false, onRecordingStart, cancelSignal = 0, followUpEnabled = false, onFollowUp, disabled,
 }: VoiceSearchPanelProps) {
@@ -121,7 +141,7 @@ export function VoiceSearchPanel({
   const [error, setError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<FollowUpOutcome | null>(null);
   const [res, setRes] = useState<
-    | { kind: "resolved"; place: Pick<Place, "name" | "lat" | "lon">; note: string | null }
+    | { kind: "resolved"; place: Pick<Place, "name" | "lat" | "lon">; note: string | null; alternatives: PlacePoint[] }
     | { kind: "ambiguous"; options: Pick<Place, "name" | "lat" | "lon">[] }
     | { kind: "out_of_area" }
     | null
@@ -218,17 +238,25 @@ export function VoiceSearchPanel({
       let followUp = signal === "none" ? localFollowUp : null;
       let heard = result.transcript;
       let found = local;
-      let unsure = false;
+      let mustAsk = false;
       let notes: string[] = [];
       let modelDestination: string | null = null;
       prefsRef.current = undefined;
-      // Without a confirmation, words the local rules skipped ("for three hours", another city) must be understood too.
-      const needsModel = local.ok ? autoSearch && !namesOnly(heard, local.place_id) : local.reason !== "empty_transcript";
+      // The local rules skip words before "near" and preferences ("for three hours"); the model may understand them.
+      const needsModel = local.ok ? autoSearch && resolveTypedDestination(heard)?.place.id !== local.place_id : local.reason !== "empty_transcript";
       if (needsModel && !followUp && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
         // Free-form speech the local rules did not catch: ask the language model, then re-validate.
         const ai = await interpretFreeForm(result.transcript, followUpEnabled, controller.signal);
         if (serial !== serialRef.current) return;
-        unsure = ai.unsure || ai.ignored.length > 0;
+        if (ai.blocked) {
+          setOutcome({ message: voiceHe.unsupportedCommand });
+          say(voiceHe.unsupportedCommand, true);
+          return;
+        }
+        notes = ai.answered ? ai.ignored : unsupportedNeeds(result.transcript);
+        // Without the model, an unknown word there may be the city: "in Holon, near Azrieli".
+        const isUnclear = ai.answered ? !ai.destinationText : !wordsBeforeDestination(result.transcript).every(belongsToFollowUp);
+        mustAsk = notes.length > 0 || isUnclear;
         if (ai.followUp && !local.ok) followUp = ai.followUp;
         else if (ai.destinationText) {
           modelDestination = ai.destinationText.replace(/^\s*(ליד|near|by)\s+/i, "");
@@ -237,7 +265,6 @@ export function VoiceSearchPanel({
         } else if (ai.answered && signal === "maybe") followUp = localFollowUp;
         if (ai.prefs && !followUp) {
           prefsRef.current = ai.prefs;
-          notes = ai.ignored;
         }
       }
       const sortBy = sortPreference(result.transcript);
@@ -256,19 +283,21 @@ export function VoiceSearchPanel({
       }
       if (resolverText) {
         try {
-          const r = await voiceApi.resolve(resolverText, controller.signal);
+          const near = await nearDriver(positionRef.current);
           if (serial !== serialRef.current) return;
-          if (r.status === "resolved" && r.label && r.latitude !== null && r.longitude !== null) {
-            const place = { name: r.label, lat: r.latitude, lon: r.longitude };
-            const note = r.source === "snapped" && r.spoken_as && r.spoken_as !== r.label ? voiceHe.snapped(r.spoken_as, r.label) : null;
-            if (autoSearch && !unsure && r.confidence !== "low") {
-              void search(note ? { ...place, note } : place, prefsRef.current);
+          const r = await voiceApi.resolve(resolverText, controller.signal, near);
+          if (serial !== serialRef.current) return;
+          const chosen = chosenPlace(r, resolverText);
+          if (chosen) {
+            const { place, note, alternatives } = chosen;
+            if (autoSearch && !mustAsk && !chosen.mustAsk) {
+              void search({ ...place, ...(note && { note }), ...(alternatives.length > 0 && { alternatives }) }, prefsRef.current);
               return;
             }
             pendingRef.current = { place, prefs: prefsRef.current };
-            setRes({ kind: "resolved", place, note });
+            setRes({ kind: "resolved", place, note, alternatives });
             setTranscript(heard);
-            ask(note ? `${note}. ${voiceHe.detected(r.label)}` : voiceHe.detected(r.label));
+            ask(note ? `${note}. ${voiceHe.detected(place.name)}` : voiceHe.detected(place.name));
             return;
           }
           if (r.status === "ambiguous" && r.candidates.length > 0) {
@@ -290,7 +319,7 @@ export function VoiceSearchPanel({
           // Resolver unavailable or failed: the manual path below still applies.
         }
       }
-      if (found.ok && autoSearch && !unsure && namesOnly(heard, found.place_id)) {
+      if (found.ok && autoSearch && !mustAsk) {
         void search({ name: found.destination_label, lat: found.latitude, lon: found.longitude }, prefsRef.current);
         return;
       }
@@ -387,6 +416,7 @@ export function VoiceSearchPanel({
                   >
                     {voiceHe.confirmSearch}
                   </button>
+                  <OtherPlaces places={res.alternatives} disabled={disabled} onPick={(place) => void search(place, prefsRef.current)} />
                 </>
               )}
               {res.kind === "ambiguous" && (

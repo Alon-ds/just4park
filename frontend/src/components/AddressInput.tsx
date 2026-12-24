@@ -3,6 +3,8 @@ import { voiceApi } from "../api/services";
 import { he } from "../i18n/he";
 import { filterPlaces, type Place } from "../lib/places";
 import { voiceHe } from "../lib/voice";
+import { chosenPlace, type PlacePoint } from "../lib/voiceResolution";
+import { OtherPlaces } from "./OtherPlaces";
 import { relatedPlaces, resolveTypedDestination, typedDestinationText } from "../lib/voiceCommand";
 
 type Coords = { lat: number; lon: number };
@@ -18,6 +20,8 @@ export interface AddressInputProps {
   autoResolve?: boolean;
   /** With autoResolve: whether `value` already has coordinates (it may be set outside this field). */
   confirmed?: boolean;
+  /** The driver's position, when known: it chooses between places of the same name. */
+  near?: Coords;
 }
 
 const AUTO_RESOLVE_PAUSE_MS = 350;
@@ -27,6 +31,8 @@ type Hint =
   | { kind: "searching" }
   | { kind: "guess"; label: string; coords: Coords }
   | { kind: "note"; text: string }
+  /** The server's choice is in use; what it is and what else it could have been. */
+  | { kind: "applied"; place: PlacePoint; note: string | null; others: PlacePoint[] }
   /** Several places fit, and only the driver knows which. */
   | { kind: "choices"; places: Place[] }
   | null;
@@ -34,7 +40,7 @@ type Hint =
 // Free-text destination field with a suggestion dropdown built from the curated PLACES list.
 // Coordinates are reported when the user picks a suggestion or, with `autoResolve`, when the typed
 // text means one known place; typing or clearing reports null.
-export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocus, id, autoResolve = false, confirmed = false }: AddressInputProps) {
+export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocus, id, autoResolve = false, confirmed = false, near }: AddressInputProps) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -126,11 +132,11 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     }
   }
 
-  function handleSelect(name: string, lat: number, lon: number, note: string | null = null) {
+  function handleSelect(name: string, lat: number, lon: number, note: string | null = null, others: PlacePoint[] = []) {
     cancelPending();
     update(name);
     setOpen(false);
-    setHint(note ? { kind: "note", text: note } : null);
+    setHint(note || others.length > 0 ? { kind: "applied", place: { name, lat, lon }, note, others } : null);
     typedRef.current = false;
     unresolvedRef.current = false;
     onChange(name, { lat, lon });
@@ -161,15 +167,16 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     setHint({ kind: "searching" });
     let next: Hint = null;
     try {
-      const r = await voiceApi.resolve(destination, controller.signal);
+      const r = await voiceApi.resolve(destination, controller.signal, near);
       if (controller.signal.aborted) return;
-      if (r.status === "resolved" && r.label && r.latitude !== null && r.longitude !== null) {
-        if (r.confidence !== "low") {
-          const note = r.source === "snapped" && r.spoken_as ? voiceHe.snapped(r.spoken_as, r.label) : null;
-          handleSelect(r.label, r.latitude, r.longitude, note);
+      const found = chosenPlace(r, destination);
+      if (found) {
+        const { name, lat, lon } = found.place;
+        if (!found.mustAsk) {
+          handleSelect(name, lat, lon, found.note, found.alternatives);
           return;
         }
-        next = { kind: "guess", label: r.label, coords: { lat: r.latitude, lon: r.longitude } };
+        next = { kind: "guess", label: name, coords: { lat, lon } };
       } else if (r.status === "ambiguous" && r.candidates.length > 0) {
         const places = r.candidates.map((c, i) => ({ id: `choice-${i}`, name: c.label, lat: c.latitude, lon: c.longitude }));
         next = { kind: "choices", places };
@@ -274,6 +281,17 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
       )}
       {hint?.kind === "searching" && <p className="address-hint" aria-hidden="true">{he.search.searching}</p>}
       {hint?.kind === "note" && <p className="address-hint" aria-live="polite">{hint.text}</p>}
+      {hint?.kind === "applied" && hint.note && <p className="address-hint" aria-live="polite">{hint.note}</p>}
+      {hint?.kind === "applied" && (
+        <OtherPlaces
+          places={hint.others}
+          onPick={(other) => {
+            // The first choice stays one tap away.
+            const others = [hint.place, ...hint.others.filter((o) => o !== other)];
+            handleSelect(other.name, other.lat, other.lon, null, others);
+          }}
+        />
+      )}
       {hint?.kind === "choices" && <p className="address-hint" aria-live="polite">{voiceHe.pickOne}</p>}
       {hint?.kind === "guess" && (
         <div className="address-guess" role="group" aria-label={he.search.destination}>

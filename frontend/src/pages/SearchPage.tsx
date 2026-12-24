@@ -8,6 +8,8 @@ import { useNavigate } from "react-router-dom";
 import { navigateUrl } from "../lib/places";
 import { VoiceSearchPanel, type FollowUpOutcome, type VoiceDestination, type VoicePrefs } from "../components/VoiceSearchPanel";
 import { voiceHe } from "../lib/voice";
+import type { PlacePoint } from "../lib/voiceResolution";
+import { OtherPlaces } from "../components/OtherPlaces";
 import type { FollowUpIntent, SortPreference } from "../lib/voiceFollowUp";
 import { formatParkingPriceShort } from "../lib/parkingPresentation";
 import { summarizeBudget } from "../lib/voiceBudget";
@@ -61,9 +63,11 @@ interface Results {
 }
 
 /** A trip asked for by voice: running, or finished with the results it found. */
-type VoiceTrip =
-  | { phase: "searching"; name: string; notes: string[] }
-  | { phase: "done"; text: string; notes: string[]; results: Results };
+type VoiceTrip = {
+  notes: string[];
+  /** Other places of the same name, each a tap away with the same preferences. */
+  others: { places: PlacePoint[]; pick: (place: PlacePoint) => void };
+} & ({ phase: "searching"; name: string } | { phase: "done"; text: string; results: Results });
 
 const DEFAULT_DURATION_MINUTES = 120;
 // The recording already gave the device a few seconds; after this the driver gets results without a position.
@@ -730,7 +734,19 @@ export function SearchPage() {
     const notes = place.note ? [place.note] : [];
     if (spokenAt) notes.push(voiceHe.arrivalAt(toTimeValue(spokenAt), isNextDay(spokenAt, now)));
     if (hasPassed) notes.push(voiceHe.arrivalPassed);
-    setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+    const alternatives = place.alternatives ?? [];
+    const others: VoiceTrip["others"] = {
+      places: alternatives,
+      pick: (other) => {
+        setVoiceCancelSignal((n) => n + 1);
+        // The first choice stays one tap away.
+        const back = { name: place.name, lat: place.lat, lon: place.lon };
+        void searchVoiceRef.current(
+          { ...other, alternatives: [back, ...alternatives.filter((o) => o !== other)] }, prefs, getCurrentPosition().catch(() => null),
+        );
+      },
+    };
+    setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes], others });
 
     try {
       const pos = position ? await withinWait(position) : null;
@@ -742,7 +758,7 @@ export function SearchPage() {
         // An earlier position may be far from here by now; only a starting point the driver chose still counts.
         if (from?.fromGps) from = null;
         notes.push(from ? voiceHe.locationFailedUsing(from.label) : voiceHe.locationFailed);
-        setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes] });
+        setVoiceTrip({ phase: "searching", name: place.name, notes: [...notes], others });
       }
       setOriginRaw(from);
 
@@ -775,6 +791,7 @@ export function SearchPage() {
         phase: "done",
         text: missing && count === 0 ? voiceHe.drivingMissing(place.name, missing) : voiceHe.drivingFound(place.name, count),
         notes,
+        others,
         results: found,
       });
       return [
@@ -787,6 +804,10 @@ export function SearchPage() {
       if (isCurrent()) endFlow();
     }
   }
+
+  // A tap on another place comes later, and must start from the page as it is then.
+  const searchVoiceRef = useRef(searchVoiceDestination);
+  searchVoiceRef.current = searchVoiceDestination;
 
   /** The driver pressed "cancel": no search runs, but the destination stays and its arrival time is still useful. */
   function cancelVoiceTrip() {
@@ -1108,6 +1129,7 @@ export function SearchPage() {
               id="search-destination"
               autoResolve
               confirmed={confirmedDest !== null}
+              near={origin?.fromGps ? { lat: origin.lat, lon: origin.lon } : undefined}
               value={form.destinationLabel}
               onChange={(label, coords) => {
                 setVoiceCancelSignal((n) => n + 1);
@@ -1159,6 +1181,7 @@ export function SearchPage() {
                 </p>
                 {shownTrip.notes.map((note) => <p key={note} className="voice-trip-note">{note}</p>)}
               </div>
+              <OtherPlaces places={shownTrip.others.places} onPick={shownTrip.others.pick} />
               {voiceSearching && <button type="button" onClick={cancelVoiceTrip}>{he.common.cancel}</button>}
             </div>
           )}

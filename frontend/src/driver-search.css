@@ -84,6 +84,23 @@
 }
 .address-guess p { flex: 1 1 150px; margin: 0; font-size: 16px; font-weight: 600; color: var(--ds-ink); }
 
+/* "Not this one?": quiet, but each place is a full-size target. */
+.other-places { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; color: var(--ds-ink-2); }
+.address-input > .other-places { margin-top: 4px; padding-inline: 2px; }
+.voice-trip > .other-places { order: 1; flex: 1 1 100%; }
+.search-layout .stack .search-form .other-places button {
+  width: auto;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--ds-line);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ds-ink);
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow: none;
+}
+
 /* ------------------------------------------------ VOICE ROW */
 /* Microphone, hands-free, map pick and swap share one row; a voice answer opens below it. */
 .destination-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -128,6 +145,7 @@
 /* What a spoken trip is doing, in one glance. */
 .voice-trip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -135,6 +153,7 @@
   border-radius: 14px;
   background: var(--ds-fill);
 }
+.voice-trip > [role="status"] { flex: 1 1 0; min-width: 0; }
 .voice-trip p { margin: 0; }
 .voice-trip .voice-trip-text { font-size: 18px; font-weight: 650; line-height: 1.35; color: var(--ds-ink); }
 .voice-trip .voice-trip-note { margin-top: 4px; font-size: 15px; color: var(--ds-ink-2); }
