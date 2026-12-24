@@ -1,6 +1,5 @@
 import asyncio
 import hashlib
-import hmac
 import json
 import logging
 import time
@@ -20,6 +19,7 @@ from services.prediction_service.serving import PredictionRequest, predict_avail
 from services.public_lots_service.routes.pricing import quote as price_quote
 from services.public_lots_service.services import ranking, ranking_v2
 from services.public_lots_service.services.canonical_identity import collapse_candidate_rows
+from services.public_lots_service.services.demo_lot import DEMO_LOT, is_hidden, visible_lots
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
 from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
@@ -45,7 +45,7 @@ from services.public_lots_service.services.search_metrics import search_metrics
 from services.public_lots_service.services.search_singleflight import SearchReplay
 from services.public_lots_service.services.smart_fallback import choose_fallback
 from services.public_lots_service.services.tariff_repository import resolve_tariffs_for_stays
-from services.shared.auth import UNAUTHENTICATED, get_current_user
+from services.shared.auth import get_current_user, require_internal_key
 from services.shared.config import settings
 from services.shared.database import get_session
 from services.shared.errors import NOT_FOUND, VALIDATION, AppError
@@ -124,18 +124,8 @@ def _lot_out(lot: PublicLot, reading: OccupancyReading) -> LotOut:
         tariff_daily_text=lot.tariff_daily_text,
         confidence=reading.confidence,
         free_spots=reading.free_spots if lot.cv_enabled else None,
+        is_demo=lot.id == DEMO_LOT.id,
     )
-
-
-def require_internal_key(x_internal_key: str | None = Header(default=None)) -> None:
-    """Service-to-service calls (GIS Lambda, cv-edge-service) carry the shared internal key."""
-    expected = settings.INTERNAL_API_KEY
-    if (
-        not expected
-        or not x_internal_key
-        or not hmac.compare_digest(x_internal_key.encode(), expected.encode())
-    ):
-        raise AppError(UNAUTHENTICATED, "Invalid internal key", 401)
 
 
 @router.post("/ingest", dependencies=[Depends(require_internal_key)])
@@ -223,6 +213,7 @@ async def search(
                 PublicLot.lat.between(min_lat, max_lat),
                 PublicLot.lon.between(min_lon, max_lon),
                 distance_expr <= radius_m,
+                visible_lots(),
             )
         )
     ).all()
@@ -280,7 +271,7 @@ async def get_lot(
     session: AsyncSession = Depends(get_session),
 ) -> LotOut:
     lot = await session.get(PublicLot, lot_id)
-    if lot is None:
+    if lot is None or is_hidden(lot.id):
         raise AppError(NOT_FOUND, "Lot not found", 404)
     now = datetime.now(UTC)
     return _lot_out(lot, await get_occupancy(session, lot.id, at or now, now=now))
@@ -396,6 +387,7 @@ async def _search_v2_execute(
                 PublicLot.lat.between(min_lat, max_lat),
                 PublicLot.lon.between(min_lon, max_lon),
                 dist_expr <= body.radius_m,
+                visible_lots(),
             )
         )
     ).all()
@@ -781,6 +773,7 @@ async def _search_v2_execute(
             dest_arrival = drive_arrival + _td(seconds=c.walk_seconds)
 
         current = current_by_lot[c.lot_id]
+        counted = current.free_spots is not None and lot.cv_enabled and bool(lot.capacity)
         prediction = predictions.get(c.lot_id)
         current_occupancy = CurrentOccupancySchema(
             status=_lot_status_to_tier(current.status),
@@ -894,6 +887,7 @@ async def _search_v2_execute(
             lat=lot.lat,
             lon=lot.lon,
             address=lot.address,
+            is_demo=c.lot_id == DEMO_LOT.id,
             parking_arrival_at=drive_arrival,
             destination_arrival_at=dest_arrival,
             driving=JourneyLegSchema(
@@ -926,6 +920,8 @@ async def _search_v2_execute(
             ),
             current_occupancy=current_occupancy,
             arrival_prediction=arrival_prediction,
+            capacity=lot.capacity if counted else None,
+            free_spots=current.free_spots if counted else None,
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(
                 score=sc.score,

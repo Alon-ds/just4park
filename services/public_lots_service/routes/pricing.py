@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from services.public_lots_service.services.demo_lot import is_hidden
 from services.public_lots_service.services.pricing import (
     applied_tariff_rules,
     billable_minutes,
@@ -33,7 +34,7 @@ async def quote(
     session: AsyncSession = Depends(get_session),
 ) -> PriceQuoteSchema:
     lot = await session.get(PublicLot, request.lot_or_listing_id)
-    if lot is None:
+    if lot is None or is_hidden(lot.id):
         raise AppError(NOT_FOUND, "Parking lot not found", 404)
 
     tariff, entry = await resolve_tariff_for_stay(

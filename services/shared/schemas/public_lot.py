@@ -32,6 +32,7 @@ class LotOut(BaseModel):
     free_spots: int | None = None
     distance_m: float | None = None
     score: float | None = None
+    is_demo: bool = False
 
 
 class LotSearchResult(BaseModel):
