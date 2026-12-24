@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from "react-native";
 import { colors, radius, space, type as T, shadow, statusColor } from "@/theme/tokens";
 import { he } from "@/i18n/he";
 import type { Lot } from "@/api/client";
+import { priceHint } from "@/api/lot";
 
 type Props = {
   lot: Lot;
@@ -20,7 +21,6 @@ type Props = {
 export function LotCard({ lot, rank, onPress, onNavigate, onCompare }: Props) {
   const pColor = statusColor(lot.status);
   const price = lot.price?.total != null ? `${lot.price.total} ${he.common.nis}` : "—";
-  const isEstimated = !!lot.price?.isEstimated;
 
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
@@ -34,6 +34,7 @@ export function LotCard({ lot, rank, onPress, onNavigate, onCompare }: Props) {
           <Text style={styles.title} numberOfLines={1}>{lot.name}</Text>
           {lot.address && <Text style={styles.sub} numberOfLines={1}>{lot.address}</Text>}
         </View>
+        {lot.isDemo && <Text style={styles.demoTag}>{he.lot.demoTag}</Text>}
         <View style={[styles.statusDot, { backgroundColor: pColor }]} />
       </View>
 
@@ -42,7 +43,7 @@ export function LotCard({ lot, rank, onPress, onNavigate, onCompare }: Props) {
         <Divider />
         <Stat label={he.lot.predictedAvail} value={fmtAvail(lot.predicted?.atArrival, lot.capacity)} />
         <Divider />
-        <Stat label={he.lot.totalPrice} value={price} hint={isEstimated ? he.lot.estimated : he.lot.verified} />
+        <Stat label={he.lot.totalPrice} value={price} hint={priceHint(lot)} />
       </View>
 
       <View style={styles.metaRow}>
@@ -111,6 +112,11 @@ const styles = StyleSheet.create({
   titleWrap: { flex: 1 },
   title: { fontSize: T.title.size - 4, lineHeight: 24, fontWeight: "600", color: colors.text, textAlign: "right" },
   sub: { fontSize: T.caption.size, color: colors.textSecondary, textAlign: "right", marginTop: 2 },
+  demoTag: {
+    fontSize: 12, fontWeight: "600", color: colors.textSecondary,
+    backgroundColor: colors.surfaceRaised, borderRadius: radius.pill,
+    paddingHorizontal: space[2], paddingVertical: 2, overflow: "hidden",
+  },
   statusDot: { width: 10, height: 10, borderRadius: 5 },
 
   statsRow: {

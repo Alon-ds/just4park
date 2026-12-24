@@ -256,6 +256,8 @@ class RecommendedLotSchema(BaseModel):
     # Exact counts, only for counted lots whose current occupancy is known.
     capacity: int | None = None
     free_spots: int | None = None
+    # Demo lot only: its occupancy counts as fresh also when a recorded loop or a constant gave it.
+    counts_source: Literal["live", "recorded", "fixed"] | None = None
 
     # Raw
     distance_m: float

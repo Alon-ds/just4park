@@ -8,7 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.public_lots_service.services.demo_lot import DEMO_LOT, SIMULATION_SOURCE
+from services.public_lots_service.services.demo_lot import (
+    COUNTS_ORIGINS,
+    DEMO_LOT,
+    CountsOrigin,
+)
 from services.shared.config import settings
 from services.shared.models import LotStat, LotStatus, OccupancySnapshot
 
@@ -37,6 +41,8 @@ class OccupancyReading:
     free_spots: int | None = None  # exact count, only from a gate camera
     observed_at: datetime | None = None
     fetched_at: datetime | None = None
+    # Demo lot only: the reading above is as fresh as a live one also for a recorded loop.
+    counts_origin: CountsOrigin | None = None
 
 
 def _forecast_status(avg_occupancy: float) -> LotStatus:
@@ -52,7 +58,8 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
     if snapshot.status == LotStatus.UNKNOWN:
         return None
     observed_at = snapshot.observed_at
-    if snapshot.source == SIMULATION_SOURCE and observed_at - now < SYNC_RACE:
+    counts_origin = COUNTS_ORIGINS.get(snapshot.source)
+    if counts_origin and observed_at - now < SYNC_RACE:
         # Rewritten every few seconds, so a sync can land just after this request took "now".
         observed_at = min(observed_at, now)
     age = now - observed_at
@@ -77,6 +84,7 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
         free_spots=snapshot.free_spots,
         observed_at=observed_at,
         fetched_at=snapshot.fetched_at,
+        counts_origin=counts_origin,
     )
 
 

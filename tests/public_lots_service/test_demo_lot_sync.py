@@ -1,8 +1,10 @@
 """Live occupancy of the demo lot: simulation, recorded loop, then honestly unknown."""
 
 import json
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import ModuleType
 
 import httpx
 import pytest
@@ -22,6 +24,7 @@ from services.public_lots_service.services.demo_lot import (
 from services.public_lots_service.services.occupancy_provider import get_occupancy
 from services.shared.config import settings
 from services.shared.models import LotStatus, OccupancySnapshot, PublicLot
+from tests.public_lots_service.conftest import add_lot, add_snapshot
 
 NOW = datetime(2026, 12, 24, 8, 0, tzinfo=UTC)
 
@@ -195,3 +198,43 @@ async def test_worker_survives_a_failing_round(monkeypatch: pytest.MonkeyPatch) 
     await asyncio.wait_for(done.wait(), 1)
     task.cancel()
     assert calls >= 2
+
+
+@pytest.mark.parametrize(("free", "total"), [(600, 500), (-1, 500), (0, 0), (1, -1)])
+def test_impossible_counts_are_refused(free: int, total: int) -> None:
+    with pytest.raises(ValueError, match="free <= total"):
+        Counts(free, total, NOW, "fixed")
+
+
+def test_impossible_fixed_counts_stop_the_service_at_import() -> None:
+    source = Path(str(demo_lot.__file__)).read_text(encoding="utf-8")
+    line = "FIXED_COUNTS: tuple[int, int] | None = None"
+    assert source.count(line) == 1
+    edited = compile(source.replace(line, "FIXED_COUNTS = (600, 500)"), demo_lot.__file__, "exec")
+    module = ModuleType("edited_demo_lot")
+    module.__file__ = demo_lot.__file__
+    sys.modules[module.__name__] = module  # dataclasses look their module up
+    try:
+        with pytest.raises(ValueError, match="free <= total"):
+            exec(edited, module.__dict__)
+    finally:
+        del sys.modules[module.__name__]
+
+
+@pytest.mark.parametrize("origin", ["live", "recorded", "fixed"])
+async def test_search_says_where_the_counts_come_from(
+    db_session: AsyncSession, authed_client: httpx.AsyncClient, origin: str
+) -> None:
+    await seed_demo_lot(db_session)
+    await store_counts(db_session, Counts(312, 500, datetime.now(UTC), origin))  # type: ignore[arg-type]
+    await add_lot(db_session, "real", DEMO_LOT.lat, DEMO_LOT.lon)
+    await add_snapshot(db_session, "real", minutes_ago=1)
+    await db_session.commit()
+    r = await authed_client.post(
+        "/v1/lots/search/v2",
+        json={"destination": {"lat": DEMO_LOT.lat, "lon": DEMO_LOT.lon}, "routing_enabled": False},
+    )
+    found = {lot["lot_id"]: lot for lot in r.json()["recommendations"]}
+    assert found[DEMO_LOT.id]["counts_source"] == origin
+    assert found[DEMO_LOT.id]["free_spots"] == 312
+    assert found["real"]["counts_source"] is None

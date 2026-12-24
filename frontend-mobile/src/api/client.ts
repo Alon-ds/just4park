@@ -4,6 +4,7 @@
  */
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
+import { toLot, type RawRecommendation } from "./lot.ts";
 
 // In development the app talks to the same host:port it loaded its JS from (Metro forwards /api, see
 // metro.config.js), so a changed Mac IP or proxy port needs no config edit. Production builds use extra.apiBaseUrl.
@@ -113,6 +114,8 @@ export type Lot = {
   walkDistanceM?: number | null;
   tariff?: { label: string; value: string }[] | null;
   isPrivate?: boolean;
+  /** Simulated lot: always labelled as a demo. */
+  isDemo?: boolean;
 };
 
 export type SearchQuery = {
@@ -124,43 +127,7 @@ export type SearchQuery = {
   parkingKind?: "public" | "private";
 };
 
-/** Subset of public-lots-service SearchResponseV2 that the app reads. */
-type RawLeg = { duration_seconds?: number | null; distance_meters?: number | null };
-type RawRecommendation = {
-  lot_id: string;
-  name: string;
-  address: string | null;
-  lat: number;
-  lon: number;
-  distance_m: number;
-  walking?: RawLeg;
-  driving?: RawLeg;
-  price?: { total_agorot: number | null; status: "exact" | "estimated" | "unavailable" };
-  availability?: { tier?: string };
-};
-
-const KNOWN_STATUS = new Set(["AVAILABLE", "LIMITED", "ALMOST_FULL", "FULL", "UNKNOWN", "CLOSED"]);
 const lotCache = new Map<string, Lot>(); // the detail screen shows what search already returned
-
-function toLot(r: RawRecommendation, kind: "public" | "private"): Lot {
-  const tier = r.availability?.tier ?? "UNKNOWN";
-  const minutes = (leg?: RawLeg) => (leg?.duration_seconds != null ? Math.round(leg.duration_seconds / 60) : null);
-  return {
-    id: r.lot_id,
-    name: r.name,
-    address: r.address ?? undefined,
-    lat: r.lat,
-    lng: r.lon,
-    status: (KNOWN_STATUS.has(tier) ? tier : "UNKNOWN") as Lot["status"],
-    price: r.price?.total_agorot != null
-      ? { total: r.price.total_agorot / 100, currency: "ILS", isEstimated: r.price.status !== "exact" }
-      : null,
-    driveMinutes: minutes(r.driving),
-    walkMinutes: minutes(r.walking),
-    walkDistanceM: r.walking?.distance_meters ?? r.distance_m,
-    isPrivate: kind === "private",
-  };
-}
 
 export const lots = {
   search: async (q: SearchQuery) => {

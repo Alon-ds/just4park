@@ -4,8 +4,9 @@ from typing import Any
 import pytest
 
 from services.ai_service.agent.context import AgentContext
-from services.ai_service.agent.tools import TEL_AVIV_PLACES, build_tools
+from services.ai_service.agent.tools import TEL_AVIV_PLACES, _lot_line, build_tools
 from services.ai_service.rag.retriever import RagChunkOut, RetrievalResult
+from services.shared.schemas.search_v2 import RecommendedLotSchema
 from tests.ai_service.fakes import LISTING_ID, MockServices
 
 START, END = "2030-01-02T10:00:00+02:00", "2030-01-02T12:00:00+02:00"
@@ -277,3 +278,31 @@ async def test_search_parking_labels_sample_data(
     out = await build_tools(ctx)["search_parking"].ainvoke(SEARCH)
     assert "\u05e0\u05ea\u05d5\u05e0\u05d9 \u05d3\u05d5\u05d2\u05de\u05d4" in out
     assert "\u05e0\u05ea\u05d5\u05df \u05e2\u05d3\u05db\u05e0\u05d9" not in out
+
+
+@pytest.mark.parametrize("is_demo", [True, False])
+def test_demo_lot_is_never_presented_as_a_real_public_lot(is_demo: bool) -> None:
+    leg = {"status": "unavailable"}
+    scores = ("score", "availability_score", "price_score", "drive_score", "walk_score")
+    lot = RecommendedLotSchema.model_validate(
+        {
+            "lot_id": "x",
+            "name": "חניון",
+            "lat": 32.0,
+            "lon": 34.7,
+            "distance_m": 100,
+            "is_demo": is_demo,
+            "driving": leg,
+            "walking": leg,
+            "price": {"status": "unavailable"},
+            "availability": {"tier": "AVAILABLE", "source": "live", "confidence": 1},
+            "arrival_prediction": {},
+            "ranking": {
+                **dict.fromkeys((*scores, "distance_score"), 0),
+                **dict.fromkeys(("reasons", "missing", "limitations"), []),
+            },
+        }
+    )
+    line = _lot_line(1, lot)
+    assert ("[חניון הדמיה, לא חניון אמיתי]" in line) is is_demo
+    assert ("[חניון ציבורי]" in line) is not is_demo

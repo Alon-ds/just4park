@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     CV_SAMPLE_VIDEO: str = "data/cv_sample/gate-demo.mp4"
     CV_MAX_UPLOAD_MB: int = 100
     CV_EDGE_SERVICE_URL: str = "http://localhost:8006"
-    # Simulated neighbourhood lot at Dizengoff 95 (public-lots-service). Never on in production.
+    # Simulated neighbourhood lot at Dizengoff 95 (public-lots-service). Refused when ENV != 'dev'.
     DEMO_LOT_ENABLED: bool = False
     # Per-spot occupancy (whole-lot camera): model.p + one dir per lot (video.mp4, mask.png)
     CV_SPOTS_DIR: str = "data/parking_spots"
@@ -161,4 +161,9 @@ def check_production_settings(s: Settings | None = None) -> None:
     if s.INTERNAL_API_KEY.strip().lower() in {"", "change_me", "change-me"}:
         raise RuntimeError(
             "INTERNAL_API_KEY must be set to a non-default value when ENV != 'dev'" + _DEV_HINT
+        )
+    if s.DEMO_LOT_ENABLED:
+        raise RuntimeError(
+            "DEMO_LOT_ENABLED must be false when ENV != 'dev': it puts a simulated lot in real "
+            "searches" + _DEV_HINT
         )

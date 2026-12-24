@@ -931,6 +931,7 @@ async def _search_v2_execute(
             arrival_prediction=arrival_prediction,
             capacity=lot.capacity if counted else None,
             free_spots=current.free_spots if counted else None,
+            counts_source=current.counts_origin,
             distance_m=c.distance_m,
             ranking=RankingExplanationSchema(
                 score=sc.score,

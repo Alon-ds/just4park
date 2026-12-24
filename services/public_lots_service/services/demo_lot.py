@@ -47,12 +47,23 @@ class DemoLot:
     daily_max_agorot: int
 
 
+CountsOrigin = Literal["live", "recorded", "fixed"]
+
+
+def _check_counts(free: int, total: int) -> None:
+    if not (total > 0 and 0 <= free <= total):
+        raise ValueError("demo lot counts must satisfy 0 <= free <= total and total > 0")
+
+
 @dataclass(frozen=True)
 class Counts:
     free: int
     total: int
     observed_at: datetime
-    origin: Literal["live", "recorded", "fixed"]
+    origin: CountsOrigin
+
+    def __post_init__(self) -> None:
+        _check_counts(self.free, self.total)
 
     @property
     def occupied(self) -> int:
@@ -72,8 +83,16 @@ DEMO_LOT = DemoLot(
 )
 # (free, total) to stop following the simulation, for example (190, 500). None = simulation.
 FIXED_COUNTS: tuple[int, int] | None = None
+if FIXED_COUNTS is not None:
+    _check_counts(*FIXED_COUNTS)
 
-SIMULATION_SOURCE = "simulation"  # occupancy_snapshots.source; never "live" or "cv"
+# occupancy_snapshots.source for each origin of the counts; never "live" or "cv".
+SNAPSHOT_SOURCES: dict[CountsOrigin, str] = {
+    "live": "simulation",
+    "recorded": "simulation_recorded",
+    "fixed": "simulation_fixed",
+}
+COUNTS_ORIGINS = {source: origin for origin, source in SNAPSHOT_SOURCES.items()}
 TIMELINE_PATH = Path(__file__).with_name("demo_lot_timeline.json")
 POLL_SECONDS = 5.0
 HEARTBEAT_SECONDS = 30.0  # an unchanged count is still re-confirmed this often
@@ -173,8 +192,9 @@ async def store_counts(session: AsyncSession, counts: Counts | None) -> None:
         .limit(1)
     )
     if snapshot is None:
-        snapshot = OccupancySnapshot(lot_id=DEMO_LOT.id, source=SIMULATION_SOURCE)
+        snapshot = OccupancySnapshot(lot_id=DEMO_LOT.id)
         session.add(snapshot)
+    snapshot.source = SNAPSHOT_SOURCES[counts.origin if counts else "live"]
     snapshot.observed_at = counts.observed_at if counts else now
     snapshot.fetched_at = now
     snapshot.status = lot.status

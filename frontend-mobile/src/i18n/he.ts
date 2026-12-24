@@ -36,6 +36,8 @@ export const he = {
     saved: "נשמר",
     estimated: "מחיר משוער",
     verified: "מחיר מאומת",
+    demoTag: "הדמיה",
+    demoPrice: "מחיר הדגמה",
   },
 
   status: {

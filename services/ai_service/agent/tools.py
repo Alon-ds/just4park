@@ -189,8 +189,9 @@ def _lot_line(rank: int, lot: RecommendedLotSchema) -> str:
         else "\u05de\u05d7\u05d9\u05e8 \u05dc\u05d0 \u05d9\u05d3\u05d5\u05e2"
     )
     note = _freshness_note(availability)
+    kind = "חניון הדמיה, לא חניון אמיתי" if lot.is_demo else "חניון ציבורי"
     return (
-        f"{rank}. [\u05d7\u05e0\u05d9\u05d5\u05df \u05e6\u05d9\u05d1\u05d5\u05e8\u05d9] {lot.name} (id={lot.lot_id}) | \u05de\u05e8\u05d7\u05e7 {lot.distance_m:.0f} \u05de' | "
+        f"{rank}. [{kind}] {lot.name} (id={lot.lot_id}) | \u05de\u05e8\u05d7\u05e7 {lot.distance_m:.0f} \u05de' | "
         f"\u05e1\u05d8\u05d8\u05d5\u05e1: {status_text} | {note + ' | ' if note else ''}\u05ea\u05e2\u05e8\u05d9\u05e3: {price} | "
         f"\u05e6\u05d9\u05d5\u05df {lot.ranking.score:.2f}"
     )
