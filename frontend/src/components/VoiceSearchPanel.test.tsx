@@ -9,8 +9,11 @@ const interpret = vi.hoisted(() => vi.fn());
 const resolve = vi.hoisted(() => vi.fn());
 vi.mock("../api/services", () => ({ voiceApi: { transcribe: (...a: unknown[]) => transcribe(...a), interpret: (...a: unknown[]) => interpret(...a), resolve: (...a: unknown[]) => resolve(...a) } }));
 vi.mock("./VoiceSearchButton", () => ({
-  VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, autoStartSignal }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; autoStartSignal?: number }) => (
-    <button type="button" data-listens={autoStartSignal} onClick={() => { onRecordingStart?.(); onRecordingComplete(new Blob(["a"])); }}>mic</button>
+  VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, autoStartSignal, busyLabel }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; autoStartSignal?: number; busyLabel?: string }) => (
+    <>
+      <button type="button" data-listens={autoStartSignal} onClick={() => { onRecordingStart?.(); onRecordingComplete(new Blob(["a"])); }}>mic</button>
+      {busyLabel && <span>{busyLabel}</span>}
+    </>
   ),
 }));
 const locate = vi.hoisted(() => vi.fn());
@@ -297,8 +300,11 @@ describe("VoiceSearchPanel stages", () => {
     render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
     await user.click(screen.getByText("mic"));
     await user.click(await screen.findByRole("button", { name: voiceHe.typeInstead }));
-    expect(screen.getByLabelText(voiceHe.transcriptLabel)).toHaveValue("");
+    const field = screen.getByLabelText(voiceHe.transcriptLabel);
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(voiceHe.notUnderstood))).not.toBeInTheDocument();
   });
 });
 

@@ -139,6 +139,8 @@ export function VoiceSearchPanel({
   onConfirmDestination, autoSearch = false, onRecordingStart, cancelSignal = 0, followUpEnabled = false, onFollowUp, disabled,
 }: VoiceSearchPanelProps) {
   const [transcript, setTranscript] = useState<string | null>(null);
+  const transcriptInputRef = useRef<HTMLInputElement | null>(null);
+  const focusTranscriptRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<VoiceStage>("idle");
   const lastAudioRef = useRef<Blob | null>(null);
@@ -351,6 +353,13 @@ export function VoiceSearchPanel({
     }
   }
 
+  useEffect(() => {
+    if (transcript !== null && focusTranscriptRef.current) {
+      focusTranscriptRef.current = false;
+      transcriptInputRef.current?.focus();
+    }
+  }, [transcript]);
+
   function handleError() {
     // The button already shows the message; just drop any stale result.
     setTranscript(null);
@@ -393,7 +402,8 @@ export function VoiceSearchPanel({
         stage={stage}
         onCancel={close}
         onRetry={() => { if (lastAudioRef.current) void handleAudio(lastAudioRef.current); }}
-        onTypeInstead={() => { setStage("idle"); setTranscript(""); }}
+        onTypeInstead={() => { focusTranscriptRef.current = true; setStage("idle"); setTranscript(""); }}
+        disabled={disabled}
       />
       {outcome && (
         <div className="voice-result" role="status">
@@ -409,7 +419,7 @@ export function VoiceSearchPanel({
         <div className="voice-result">
           <label>
             {voiceHe.transcriptLabel}
-            <input type="text" dir="auto" value={transcript} onChange={(e) => {
+            <input type="text" dir="auto" ref={transcriptInputRef} value={transcript} onChange={(e) => {
               // Rewritten text is a new request: nothing heard before applies to it.
               setRes(null);
               setIgnored([]);
@@ -465,7 +475,7 @@ export function VoiceSearchPanel({
                 {voiceHe.confirmSearch}
               </button>
             </div>
-          ) : (
+          ) : parsed.reason === "empty_transcript" ? null : (
             <div role="status">
               <p>
                 {parsed.reason === "unsupported_intent"

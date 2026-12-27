@@ -12,10 +12,11 @@ describe("VoiceStatus", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows the stage label and a cancel button while processing", async () => {
+  it("shows only a cancel button while processing (the button owns the stage label)", async () => {
     const onCancel = vi.fn();
     render(<VoiceStatus stage="transcribing" onCancel={onCancel} onRetry={noop} onTypeInstead={noop} />);
-    expect(screen.getByRole("status")).toHaveTextContent(voiceHe.transcribing);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(voiceHe.transcribing)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: voiceHe.cancelProcessing }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
@@ -30,5 +31,10 @@ describe("VoiceStatus", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
     expect(onTypeInstead).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("button", { name: voiceHe.cancelProcessing })).toBeNull();
+  });
+
+  it("disables retry when disabled", () => {
+    render(<VoiceStatus stage="failed" disabled onCancel={noop} onRetry={noop} onTypeInstead={noop} />);
+    expect(screen.getByRole("button", { name: voiceHe.retry })).toBeDisabled();
   });
 });
