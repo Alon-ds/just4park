@@ -97,6 +97,9 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
   const isStale = currentOccupancy.source === "live" && currentOccupancy.is_stale;
   // Nothing is known about availability: one quiet line instead of several "unknown" chips.
   const availabilityMissing = !currentKnown && !forecastKnown && !isStale;
+  // Current status unknown but a forecast exists: show only the forecast, so the card does not
+  // say "unknown" and "expected available" side by side.
+  const forecastOnly = !currentKnown && forecastKnown && !isStale;
 
   const fullPrice = formatParkingPrice(lot);
   const [shortPrice, provider] = formatParkingPriceShort(lot).split(" · ");
@@ -161,7 +164,7 @@ export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fix
           data-tier={currentKnown ? currentOccupancy.tier : "UNKNOWN"}
           aria-label={he.lot.currentOccupancy}
         >
-          <span className="lot-pill">
+          <span className={forecastOnly ? "lot-pill sr-only" : "lot-pill"}>
             <StatusIcon tier={currentKnown ? currentOccupancy.tier : "UNKNOWN"} />
             <span className={availabilityMissing ? "sr-only" : undefined}>
               <span className="sr-only">{he.lot.currentOccupancy}: </span>{currentStatus}

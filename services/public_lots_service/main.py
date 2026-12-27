@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from services.prediction_service.s3_model_cache import ensure_model_cached
 from services.prediction_service.serving import _load_v1_artifact_cached
 from services.public_lots_service.routes import diagnostics, gate, lots, navigation, pricing
+from services.public_lots_service.services import historical_s3_reader
 from services.public_lots_service.services.demo_lot import demo_lot_worker
 from services.public_lots_service.services.gis_s3_archive import archive_worker
 from services.shared.config import check_production_settings, settings
@@ -57,6 +58,18 @@ async def prepare_optional_v1_model() -> None:
         settings.PREDICTION_V1_ARTIFACT_SHA256,
     )
     logger.info("V1 model loaded from checksum-verified local S3 cache")
+
+
+_historical_warm_task: asyncio.Task[None] | None = None
+
+
+@app.on_event("startup")
+async def warm_historical_aggregate() -> None:
+    global _historical_warm_task
+    if settings.HISTORICAL_S3_AGGREGATE_ENABLED:
+        _historical_warm_task = asyncio.create_task(
+            historical_s3_reader.warm_up(), name="historical-aggregate-warm-up"
+        )
 
 
 @app.on_event("startup")

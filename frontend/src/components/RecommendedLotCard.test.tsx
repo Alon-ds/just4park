@@ -465,6 +465,20 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByText(he.lot.straightLine(450))).toBeVisible();
   });
 
+  it("does not show an unknown current status next to a known arrival forecast", () => {
+    const none = { tier: "UNKNOWN" as const, source: "none" as const, is_stale: false, freshness_minutes: null, confidence: 0 };
+    const base = makeLot();
+    const lot = makeLot({
+      availability: none,
+      current_occupancy: none,
+      arrival_prediction: { ...base.arrival_prediction!, validated_for_production: false, availability_probability: null, estimate_source: "lot_history", predicted_status: "AVAILABLE" },
+    });
+    const { container } = render(<RecommendedLotCard lot={lot} />);
+    expect(within(screen.getByTestId("arrival-forecast")).getByText("פנוי")).toBeVisible();
+    expect(container.querySelector(".lot-pill")).toHaveClass("sr-only");
+    expect(screen.queryByText(he.lot.availabilityMissing)).not.toBeInTheDocument();
+  });
+
   it("folds missing availability into one line, but keeps a stale warning visible", () => {
     const none = { tier: "UNKNOWN" as const, source: "none" as const, is_stale: false, freshness_minutes: null, confidence: 0 };
     const { rerender } = render(<RecommendedLotCard lot={makeLot({ availability: none })} />);

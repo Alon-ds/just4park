@@ -123,7 +123,7 @@ export interface ArrivalPrediction {
   limitations: string[];
   unavailable_reason: string | null;
   validated_for_production: boolean;
-  estimate_source?: "model" | "current_persistence" | "lot_history" | "broad_lot_history" | "regional_history" | "last_known" | "no_evidence";
+  estimate_source?: "model" | "current_persistence" | "lot_history" | "synthetic_history" | "broad_lot_history" | "regional_history" | "last_known" | "no_evidence";
   evidence_timestamp?: string | null;
   estimate_type?: string;
   research_only?: boolean;

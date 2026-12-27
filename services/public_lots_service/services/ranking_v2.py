@@ -54,7 +54,7 @@ MISSING_SCORE = 0.5
 
 # Reference maxima for normalisation (city-level calibration).
 MAX_DRIVE_SECONDS = 1800  # 30 min — anything longer is undesirable
-MAX_WALK_SECONDS = 900  # 15 min — typical urban pedestrian comfort zone
+MAX_WALK_METERS = 1000  # about 15 min on foot — typical urban pedestrian comfort zone
 MAX_PRICE_AGOROT = 10_000  # 100 ILS — conservative daily max for normalization
 
 # ---------------------------------------------------------------------------
@@ -143,15 +143,18 @@ def apply_hard_constraints(
 def apply_max_walking_distance(
     candidates: list[CandidateV2], max_distance_m: int | None
 ) -> HardConstraintResult:
-    """Filter strictly by verified route distance; never treat a missing value as zero."""
+    """Filter by walking distance: the route distance, else the straight line.
+
+    A missing or invalid distance never counts as zero; such a lot is removed.
+    """
     if max_distance_m is None:
         return HardConstraintResult(passed=list(candidates), removed=[])
     passed: list[CandidateV2] = []
     removed: list[tuple[CandidateV2, str]] = []
     for candidate in candidates:
-        distance = candidate.walk_distance_m
-        if distance is None or not math.isfinite(distance) or distance < 0:
-            removed.append((candidate, "walking route distance unavailable"))
+        distance = walking_distance_m(candidate)
+        if distance is None:
+            removed.append((candidate, "walking distance unavailable"))
         elif distance > max_distance_m:
             removed.append((candidate, "exceeds maximum walking distance"))
         else:
@@ -220,11 +223,23 @@ def _drive_score(c: CandidateV2) -> tuple[float, str | None]:
     return 1.0 - norm, None
 
 
+def walking_distance_m(c: CandidateV2) -> float | None:
+    """Walking distance: the routed distance when known, else the straight-line distance.
+
+    Walking time is deliberately not used: distance is enough to rank and filter lots, and it
+    stays available when routing is off or failed. The straight line understates a real walk.
+    """
+    for value in (c.walk_distance_m, c.distance_m):
+        if value is not None and math.isfinite(value) and value >= 0:
+            return value
+    return None
+
+
 def _walk_score(c: CandidateV2) -> tuple[float, str | None]:
-    if c.walk_seconds is None:
-        return MISSING_SCORE, "walking duration unavailable"
-    norm = min(c.walk_seconds / MAX_WALK_SECONDS, 1.0)
-    return 1.0 - norm, None
+    distance = walking_distance_m(c)
+    if distance is None:
+        return MISSING_SCORE, "walking distance unavailable"
+    return 1.0 - min(distance / MAX_WALK_METERS, 1.0), None
 
 
 def _distance_score(c: CandidateV2, radius_m: float) -> float:
@@ -263,8 +278,9 @@ def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate
         reasons.append(f"total cost ₪{ils:.0f}")
     if c.drive_seconds is not None:
         reasons.append(f"{c.drive_seconds // 60} min drive")
-    if c.walk_seconds is not None:
-        reasons.append(f"{c.walk_seconds // 60} min walk")
+    walk_m = walking_distance_m(c)
+    if walk_m is not None:
+        reasons.append(f"{round(walk_m / 10) * 10} m walk")
 
     return ScoredCandidate(
         candidate=c,
