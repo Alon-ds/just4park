@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # just4park local AWS connectivity doctor. macOS/Linux; Python 3 + AWS CLI + Docker Compose.
 set -eu
+J4P_DEFAULT_PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export J4P_DEFAULT_PROJECT
 exec python3 - "$@" <<'PY'
 import argparse
 import ipaddress
@@ -19,7 +21,7 @@ p = argparse.ArgumentParser(prog='aws-connect.sh', description='just4park AWS co
 p.add_argument('--update-ip', action='store_true', help='allow current IPv4 /32 on the verified development RDS security group if necessary')
 p.add_argument('--route-test', action='store_true', help='make one real, potentially billable AWS Location Routes V2 request from public-lots-service')
 p.add_argument('--s3-bucket', help='override archive bucket discovery for public-lots-service (HEAD only)')
-p.add_argument('--project', default='/Users/alon/just4park', help='local Compose project directory')
+p.add_argument('--project', default=os.environ['J4P_DEFAULT_PROJECT'], help='local Compose project directory (default: the repository containing this script)')
 a = p.parse_args()
 ACCOUNT = '228281126655'
 REGION = 'us-east-1'
