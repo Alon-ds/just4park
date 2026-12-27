@@ -20,6 +20,10 @@ from services.shared.config import settings
 
 logger = logging.getLogger(__name__)
 MAX_ARTIFACT_BYTES = 5 * 1024 * 1024
+# Downloading the multi-megabyte aggregate takes several seconds on a slow link.
+LOAD_TIMEOUT_SECONDS = 30.0
+# A failed refresh keeps serving the last loaded aggregate for at most this long.
+MAX_STALE_SECONDS = 3600.0
 _LOCK = asyncio.Lock()
 _CACHE: tuple[float, dict[str, object]] | None = None
 _CLIENT: Any | None = None
@@ -33,10 +37,17 @@ def _body(response: dict[str, Any]) -> bytes:
         body.close()
 
 
+def _client() -> Any:
+    global _CLIENT
+    if _CLIENT is None:
+        _CLIENT = create_s3_client(region=settings.AWS_REGION)
+    return _CLIENT
+
+
 def _load() -> dict[str, object]:
     if not settings.S3_DATA_BUCKET:
         raise RuntimeError("S3_DATA_BUCKET is required for historical aggregate reader")
-    client = _CLIENT or create_s3_client(region=settings.AWS_REGION)
+    client = _client()
     manifest_response = client.get_object(
         Bucket=settings.S3_DATA_BUCKET, Key=settings.HISTORICAL_S3_AGGREGATE_MANIFEST_KEY
     )
@@ -67,12 +78,25 @@ async def _get_artifact() -> dict[str, object] | None:
         if _CACHE and now - _CACHE[0] <= settings.HISTORICAL_S3_AGGREGATE_CACHE_SECONDS:
             return _CACHE[1]
         try:
-            artifact = await asyncio.wait_for(asyncio.to_thread(_load), timeout=5.0)
+            artifact = await asyncio.wait_for(
+                asyncio.to_thread(_load), timeout=LOAD_TIMEOUT_SECONDS
+            )
         except Exception as exc:
+            if _CACHE and now - _CACHE[0] <= MAX_STALE_SECONDS:
+                logger.warning(
+                    "historical aggregate refresh failed; serving the last loaded one (%s)",
+                    type(exc).__name__,
+                )
+                return _CACHE[1]
             logger.warning("historical aggregate unavailable (%s)", type(exc).__name__)
             return None
         _CACHE = (now, artifact)
         return artifact
+
+
+async def warm_up() -> None:
+    """Load the aggregate before the first search needs it."""
+    await _get_artifact()
 
 
 _SYNTHETIC_CACHE: tuple[str, float, dict[str, object] | None] | None = None
@@ -104,7 +128,14 @@ def _load_synthetic() -> dict[str, object] | None:
 async def get_synthetic_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
     """Development-only estimate, for horizons where real history is deliberately not used."""
     synthetic = await asyncio.to_thread(_load_synthetic)
-    return lookup_profile(synthetic, lot_id=lot_id, target_at=target_at) if synthetic else None
+    # Invented estimates are labelled as such and extend to the nearest hour on purpose.
+    return (
+        lookup_profile(
+            synthetic, lot_id=lot_id, target_at=target_at, max_bucket_distance_minutes=None
+        )
+        if synthetic
+        else None
+    )
 
 
 async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
@@ -113,7 +144,14 @@ async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence 
     if real is not None:
         return real
     synthetic = await asyncio.to_thread(_load_synthetic)
-    return lookup_profile(synthetic, lot_id=lot_id, target_at=target_at) if synthetic else None
+    # Invented estimates are labelled as such and extend to the nearest hour on purpose.
+    return (
+        lookup_profile(
+            synthetic, lot_id=lot_id, target_at=target_at, max_bucket_distance_minutes=None
+        )
+        if synthetic
+        else None
+    )
 
 
 def diagnostics() -> dict[str, object]:

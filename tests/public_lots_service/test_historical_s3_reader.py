@@ -89,3 +89,39 @@ async def test_manifest_without_version_id_does_not_send_version_id(monkeypatch)
     monkeypatch.setattr(reader, "_CLIENT", s3)
     await reader.get_historical_evidence("tlv_17", datetime.now(UTC))
     assert s3.calls == 2
+
+
+def _ready(monkeypatch, s3):
+    import hashlib
+
+    raw = json.dumps({"schema": "historical_availability_aggregate_v1", "profiles": []}).encode()
+    s3.objects["manifest.json"] = json.dumps(
+        {"artifact_key": "aggregate.json", "sha256": hashlib.sha256(raw).hexdigest()}
+    ).encode()
+    s3.objects["aggregate.json"] = raw
+    monkeypatch.setattr(reader.settings, "HISTORICAL_S3_AGGREGATE_ENABLED", True)
+    monkeypatch.setattr(reader.settings, "HISTORICAL_S3_AGGREGATE_MANIFEST_KEY", "manifest.json")
+    monkeypatch.setattr(reader.settings, "S3_DATA_BUCKET", "bucket")
+    monkeypatch.setattr(reader.settings, "HISTORICAL_S3_AGGREGATE_CACHE_SECONDS", 0)
+    reader.reset_cache()
+
+
+@pytest.mark.asyncio
+async def test_failed_refresh_keeps_serving_the_last_loaded_aggregate(monkeypatch):
+    s3 = _S3({})
+    _ready(monkeypatch, s3)
+    monkeypatch.setattr(reader, "_CLIENT", s3)
+    assert await reader._get_artifact() is not None
+    s3.objects.clear()  # the next refresh fails
+    assert await reader._get_artifact() is not None
+
+
+@pytest.mark.asyncio
+async def test_s3_client_is_created_once_and_reused(monkeypatch):
+    s3 = _S3({})
+    _ready(monkeypatch, s3)
+    created = []
+    monkeypatch.setattr(reader, "create_s3_client", lambda **kwargs: created.append(1) or s3)
+    await reader._get_artifact()
+    await reader._get_artifact()
+    assert len(created) == 1

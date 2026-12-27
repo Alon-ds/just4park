@@ -119,8 +119,17 @@ def build_aggregate(rows: Iterable[dict[str, object]], *, cutoff: datetime) -> d
     return artifact
 
 
+# Real observations only speak for the hours near where they were seen: a profile seen at
+# 22:00 says nothing about 10:00, so the nearest profile is used only within this distance.
+MAX_BUCKET_DISTANCE_MINUTES = 60
+
+
 def lookup_profile(
-    artifact: dict[str, object], *, lot_id: str, target_at: datetime
+    artifact: dict[str, object],
+    *,
+    lot_id: str,
+    target_at: datetime,
+    max_bucket_distance_minutes: int | None = MAX_BUCKET_DISTANCE_MINUTES,
 ) -> HistoricalEvidence | None:
     profiles = artifact.get("profiles", [])
     if not isinstance(profiles, list) or target_at.tzinfo is None:
@@ -135,6 +144,11 @@ def lookup_profile(
         return None
     target_bucket = (local.minute // 10) * 10 + local.hour * 60
     nearest = min(candidates, key=lambda p: abs(int(p.get("minute_bucket", 0)) - target_bucket))
+    if (
+        max_bucket_distance_minutes is not None
+        and abs(int(nearest.get("minute_bucket", 0)) - target_bucket) > max_bucket_distance_minutes
+    ):
+        return None
     return HistoricalEvidence(
         str(nearest["status"]),
         "lot_history",
