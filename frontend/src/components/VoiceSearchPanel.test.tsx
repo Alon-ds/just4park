@@ -240,6 +240,68 @@ describe("VoiceSearchPanel", () => {
   });
 });
 
+describe("VoiceSearchPanel stages", () => {
+  beforeEach(() => { transcribe.mockReset(); interpret.mockReset(); interpret.mockRejectedValue(new Error("off")); resolve.mockReset(); resolve.mockRejectedValue(new Error("503")); });
+
+  it("shows the transcribing stage, and a cancel hides it and drops a late answer", async () => {
+    let finish!: (v: unknown) => void;
+    transcribe.mockReturnValue(new Promise((r) => { finish = r; }));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(voiceHe.transcribing)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: voiceHe.cancelProcessing }));
+    expect(screen.queryByText(voiceHe.transcribing)).not.toBeInTheDocument();
+    finish(reply("חניה ליד שרונה"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByDisplayValue("חניה ליד שרונה")).not.toBeInTheDocument();
+    expect(screen.queryByText(voiceHe.transcribing)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a failed transcription shows an alert; retry reuses the same recording", async () => {
+    transcribe.mockRejectedValueOnce(new Error("503")).mockResolvedValueOnce(reply("חניה ליד שרונה"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(voiceHe.transcriptionFailed);
+    await user.click(screen.getByRole("button", { name: voiceHe.retry }));
+    expect(await screen.findByDisplayValue("חניה ליד שרונה")).toBeInTheDocument();
+    expect(transcribe).toHaveBeenCalledTimes(2);
+    expect(transcribe.mock.calls[1][0]).toBe(transcribe.mock.calls[0][0]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("pressing the microphone after a failure clears the message", async () => {
+    transcribe.mockRejectedValueOnce(new Error("503")).mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await screen.findByRole("alert");
+    await user.click(screen.getByText("mic"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows no error when only the model is unavailable", async () => {
+    transcribe.mockResolvedValue(reply("חניה ליד שרונה"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await screen.findByDisplayValue("חניה ליד שרונה");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("type instead opens an empty transcript field", async () => {
+    transcribe.mockRejectedValue(new Error("503"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await user.click(await screen.findByRole("button", { name: voiceHe.typeInstead }));
+    expect(screen.getByLabelText(voiceHe.transcriptLabel)).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
 describe("VoiceSearchPanel automatic search", () => {
   const position = { lat: 32.0853, lon: 34.7818, accuracyM: 20, timestamp: 1 };
   const resolved = { request_id: "r", distance_to_landmark_m: null, candidates: [], spoken_as: null, status: "resolved", source: "geocoded", confidence: "high", confirm_recommended: false, label: "רחוב בוגרשוב", latitude: 32.0769, longitude: 34.7698 };

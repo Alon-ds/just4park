@@ -7,10 +7,12 @@ import { hasBlockedWord, normalizeTranscript, parseVoiceCommand, resolveTypedDes
 import { spokenArrival } from "../lib/voiceArrival";
 import { belongsToFollowUp, parseFollowUp, placeSignal, sortPreference, type FollowUpIntent, type SortPreference } from "../lib/voiceFollowUp";
 import { parseSpokenAnswer } from "../lib/voiceConfirm";
+import { isProcessing, stageLabel, type VoiceStage } from "../lib/voiceStage";
 import { speak, stopSpeaking } from "../lib/voiceSpeech";
 import { chosenPlace, type PlacePoint } from "../lib/voiceResolution";
 import { OtherPlaces } from "./OtherPlaces";
 import { VoiceSearchButton } from "./VoiceSearchButton";
+import { VoiceStatus } from "./VoiceStatus";
 
 const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
   cheaper: "sort_cheaper", closer: "sort_closer", select_first: "select_first",
@@ -138,7 +140,8 @@ export function VoiceSearchPanel({
 }: VoiceSearchPanelProps) {
   const [transcript, setTranscript] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [stage, setStage] = useState<VoiceStage>("idle");
+  const lastAudioRef = useRef<Blob | null>(null);
   const [outcome, setOutcome] = useState<FollowUpOutcome | null>(null);
   const [res, setRes] = useState<
     | { kind: "resolved"; place: Pick<Place, "name" | "lat" | "lon">; note: string | null; alternatives: PlacePoint[] }
@@ -174,6 +177,7 @@ export function VoiceSearchPanel({
     if (autoSearch && !(pendingRef.current && positionRef.current)) {
       positionRef.current = requestPosition();
     }
+    setStage("idle");
     onRecordingStart?.();
   }
 
@@ -206,8 +210,10 @@ export function VoiceSearchPanel({
     const controller = new AbortController();
     abortRef.current = controller;
     const serial = ++serialRef.current;
+    lastAudioRef.current = audio;
     setBusy(true);
-    setError(null);
+    setStage("transcribing");
+    let failed = false;
     setOutcome(null);
     setTranscript(null);
     setRes(null);
@@ -246,6 +252,7 @@ export function VoiceSearchPanel({
       const needsModel = local.ok ? autoSearch && resolveTypedDestination(heard)?.place.id !== local.place_id : local.reason !== "empty_transcript";
       if (needsModel && !followUp && !hasBlockedWord(normalizeTranscript(result.transcript).split(" "))) {
         // Free-form speech the local rules did not catch: ask the language model, then re-validate.
+        setStage("understanding");
         const ai = await interpretFreeForm(result.transcript, followUpEnabled, controller.signal);
         if (serial !== serialRef.current) return;
         if (ai.blocked) {
@@ -283,6 +290,7 @@ export function VoiceSearchPanel({
       }
       if (resolverText) {
         try {
+          setStage("resolving");
           const near = await nearDriver(positionRef.current);
           if (serial !== serialRef.current) return;
           const r = await voiceApi.resolve(resolverText, controller.signal, near);
@@ -332,17 +340,21 @@ export function VoiceSearchPanel({
       }
     } catch {
       if (serial !== serialRef.current) return;
-      setError(voiceHe.transcriptionFailed);
+      failed = true;
+      setStage("failed");
       say(voiceHe.transcriptionFailed, false);
     } finally {
-      if (serial === serialRef.current) setBusy(false);
+      if (serial === serialRef.current) {
+        setBusy(false);
+        if (!failed) setStage("idle");
+      }
     }
   }
 
   function handleError() {
     // The button already shows the message; just drop any stale result.
     setTranscript(null);
-    setError(null);
+    setStage("idle");
   }
 
   function close() {
@@ -352,7 +364,7 @@ export function VoiceSearchPanel({
     setTranscript(null);
     setRes(null);
     setIgnored([]);
-    setError(null);
+    setStage("idle");
     setOutcome(null);
     setBusy(false);
   }
@@ -364,7 +376,7 @@ export function VoiceSearchPanel({
 
   return (
     <div className="voice-panel">
-      <VoiceSearchButton onRecordingComplete={(a) => void handleAudio(a)} onError={handleError} onRecordingStart={handleStart} busy={busy} disabled={disabled} autoStartSignal={listenSignal} autoStop={handsFree} />
+      <VoiceSearchButton onRecordingComplete={(a) => void handleAudio(a)} onError={handleError} onRecordingStart={handleStart} busy={busy} busyLabel={isProcessing(stage) ? stageLabel(stage) ?? undefined : undefined} disabled={disabled} autoStartSignal={listenSignal} autoStop={handsFree} />
       <label className="small">
         <input
           type="checkbox"
@@ -377,7 +389,12 @@ export function VoiceSearchPanel({
         />{" "}
         {voiceHe.handsFree}
       </label>
-      {error && <p className="error" role="alert">{error}</p>}
+      <VoiceStatus
+        stage={stage}
+        onCancel={close}
+        onRetry={() => { if (lastAudioRef.current) void handleAudio(lastAudioRef.current); }}
+        onTypeInstead={() => { setStage("idle"); setTranscript(""); }}
+      />
       {outcome && (
         <div className="voice-result" role="status">
           <p>{outcome.message}</p>
