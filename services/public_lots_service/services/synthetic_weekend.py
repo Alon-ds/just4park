@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
+from typing import Any, cast
 
 SYNTHETIC_SCHEMA = "historical_availability_aggregate_synthetic_v1"
 LOCAL_UTC_OFFSET_HOURS = 2  # Israel standard time; DST shifts this by one hour
@@ -65,7 +66,8 @@ def build_synthetic_weekend(
     """
     by_bucket: dict[tuple[str, int], Counter[str]] = defaultdict(Counter)
     regional: dict[int, Counter[str]] = defaultdict(Counter)
-    for p in real["profiles"]:  # type: ignore[union-attr]
+    real_profiles = cast("list[dict[str, Any]]", real["profiles"])
+    for p in real_profiles:
         if p["weekday"] <= 3 and p["status"] in _ORDER:
             by_bucket[(p["lot_id"], p["minute_bucket"])][p["status"]] += 1
             regional[p["minute_bucket"]][p["status"]] += 1
