@@ -1,0 +1,19 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "UpdateInlinePoliciesOfArchiveRolesOnly",
+      "Effect": "Allow",
+      "Action": [
+        "iam:GetRole", "iam:GetRolePolicy", "iam:ListRolePolicies", "iam:ListAttachedRolePolicies",
+        "iam:PutRolePolicy", "iam:DeleteRolePolicy",
+        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole",
+        "iam:TagRole", "iam:UntagRole"
+      ],
+      "Resource": [
+        "arn:aws:iam::228281126655:role/just4park-gis-archive-worker",
+        "arn:aws:iam::228281126655:role/just4park-postgres-backup-writer"
+      ]
+    }
+  ]
+}
