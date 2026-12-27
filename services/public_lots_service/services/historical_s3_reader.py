@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
 from typing import Any
 
@@ -13,6 +14,7 @@ from services.public_lots_service.services.historical_aggregate import (
     HistoricalEvidence,
     lookup_profile,
 )
+from services.public_lots_service.services.synthetic_weekend import SYNTHETIC_SCHEMA
 from services.shared.aws_s3_session import create_s3_client
 from services.shared.config import settings
 
@@ -73,9 +75,39 @@ async def _get_artifact() -> dict[str, object] | None:
         return artifact
 
 
+_SYNTHETIC_CACHE: tuple[str, float, dict[str, object] | None] | None = None
+
+
+def _load_synthetic() -> dict[str, object] | None:
+    """Development-only invented Friday-Sunday estimates; never merged with real data."""
+    global _SYNTHETIC_CACHE
+    path = settings.SYNTHETIC_WEEKEND_AGGREGATE_PATH.strip()
+    if not path or settings.ENV != "dev":
+        return None
+    try:
+        mtime = os.stat(path).st_mtime
+        if _SYNTHETIC_CACHE and _SYNTHETIC_CACHE[:2] == (path, mtime):
+            return _SYNTHETIC_CACHE[2]
+        with open(path, "rb") as handle:
+            data = handle.read(MAX_ARTIFACT_BYTES * 8 + 1)
+        artifact = json.loads(data)
+    except (OSError, ValueError) as exc:
+        logger.warning("synthetic weekend aggregate unreadable (%s)", type(exc).__name__)
+        return None
+    if artifact.get("schema") != SYNTHETIC_SCHEMA or artifact.get("synthetic") is not True:
+        logger.warning("synthetic weekend aggregate has an unexpected schema")
+        artifact = None
+    _SYNTHETIC_CACHE = (path, mtime, artifact)
+    return artifact
+
+
 async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
     artifact = await _get_artifact()
-    return lookup_profile(artifact, lot_id=lot_id, target_at=target_at) if artifact else None
+    real = lookup_profile(artifact, lot_id=lot_id, target_at=target_at) if artifact else None
+    if real is not None:
+        return real
+    synthetic = await asyncio.to_thread(_load_synthetic)
+    return lookup_profile(synthetic, lot_id=lot_id, target_at=target_at) if synthetic else None
 
 
 def diagnostics() -> dict[str, object]:
@@ -87,6 +119,7 @@ def diagnostics() -> dict[str, object]:
 
 
 def reset_cache() -> None:
-    global _CACHE, _CLIENT
+    global _CACHE, _CLIENT, _SYNTHETIC_CACHE
     _CACHE = None
     _CLIENT = None
+    _SYNTHETIC_CACHE = None

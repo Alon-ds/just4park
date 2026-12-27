@@ -194,6 +194,7 @@ class ArrivalPredictionSchema(BaseModel):
         "model",
         "current_persistence",
         "lot_history",
+        "synthetic_history",
         "broad_lot_history",
         "regional_history",
         "last_known",

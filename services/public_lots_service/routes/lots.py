@@ -858,6 +858,7 @@ async def _search_v2_execute(
                 fetched_at=current.fetched_at,
                 is_stale=current.is_stale,
                 historical_probability=None,
+                historical_synthetic=bool(getattr(historical_s3.get(c.lot_id), "synthetic", False)),
                 historical_observed_at=(
                     getattr(historical_s3.get(c.lot_id), "observed_at", None)
                     or (prediction.issued_at if prediction else None)

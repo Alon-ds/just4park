@@ -1,0 +1,68 @@
+"""Development-only synthetic Friday to Sunday profiles.
+
+The real historical aggregate has no observations for weekday 4-6.  This builds an
+ESTIMATE from the real Monday-Thursday profiles plus fixed, documented assumptions.
+It is never an observation: every profile is marked synthetic, it has its own schema
+so the production reader rejects it, and it must not be merged into the real file.
+
+Assumptions (unverified against data, adjust with real weekend observations):
+- Sunday is a working day in Israel, so it copies the Monday-Thursday pattern.
+- Friday after 12:00 local time and Saturday until 19:00 local time lean one step
+  toward AVAILABLE (less commuter demand).
+- Friday before 12:00 local time and Saturday after 19:00 follow the weekday pattern.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from datetime import UTC, datetime
+
+SYNTHETIC_SCHEMA = "historical_availability_aggregate_synthetic_v1"
+LOCAL_UTC_OFFSET_HOURS = 2  # Israel standard time; DST shifts this by one hour
+FRIDAY, SATURDAY, SUNDAY = 4, 5, 6
+_ORDER = ["FULL", "LIMITED", "AVAILABLE"]
+
+
+def _lean_available(status: str) -> str:
+    return _ORDER[min(_ORDER.index(status) + 1, len(_ORDER) - 1)]
+
+
+def _leans_available(weekday: int, minute_bucket: int) -> bool:
+    local_hour = ((minute_bucket // 60) + LOCAL_UTC_OFFSET_HOURS) % 24
+    return (weekday == FRIDAY and local_hour >= 12) or (weekday == SATURDAY and local_hour < 19)
+
+
+def build_synthetic_weekend(real: dict[str, object]) -> dict[str, object]:
+    by_bucket: dict[tuple[str, int], Counter[str]] = defaultdict(Counter)
+    for p in real["profiles"]:  # type: ignore[union-attr]
+        if p["weekday"] <= 3 and p["status"] in _ORDER:
+            by_bucket[(p["lot_id"], p["minute_bucket"])][p["status"]] += 1
+    cutoff = str(real["cutoff"])
+    profiles = []
+    for (lot_id, minute), counts in sorted(by_bucket.items()):
+        # Majority status; ties resolve toward the more crowded status (safer for drivers).
+        base = max(counts, key=lambda s: (counts[s], -_ORDER.index(s)))
+        for weekday in (FRIDAY, SATURDAY, SUNDAY):
+            status = _lean_available(base) if _leans_available(weekday, minute) else base
+            profiles.append(
+                {
+                    "lot_id": lot_id,
+                    "weekday": weekday,
+                    "minute_bucket": minute,
+                    "status": status,
+                    "status_counts": {},
+                    "unique_observations": 0,
+                    "distinct_dates": 0,
+                    "latest_evidence_timestamp": cutoff,
+                    "synthetic": True,
+                }
+            )
+    return {
+        "schema": SYNTHETIC_SCHEMA,
+        "synthetic": True,
+        "research_only": True,
+        "generated_at": datetime.now(UTC).isoformat(),
+        "derived_from_cutoff": cutoff,
+        "source": "synthetic_estimate_from_monday_thursday_profiles",
+        "profiles": profiles,
+    }

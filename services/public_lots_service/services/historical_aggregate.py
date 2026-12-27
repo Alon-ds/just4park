@@ -24,6 +24,7 @@ class HistoricalEvidence:
     unique_observations: int
     distinct_dates: int
     research_only: bool = True
+    synthetic: bool = False
 
 
 def _parse_time(value: object) -> datetime:
@@ -140,4 +141,5 @@ def lookup_profile(
         datetime.fromisoformat(str(nearest["latest_evidence_timestamp"])),
         int(nearest["unique_observations"]),
         int(nearest["distinct_dates"]),
+        synthetic=nearest.get("synthetic") is True,
     )

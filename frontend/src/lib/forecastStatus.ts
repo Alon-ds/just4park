@@ -20,7 +20,10 @@ export function forecastStatusLabel(lot: RecommendedLot): string {
 
   if (showProbability) return forecastLabel(probability);
   if (prediction?.estimate_source && prediction.estimate_source !== "no_evidence") {
-    return fallbackLabels[prediction.predicted_status] ?? he.lot.predictionUnavailable;
+    const label = fallbackLabels[prediction.predicted_status] ?? he.lot.predictionUnavailable;
+    return prediction.estimate_source === "synthetic_history" && label !== he.lot.predictionUnavailable
+      ? he.lot.syntheticEstimate(label)
+      : label;
   }
   return he.lot.predictionUnavailable;
 }

@@ -73,6 +73,8 @@ class Settings(BaseSettings):
         "manifests/prediction/historical-availability-aggregate.json"
     )
     HISTORICAL_S3_AGGREGATE_CACHE_SECONDS: int = Field(default=300, ge=0, le=3600)
+    # Development-only synthetic Friday-Sunday estimates (local file). Refused when ENV != 'dev'.
+    SYNTHETIC_WEEKEND_AGGREGATE_PATH: str = ""
     GIS_LOCAL_INGEST_ENABLED: bool = True
     S3_MODEL_STORAGE_ENABLED: bool = False
     S3_MODEL_KEY: str = ""
@@ -161,6 +163,11 @@ def check_production_settings(s: Settings | None = None) -> None:
     if s.INTERNAL_API_KEY.strip().lower() in {"", "change_me", "change-me"}:
         raise RuntimeError(
             "INTERNAL_API_KEY must be set to a non-default value when ENV != 'dev'" + _DEV_HINT
+        )
+    if s.SYNTHETIC_WEEKEND_AGGREGATE_PATH.strip():
+        raise RuntimeError(
+            "SYNTHETIC_WEEKEND_AGGREGATE_PATH must be empty when ENV != 'dev': it shows "
+            "invented availability estimates in real searches" + _DEV_HINT
         )
     if s.DEMO_LOT_ENABLED:
         raise RuntimeError(

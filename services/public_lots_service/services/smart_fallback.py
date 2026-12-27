@@ -34,6 +34,7 @@ def choose_fallback(
     historical_status: LotStatus | None = None,
     historical_observed_at: datetime | None = None,
     historical_probability: float | None = None,
+    historical_synthetic: bool = False,
 ) -> SmartFallback:
     """Select a conservative categorical estimate after model abstention."""
     horizon = (target_at - issue_at).total_seconds() / 60
@@ -60,6 +61,13 @@ def choose_fallback(
     ):
         return SmartFallback(status, "current_persistence", "categorical_persistence", observed_at)
     if historical_status in {LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL}:
+        if historical_synthetic:
+            return SmartFallback(
+                historical_status,
+                "synthetic_history",
+                "synthetic_estimate",
+                historical_observed_at,
+            )
         return SmartFallback(
             historical_status,
             "lot_history",
