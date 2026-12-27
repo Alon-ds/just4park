@@ -37,6 +37,12 @@ def choose_fallback(
     historical_synthetic: bool = False,
 ) -> SmartFallback:
     """Select a conservative categorical estimate after model abstention."""
+    # Evidence read from JSON carries plain strings; callers rely on LotStatus members.
+    if historical_status is not None and not isinstance(historical_status, LotStatus):
+        try:
+            historical_status = LotStatus(str(historical_status))
+        except ValueError:
+            historical_status = None
     horizon = (target_at - issue_at).total_seconds() / 60
     valid_times = (
         observed_at is not None
