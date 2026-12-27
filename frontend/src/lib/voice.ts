@@ -28,6 +28,12 @@ function foundParking(count: number): string {
 }
 
 export const voiceHe = {
+  transcribing: "מתמלל...",
+  understanding: "מבין מה ביקשת...",
+  resolving: "מחפש את המקום...",
+  retry: "נסה שוב",
+  typeInstead: "הקלד במקום",
+  cancelProcessing: "בטל",
   start: "התחל הקלטה קולית",
   stop: "עצור הקלטה",
   cancel: "בטל הקלטה",
