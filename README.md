@@ -221,7 +221,7 @@ Prerequisites: Python 3, AWS CLI with access to the development AWS account, Doc
 
 If the login page loads but login fails with a database connection timeout after changing Wi-Fi/network, run `./scripts/aws-connect.sh --update-ip`. The script verifies the expected development AWS account, RDS instance and security group before adding only the current IPv4 `/32` on TCP 5432. It does not delete old rules, restart containers, change Git branches, or modify database records. Review obsolete ingress rules separately; never open PostgreSQL to `0.0.0.0/0`.
 
-You can run the script from another directory using its absolute path and, if needed, `--project /path/to/just4park`. Its current default project directory is `/Users/alon/just4park`.
+You can run the script from another directory using its absolute path and, if needed, `--project /path/to/just4park`. By default it uses the repository that contains the script.
 
 Exit codes: `0` = all executed checks passed; `1` = failures; `2` = warnings without failures. S3 HEAD checks access only, not writes; service health checks do not prove login, GIS ingestion, or business flows. Run a real login and the relevant integration tests after recovery. Live Location testing is opt-in. This tool is for local development, not production networking; production RDS should use private network access.
 <!-- just4park-aws-connect:end -->
