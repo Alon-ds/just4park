@@ -136,12 +136,6 @@ export const he = {
     forecastFactors: "\u05d2\u05d5\u05e8\u05de\u05d9\u05dd \u05e9\u05e0\u05db\u05dc\u05dc\u05d5 \u05d1\u05ea\u05d7\u05d6\u05d9\u05ea",
     predictionUnavailable: "\u05d0\u05d9\u05df \u05de\u05e1\u05e4\u05d9\u05e7 \u05e0\u05ea\u05d5\u05e0\u05d9\u05dd \u05dc\u05d7\u05d9\u05d6\u05d5\u05d9",
     researchDiagnostics: "\u05d0\u05d1\u05d7\u05d5\u05df \u05de\u05d7\u05e7\u05e8\u05d9",
-    // Development-only invented estimate: always worded as an estimate, never as an observation.
-    syntheticEstimate: (status: string): string | null => ({
-      AVAILABLE: "הערכה: סיכוי גבוה לחניה פנויה",
-      LIMITED: "הערכה: סיכוי בינוני לחניה פנויה",
-      FULL: "הערכה: סיכוי נמוך לחניה פנויה",
-    } as Record<string, string>)[status] ?? null,
     experimentalPreview: "\u05ea\u05d7\u05d6\u05d9\u05ea \u05e0\u05d9\u05e1\u05d9\u05d5\u05e0\u05d9\u05ea \u05dc\u05de\u05d7\u05e7\u05e8 \u05d1\u05dc\u05d1\u05d3; \u05d4\u05ea\u05d5\u05e6\u05d0\u05d4 \u05dc\u05d0 \u05d0\u05d5\u05de\u05ea\u05d4 \u05d5\u05d0\u05d9\u05e0\u05d4 \u05de\u05e1\u05e4\u05e8 \u05de\u05e7\u05d5\u05de\u05d5\u05ea \u05e4\u05e0\u05d5\u05d9\u05d9\u05dd",
     predictedStatus: "\u05de\u05e6\u05d1 \u05e6\u05e4\u05d5\u05d9",
     forecastReliability: "\u05de\u05d4\u05d9\u05de\u05e0\u05d5\u05ea \u05d4\u05ea\u05d7\u05d6\u05d9\u05ea",
