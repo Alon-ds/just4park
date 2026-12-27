@@ -48,6 +48,7 @@ def make(
     source: str = "live",
     drive_seconds: int | None = None,
     walk_seconds: int | None = None,
+    walk_distance_m: float | None = None,
     total_cost_agorot: int | None = None,
     cost_status: str = "unavailable",
     availability_probability: float | None = None,
@@ -62,6 +63,7 @@ def make(
         source=source,
         drive_seconds=drive_seconds,
         walk_seconds=walk_seconds,
+        walk_distance_m=walk_distance_m,
         total_cost_agorot=total_cost_agorot,
         cost_status=cost_status,
         availability_probability=availability_probability,
@@ -163,10 +165,28 @@ def test_missing_price_scores_neutral() -> None:
     assert score_candidate(no_price).price_score == 0.5  # neutral
 
 
-def test_missing_walk_time_scores_neutral() -> None:
-    sc = score_candidate(make("x", walk_seconds=None))
-    assert sc.walk_score == 0.5
-    assert "walking duration unavailable" in sc.missing
+def test_walk_score_uses_walking_distance_not_walking_time() -> None:
+    near = score_candidate(make("near", walk_seconds=900, walk_distance_m=100.0))
+    far = score_candidate(make("far", walk_seconds=60, walk_distance_m=900.0))
+    assert near.walk_score > far.walk_score
+
+
+def test_walk_score_falls_back_to_straight_line_distance_and_is_never_missing() -> None:
+    near = score_candidate(make("near", distance_m=100.0))
+    far = score_candidate(make("far", distance_m=900.0))
+    assert near.walk_score > far.walk_score
+    assert not any("walking" in m for m in near.missing)
+
+
+def test_max_walking_distance_uses_straight_line_when_no_route_distance() -> None:
+    from services.public_lots_service.services.ranking_v2 import apply_max_walking_distance
+
+    inside = make("inside", distance_m=300.0)
+    outside = make("outside", distance_m=700.0)
+    routed = make("routed", distance_m=100.0, walk_distance_m=900.0)
+    result = apply_max_walking_distance([inside, outside, routed], 500)
+    assert [c.lot_id for c in result.passed] == ["inside"]
+    assert {c.lot_id for c, _ in result.removed} == {"outside", "routed"}
 
 
 # ---------------------------------------------------------------------------
@@ -287,7 +307,7 @@ def test_unfavorable_validated_forecast_has_priority_over_current_status():
 
 
 def test_ranked_candidate_includes_reasons() -> None:
-    c = make("x", drive_seconds=300, walk_seconds=120, total_cost_agorot=1500, cost_status="exact")
+    c = make("x", drive_seconds=300, distance_m=250.0, total_cost_agorot=1500, cost_status="exact")
     sc = score_candidate(c)
 
     assert any("drive" in r for r in sc.reasons)
@@ -299,7 +319,7 @@ def test_ranked_candidate_reports_missing_fields() -> None:
     c = make("y", drive_seconds=None, walk_seconds=None, total_cost_agorot=None)
     sc = score_candidate(c)
 
-    assert len(sc.missing) == 3  # price, drive, walk all missing
+    assert len(sc.missing) == 2  # price and drive; walking distance always has the straight line
 
 
 def test_stale_produces_limitation_note() -> None:
