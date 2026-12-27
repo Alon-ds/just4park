@@ -124,4 +124,10 @@ describe("VoiceSearchButton", () => {
     expect(trackStop).toHaveBeenCalled();
     expect(onDone).not.toHaveBeenCalled();
   });
+
+  it("shows busyLabel instead of the default uploading text", () => {
+    render(<VoiceSearchButton onRecordingComplete={vi.fn()} onError={vi.fn()} busy busyLabel="מתמלל..." />);
+    expect(screen.getByText("מתמלל...")).toBeInTheDocument();
+    expect(screen.queryByText(voiceHe.uploading)).toBeNull();
+  });
 });

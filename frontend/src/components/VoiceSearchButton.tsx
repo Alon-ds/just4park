@@ -8,6 +8,8 @@ export type VoiceSearchButtonProps = {
   onRecordingStart?: () => void;
   /** Parent is uploading/transcribing the audio. */
   busy?: boolean;
+  /** Replaces the default busy text (e.g. the current processing stage). */
+  busyLabel?: string;
   disabled?: boolean;
   /** Increment to start listening without a click (hands-free). */
   autoStartSignal?: number;
@@ -35,7 +37,7 @@ export function isVoiceSupported(): boolean {
     && typeof MediaRecorder !== "undefined";
 }
 
-export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingStart, busy = false, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
+export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingStart, busy = false, busyLabel, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
   const [state, setState] = useState<VoiceState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -213,7 +215,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     effective === "requesting_permission" ? voiceHe.requesting
     : effective === "recording" ? voiceHe.recording
     : effective === "stopping" ? voiceHe.stopping
-    : effective === "uploading" ? voiceHe.uploading
+    : effective === "uploading" ? (busyLabel ?? voiceHe.uploading)
     : effective === "error" ? message
     : effective === "success" ? voiceHe.success
     : null;
