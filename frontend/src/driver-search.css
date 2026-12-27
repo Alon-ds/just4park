@@ -383,6 +383,7 @@
 .lot-forecast strong { color: var(--ds-ink); }
 
 .search-layout .recommended-lot a.lot-navigate {
+  margin-top: auto;
   width: 100%;
   min-height: 56px;
   border: 0;
@@ -432,7 +433,7 @@
   .search-layout .card.recommended-lot { padding: 18px; }
   .search-layout > .results .results-head h2 { font-size: 22px; }
   /* Sized from the sheet, not the screen, so the button is never cut and the next card peeks in. */
-  .search-layout > .results .cards { align-items: flex-start; }
+  .search-layout > .results .cards { align-items: stretch; }
   .search-layout > .results .cards > .card.recommended-lot { flex: 0 0 min(94%, 340px); }
 }
 
