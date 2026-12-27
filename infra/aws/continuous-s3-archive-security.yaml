@@ -50,6 +50,20 @@ Resources:
                 Effect: Allow
                 Action: s3:GetObjectVersion
                 Resource: arn:aws:s3:::just4park-data-prod/models/parking-availability-v1/1.0.0/parking-v1.json
+              - Sid: ReadLatestGisManifest
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: arn:aws:s3:::just4park-data-prod/manifests/gis/latest.json
+              - Sid: ReadHistoricalAggregateManifest
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: arn:aws:s3:::just4park-data-prod/manifests/prediction/historical-availability-aggregate.json
+              - Sid: ReadHistoricalAggregateArtifacts
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: arn:aws:s3:::just4park-data-prod/forecasts/shadow/historical-aggregates/v1/*
       Tags:
         - Key: Project
           Value: just4park
