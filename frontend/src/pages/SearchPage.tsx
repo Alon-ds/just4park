@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { availabilityTier } from "../lib/availabilityTier";
 import type { FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { lotsApi, marketplaceApi, savedLocationsApi } from "../api/services";
@@ -178,25 +179,7 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   const sorted = lots.map((lot, index) => ({ lot, index }));
   sorted.sort(({ lot: a, index: ai }, { lot: b, index: bi }) => {
     if (key === "availability") {
-      const tier = (lot: RecommendedLot): number => {
-        const p = lot.arrival_prediction?.validated_for_production
-          ? lot.arrival_prediction.availability_probability : null;
-        if (p !== null && p !== undefined && Number.isFinite(p)) return p > 0.5 ? 0 : p < 0.5 ? 5 : 3;
-        const current = lot.current_occupancy ?? lot.availability;
-        const freshLive = current.source === "live"
-          && !current.is_stale
-          && current.confidence > 0
-          && current.freshness_minutes !== null
-          && Number.isFinite(current.freshness_minutes)
-          && current.freshness_minutes >= 0
-          && current.freshness_minutes <= 10;
-        if (freshLive && current.tier === "AVAILABLE") return 1;
-        if (freshLive && current.tier === "LIMITED") return 2;
-        if (freshLive && current.tier === "FULL") return 6;
-        if (current.tier === "CLOSED") return 7;
-        return 4;
-      };
-      const tierDifference = tier(a) - tier(b);
+      const tierDifference = availabilityTier(a) - availabilityTier(b);
       if (tierDifference !== 0) return tierDifference;
       const ap = a.arrival_prediction?.validated_for_production ? a.arrival_prediction.availability_probability ?? -1 : -1;
       const bp = b.arrival_prediction?.validated_for_production ? b.arrival_prediction.availability_probability ?? -1 : -1;
