@@ -37,7 +37,9 @@ def _majority(counts: Counter[str]) -> str:
     return max(counts, key=lambda s: (counts[s], -_ORDER.index(s)))
 
 
-def _profile(lot_id: str, weekday: int, minute: int, base: str, cutoff: str, basis: str) -> dict[str, object]:
+def _profile(
+    lot_id: str, weekday: int, minute: int, base: str, cutoff: str, basis: str
+) -> dict[str, object]:
     status = _lean_available(base) if _leans_available(weekday, minute) else base
     return {
         "lot_id": lot_id,
@@ -71,12 +73,16 @@ def build_synthetic_weekend(
     profiles = []
     for (lot_id, minute), counts in sorted(by_bucket.items()):
         for weekday in (FRIDAY, SATURDAY, SUNDAY):
-            profiles.append(_profile(lot_id, weekday, minute, _majority(counts), cutoff, "lot_pattern"))
+            profiles.append(
+                _profile(lot_id, weekday, minute, _majority(counts), cutoff, "lot_pattern")
+            )
     with_history = {lot for lot, _ in by_bucket}
     for lot_id in sorted(set(lot_ids or []) - with_history):
         for minute, counts in sorted(regional.items()):
             for weekday in range(7):
-                profiles.append(_profile(lot_id, weekday, minute, _majority(counts), cutoff, "regional_pattern"))
+                profiles.append(
+                    _profile(lot_id, weekday, minute, _majority(counts), cutoff, "regional_pattern")
+                )
     return {
         "schema": SYNTHETIC_SCHEMA,
         "synthetic": True,
