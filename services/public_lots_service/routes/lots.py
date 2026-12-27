@@ -579,9 +579,15 @@ async def _search_v2_execute(
     if long_targets:
         try:
             for lot_id, target in long_targets:
-                if (target - now).total_seconds() <= 30 * 60:
-                    # Real history is deliberately unused this close to arrival; only the
-                    # development-only synthetic estimate (empty outside dev) may fill in.
+                current_now = current_readings[lot_id]
+                has_live_now = (
+                    current_now.source == "live"
+                    and not current_now.is_stale
+                    and current_now.status != LotStatus.UNKNOWN
+                )
+                if (target - now).total_seconds() <= 30 * 60 and has_live_now:
+                    # With a fresh live reading, real history is deliberately unused this
+                    # close to arrival; only the development-only synthetic estimate may fill in.
                     historical_s3[lot_id] = await get_synthetic_evidence(lot_id, target)
                     continue
                 historical_readings[lot_id] = (
@@ -590,6 +596,28 @@ async def _search_v2_execute(
                 historical_s3[lot_id] = await get_historical_evidence(lot_id, target)
         except Exception:
             historical_readings = {}
+    # No usable live reading (e.g. the municipal feed publishes no status): estimate the
+    # status right now from history, flagged as source="forecast" so it is never shown as live.
+    current_estimates: dict[str, LotStatus] = {}
+    for lot_id in candidate_arrivals:
+        reading = current_readings[lot_id]
+        if (
+            reading.source == "live"
+            and not reading.is_stale
+            and reading.status != LotStatus.UNKNOWN
+        ):
+            continue
+        try:
+            evidence = await get_historical_evidence(lot_id, now)
+        except Exception:
+            evidence = None
+        raw_status = getattr(evidence, "status", None)
+        try:
+            estimated = LotStatus(str(getattr(raw_status, "value", raw_status)))
+        except ValueError:
+            continue
+        if estimated in (LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL):
+            current_estimates[lot_id] = estimated
     trusted_probabilities = {
         lot_id: result.probability_available
         for lot_id, result in predictions.items()
@@ -787,14 +815,25 @@ async def _search_v2_execute(
         current = current_by_lot[c.lot_id]
         counted = current.free_spots is not None and lot.cv_enabled and bool(lot.capacity)
         prediction = predictions.get(c.lot_id)
-        current_occupancy = CurrentOccupancySchema(
-            status=_lot_status_to_tier(current.status),
-            source=_availability_source(current.source),
-            observed_at=current.observed_at,
-            freshness_minutes=current.freshness_minutes,
-            is_stale=current.is_stale,
-            confidence=current.confidence,
-        )
+        estimated_now = current_estimates.get(c.lot_id)
+        if estimated_now is not None:
+            current_occupancy = CurrentOccupancySchema(
+                status=_lot_status_to_tier(estimated_now),
+                source=AvailabilitySource.forecast,
+                observed_at=None,
+                freshness_minutes=None,
+                is_stale=False,
+                confidence=0.0,
+            )
+        else:
+            current_occupancy = CurrentOccupancySchema(
+                status=_lot_status_to_tier(current.status),
+                source=_availability_source(current.source),
+                observed_at=current.observed_at,
+                freshness_minutes=current.freshness_minutes,
+                is_stale=current.is_stale,
+                confidence=current.confidence,
+            )
         prediction_mode = (
             "production"
             if prediction

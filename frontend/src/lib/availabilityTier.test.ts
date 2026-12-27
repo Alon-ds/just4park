@@ -24,6 +24,12 @@ describe("availabilityTier", () => {
     expect([...tiers].sort((a, b) => a - b)).toEqual(tiers);
   });
 
+  it("ranks an estimated current status like any other estimate", () => {
+    const estimatedNow = lot({ current_occupancy: { tier: "AVAILABLE", source: "forecast", is_stale: false, freshness_minutes: null, confidence: 0 } });
+    expect(availabilityTier(estimatedNow)).toBe(availabilityTier(est("AVAILABLE")));
+    expect(availabilityTier(estimatedNow)).toBeLessThan(availabilityTier(lot({})));
+  });
+
   it("puts a lot with no information after every lot that has an available or limited estimate", () => {
     expect(availabilityTier(lot({}))).toBeGreaterThan(availabilityTier(est("LIMITED")));
   });
