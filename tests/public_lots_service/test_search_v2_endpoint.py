@@ -653,6 +653,65 @@ async def test_synthetic_0200_forecast_zero_is_preserved_without_current_overrid
     assert found.arrival_prediction.validated_for_production is False
 
 
+async def test_current_status_is_estimated_from_history_when_no_live_reading_exists(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+
+    from services.public_lots_service.services.occupancy_provider import OccupancyReading
+    from services.shared.schemas.search_v2 import CoordV2, SearchRequestV2
+
+    lot = SimpleNamespace(
+        id="no-live-lot", name="Fixture lot", lat=CENTER[0], lon=CENTER[1], address=None
+    )
+
+    class Result:
+        def all(self):
+            return [(lot, 100.0)]
+
+    class FakeSession:
+        async def execute(self, _query):
+            return Result()
+
+        async def scalar(self, _query):
+            return None
+
+    async def current_occupancies(_session, lot_ids, _at, now=None):
+        return {
+            lot.id: OccupancyReading(
+                status=LotStatus.UNKNOWN,
+                confidence=0.0,
+                source="unknown",
+                is_stale=False,
+                freshness_minutes=None,
+                observed_at=None,
+                fetched_at=None,
+            )
+        }
+
+    async def history(_lot_id, _at):
+        return SimpleNamespace(status=LotStatus.FULL)
+
+    monkeypatch.setattr(lots_routes, "get_occupancies", current_occupancies)
+    monkeypatch.setattr(lots_routes, "get_historical_evidence", history)
+    now = datetime.now(UTC)
+    result = await lots_routes.search_v2(
+        SearchRequestV2(
+            destination=CoordV2(lat=CENTER[0], lon=CENTER[1]),
+            departure_at=now,
+            arrival_at=now + timedelta(minutes=20),
+            duration_minutes=60,
+        ),
+        user=SimpleNamespace(id="estimate-test-user"),
+        session=FakeSession(),
+    )
+    current = result.recommendations[0].current_occupancy
+    assert current.status.value == "FULL"
+    assert current.source.value == "forecast"
+    assert current.observed_at is None
+    assert current.is_stale is False
+
+
 async def test_0200_search_uses_candidate_predictions_and_verified_database_tariffs(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:
