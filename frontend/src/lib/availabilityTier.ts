@@ -20,6 +20,11 @@ export function availabilityTier(lot: RecommendedLot): number {
   if (freshLive && current.tier === "AVAILABLE") return 1;
   if (freshLive && current.tier === "LIMITED") return 2;
   if (freshLive && current.tier === "FULL") return 6;
+  if (current.source === "forecast") {
+    if (current.tier === "AVAILABLE") return 2.5;
+    if (current.tier === "LIMITED") return 3.5;
+    if (current.tier === "FULL") return 5;
+  }
   if (prediction?.estimate_source && prediction.estimate_source !== "no_evidence") {
     if (prediction.predicted_status === "AVAILABLE") return 2.5;
     if (prediction.predicted_status === "LIMITED") return 3.5;

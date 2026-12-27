@@ -6,7 +6,8 @@ export function currentOccupancyLabel(
   source: string = "live",
   isStale: boolean = false,
 ): string {
-  if (source !== "live" || isStale) return he.lot.currentStatusUnknown;
+  // "forecast" is the history-based estimate for right now, used when no live reading exists.
+  if ((source !== "live" && source !== "forecast") || isStale) return he.lot.currentStatusUnknown;
   switch (status) {
     case "AVAILABLE": return "פנוי";
     case "LIMITED": return "פנוי מעט";

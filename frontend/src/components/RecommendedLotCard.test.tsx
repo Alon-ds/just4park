@@ -188,15 +188,15 @@ describe("RecommendedLotCard", () => {
     expect(screen.getByTestId("current-occupancy")).toHaveTextContent(label);
   });
 
-  it("does not present fallback forecast occupancy as a live current observation", () => {
+  it("shows the history-based estimate for right now when no live reading exists", () => {
     render(<RecommendedLotCard lot={makeLot({
       current_occupancy: { tier: "FULL", source: "forecast", observed_at: null, is_stale: false, freshness_minutes: null, confidence: 0.5 },
       arrival_prediction: { ...makePrediction(0.95), validated_for_production: true, serving_mode: "production" },
     })} />);
     const current = screen.getByTestId("current-occupancy");
-    expect(current).toHaveTextContent(he.lot.currentStatusUnknown);
+    expect(current).toHaveTextContent("כמעט מלא");
+    expect(current).not.toHaveTextContent(he.lot.currentStatusUnknown);
     expect(screen.getByText(he.lot.highAvailability)).toBeInTheDocument();
-    expect(current).not.toHaveTextContent(he.lot.fullNow);
   });
 
   it("only offers forecast explanations for validated model factors", async () => {
@@ -212,9 +212,9 @@ describe("RecommendedLotCard", () => {
     expect(screen.queryByRole("button", { name: he.lot.whyForecast })).not.toBeInTheDocument();
   });
 
-  it("shows forecast note for forecast source", () => {
+  it("shows the estimated status for forecast source", () => {
     render(<RecommendedLotCard lot={makeLot({ availability: { tier: "LIMITED", source: "forecast", is_stale: false, freshness_minutes: null, confidence: 0.7 } })} rank={1} />);
-    expect(screen.getByTestId("current-occupancy")).toHaveTextContent(he.lot.currentStatusUnknown);
+    expect(screen.getByTestId("current-occupancy")).toHaveTextContent("פנוי מעט");
   });
 
   it("shows sample badge for sample source", () => {
