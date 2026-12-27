@@ -95,3 +95,31 @@ def test_synthetic_path_is_refused_outside_dev():
             Settings(ENV="prod", JWT_SECRET="x" * 64, INTERNAL_API_KEY="k" * 32,
                      SYNTHETIC_WEEKEND_AGGREGATE_PATH="/tmp/x.json")
         )
+
+
+def test_lot_without_any_history_gets_a_regional_pattern_for_every_weekday():
+    art = build_synthetic_weekend(_real(), lot_ids=["tlv_1", "tlv_new"])
+    new = [p for p in art["profiles"] if p["lot_id"] == "tlv_new"]
+    assert {p["weekday"] for p in new} == set(range(7))
+    assert all(p["basis"] == "regional_pattern" and p["synthetic"] is True for p in new)
+    own = [p for p in art["profiles"] if p["lot_id"] == "tlv_1"]
+    assert {p["weekday"] for p in own} == {4, 5, 6}
+    assert all(p["basis"] == "lot_pattern" for p in own)
+
+
+def test_regional_pattern_is_the_majority_status_across_lots():
+    real = _real()
+    real["profiles"] += [_p("tlv_2", d, 600, "FULL") for d in range(4)] + [_p("tlv_3", d, 600, "FULL") for d in range(4)]
+    art = build_synthetic_weekend(real, lot_ids=["tlv_1", "tlv_2", "tlv_3", "tlv_new"])
+    monday = [p for p in art["profiles"] if p["lot_id"] == "tlv_new" and p["weekday"] == 0 and p["minute_bucket"] == 600]
+    assert monday[0]["status"] == "FULL"
+
+
+@pytest.mark.asyncio
+async def test_synthetic_only_lookup_ignores_real_history(monkeypatch, tmp_path):
+    monkeypatch.setattr(reader.settings, "SYNTHETIC_WEEKEND_AGGREGATE_PATH", _write_synthetic(tmp_path))
+    reader.reset_cache()
+    ev = await reader.get_synthetic_evidence("tlv_1", datetime(2026, 12, 27, 10, tzinfo=UTC))
+    assert ev is not None and ev.synthetic is True
+    monkeypatch.setattr(reader.settings, "SYNTHETIC_WEEKEND_AGGREGATE_PATH", "")
+    assert await reader.get_synthetic_evidence("tlv_1", datetime(2026, 12, 27, 10, tzinfo=UTC)) is None

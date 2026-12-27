@@ -27,7 +27,10 @@ from services.public_lots_service.services.demo_lot import (
 )
 from services.public_lots_service.services.geo_query import distance_m
 from services.public_lots_service.services.gis_client import fetch_layer_970
-from services.public_lots_service.services.historical_s3_reader import get_historical_evidence
+from services.public_lots_service.services.historical_s3_reader import (
+    get_historical_evidence,
+    get_synthetic_evidence,
+)
 from services.public_lots_service.services.ingestion import ingest_lots
 from services.public_lots_service.services.occupancy_provider import (
     STALE_AFTER,
@@ -577,6 +580,9 @@ async def _search_v2_execute(
         try:
             for lot_id, target in long_targets:
                 if (target - now).total_seconds() <= 30 * 60:
+                    # Real history is deliberately unused this close to arrival; only the
+                    # development-only synthetic estimate (empty outside dev) may fill in.
+                    historical_s3[lot_id] = await get_synthetic_evidence(lot_id, target)
                     continue
                 historical_readings[lot_id] = (
                     await get_occupancies(session, [lot_id], target, now=now)

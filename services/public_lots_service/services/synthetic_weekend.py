@@ -32,31 +32,51 @@ def _leans_available(weekday: int, minute_bucket: int) -> bool:
     return (weekday == FRIDAY and local_hour >= 12) or (weekday == SATURDAY and local_hour < 19)
 
 
-def build_synthetic_weekend(real: dict[str, object]) -> dict[str, object]:
+def _majority(counts: Counter[str]) -> str:
+    # Ties resolve toward the more crowded status (safer for drivers).
+    return max(counts, key=lambda s: (counts[s], -_ORDER.index(s)))
+
+
+def _profile(lot_id: str, weekday: int, minute: int, base: str, cutoff: str, basis: str) -> dict[str, object]:
+    status = _lean_available(base) if _leans_available(weekday, minute) else base
+    return {
+        "lot_id": lot_id,
+        "weekday": weekday,
+        "minute_bucket": minute,
+        "status": status,
+        "status_counts": {},
+        "unique_observations": 0,
+        "distinct_dates": 0,
+        "latest_evidence_timestamp": cutoff,
+        "synthetic": True,
+        "basis": basis,
+    }
+
+
+def build_synthetic_weekend(
+    real: dict[str, object], lot_ids: list[str] | None = None
+) -> dict[str, object]:
+    """Friday-Sunday estimates for lots with history; every weekday for lots without any.
+
+    Lots without history (``lot_ids`` minus the lots in ``real``) get the region-wide
+    majority pattern of the real Monday-Thursday profiles (``basis: regional_pattern``).
+    """
     by_bucket: dict[tuple[str, int], Counter[str]] = defaultdict(Counter)
+    regional: dict[int, Counter[str]] = defaultdict(Counter)
     for p in real["profiles"]:  # type: ignore[union-attr]
         if p["weekday"] <= 3 and p["status"] in _ORDER:
             by_bucket[(p["lot_id"], p["minute_bucket"])][p["status"]] += 1
+            regional[p["minute_bucket"]][p["status"]] += 1
     cutoff = str(real["cutoff"])
     profiles = []
     for (lot_id, minute), counts in sorted(by_bucket.items()):
-        # Majority status; ties resolve toward the more crowded status (safer for drivers).
-        base = max(counts, key=lambda s: (counts[s], -_ORDER.index(s)))
         for weekday in (FRIDAY, SATURDAY, SUNDAY):
-            status = _lean_available(base) if _leans_available(weekday, minute) else base
-            profiles.append(
-                {
-                    "lot_id": lot_id,
-                    "weekday": weekday,
-                    "minute_bucket": minute,
-                    "status": status,
-                    "status_counts": {},
-                    "unique_observations": 0,
-                    "distinct_dates": 0,
-                    "latest_evidence_timestamp": cutoff,
-                    "synthetic": True,
-                }
-            )
+            profiles.append(_profile(lot_id, weekday, minute, _majority(counts), cutoff, "lot_pattern"))
+    with_history = {lot for lot, _ in by_bucket}
+    for lot_id in sorted(set(lot_ids or []) - with_history):
+        for minute, counts in sorted(regional.items()):
+            for weekday in range(7):
+                profiles.append(_profile(lot_id, weekday, minute, _majority(counts), cutoff, "regional_pattern"))
     return {
         "schema": SYNTHETIC_SCHEMA,
         "synthetic": True,

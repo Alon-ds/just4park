@@ -101,6 +101,12 @@ def _load_synthetic() -> dict[str, object] | None:
     return artifact
 
 
+async def get_synthetic_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
+    """Development-only estimate, for horizons where real history is deliberately not used."""
+    synthetic = await asyncio.to_thread(_load_synthetic)
+    return lookup_profile(synthetic, lot_id=lot_id, target_at=target_at) if synthetic else None
+
+
 async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
     artifact = await _get_artifact()
     real = lookup_profile(artifact, lot_id=lot_id, target_at=target_at) if artifact else None
