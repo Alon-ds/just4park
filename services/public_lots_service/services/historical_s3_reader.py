@@ -44,9 +44,9 @@ def _load() -> dict[str, object]:
     expected = str(manifest.get("sha256", ""))
     if not key or not expected:
         raise RuntimeError("historical aggregate manifest is incomplete")
-    response = client.get_object(
-        Bucket=settings.S3_DATA_BUCKET, Key=key, VersionId=manifest.get("version_id") or None
-    )
+    # boto3 rejects VersionId=None, so the argument is only sent when the manifest pins a version.
+    version_args = {"VersionId": str(manifest["version_id"])} if manifest.get("version_id") else {}
+    response = client.get_object(Bucket=settings.S3_DATA_BUCKET, Key=key, **version_args)
     data = _body(response)
     if len(data) > MAX_ARTIFACT_BYTES or hashlib.sha256(data).hexdigest() != expected:
         raise RuntimeError("historical aggregate checksum failed")
