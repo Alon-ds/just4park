@@ -1,3 +1,17 @@
+"""public-lots-service: the FastAPI application for public parking (port 8002).
+
+This module builds the app: it registers the error handlers and middleware, includes the
+routers (lots, gate, navigation, pricing, diagnostics) and starts or stops the optional
+background tasks around the app's life:
+
+    startup:   download and verify the forecast model from S3, warm up the historical data,
+               start the GIS archive worker, start the demo-lot sync (each only if enabled).
+    shutdown:  stop the archive worker and the demo-lot sync.
+
+It does not search parking itself; the search is in `routes/lots.py`. A feature being coded
+here does not mean it runs in every environment: it depends on the settings and flags.
+"""
+
 import asyncio
 import logging
 from contextlib import suppress

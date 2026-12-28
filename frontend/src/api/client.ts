@@ -1,3 +1,18 @@
+/**
+ * Shared HTTP layer of the React app (runs in the browser).
+ *
+ * It holds the prefix of each backend service (`API`), the sign-in token in localStorage, and
+ * one axios instance (`http`) used by every call in services.ts:
+ *   - the request interceptor adds `Authorization: Bearer <token>` and gives every GET a
+ *     20-second timeout (uploads and long actions are not limited);
+ *   - the response interceptor reports a 401 for the current token, so the app signs out;
+ *   - errorCode, errorStatus and errorMessage turn a failed call into a code, a status or a
+ *     Hebrew message for the user.
+ *
+ * The prefixes are public. In development the Vite proxy removes the prefix and forwards the
+ * request to the matching service (see vite.config.ts).
+ */
+
 import axios, { AxiosError } from "axios";
 import { errorCodes, he } from "../i18n/he";
 import type { ApiErrorBody } from "../types";

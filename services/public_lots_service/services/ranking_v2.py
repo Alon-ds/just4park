@@ -275,8 +275,9 @@ def _distance_score(c: CandidateV2, radius_m: float) -> float:
 
 def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate:
     """Score a candidate as a weighted sum of availability (30%), price (25%), driving time (20%),
-    walking time (15%) and distance (10%), and collect the reasons, missing data and limitations
-    that explain it. The weights are experimental.
+    walking distance (15%) and straight-line distance (10%), and collect the reasons, missing
+    data and limitations that explain it. A missing part gets the neutral score 0.5. The weights
+    are experimental. The final order also depends on the evidence tier (see `rank`).
     """
     avail = _availability_score(c)
     price, price_missing = _price_score(c)
@@ -328,7 +329,10 @@ def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate
 
 
 def rank(candidates: list[CandidateV2], radius_m: float = 1000.0) -> list[ScoredCandidate]:
-    """Score all candidates, return best-first. Closed lots sort last."""
+    """Score all candidates and return them best-first. The order is by evidence tier first (a
+    trusted forecast above 50%, then a fresh live reading, and so on; closed lots last), then by
+    the score within the tier, then fresher data, then the shorter distance, then the lot id.
+    """
     scored = [score_candidate(c, radius_m) for c in candidates]
     return sorted(
         scored,

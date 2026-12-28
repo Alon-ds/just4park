@@ -88,3 +88,5 @@
 
 ## 11. סקריפטים - `scripts/`
 מאורגנים לתת-תיקיות לפי נושא (`ml`, `data_import`, `seed`, `appeals`, `db`, `ci`, `ops`). פירוט ומה שנשאר בשורש בכוונה: `scripts/README.md`.
+
+זרימת בקשת חיפוש מהדפדפן עד ההמלצות: `docs/REQUEST_FLOW.md`.
