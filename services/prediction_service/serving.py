@@ -135,6 +135,17 @@ def predict_availability_batch(
 ) -> dict[str, PredictionResult]:
     """Predict each candidate at its parking arrival, abstaining when unsupported.
 
+    The result depends on `settings.PREDICTION_MODE`:
+      synthetic_demo        fixed fixture numbers (dev only), never real evidence.
+      shadow                no probability; a persistence baseline is only a comparison.
+      experimental_preview  the V1 model's probability, marked not validated for production
+                            (dev only, needs a valid, checksum-verified artifact).
+      validated_real        a probability only for a model registered by trusted code for that
+                            horizon and only when the release gate passed; otherwise none.
+      anything else         "disabled", no probability.
+    A horizon counts as supported only within 30 seconds of 15, 30, 60 or 120 minutes. Identical
+    requests are answered once. Any missing model or invalid output gives no probability.
+
     Validated model entries are supplied only by trusted application wiring after
     release-gate evaluation; user requests cannot register models or set gate state.
     """
