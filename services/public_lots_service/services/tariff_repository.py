@@ -33,6 +33,10 @@ def _fingerprint(
     rules: list[dict[str, object]],
     discount_conditions: list[dict[str, object]],
 ) -> str:
+    """Checksum (SHA-256) of a tariff's content: lot, operator, source, effective dates, status,
+    rules and discount conditions. The same content always gives the same checksum, so an
+    identical tariff is recognized and not stored twice.
+    """
     payload = {
         "lot_id": lot_id,
         "operator_id": operator_id,
@@ -193,6 +197,9 @@ async def find_current_tariff(
 
 
 def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> ParkingTariff | None:
+    """The tariff in force on the date: verified, started on or before the date, not yet ended, and
+    the one with the highest version (then latest start). None when there is none.
+    """
     records = sorted(
         (
             record
@@ -234,6 +241,9 @@ def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> Parki
 
 
 def _is_gis_source(record: ParkingTariff) -> bool:
+    """True when the tariff's source is a Tel Aviv municipal GIS map or feature service (https,
+    host gisn.tel-aviv.gov.il).
+    """
     parsed = urlsplit(record.source_url)
     return (
         parsed.scheme == "https"
@@ -830,6 +840,9 @@ def _select_published_estimate(
 
 
 def _demo_tariff(record: ParkingTariff) -> Tariff | None:
+    """Convert a demo tariff record (a single demo rule with hourly price and daily maximum) to a
+    Tariff marked as demo. None when the record is not a valid demo tariff.
+    """
     if len(record.rules) != 1 or record.rules[0].get("type") != DEMO_TARIFF_RULE:
         return None
     hourly = record.rules[0].get("hourly_agorot")
@@ -847,6 +860,9 @@ def _demo_tariff(record: ParkingTariff) -> Tariff | None:
 
 
 def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:
+    """Convert a pricing-policy-v2 tariff record to a Tariff with its policy rules and weekly
+    schedule. None when the record is not exactly one such rule or its data has the wrong shape.
+    """
     if len(record.rules) != 1:
         return None
     rule = record.rules[0]
@@ -941,6 +957,10 @@ def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
 
 
 def _gis_estimate_supported(record: ParkingTariff) -> bool:
+    """True when the record's rules are a shape that can be priced from GIS data: an explicitly
+    sourced free parking, or at most one free-stay rule plus exactly one hourly-increment or
+    fixed-entry rule.
+    """
     rules = record.rules
     if len(rules) == 1 and rules[0].get("type") == "free_parking":
         return _explicit_free_source(record, rules[0])
@@ -990,6 +1010,9 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
 
 
 def _explicit_free_source(record: ParkingTariff, rule: dict[str, object]) -> bool:
+    """True when a free-parking rule is backed by the published source text (exactly one source
+    component that appears in the raw source fields).
+    """
     components = rule.get("source_components")
     if (
         not isinstance(components, list)
@@ -1027,6 +1050,7 @@ _FRIDAY_SATURDAY_FIXED_RE = re.compile(
 
 
 def _clock_minute(value: str) -> int | None:
+    """Convert "HH:MM" to minutes after midnight; None when it is not a valid time."""
     try:
         hour_text, minute_text = value.split(":", 1)
         hour, minute = int(hour_text), int(minute_text)
@@ -1038,6 +1062,9 @@ def _clock_minute(value: str) -> int | None:
 
 
 def _weekday_span(start: str, end: str) -> tuple[int, ...] | None:
+    """The weekdays from the start day to the end day, given as Hebrew day letters, with the week
+    starting on Sunday. None for an unknown day or a span that wraps around the end of the week.
+    """
     cycle = (6, 0, 1, 2, 3, 4, 5)
     if start not in _HEBREW_DAY or end not in _HEBREW_DAY:
         return None
@@ -1361,6 +1388,7 @@ def _build_gis_day_night_estimate(
 
 
 def _has_calendar_window(rule: dict[str, object]) -> bool:
+    """True when the rule has a non-empty calendar window text (letters or digits)."""
     values = [rule.get("window_text", "")]
     windows = rule.get("window_texts", [])
     if isinstance(windows, list | tuple):

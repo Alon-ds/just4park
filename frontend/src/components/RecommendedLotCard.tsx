@@ -6,6 +6,7 @@ import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { compactMinutes, formatParkingPrice, formatParkingPriceShort } from "../lib/parkingPresentation";
 import { forecastStatusLabel } from "../lib/forecastStatus";
 
+/** Hour and minute in Israel time, or a dash when the time is missing or invalid. */
 function formatTime(iso: string | null): string {
   if (!iso) return "—";
   try {
@@ -19,6 +20,7 @@ function formatTime(iso: string | null): string {
   }
 }
 
+/** Date and time a tariff was verified, in Israel time; null when missing or invalid. */
 function formatVerifiedAt(iso: string | null): string | null {
   if (!iso) return null;
   const date = new Date(iso);
@@ -30,22 +32,39 @@ function formatVerifiedAt(iso: string | null): string | null {
   }).format(date);
 }
 
+/** Props of the recommended-lot card. */
 interface Props {
+  /** The recommended lot to show. */
   lot: RecommendedLot;
+  /** Parking duration used for the price, in minutes. */
   durationMinutes?: number;
+  /** Called when the user changes the duration. */
   onDurationChange?: (minutes: number) => void;
+  /** Fixed exit time, when the user chose an exit time instead of a duration. */
   fixedExitAt?: string | null;
+  /** Position in the ranked list (1 is best). */
   rank?: number;
+  /** True when this card is selected on the map. */
   selected?: boolean;
+  /** Called when the card is clicked. */
   onSelect?: () => void;
+  /** True when the lot is part of the comparison. */
   comparing?: boolean;
+  /** Adds or removes the lot from the comparison. */
   onToggleCompare?: () => void;
+  /** True when the comparison is full and this lot cannot be added. */
   compareDisabled?: boolean;
+  /** The destination, used to draw the walking route from the lot. */
   walkingDestination?: { lat: number; lon: number } | null;
+  /** Shows the walking route on the map. */
   onShowWalkingRoute?: () => void;
+  /** True when the lot is in the user's favourites. */
   favorite?: boolean;
+  /** True while the favourite change is being saved. */
   favoriteBusy?: boolean;
+  /** True when favourites cannot be changed (for example while signed out). */
   favoriteDisabled?: boolean;
+  /** Adds or removes the lot from the favourites. */
   onToggleFavorite?: () => void;
 }
 
@@ -64,11 +83,16 @@ function StatusIcon({ tier }: { tier: string }) {
   );
 }
 
+/** Hebrew text for a duration in minutes, or null when it is missing or not positive. */
 function formatDuration(minutes: number | null): string | null {
   if (minutes === null || minutes <= 0) return null;
   return he.lot.minutes(minutes);
 }
 
+/**
+ * Card for one ranked parking lot: availability now and at arrival, price, driving and walking
+ * time, tariff details, and actions to select, compare, favourite, navigate and show the walk.
+ */
 export function RecommendedLotCard({ lot, durationMinutes, onDurationChange, fixedExitAt, rank, selected, onSelect, comparing, onToggleCompare, compareDisabled, walkingDestination, onShowWalkingRoute, favorite, favoriteBusy, favoriteDisabled, onToggleFavorite }: Props) {
   const [showTariffs, setShowTariffs] = useState(false);
   const forecastStatus = forecastStatusLabel(lot);

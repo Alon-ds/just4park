@@ -7,16 +7,21 @@ import { errorCodes, he } from "../i18n/he";
 import { TEL_AVIV_CENTER } from "../lib/places";
 import type { CvRun, CvVideo, GateCount, GateLineDraft, Lot } from "../types";
 
+/** How often (ms) the running count is polled. */
 const POLL_MS = 700;
+/** The gate line first drawn on the preview: a horizontal line across the lower middle. */
 const DEFAULT_LINE: GateLineDraft = { x1: 0.05, y1: 0.55, x2: 0.95, y2: 0.55, invert: false };
+/** Width of the SVG overlay coordinate system. */
 const VIEW_W = 1000;
 
+/** Formats seconds as mm:ss. */
 function mmss(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
 /** Entry direction: from the line's right-hand side to its left-hand side (see gate.py). */
+/** Computes the gate line's end points and the arrow that shows which direction counts as entering. */
 function entryArrow(line: GateLineDraft, aspect: number) {
   const ax = line.x1 * VIEW_W;
   const ay = line.y1 * VIEW_W * aspect;
@@ -38,6 +43,7 @@ function entryArrow(line: GateLineDraft, aspect: number) {
   return { ax, ay, bx, by, sx: mx - (px / len) * L, sy: my - (py / len) * L, ex: mx + (px / len) * L, ey: my + (py / len) * L };
 }
 
+/** Turns a Blob into an object URL for use in an image, and releases it when the Blob changes or the component unmounts. */
 function useObjectUrl(blob: Blob | null): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -52,6 +58,10 @@ function useObjectUrl(blob: Blob | null): string | null {
   return url;
 }
 
+/**
+ * Host tool for camera-based gate counting: pick a lot and set its capacity, upload a video, draw
+ * the gate line, start a run and watch the live count and annotated frames.
+ */
 export function GateCameraPage() {
   const { hasRole } = useAuth();
   const [lots, setLots] = useState<Lot[]>([]);
@@ -87,6 +97,7 @@ export function GateCameraPage() {
       .catch((e) => setLotsError(`${he.camera.lotsFailed} ${errorMessage(e)}`));
   }, []);
 
+  /** Loads the uploaded videos and selects one (the given id, or the first). */
   const loadVideos = useCallback(async (select?: string) => {
     try {
       const list = await cvApi.listVideos();
@@ -134,11 +145,13 @@ export function GateCameraPage() {
       .catch(() => undefined);
   }, [lotId]);
 
+  /** Stops the status polling timer. */
   const stopPolling = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
   }, []);
 
+  /** Reads the run's status and latest frame, and schedules the next poll while it is running. */
   const poll = useCallback(
     async (id: string) => {
       try {
@@ -165,6 +178,7 @@ export function GateCameraPage() {
     );
   }
 
+  /** Turns on gate counting for the chosen lot with the given capacity and starting occupancy. */
   async function enableGate() {
     setGateBusy(true);
     setGateError(null);
@@ -177,6 +191,7 @@ export function GateCameraPage() {
     }
   }
 
+  /** Uploads the chosen video with a progress percentage, then selects it. */
   async function onUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -194,6 +209,7 @@ export function GateCameraPage() {
     }
   }
 
+  /** Draws the gate line: the first click sets one end, the second click sets the other. */
   function onPreviewClick(e: MouseEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
@@ -207,6 +223,7 @@ export function GateCameraPage() {
     setPendingPoint(null);
   }
 
+  /** Starts counting vehicles on the video, in real time, and begins polling. */
   async function startRun() {
     stopPolling();
     setRunError(null);
@@ -220,6 +237,7 @@ export function GateCameraPage() {
     }
   }
 
+  /** Stops the running count. */
   async function stopRun() {
     if (run) await cvApi.stopRun(run.id).catch(() => undefined);
   }

@@ -30,6 +30,9 @@ _CLIENT: Any | None = None
 
 
 def _body(response: dict[str, Any]) -> bytes:
+    """Read an S3 response body (at most the allowed size plus one byte, to detect a file that is
+    too large) and close it.
+    """
     body = response["Body"]
     try:
         return body.read(MAX_ARTIFACT_BYTES + 1)
@@ -38,6 +41,7 @@ def _body(response: dict[str, Any]) -> bytes:
 
 
 def _client() -> Any:
+    """The shared S3 client, created on first use."""
     global _CLIENT
     if _CLIENT is None:
         _CLIENT = create_s3_client(region=settings.AWS_REGION)
@@ -45,6 +49,9 @@ def _client() -> Any:
 
 
 def _load() -> dict[str, object]:
+    """Read the manifest from S3, then the artifact it points to, and check the artifact's checksum
+    against the manifest before returning it.
+    """
     if not settings.S3_DATA_BUCKET:
         raise RuntimeError("S3_DATA_BUCKET is required for historical aggregate reader")
     client = _client()
@@ -70,6 +77,9 @@ def _load() -> dict[str, object]:
 
 
 async def _get_artifact() -> dict[str, object] | None:
+    """The historical artifact, from a short-lived cache or loaded from S3 with a timeout. Returns
+    None when the feature is off.
+    """
     global _CACHE
     if not settings.HISTORICAL_S3_AGGREGATE_ENABLED:
         return None
@@ -139,6 +149,9 @@ async def get_synthetic_evidence(lot_id: str, target_at) -> HistoricalEvidence |
 
 
 async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence | None:
+    """Historical evidence for a lot at a target time: the real aggregate when it has a match,
+    otherwise the labelled synthetic estimate (dev only), otherwise None.
+    """
     artifact = await _get_artifact()
     real = lookup_profile(artifact, lot_id=lot_id, target_at=target_at) if artifact else None
     if real is not None:
@@ -155,6 +168,7 @@ async def get_historical_evidence(lot_id: str, target_at) -> HistoricalEvidence 
 
 
 def diagnostics() -> dict[str, object]:
+    """Whether the reader is enabled and cached, and the maximum artifact size."""
     return {
         "enabled": settings.HISTORICAL_S3_AGGREGATE_ENABLED,
         "cached": _CACHE is not None,
@@ -163,6 +177,7 @@ def diagnostics() -> dict[str, object]:
 
 
 def reset_cache() -> None:
+    """Clear the cached artifacts and the S3 client (used by tests)."""
     global _CACHE, _CLIENT, _SYNTHETIC_CACHE
     _CACHE = None
     _CLIENT = None

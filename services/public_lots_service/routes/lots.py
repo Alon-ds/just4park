@@ -108,6 +108,7 @@ NO_FRESHNESS = 1e6
 
 
 def _lot_out(lot: PublicLot, reading: OccupancyReading) -> LotOut:
+    """Build the API response for a lot from the lot record and its current occupancy reading."""
     return LotOut(
         id=lot.id,
         name=lot.name,
@@ -142,6 +143,11 @@ async def ingest(
     x_collection_cycle_id: Annotated[uuid.UUID | None, Header()] = None,
     x_scheduled_at: Annotated[AwareDatetime | None, Header()] = None,
 ) -> dict[str, int]:
+    """Internal endpoint called by the GIS poller: fetch the municipal parking layer (970), store the
+    lots and their current status, and (with S3 archiving on) record the archive cycle. A retry with
+    the same cycle id returns the stored result. Returns the counts of lots, snapshots and forecast
+    bins; 502 if the municipality returns no lots.
+    """
     if not settings.GIS_LOCAL_INGEST_ENABLED:
         raise AppError("GIS_INGEST_DISABLED", "Local GIS ingestion is disabled", 503)
     started = time.perf_counter()
@@ -210,6 +216,9 @@ async def search(
     _user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> LotSearchResult:
+    """Legacy lot search: lots within `radius_m` of a point, nearest first, each with its occupancy
+    at the arrival time (a forecast when the arrival is more than 30 minutes ahead).
+    """
     now = datetime.now(UTC)
     arrival = at or now
     min_lat, max_lat, min_lon, max_lon = bounding_box(lat, lon, radius_m)
@@ -263,6 +272,9 @@ async def quote_price(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> PriceQuoteSchema:
+    """Price of parking at a lot between an arrival and an exit time. The exit must be after the
+    arrival.
+    """
     if exit_at.astimezone(UTC) <= arrival_at.astimezone(UTC):
         raise AppError(VALIDATION, "exit_at must be after arrival_at", 422)
     request = PriceQuoteRequestSchema(
@@ -278,6 +290,9 @@ async def get_lot(
     _user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> LotOut:
+    """Return one lot with its occupancy at the given time (default now); 404 if it does not exist
+    or is hidden.
+    """
     lot = await session.get(PublicLot, lot_id)
     if lot is None or is_hidden(lot.id):
         raise AppError(NOT_FOUND, "Lot not found", 404)
@@ -293,10 +308,12 @@ SHORTLIST_CAP = 10  # max candidates forwarded to routing/pricing
 
 
 def _lot_status_to_tier(status: LotStatus) -> AvailabilityTier:
+    """Convert a lot status to the matching availability tier of the v2 API."""
     return AvailabilityTier(status.value)
 
 
 def _availability_source(source: str) -> AvailabilitySource:
+    """Convert a source name to the AvailabilitySource enum, or "none" when the name is unknown."""
     return (
         AvailabilitySource(source)
         if source in AvailabilitySource._value2member_map_
@@ -336,6 +353,10 @@ async def search_v2(
     x_search_request_id: Annotated[str | None, Header(alias="X-Search-Request-Id")] = None,
     x_search_refresh: Annotated[bool, Header(alias="X-Search-Refresh")] = False,
 ) -> SearchResponseV2:
+    """Ranked lot search. Repeated identical requests (same user, body and request id, or the same
+    body hash) share one result for a short time, unless the client asks for a refresh with
+    `X-Search-Refresh`.
+    """
     # Stable client request IDs, or a deterministic body hash when omitted,
     # provide short-lived idempotency across retries and duplicate UI effects.
     # X-Search-Refresh explicitly requests new live data.
@@ -356,6 +377,12 @@ async def search_v2(
 async def _search_v2_execute(
     *, body: SearchRequestV2, user: User, session: AsyncSession
 ) -> SearchResponseV2:
+    """Run a v2 search. Steps: find nearby lots in the database, read their occupancy, build
+    candidates, drop closed lots, shortlist by distance, get driving and walking times (within
+    the routing policy), estimate availability and price for the stay, apply the budget and
+    walking limits, score and rank the candidates, and return the recommendations with messages
+    about anything that was missing. Public lots only; private parking is a separate service.
+    """
     started_at = time.perf_counter()
     search_metrics.increment("backend_executions")
     now = datetime.now(UTC)
@@ -467,6 +494,7 @@ async def _search_v2_execute(
         destination = (body.destination.lat, body.destination.lon)
 
         async def _estimate(call: Awaitable[_RouteValue], unavailable: str) -> _RouteValue | None:
+            """Await a routing call. A refusal or failure becomes a message and a None result, so routing never breaks the search."""
             # INT-016: any provider failure or policy refusal degrades, never crashes.
             try:
                 return await call
@@ -478,6 +506,7 @@ async def _search_v2_execute(
                 return None
 
         async def _route_lot(c: _CandidateV2) -> _CandidateV2:
+            """Get the driving and walking estimates for one lot and return the candidate updated with them."""
             lot = lot_lookup[c.lot_id]
             drive_call = (
                 _estimate(
@@ -804,6 +833,10 @@ async def _search_v2_execute(
         priced = budget_result.passed
 
     def recommendation(sc: ranking_v2.ScoredCandidate) -> RecommendedLotSchema:
+        """Convert a scored candidate to the recommendation sent to the app: the lot's details,
+        arrival times at the parking and at the destination, current and forecast availability,
+        price, driving and walking legs, and the ranking explanation.
+        """
         c = sc.candidate
         lot = lot_lookup[c.lot_id]
 

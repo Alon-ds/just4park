@@ -31,6 +31,11 @@ ELIGIBLE_STATUSES = {"AVAILABLE", "LIMITED", "FULL"}
 
 @dataclass(frozen=True)
 class V1Config:
+    """Tunable thresholds of the V1 model: the minimum samples and distinct days needed before a
+    history or transition estimate is trusted, the time tolerances, the Beta prior, and how old
+    the current reading may be.
+    """
+
     min_history_samples: int = 5
     min_history_days: int = 3
     min_transition_samples: int = 5
@@ -49,6 +54,11 @@ DEFAULT_CONFIG = V1Config()
 
 @dataclass(frozen=True)
 class Observation:
+    """One recorded lot status: when it was observed, when we fetched it, its status, and the
+    binary `available` label used for training (None when the status cannot be turned into a
+    label).
+    """
+
     lot_id: str
     observed_at: datetime
     fetched_at: datetime
@@ -59,6 +69,11 @@ class Observation:
 
 @dataclass(frozen=True)
 class HistoryEstimate:
+    """Probability that a lot is available at the arrival time, based on past observations of the
+    same weekday or day type and time of day. Carries the sample sizes, the fallback level used,
+    and the reason when no estimate could be made.
+    """
+
     probability: float | None
     sample_count: int
     distinct_observation_days: int
@@ -76,6 +91,10 @@ class HistoryEstimate:
 
 @dataclass(frozen=True)
 class TransitionEstimate:
+    """Probability that a lot is available after `horizon_minutes`, given its status now, based on
+    how often past observations changed from that status to an available one over that horizon.
+    """
+
     probability: float | None
     sample_count: int
     distinct_observation_days: int
@@ -89,6 +108,11 @@ class TransitionEstimate:
 
 @dataclass(frozen=True)
 class V1Prediction:
+    """The final V1 forecast for one lot and arrival time: the history and current-status parts,
+    their weights, the combined probability, and the evidence, limitations and reliability
+    behind it.
+    """
+
     lot_id: str
     issue_at: datetime
     arrival_at: datetime
@@ -200,6 +224,10 @@ def load_training_observations(path: str | Path) -> tuple[list[Observation], str
 
 
 def _valid_rows(rows: Iterable[Observation], lot_id: str, issued_at: datetime) -> list[Observation]:
+    """Observations of `lot_id` that may be used at `issued_at`: eligible, with a label, with both
+    times known, and fetched no later than the issue time (so the future is never used).
+    Duplicates are removed.
+    """
     issue = issued_at.astimezone(UTC)
     valid = [
         row
@@ -257,10 +285,12 @@ def _dependence_adjusted_ess(records: list[Observation]) -> tuple[float | None, 
 
 
 def _day_type(day: date) -> str:
+    """ "weekend" for Friday and Saturday (the Israeli weekend), otherwise "workday"."""
     return "weekend" if day.weekday() in (4, 5) else "workday"
 
 
 def _minute_distance(left: int, right: int) -> int:
+    """Distance in minutes between two times of day, going around midnight (at most 720)."""
     raw = abs(left - right)
     return min(raw, 1440 - raw)
 
@@ -273,6 +303,11 @@ def _eligible_cohort(
     level: int,
     window: int,
 ) -> list[Observation]:
+    """Select the observations that look like the target time. The level widens the match step by
+    step: 1 = same weekday and same 10-minute slot, 2 = same day type and slot, 3 = same day
+    type within `window` minutes, 4 = any time of day (but weekend targets only use weekend
+    observations).
+    """
     selected = []
     target_minute = arrival_local.hour * 60 + arrival_local.minute
     for row in records:
@@ -453,6 +488,10 @@ def estimate_history(
 def _transition_pairs(
     rows: Iterable[Observation], issued_at: datetime, horizon: int, tolerance: int
 ):
+    """Yield pairs (earlier reading, later reading) that are `horizon` minutes apart, within
+    `tolerance` seconds. Only readings fetched before `issued_at` are used, and duplicate or
+    corrected exports are resolved first, so the pairs never contain future information.
+    """
     per_lot: dict[str, list[Observation]] = {}
     for row in rows:
         if (
@@ -836,6 +875,9 @@ class HistoricalParkingModel:
     )
 
     def __post_init__(self) -> None:
+        """Index the observations by lot, so a prediction only scans the observations of its own
+        lot.
+        """
         grouped: dict[str, list[Observation]] = {}
         for row in self.observations:
             grouped.setdefault(row.lot_id, []).append(row)
@@ -847,6 +889,9 @@ class HistoricalParkingModel:
     def create_artifact(
         cls, observations: list[Observation], dataset_sha256: str
     ) -> dict[str, object]:
+        """Build the JSON model artifact from the training observations. Rejects an invalid
+        checksum, rows that are not eligible, and rows whose status and label disagree.
+        """
         observations = _deduplicate_observations(observations)
         if len(dataset_sha256) != 64 or any(c not in "0123456789abcdef" for c in dataset_sha256):
             raise ValueError("dataset checksum must be a lowercase SHA-256 digest")
@@ -869,6 +914,10 @@ class HistoricalParkingModel:
 
     @classmethod
     def from_artifact(cls, artifact: dict[str, object]) -> HistoricalParkingModel:
+        """Load and validate a JSON artifact. Checks the format, model and feature versions, both
+        checksums, the configuration values and every observation, and raises ValueError on any
+        mismatch. Nothing is unpickled, so a bad file cannot run code.
+        """
         if artifact.get("format") != "just4park-json-model-v1":
             raise ValueError("unsupported model artifact format")
         if artifact.get("model_id") != MODEL_ID or artifact.get("model_version") not in {
@@ -968,6 +1017,10 @@ class HistoricalParkingModel:
         current_is_stale: bool = False,
         context: dict[str, object] | None = None,
     ) -> V1Prediction:
+        """Predict availability of `lot_id` at `arrival_at`, as of `issue_at`. Combines the
+        historical estimate with a transition estimate from the current status (when it is known
+        and the arrival is in the future) and returns a V1Prediction.
+        """
         lot_observations = self.observations_by_lot.get(lot_id, ())
         history = estimate_history(
             lot_observations, lot_id, arrival_at, issue_at, config=self.config

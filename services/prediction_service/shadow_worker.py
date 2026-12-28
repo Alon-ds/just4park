@@ -234,6 +234,7 @@ async def run_forever() -> None:
 
 
 def main() -> None:
+    """Entry point: set up logging and run the shadow worker loop."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     asyncio.run(run_forever())
 

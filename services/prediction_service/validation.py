@@ -15,6 +15,9 @@ MIN_HOURLY_COVERAGE_FRACTION = 0.70
 
 
 def _number_in_range(value: object, minimum: float, maximum: float) -> bool:
+    """True when the value is a real int or float (not a bool), finite, and between `minimum` and
+    `maximum`.
+    """
     return (
         type(value) in (int, float)
         and isinstance(value, int | float)
@@ -24,6 +27,7 @@ def _number_in_range(value: object, minimum: float, maximum: float) -> bool:
 
 
 def _count_at_least(value: object, minimum: int) -> bool:
+    """True when the value is an int (not a bool) and at least `minimum`."""
     return type(value) is int and isinstance(value, int) and value >= minimum
 
 
@@ -67,6 +71,10 @@ def release_gate(report: dict) -> bool:
 
 
 def local_response(report: dict) -> dict:
+    """Response for the local environment. It always returns no probability and no occupancy
+    percentage; the status is "eligible_for_review" only if the release gate passes, otherwise
+    "experimental".
+    """
     if not release_gate(report):
         return {
             "status": "experimental",

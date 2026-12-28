@@ -8,9 +8,12 @@ import { routineDestinationName } from "../lib/suggestion";
 import { jerusalemWeekday } from "../lib/time";
 import type { Routine, RoutineCreate, ParkingKind, SavedLocation } from "../types";
 
+/** Hebrew texts of the routines panel. */
 const t = he.routines;
+/** Place id that means a custom point instead of a known place. */
 const CUSTOM = "custom";
 
+/** The form state while editing an existing routine. */
 interface EditState {
   id: string;
   label: string;
@@ -27,6 +30,7 @@ interface EditState {
   parkingKind: "" | "public" | "private" | "both";
 }
 
+/** The form state while adding a new routine. */
 interface AddState {
   label: string;
   placeId: string;
@@ -40,6 +44,7 @@ interface AddState {
   parkingKind: "" | "public" | "private" | "both";
 }
 
+/** Starting values for a new routine: no days selected, 08:30, the first known place. */
 function defaultAddState(): AddState {
   return {
     label: "",
@@ -55,6 +60,7 @@ function defaultAddState(): AddState {
   };
 }
 
+/** Converts a saved routine to form state, recognising a known place by its coordinates. */
 function editingFromRoutine(r: Routine): EditState {
   const knownPlace = PLACES.find(
     (p) => Math.abs(p.lat - r.destination_lat) < 0.001 && Math.abs(p.lon - r.destination_lon) < 0.001,
@@ -76,6 +82,11 @@ function editingFromRoutine(r: Routine): EditState {
   };
 }
 
+/**
+ * Converts form state to the request body. Returns null when no destination can be determined.
+ * Without a chosen days selection it uses today's weekday; origin coordinates are sent only
+ * when a new origin was selected.
+ */
 function buildPayload(
   state: EditState | AddState,
   picked: { lat: number; lon: number } | null,
@@ -118,14 +129,18 @@ function buildPayload(
   return payload;
 }
 
+/** Props of the routines panel. */
 interface Props {
   routines: Routine[];
   onChange: (routines: Routine[]) => void;
+  /** A point picked on the map, used as a custom destination. */
   picked: { lat: number; lon: number } | null;
+  /** Error from loading the routines, shown in the panel. */
   loadError?: string | null;
   savedLocations?: SavedLocation[];
 }
 
+/** Panel to list, add, edit, duplicate, enable and delete the user's recurring parking routines. */
 export function RoutinesPanel({ routines, onChange, picked, loadError, savedLocations = [] }: Props) {
   const [add, setAdd] = useState<AddState>(defaultAddState);
   const [busy, setBusy] = useState(false);
@@ -133,6 +148,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
   const [editing, setEditing] = useState<EditState | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  /** Turns a routine on or off. */
   async function toggleEnabled(r: Routine) {
     setBusy(true);
     setError(null);
@@ -158,6 +174,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     }
   }
 
+  /** Saves the edited routine. */
   async function saveEdit(e: FormEvent) {
     e.preventDefault();
     if (!editing) return;
@@ -182,6 +199,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     }
   }
 
+  /** Creates a routine from the add form. */
   async function addRoutine(e: FormEvent) {
     e.preventDefault();
     const payload = buildPayload(add, picked, savedLocations);
@@ -202,6 +220,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     }
   }
 
+  /** Creates a copy of a routine. */
   async function duplicate(r: Routine) {
     setBusy(true);
     setError(null);
@@ -228,6 +247,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     }
   }
 
+  /** Deletes a routine. */
   async function remove(id: string) {
     setError(null);
     setConfirmDeleteId(null);
@@ -243,6 +263,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     (a, b) => a.day_of_week - b.day_of_week || a.departure_time.localeCompare(b.departure_time),
   );
 
+  /** Adds the day to the selection, or removes it if already selected (kept sorted). */
   function toggleDay(
     current: number[],
     day: number,
@@ -255,6 +276,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     }
   }
 
+  /** Renders the weekday checkboxes. */
   function renderDaysCheckboxes(
     selected: number[],
     onChange: (days: number[]) => void,
@@ -278,6 +300,7 @@ export function RoutinesPanel({ routines, onChange, picked, loadError, savedLoca
     );
   }
 
+  /** Renders the choice of where the routine starts. */
   function renderOriginSelector(
     hasOrigin: boolean,
     originLabel: string,

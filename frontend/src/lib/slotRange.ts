@@ -1,6 +1,8 @@
 import type { CalendarDay, Slot } from "../types";
 
+/** Longest booking range, in days. */
 export const MAX_RANGE_DAYS = 365;
+/** Number of days billed at the monthly price. */
 const MONTH_DAYS = 30;
 
 /** ISO date (YYYY-MM-DD) plus ``offset`` days, computed at UTC noon so DST never shifts it. */
@@ -10,6 +12,7 @@ export function addIsoDays(iso: string, offset: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** Number of days from `start` to `end` (both ISO dates). */
 export function daysBetween(start: string, end: string): number {
   return Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86_400_000);
 }

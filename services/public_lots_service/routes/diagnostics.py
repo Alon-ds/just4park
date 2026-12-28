@@ -23,6 +23,11 @@ router = APIRouter(prefix="/internal/diagnostics", tags=["internal-diagnostics"]
 
 @router.get("/s3", dependencies=[Depends(require_internal_key)])
 async def s3_readiness(session: AsyncSession = Depends(get_session)) -> dict[str, object]:
+    """Report whether S3 use is ready: whether AWS credentials are available (and from which
+    provider), whether the configured model file matches its expected checksum, and the state of
+    the GIS archive (last success, pending and failed uploads, and whether the local snapshot
+    count matches the archived count). Credentials themselves are never returned.
+    """
     credentials: dict[str, object]
     try:
         credentials = s3_credentials_status()

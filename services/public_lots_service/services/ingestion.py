@@ -22,10 +22,15 @@ PROVIDER_TZ = ZoneInfo("Asia/Jerusalem")
 
 
 def lot_id_for(source_id: str) -> str:
+    """The internal lot id for a source (municipal) lot id."""
     return f"{LOT_ID_PREFIX}{source_id}"
 
 
 def _gis_observed_at(epoch_ms: int | None, fetched_at: datetime) -> datetime | None:
+    """Convert the GIS observation time to a UTC datetime. The layer stores the local wall-clock
+    time as an epoch value, so it is read in the provider time zone first. Returns None for an
+    invalid value or one in the future.
+    """
     if not isinstance(epoch_ms, int) or isinstance(epoch_ms, bool) or epoch_ms <= 0:
         return None
     try:

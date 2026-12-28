@@ -6,7 +6,9 @@ import { he } from "../i18n/he";
 import { heAppeals } from "../i18n/heAppeals";
 import type { Appeal, AppealsMeta, AppealSummary } from "../types";
 
+/** Hebrew texts of the appeals page. */
 const t = he.appeals;
+/** The ticket fields in the order they are shown. */
 const FIELD_ORDER = [
   "ticket_number",
   "authority",
@@ -20,15 +22,23 @@ const FIELD_ORDER = [
   "inspector_note",
   "payment_deadline",
 ] as const;
+/** Ticket fields that must have a value before the user can continue. */
 const REQUIRED = new Set(["ticket_number", "authority", "violation_date", "violation_reason"]);
+/** Fields that scooter tickets do not need. */
 const SCOOTER_OPTIONAL = new Set(["vehicle_plate", "inspector_note"]);
+/** An extracted ticket field: its value, whether the extraction was unsure, and where it came from. */
 type FieldLike = { value?: string | null; uncertain?: boolean; validation_status?: string; source?: string } | undefined;
+/**
+ * Status shown for a ticket field: missing, not applicable (scooter), confirmed by the user,
+ * low confidence, or the validation status from the server.
+ */
 export function fieldDisplayStatus(key: string, f: FieldLike, value: string, kind?: string | null): string {
   if (!value) return kind === "scooter_ticket" && SCOOTER_OPTIONAL.has(key) ? "not_applicable" : "missing";
   if (f?.source === "user") return "user_confirmed";
   const status = f?.validation_status ?? (f?.uncertain ? "low_confidence" : "valid");
   return f?.uncertain && status === "valid" ? "low_confidence" : status;
 }
+/** The applicant's details (field key and Hebrew label) asked for in the form. */
 const APPLICANT_FIELDS = [
   ["applicant_full_name", "שם מלא"],
   ["applicant_id_number", "מספר תעודת זהות"],
@@ -37,10 +47,14 @@ const APPLICANT_FIELDS = [
   ["applicant_email", "דואר אלקטרוני"],
   ["vehicle_owner_name", "שם בעל הרכב כפי שמופיע בדוח"],
 ] as const;
+/** Largest ticket or evidence file allowed (10 MB). */
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+/** Grounds that can apply to a ticket that is not a regular parking ticket. */
 const NON_PARKING_GROUNDS = new Set(["not_committed", "markings_conflict", "details_error", "officer_instruction", "inspector_conduct", "media_evidence", "exceptional", "other"]);
+/** Grounds that apply only to a regular parking ticket. */
 const PARKING_ONLY_GROUNDS = new Set(["paid", "permit", "breakdown", "app_failure", "replacement_vehicle", "special_entitlement", "signage_unclear", "emergency"]);
 
+/** Removes HTML tags and markdown marks from draft text, leaving plain text. */
 function cleanDraftText(value: string): string {
   return value
     .replace(/<[^>]*>/g, "")
@@ -52,6 +66,7 @@ function cleanDraftText(value: string): string {
     .trim();
 }
 
+/** The new draft with the words that were not in the previous draft highlighted. */
 function highlightedDraft(previous: string, current: string): ReactNode[] {
   const before: string[] = previous.match(/\s+|[^\s]+/g) ?? [];
   const after: string[] = current.match(/\s+|[^\s]+/g) ?? [];
@@ -61,12 +76,14 @@ function highlightedDraft(previous: string, current: string): ReactNode[] {
     : <strong key={`${token}-${index}`}>{token}</strong>);
 }
 
+/** Keeps only the grounds that fit the ticket type (a parking ticket allows all of them). */
 function relevantGroundKeys(keys: string[], isParking: boolean): string[] {
   if (isParking) return keys;
   if (keys.some((key) => PARKING_ONLY_GROUNDS.has(key))) return [];
   return keys.filter((key) => NON_PARKING_GROUNDS.has(key));
 }
 
+/** Patterns that suggest a ground when found in the user's words or the ticket text. */
 const GROUND_CUES: [string, RegExp][] = [
   ["paid", /שילמתי|תשלום חניה|חניה בתשלום|paid parking/i],
   ["permit", /תו חניה|תו אזורי|permit/i],
@@ -83,6 +100,7 @@ const GROUND_CUES: [string, RegExp][] = [
   ["exceptional", /נסיבות חריגות|מצב אישי חריג|exceptional circumstances/i],
 ];
 
+/** Up to three suggested grounds, ranked by how well they match the facts and the ticket; defaults are added when few match. */
 function suggestedGroundKeys(appeal: Appeal, facts: string, isParking: boolean): string[] {
   const context = [appeal.fields.violation_reason?.value, appeal.fields.violation_code?.value].filter(Boolean).join(" ");
   const allowed = (key: string) => isParking || NON_PARKING_GROUNDS.has(key);
@@ -95,17 +113,20 @@ function suggestedGroundKeys(appeal: Appeal, facts: string, isParking: boolean):
   return [...new Set([...ranked, ...fallback])].slice(0, 3);
 }
 
+/** A unique key for an action, so a retry is not applied twice. */
 function newKey(): string {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
     ? crypto.randomUUID()
     : `k-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+/** Formats an ISO date as dd/mm/yyyy. */
 function formatDate(iso: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-");
   return `${d}/${m}/${y}`;
 }
 
+/** Hebrew hint about which municipal procedure probably fits, based on the ticket date and amount; the user must verify it. */
 function municipalProcedureHint(appeal: Appeal): string {
   const date = appeal.fields.violation_date?.value;
   const amount = Number((appeal.fields.amount?.value ?? "").replace(/[^\d.]/g, ""));
@@ -122,12 +143,14 @@ function municipalProcedureHint(appeal: Appeal): string {
   return "לפי הפרטים הזמינים, ייתכן שמדובר בבקשה לביטול הודעת תשלום קנס. יש לאמת את סוג ההודעה והסעיף המודפסים בדוח; המועד נספר מקבלת הדוח.";
 }
 
+/** The error object from a failed appeals request, or null when it is not an API error. */
 function appealError(error: unknown): { code?: string; details?: unknown; message?: string } | null {
   if (!axios.isAxiosError(error)) return null;
   const body = error.response?.data as { error?: { code?: string; details?: unknown; message?: string } } | undefined;
   return body?.error ?? null;
 }
 
+/** Id of the existing appeal when the server reports a duplicate ticket; otherwise null. */
 function duplicateAppealId(error: unknown): string | null {
   const response = appealError(error);
   if (response?.code !== "DUPLICATE_APPEAL") return null;
@@ -136,6 +159,7 @@ function duplicateAppealId(error: unknown): string | null {
   return typeof id === "string" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id) ? id : null;
 }
 
+/** Hebrew messages per field from a server validation error. */
 function fieldValidationErrors(error: unknown): Record<string, string> {
   const response = appealError(error);
   if (response?.code !== "VALIDATION") return {};
@@ -165,6 +189,10 @@ function fieldValidationErrors(error: unknown): Record<string, string> {
   return found;
 }
 
+/**
+ * Appeals page: lists the user's appeals and lets them upload a ticket, then guides them through
+ * four steps (ticket details, circumstances, draft text, submission to the municipality).
+ */
 export function AppealsPage() {
   const [meta, setMeta] = useState<AppealsMeta | null>(null);
   const [list, setList] = useState<AppealSummary[]>([]);
@@ -324,15 +352,19 @@ export function AppealsPage() {
   );
 }
 
+/** Props shared by the appeal flow and its steps. */
 interface FlowProps {
   appeal: Appeal;
   meta: AppealsMeta;
+  /** True while an action is running or the appeal is locked. */
   busy: boolean;
+  /** Runs an action on the appeal, keeping the screen busy and showing errors. */
   run: (fn: () => Promise<Appeal | void>) => Promise<void>;
   onProgress?: (appeal: Appeal) => void;
   onClose: () => void;
 }
 
+/** One appeal: the step navigation, the current step, the ticket summary, and cancel. */
 function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps) {
   const locked = appeal.status === "submitted_by_user" || appeal.status === "cancelled";
   const fieldsConfirmed = !["uploaded", "extracted"].includes(appeal.status);
@@ -438,6 +470,7 @@ function AppealFlow({ appeal, meta, busy, run, onProgress, onClose }: FlowProps)
   );
 }
 
+/** Short summary of the ticket's main fields. */
 function TicketSummary({ appeal }: { appeal: Appeal }) {
   const fields = appeal.fields;
   const labels: [string, string][] = [
@@ -450,6 +483,7 @@ function TicketSummary({ appeal }: { appeal: Appeal }) {
   ))}</dl>;
 }
 
+/** Step 1: review and correct the extracted ticket fields and the applicant's details. */
 function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   const [duplicate, setDuplicate] = useState<Appeal | null>(null);
   const initial = useMemo(
@@ -697,6 +731,7 @@ function FieldsStep({ appeal, meta, busy, run }: Omit<FlowProps, "onClose">) {
   );
 }
 
+/** Step 2: choose the grounds, describe the facts and the evidence, and create the draft. */
 function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, "onClose">) {
   const isParking = !appeal.classification?.kind || appeal.classification.kind === "regular_parking_ticket";
   const oldGrounds = appeal.grounds ?? (appeal.ground ? [appeal.ground] : []);
@@ -851,6 +886,7 @@ function QuestionsStep({ appeal, meta, busy, run, onProgress }: Omit<FlowProps, 
   );
 }
 
+/** Step 3: read, edit, rewrite and approve the draft appeal text. */
 function DraftStep({ appeal, meta, busy, run, onProgress, onGoToStep4 }: Omit<FlowProps, "onClose"> & { onGoToStep4: () => void }) {
   const draft = appeal.draft!;
   const generationProvider = draft.generation_metadata?.provider;
@@ -1006,6 +1042,7 @@ function DraftStep({ appeal, meta, busy, run, onProgress, onGoToStep4 }: Omit<Fl
   );
 }
 
+/** Step 4: copy the approved text and open the municipal form pre-filled; the user submits it and records the confirmation number. */
 function SendStep({ appeal, busy, run }: Omit<FlowProps, "onClose" | "meta">) {
   const draft = appeal.draft!;
   const [copyMsg, setCopyMsg] = useState<string | null>(null);

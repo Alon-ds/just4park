@@ -15,6 +15,10 @@ from services.prediction_service.validation import validate_observation
 
 @dataclass
 class RawObservation:
+    """A raw lot reading as received: lot id, observation time, status, source and the GIS record
+    id (UniqueId from layer 970).
+    """
+
     lot_id: str
     observed_at: datetime
     status: str

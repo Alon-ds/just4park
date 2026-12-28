@@ -14,6 +14,7 @@ import { listingCover } from "../lib/listingMedia";
 import { bookingCreatedAtLabel, compareBookingActivity } from "../lib/bookingActivity";
 import type { Booking, Listing, ListingImage, PackageType } from "../types";
 
+/** An availability window being typed in the new-listing form. */
 interface WindowDraft {
   start: string;
   end: string;
@@ -21,6 +22,7 @@ interface WindowDraft {
   price: string;
 }
 
+/** A starting window: begins in an hour, lasts 8 hours, hourly at 10. */
 function defaultWindow(): WindowDraft {
   const start = new Date(Date.now() + 3600_000);
   return {
@@ -31,6 +33,7 @@ function defaultWindow(): WindowDraft {
   };
 }
 
+/** Host dashboard: create and edit listings, manage booking requests, and set availability. A non-host can become a host here. */
 export function HostPage() {
   const { user, hasRole, refresh } = useAuth();
   const [tab, setTab] = useState<"messages" | "calendar" | "listings" | "reservations" | "earnings" | "profile">("messages");
@@ -63,6 +66,7 @@ export function HostPage() {
   const coverFor = (listing: Listing) => listingCover(listingImagesById[listing.id] ?? []);
   const fallbackFor = (listing: Listing) => listing.listing_metadata?.gallery_image_urls?.[0] ?? listing.listing_metadata?.image_url;
 
+  /** Runs an approve or decline action, then always reloads, because a failed call can still change the server state. */
   async function resolveRequest(action: () => Promise<unknown>) {
     setBusy(true);
     let failure: string | null = null;
@@ -78,6 +82,7 @@ export function HostPage() {
     setBusy(false);
   }
 
+  /** Loads the host's listings with their bookings and images. */
   const load = useCallback(async () => {
     try {
       const mine = await marketplaceApi.myListings();
@@ -99,6 +104,7 @@ export function HostPage() {
     if (isHost) void load();
   }, [isHost, load]);
 
+  /** Adds the host role to the user and opens the listings tab. */
   async function becomeHost() {
     setBecoming(true);
     setBecomeError(null);
@@ -130,10 +136,12 @@ export function HostPage() {
     );
   }
 
+  /** Changes some fields of the availability window at index `i` in the form. */
   function updateWindow(i: number, patch: Partial<WindowDraft>) {
     setWindows((ws) => ws.map((w, idx) => (idx === i ? { ...w, ...patch } : w)));
   }
 
+  /** Creates a draft listing from the form (needs a location pin on the map). */
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setOk(false);
@@ -175,6 +183,7 @@ export function HostPage() {
     }
   }
 
+  /** Pauses or activates a listing; asks for confirmation before pausing one that has active bookings. */
   function requestToggle(l: Listing) {
     const hasActiveBookings = (bookings[l.id] ?? []).some(
       (b) => b.status === "confirmed" || b.status === "in_use" || b.status === "pending",
@@ -186,6 +195,7 @@ export function HostPage() {
     void doToggle(l);
   }
 
+  /** Switches the listing between active and paused, then reloads. */
   async function doToggle(l: Listing) {
     setConfirmPauseId(null);
     try {

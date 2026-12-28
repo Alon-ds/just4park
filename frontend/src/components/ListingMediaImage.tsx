@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API, getToken } from "../api/client";
 
+/** Props: the image URL, its alt text, and whether it needs the auth token. */
 interface Props {
   src: string;
   alt: string;
@@ -8,6 +9,10 @@ interface Props {
   requiresAuth?: boolean;
 }
 
+/**
+ * Listing image. Public images load as normal; private ones are fetched with the auth token
+ * (once they scroll near the screen) and shown from a temporary object URL.
+ */
 export function ListingMediaImage({ src, alt, className, requiresAuth = false }: Props) {
   const imageRef = useRef<HTMLImageElement>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
@@ -23,6 +28,7 @@ export function ListingMediaImage({ src, alt, className, requiresAuth = false }:
     let active = true;
     let object: string | null = null;
     const abort = new AbortController();
+    /** Fetches the image with the bearer token and keeps it as an object URL. */
     const load = async () => {
       const token = getToken();
       if (!token) {

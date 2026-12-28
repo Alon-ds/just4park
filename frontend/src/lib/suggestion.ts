@@ -3,14 +3,19 @@ import type { Routine } from "../types";
 import { PLACES } from "./places";
 import { jerusalemWeekday, localInputToUtcIso, toLocalInput } from "./time";
 
+/** A routine proposed to the user for today. */
 export interface Suggestion {
+  /** The routine behind the suggestion. */
   routine: Routine;
   /** "YYYY-MM-DDTHH:mm" upcoming departure, Jerusalem wall clock (datetime-local value). */
   when: string;
+  /** Departure time of day. */
   time: string;
+  /** Display name of the destination. */
   destinationName: string;
 }
 
+/** Coordinate distance (degrees) within which a routine counts as being at a known place. */
 const NEAR_DEG = 0.0015; // ~150 m: a routine saved from the places list matches that place
 
 /** Human name of a routine destination: its label, else a matching known place, else generic. */
@@ -33,6 +38,7 @@ function matchesToday(r: Routine, today: number): boolean {
   return r.day_of_week === today;
 }
 
+/** How far ahead a routine can be suggested, in minutes. */
 const SUGGESTION_WINDOW_MINUTES = 120;
 
 /** "YYYY-MM-DD" plus one calendar day. Adding 24h to an instant is wrong around DST. */

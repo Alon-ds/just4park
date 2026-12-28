@@ -13,10 +13,12 @@ _MODEL_CACHE_STATUS: dict[str, str] = {}
 
 
 def model_cache_status() -> dict[str, str]:
+    """A copy of the latest model-cache status, for diagnostics."""
     return dict(_MODEL_CACHE_STATUS)
 
 
 def _sha256(path: Path) -> str:
+    """SHA-256 checksum of a file, read in 1 MB chunks."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -25,6 +27,9 @@ def _sha256(path: Path) -> str:
 
 
 def _is_trusted_cache(path: Path, expected_sha256: str) -> bool:
+    """True when the cached file exists and its checksum equals the expected one; any read error
+    counts as not trusted.
+    """
     try:
         return _sha256(path) == expected_sha256
     except OSError:

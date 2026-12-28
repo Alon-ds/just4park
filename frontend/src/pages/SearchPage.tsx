@@ -47,17 +47,29 @@ import { localInputToUtcIso, toLocalInput } from "../lib/time";
 import { arrivalFromTime, isNextDay, toTimeValue } from "../lib/timeOfDay";
 import type { ListingSearchItem, ParkingKind, SavedLocation, SearchFormState } from "../types";
 
+/** Everything a search found: public lots, private listings, the times used, and which sources failed. */
 interface Results {
+  /** Ranked public lots, or null when public lots were not searched. */
   recommendations: RecommendedLot[] | null;
+  /** Lots whose price is unknown, offered as alternatives. */
   unknownPriceAlternatives: RecommendedLot[];
+  /** Notes about data the server could not provide (for example no route). */
   v2Degradations: string[];
+  /** Private listings, or null when they were not searched. */
   listings: ListingSearchItem[] | null;
+  /** Parking start used (UTC ISO). */
   startAt: string;
+  /** Parking end used (UTC ISO). */
   endAt: string;
+  /** Parking duration used, in minutes. */
   durationMinutes: number;
+  /** The exit time when it was fixed by the user, otherwise null. */
   fixedExitAt: string | null;
+  /** Which kinds of parking were requested. */
   parkingKind: ParkingKind;
+  /** True when the public-lots search failed. */
   lotsFailed: boolean;
+  /** True when the private-listings search failed. */
   listingsFailed: boolean;
   /** Private parking was requested but not searched: the arrival time is unconfirmed. */
   arrivalUnconfirmed: boolean;
@@ -70,10 +82,13 @@ type VoiceTrip = {
   others: { places: PlacePoint[]; pick: (place: PlacePoint) => void };
 } & ({ phase: "searching"; name: string } | { phase: "done"; text: string; results: Results });
 
+/** Default parking duration, in minutes. */
 const DEFAULT_DURATION_MINUTES = 120;
 // A search improves with a position and a route, but the driver gets results without them after this long.
+/** How long (ms) a search waits for the position and route before going on without them. */
 const MAX_WAIT_MS = 4000;
 
+/** Resolves with the pending result, or with null if it takes longer than MAX_WAIT_MS. */
 function withinWait<T>(pending: Promise<T | null>): Promise<T | null> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), MAX_WAIT_MS);
@@ -90,12 +105,14 @@ function missingSources(found: Results): string[] {
   return missing;
 }
 
+/** The exit time (local input value) for an arrival plus a duration in minutes; empty when there is no arrival. */
 function computeExitAt(arrivalAt: string, durationMinutes: number): string {
   if (!arrivalAt) return "";
   const ms = new Date(localInputToUtcIso(arrivalAt)).getTime() + durationMinutes * 60_000;
   return toLocalInput(new Date(ms));
 }
 
+/** The search form at page load: departing now, 2 hours, 800 m radius, public and private parking. */
 function initialFormState(): SearchFormState {
   const now = new Date();
   const departureAt = toLocalInput(now);
@@ -116,6 +133,7 @@ function initialFormState(): SearchFormState {
   };
 }
 
+/** Hebrew message that explains why the route could not be calculated. */
 function navigationStatusMessage(status: NavigationStatus): string {
   switch (status) {
     case "budget_exhausted": return he.search.routeBudgetExhausted;
@@ -148,7 +166,9 @@ function withDeparture(form: SearchFormState, departureAt: string): SearchFormSt
   };
 }
 
+/** What a map click sets: the starting point or the destination. */
 type MapPinTarget = "origin" | "destination";
+/** How the lot list can be ordered. */
 type LotSortKey = "recommended" | "availability" | "walkDistance" | "walking" | "driving" | "price";
 
 // Voice follow-ups only make sense for a short while after the results were shown.
@@ -174,6 +194,7 @@ function sortNote(found: Results, by: SortPreference): string | null {
   return isKnown ? voiceHe.sortedNote[by] : voiceHe.notSorted(by);
 }
 
+/** Orders the lots by the chosen key (the server's order for "recommended"); missing values go last. */
 function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   if (key === "recommended") return lots;
   const sorted = lots.map((lot, index) => ({ lot, index }));
@@ -205,6 +226,11 @@ function sortLots(lots: RecommendedLot[], key: LotSortKey): RecommendedLot[] {
   return sorted.map(({ lot }) => lot);
 }
 
+/**
+ * Home page: find parking. The driver sets a destination, origin and times (or speaks a request),
+ * and the page searches public lots and private listings, calculates the route and arrival,
+ * and shows ranked results on the map and in a list, with sorting, comparison and booking links.
+ */
 export function SearchPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -277,16 +303,19 @@ export function SearchPage() {
     return () => flowRef.current.id === id;
   }
 
+  /** Ends the current locate-route-search flow. */
   function endFlow() {
     flowRef.current = { id: flowRef.current.id + 1, active: false };
   }
 
+  /** Cancels any running search or voice trip and clears the results. */
   function invalidatePendingSearch() {
     endFlow();
     setVoiceTrip(null);
     clearSearch();
   }
 
+  /** Drops the results and selections, and ignores any search that is still running. */
   function clearSearch() {
     searchSerialRef.current++;
     // Abandoned requests must stop deduping: without this an identical resubmit is dropped and
@@ -319,6 +348,7 @@ export function SearchPage() {
   }, [user?.id]);
   const voiceFollowUpEnabled = results !== null && !voiceContextExpired;
 
+  /** Applies a voice follow-up (select first, ask price, sort cheaper or closer) to the current results. */
   function handleVoiceFollowUp(intent: FollowUpIntent): FollowUpOutcome {
     if (!results || voiceContextExpired) return { message: voiceHe.noContext };
     const lots = results.recommendations ?? [];
@@ -365,6 +395,7 @@ export function SearchPage() {
     }
   }
 
+  /** Cancels a route calculation that is still running. */
   function invalidatePendingRoute() {
     if (activeEtaKeyRef.current) abortInflight(activeEtaKeyRef.current);
     activeEtaKeyRef.current = null;
@@ -410,16 +441,19 @@ export function SearchPage() {
   const arrivalConfirmedRef = useRef(arrivalConfirmed);
   arrivalConfirmedRef.current = arrivalConfirmed;
 
+  /** Starts picking the origin or destination on the map. */
   function startMapSelection(target: MapPinTarget) {
     setMapPinTarget(target);
     setPendingPin(null);
   }
 
+  /** Stops picking on the map and drops the pending point. */
   function cancelMapSelection() {
     setMapPinTarget(null);
     setPendingPin(null);
   }
 
+  /** Applies the picked map point as the origin or the destination. */
   function confirmMapSelection() {
     if (!pendingPin || !mapPinTarget) return;
     setVoiceCancelSignal((n) => n + 1);
@@ -444,6 +478,10 @@ export function SearchPage() {
     ? [confirmedDest.lat, confirmedDest.lon]
     : TEL_AVIV_CENTER;
 
+  /**
+   * Gets the driving time and arrival from the server. Identical requests share one call, and
+   * a result that is no longer current is dropped. Returns null on failure.
+   */
   async function fetchEta(
     loc: { lat: number; lon: number },
     dest: { lat: number; lon: number },
@@ -528,6 +566,7 @@ export function SearchPage() {
     }
   }
 
+  /** Uses a calculated route: sets the arrival (unless typed by hand) and the exit time. */
   function applyEtaResult(nav: NavigationResult) {
     // Not a change made by the driver, so a search that is running or already has results stays.
     setEta(nav);
@@ -545,6 +584,7 @@ export function SearchPage() {
     });
   }
 
+  /** Shows why the route failed and returns the arrival to its placeholder. */
   function handleEtaError(err: unknown) {
     const errorStatus = classifyNavigationError(err);
     setNavStatus(errorStatus);
@@ -554,6 +594,7 @@ export function SearchPage() {
     setRouteDiagnostic(getNavigationDiagnostic(err));
   }
 
+  /** "Calculate arrival": uses the chosen origin, or the device position, to get the route and the arrival time. */
   async function calculateArrival() {
     if (routeBusy) return;
     if (form.destinationLabel.trim() && confirmedDest === null) {
@@ -624,6 +665,7 @@ export function SearchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentEtaKey, form.arrivalIsManual]);
 
+  /** Swaps the starting point and the destination. */
   function swapOriginDest() {
     if (!confirmedDest) return;
     setVoiceCancelSignal((n) => n + 1);
@@ -647,6 +689,7 @@ export function SearchPage() {
     }
   }
 
+  /** Search button: waits for a pending route if there is one, then searches. */
   function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!confirmedDest || mapPinTarget !== null) {
@@ -696,6 +739,7 @@ export function SearchPage() {
 
   // The whole trip from one recording: destination, current position, route, arrival, search. The panel already
   // validated the place. Returns the sentence that hands-free mode says, or null when a newer action took over.
+  /** Runs the whole voice trip described above for a destination heard by voice. */
   async function searchVoiceDestination(
     place: VoiceDestination, prefs: VoicePrefs | undefined, position: Promise<GeoResult | null> | null,
   ): Promise<string | null> {
@@ -817,6 +861,7 @@ export function SearchPage() {
   searchVoiceRef.current = searchVoiceDestination;
 
   /** The driver pressed "cancel": no search runs, but the destination stays and its arrival time is still useful. */
+  /** Cancels the voice trip and recalculates the route if needed. */
   function cancelVoiceTrip() {
     invalidatePendingSearch();
     if (origin && confirmedDest && !arrivalConfirmed && !routeBusy) {
@@ -824,6 +869,7 @@ export function SearchPage() {
     }
   }
 
+  /** Resets the filters and sorting to their defaults and clears the results. */
   function resetFilters() {
     invalidatePendingSearch();
     setSortBy("recommended");
@@ -851,6 +897,7 @@ export function SearchPage() {
     }
   }
 
+  /** Changes the parking duration (rounded to 15 minutes, between 15 and 1440) and the exit time. */
   function updatePricingDuration(minutes: number) {
     const nextMinutes = Math.min(1440, Math.max(15, Math.round(minutes / 15) * 15));
     const nextExitAt = form.exitTimeFixed ? form.exitAt : computeExitAt(form.arrivalAt, nextMinutes);
@@ -876,6 +923,7 @@ export function SearchPage() {
   }
 
   // The driver declares they arrive when they leave: apply it and search right away.
+  /** Treats the departure time as the arrival and searches at once. */
   function searchWithDepartureAsArrival() {
     if (!confirmedDest || mapPinTarget !== null) {
       setError(he.search.chooseSuggestedDestination);
@@ -938,6 +986,10 @@ export function SearchPage() {
     );
   }
 
+  /**
+   * Searches public lots (ranked, with route and price) and, when the arrival is confirmed,
+   * private listings; stores the results. Validates the times and ignores duplicate requests.
+   */
   async function runSearch(
     target: { lat: number; lon: number },
     departureLocal: string,

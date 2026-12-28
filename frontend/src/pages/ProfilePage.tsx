@@ -1,6 +1,7 @@
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 
+/** Profile page: shows the user's email and roles and a sign-out button. */
 export function ProfilePage() {
   const { user, logout } = useAuth();
 

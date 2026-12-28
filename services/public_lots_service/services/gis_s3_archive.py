@@ -29,16 +29,23 @@ WORKER_INTERVAL_SECONDS = 15
 
 
 def _sha256(data: bytes) -> str:
+    """SHA-256 checksum of the bytes as hex."""
     return hashlib.sha256(data).hexdigest()
 
 
 def _canonical_json(payload: dict[str, Any]) -> bytes:
+    """Serialize a payload to JSON bytes in a fixed form (sorted keys, no extra spaces, UTF-8), so
+    the same data always gives the same bytes.
+    """
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
         "utf-8"
     )
 
 
 def _raw_batch(payload: dict[str, Any]) -> bytes:
+    """The batch as gzip-compressed canonical JSON. The compression header is fixed, so the same
+    batch always gives the same bytes.
+    """
     output = io.BytesIO()
     with gzip.GzipFile(fileobj=output, mode="wb", filename="", mtime=0) as compressed:
         compressed.write(_canonical_json(payload))
@@ -46,6 +53,9 @@ def _raw_batch(payload: dict[str, Any]) -> bytes:
 
 
 def _parquet_batch(payload: dict[str, Any]) -> bytes:
+    """The batch as Parquet bytes, with one row per lot record and the cycle id and times on every
+    row.
+    """
     rows = []
     scheduled_at = datetime.fromisoformat(str(payload["scheduled_at"]))
     fetched_at = datetime.fromisoformat(str(payload["fetched_at"]))
@@ -73,6 +83,7 @@ def _parquet_batch(payload: dict[str, Any]) -> bytes:
 
 
 def _head_optional(s3, bucket: str, key: str) -> dict[str, Any] | None:
+    """Metadata of an S3 object, or None when it does not exist (404); other errors are raised."""
     try:
         return s3.head_object(Bucket=bucket, Key=key)
     except ClientError as exc:
@@ -84,6 +95,10 @@ def _head_optional(s3, bucket: str, key: str) -> dict[str, Any] | None:
 
 
 def _put_verify(s3, *, bucket: str, key: str, data: bytes, cycle_id: str) -> str:
+    """Upload an object to S3 and read it back to check its checksum, returning its version id. If
+    the key already exists with the same content it is accepted, and with different content the
+    upload is refused (archives are never overwritten).
+    """
     digest = _sha256(data)
     prior = _head_optional(s3, bucket, key)
     if prior is not None:
@@ -131,13 +146,21 @@ def _put_verify(s3, *, bucket: str, key: str, data: bytes, cycle_id: str) -> str
 
 
 class GISArchiveStore:
+    """Writes GIS archive batches to the S3 data bucket."""
+
     def __init__(self, s3_client=None) -> None:
+        """Open the store for the configured bucket (an error if none is configured), with an S3
+        client.
+        """
         if not settings.S3_DATA_BUCKET:
             raise RuntimeError("S3_DATA_BUCKET is required when GIS archiving is enabled")
         self.bucket = settings.S3_DATA_BUCKET
         self.s3 = s3_client or create_s3_client(region=settings.AWS_REGION)
 
     def archive(self, outbox: GISArchiveOutbox) -> dict[str, str]:
+        """Archive one batch under a date-and-cycle path: the raw gzip JSON and the Parquet file,
+        each verified after upload. Returns their keys and version ids.
+        """
         cycle_id = str(outbox.collection_cycle_id)
         moment = outbox.fetched_at.astimezone(UTC)
         prefix = (
@@ -212,6 +235,9 @@ async def archive_pending_once(
 async def _advance_watermark(
     session: AsyncSession, row: GISArchiveOutbox, archived_at: datetime
 ) -> None:
+    """Record that the batch was archived: update the single watermark row (last cycle and time,
+    and the counts of batches, records and snapshots), creating it the first time.
+    """
     watermark = await session.scalar(
         select(GISArchiveWatermark).where(GISArchiveWatermark.id == 1).with_for_update()
     )
@@ -260,4 +286,7 @@ async def archive_worker(
 
 
 def archive_format_status() -> dict[str, int | str]:
+    """The archive timing settings: the 10-minute collection interval and the worker's retry
+    interval.
+    """
     return {"collection_interval_seconds": 600, "retry_interval_seconds": WORKER_INTERVAL_SECONDS}

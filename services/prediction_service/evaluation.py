@@ -83,6 +83,11 @@ def _cohort_metrics(
     persistence: list[float] | None = None,
     historical: list[float] | None = None,
 ) -> dict[str, object]:
+    """Compute the evaluation metrics for a group of (predicted probability, actual outcome) pairs:
+    Brier score, log loss, PR-AUC, balanced accuracy, calibration error, false availability and
+    unavailability rates, and skill against the persistence and historical baselines. An empty
+    group gives all-None values.
+    """
     count = len(pairs)
     if not count:
         return {
@@ -159,6 +164,7 @@ def _cohort_metrics(
     )
 
     def baseline_skill(values: list[float] | None) -> float | None:
+        """Brier skill versus a baseline: 1 - model Brier / baseline Brier (above 0 beats the baseline). None when the baseline is missing, the wrong size, or perfect."""
         if values is None or len(values) != count:
             return None
         baseline = sum((p - y) ** 2 for p, (_, y) in zip(values, pairs, strict=True)) / count
@@ -190,6 +196,9 @@ def _cohort_metrics(
 
 
 def _evaluation_horizons(rows: list[dict[str, object]]) -> tuple[int, ...]:
+    """The horizons in minutes to evaluate: the standard ones plus any extra positive horizon found
+    in the rows.
+    """
     horizons = set(EVALUATION_HORIZONS_MINUTES)
     for row in rows:
         value = row.get("model_horizon_minutes", row.get("horizon_minutes"))

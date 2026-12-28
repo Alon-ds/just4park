@@ -8,11 +8,15 @@ import type { Booking, Listing, ListingImage } from "../types";
 import { listingCover } from "../lib/listingMedia";
 import { groupBookings } from "../lib/bookingGroups";
 
+/** Which bookings to list. */
 type BookingFilter = "all" | "active" | "past" | "cancelled";
 
+/** Statuses of bookings that are still live. */
 const ACTIVE_STATUSES = new Set(["confirmed", "held", "quoted", "in_use", "pending"]);
+/** Statuses of bookings that ended without happening. */
 const TERMINAL_CANCELLED = new Set(["cancelled", "declined", "expired"]);
 
+/** The bookings that match the filter (active, past, cancelled or all). */
 function filterBookings(bookings: Booking[], filter: BookingFilter): Booking[] {
   switch (filter) {
     case "active":
@@ -26,6 +30,7 @@ function filterBookings(bookings: Booking[], filter: BookingFilter): Booking[] {
   }
 }
 
+/** Hebrew label of each filter. */
 const FILTER_LABELS: Record<BookingFilter, string> = {
   all: he.bookings.all,
   active: he.bookings.active,
@@ -33,6 +38,7 @@ const FILTER_LABELS: Record<BookingFilter, string> = {
   cancelled: he.bookings.cancelled,
 };
 
+/** The driver's bookings: filters, grouped range bookings with listing photos, navigation and cancel (with confirmation). */
 export function MyBookingsPage() {
   const [bookings, setBookings] = useState<Booking[] | null>(null);
   const [listingMedia, setListingMedia] = useState<Record<string, { listing: Listing; images: ListingImage[] }>>({});
@@ -41,6 +47,7 @@ export function MyBookingsPage() {
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [filter, setFilter] = useState<BookingFilter>("all");
 
+  /** Loads the bookings, then each booking's listing and images for the cards. */
   const load = useCallback(async () => {
     try {
       const rows = await marketplaceApi.myBookings();

@@ -173,11 +173,17 @@ class SeasonalMeanBaseline:
     _means: pd.Series | None = None
 
     def fit(self, train_df: pd.DataFrame) -> SeasonalMeanBaseline:
+        """Learn the average availability for each lot, weekday and hour from the training data,
+        and the overall average to fall back on.
+        """
         self._means = train_df.groupby(["lot_id", "weekday", "hour"])["target"].mean()
         self._global_mean = float(train_df["target"].mean())
         return self
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
+        """Probability of availability for each row: the mean for its lot, weekday and hour, or the
+        overall mean when that combination was never seen.
+        """
         if self._means is None:
             return np.full(len(df), self._global_mean)
         keys = pd.MultiIndex.from_frame(df[["lot_id", "weekday", "hour"]])
@@ -199,6 +205,10 @@ class MarkovForecaster:
     name = "markov"
 
     def __init__(self, use_per_lot: bool = True) -> None:
+        """Create an empty Markov forecaster. With `use_per_lot` each lot gets its own transition
+        matrix, otherwise one global matrix is used; the global matrix starts as a neutral
+        default.
+        """
         self.use_per_lot = use_per_lot
         self._matrices: dict[str, np.ndarray] = {}
         self._global_matrix: np.ndarray = np.eye(2) * 0.5 + 0.25
@@ -240,6 +250,10 @@ class MarkovForecaster:
         horizon_minutes: int = 30,
         interval_seconds: int = 120,
     ) -> np.ndarray:
+        """Probability of availability after `horizon_minutes` for each row: start from the row's
+        current state (available or not) and apply the lot's transition matrix once per sampling
+        step (`interval_seconds`).
+        """
         n_steps = max(1, (horizon_minutes * 60) // interval_seconds)
         probs = np.empty(len(df), dtype=float)
         for i, (_, row) in enumerate(df.iterrows()):
@@ -278,6 +292,9 @@ def _predict_proba_sklearn(
     clf_tuple: tuple | None,
     df: pd.DataFrame,
 ) -> np.ndarray:
+    """Probability of availability from a fitted scikit-learn classifier and its feature columns.
+    Missing features count as 0, and a missing model gives 0.5.
+    """
     if clf_tuple is None:
         return np.full(len(df), 0.5)
     clf, cols = clf_tuple
@@ -411,6 +428,10 @@ def evaluate_model(
 
 @dataclass
 class AblationResult:
+    """Scores (Brier score and log loss) of the model trained with one feature set, used to see how
+    much each group of features helps.
+    """
+
     feature_set: str
     brier_score: float
     log_loss: float

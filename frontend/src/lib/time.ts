@@ -1,16 +1,20 @@
 // All times are stored and sent as UTC ISO strings and displayed in Asia/Jerusalem.
+/** Time zone used for all displayed times. */
 export const TZ = "Asia/Jerusalem";
 
+/** Formatter for short Hebrew date and time. */
 const dateTimeFmt = new Intl.DateTimeFormat("he-IL", {
   timeZone: TZ,
   dateStyle: "short",
   timeStyle: "short",
 });
 
+/** Formats a UTC ISO time as a short Hebrew date and time in Jerusalem. */
 export function formatDateTime(iso: string): string {
   return dateTimeFmt.format(new Date(iso));
 }
 
+/** Formatter that splits an instant into Jerusalem date and time parts. */
 const partsFmt = new Intl.DateTimeFormat("en-CA", {
   timeZone: TZ,
   year: "numeric",
@@ -21,6 +25,7 @@ const partsFmt = new Intl.DateTimeFormat("en-CA", {
   hourCycle: "h23",
 });
 
+/** Returns the Jerusalem year, month, day, hour and minute of an instant, by part name. */
 function zonedParts(date: Date): Record<string, string> {
   return Object.fromEntries(partsFmt.formatToParts(date).map((p) => [p.type, p.value]));
 }
@@ -47,7 +52,9 @@ export function localInputToUtcIso(value: string): string {
   return new Date(guess).toISOString();
 }
 
+/** Formatter for the short weekday name in Jerusalem. */
 const weekdayFmt = new Intl.DateTimeFormat("en-US", { timeZone: TZ, weekday: "short" });
+/** Weekday names in the order Sunday to Saturday (index = weekday number). */
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** Weekday in Jerusalem, 0 = Sunday ... 6 = Saturday (the routine convention). */
@@ -55,6 +62,7 @@ export function jerusalemWeekday(date: Date): number {
   return WEEKDAYS.indexOf(weekdayFmt.format(date));
 }
 
+/** Formats milliseconds as m:ss for a countdown (never below 0:00). */
 export function formatCountdown(ms: number): string {
   const total = Math.max(0, Math.floor(ms / 1000));
   const m = Math.floor(total / 60);

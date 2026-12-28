@@ -2,10 +2,12 @@ import { he } from "../i18n/he";
 import { navigateUrl } from "../lib/places";
 import type { Lot, LotStatus } from "../types";
 
+/** Hebrew label for a lot status; unknown values fall back to "unknown". */
 export function statusLabel(status: LotStatus): string {
   return he.status[status] ?? he.status.UNKNOWN;
 }
 
+/** Tariff text for display: the published text if there is one, else the price with its unit, else null. */
 function tariff(text: string | null | undefined, value: number | null | undefined, unit = "") {
   if (text?.trim()) return text;
   if (value == null) return null;
@@ -13,6 +15,7 @@ function tariff(text: string | null | undefined, value: number | null | undefine
   return unit ? `${price} ${unit}` : price;
 }
 
+/** One label and value row in the lot facts list; renders nothing when the value is empty. */
 function LotFact({ label, value }: { label: string; value?: string | number | null }) {
   if (value == null || (typeof value === "string" && !value.trim())) return null;
   return (
@@ -23,6 +26,7 @@ function LotFact({ label, value }: { label: string; value?: string | number | nu
   );
 }
 
+/** Card for a public lot: status and data freshness, address, hours, capacity, tariffs, distance, and a navigate link. */
 export function LotCard({ lot, selected }: { lot: Lot; selected?: boolean }) {
   const forecast = lot.source === "forecast";
   const noData = lot.source === "none";

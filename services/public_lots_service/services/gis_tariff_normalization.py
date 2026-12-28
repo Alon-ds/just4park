@@ -74,6 +74,9 @@ _FRIDAY_SATURDAY_FIXED_RE = re.compile(
 
 
 def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int, int]]:
+    """Split a tariff text into segments of (weekdays, start minute, end minute): each day selector
+    in the text is paired with the first time range that follows it.
+    """
     cycle = (6, 0, 1, 2, 3, 4, 5)
     selectors = list(_DAY_SELECTOR_RE.finditer(source))
     segments: list[tuple[tuple[int, ...], int, int]] = []
@@ -119,10 +122,12 @@ class NormalizedGISTariff:
 
 
 def _text(value: Any) -> str:
+    """The string stripped of spaces, or an empty string when the value is not a string."""
     return value.strip() if isinstance(value, str) else ""
 
 
 def _has_calendar_window(rule: Mapping[str, Any]) -> bool:
+    """True when the rule has a non-empty calendar window text (letters or digits)."""
     texts = [rule.get("window_text", "")]
     windows = rule.get("window_texts", [])
     if isinstance(windows, list | tuple):
@@ -281,6 +286,9 @@ def _has_bounded_day_and_entry_schedule(
 
 
 def _agorot(value: str) -> int | None:
+    """Convert a shekel amount in text (a comma is accepted as the decimal point) to whole agorot.
+    None when it is invalid, negative or has fractions of an agora.
+    """
     try:
         amount = Decimal(value.replace(",", "."))
     except InvalidOperation:
@@ -294,6 +302,7 @@ def _agorot(value: str) -> int | None:
 
 
 def _amount(match: re.Match[str], group: int = 1) -> int | None:
+    """The amount of a regular-expression match group, in agorot (None when invalid)."""
     return _agorot(match.group(group))
 
 
@@ -304,6 +313,9 @@ def _append_rule(
     component: str,
     window_text: str,
 ) -> None:
+    """Add a rule to the list, unless an identical rule is already there; in that case only the
+    source components and window texts of the new one are merged into the existing rule.
+    """
     comparable = {
         key: value
         for key, value in rule.items()

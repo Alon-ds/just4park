@@ -3,6 +3,7 @@ import { localInputToUtcIso, toLocalInput } from "./time";
 // Drivers pick an hour; the search still needs a full date. These helpers add it.
 // Local values are "YYYY-MM-DDTHH:mm" Jerusalem wall-clock strings, as in `time.ts`.
 
+/** How far in the past (ms) a chosen time may be before it moves to tomorrow. */
 const PAST_TOLERANCE_MS = 60_000;
 
 /** "2026-12-23T22:05" -> "22:05" */

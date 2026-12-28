@@ -7,6 +7,7 @@ import { usersApi } from "../api/services";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 
+/** Sign-in page: redirects when already signed in, and offers the dev-only email login in the development environment. */
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
@@ -21,6 +22,7 @@ export function LoginPage() {
 
   if (user) return <Navigate to={from} replace />;
 
+  /** Dev login: signs in with the typed email as a driver, then returns to the page the user came from. */
   async function devLogin(e: FormEvent) {
     e.preventDefault();
     setBusy(true);

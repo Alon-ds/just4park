@@ -14,22 +14,30 @@ import appleInspiredStyle from "../map/just4park-apple-inspired.json";
 // Isolated map component: the rest of the app only depends on these props,
 // so Leaflet/OSM can be swapped for another provider later.
 
+/** What a map pin stands for: a public lot status, or a private listing. */
 export type MarkerKind = LotStatus | "PRIVATE";
 
+/** A pin on the map. */
 export interface MapMarker {
   id: string;
   lat: number;
   lon: number;
+  /** Decides the pin colour. */
   kind: MarkerKind;
+  /** Content of the pin's popup and its accessible name. */
   label: ReactNode;
+  /** Optional price text for the pin. */
   price?: string;
 }
 
+/** A route line drawn on the map. */
 export interface MapPolyline {
   id: string;
+  /** Points of the line as [lat, lon] pairs. */
   positions: [number, number][];
 }
 
+/** Pin colour for each marker kind. */
 export const MARKER_COLORS: Record<MarkerKind, string> = {
   AVAILABLE: "#25965D",
   LIMITED: "#E8B53C",
@@ -42,35 +50,51 @@ export const MARKER_COLORS: Record<MarkerKind, string> = {
 /** Simulated lots have a "demo-" id on the server, so their pins are labelled as a demo too. */
 export const isDemoMarker = (id: string) => id.startsWith("lot:demo-");
 
+/** Optional custom MapLibre style URL; "disabled" falls back to the Leaflet map. */
 const MAPLIBRE_STYLE_URL = import.meta.env.VITE_MAPLIBRE_STYLE_URL as string | undefined;
+/** Ready-made styles that can be previewed with ?mapStyle=liberty or ?mapStyle=bright. */
 const MAP_STYLE_PREVIEWS: Record<string, string> = {
   liberty: "https://tiles.openfreemap.org/styles/liberty",
   bright: "https://tiles.openfreemap.org/styles/bright",
 };
+/** The preview style requested in the URL, if any. */
 const previewStyleKey = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("mapStyle") : null;
+/** The MapLibre style in use, or null when MapLibre is disabled. */
 const MAPLIBRE_STYLE = MAPLIBRE_STYLE_URL === "disabled"
   ? null
   : MAP_STYLE_PREVIEWS[previewStyleKey ?? ""] ?? appleInspiredStyle;
 
+/** Props of the map. */
 interface Props {
+  /** Map centre as [lat, lon]; defaults to central Tel Aviv. */
   center?: [number, number];
+  /** Parking pins to show. */
   markers?: MapMarker[];
+  /** Route lines to show. */
   polylines?: MapPolyline[];
   /** Destination / picked point, drawn as a ring. */
   pin?: { lat: number; lon: number } | null;
+  /** The driver's starting point. */
   originPin?: { lat: number; lon: number } | null;
+  /** A point being picked, not yet confirmed. */
   pendingPin?: { lat: number; lon: number } | null;
+  /** Id of the highlighted marker; the map moves to it. */
   selectedId?: string | null;
+  /** Called with the marker id when a pin is clicked. */
   onMarkerClick?: (id: string) => void;
+  /** Called with the coordinates when the map itself is clicked. */
   onMapClick?: (lat: number, lon: number) => void;
+  /** Map height (number of px or CSS value). */
   height?: number | string;
 }
 
+/** Leaflet helper: reports clicks on the map as coordinates. */
 function ClickHandler({ onClick }: { onClick: (lat: number, lon: number) => void }) {
   useMapEvents({ click: (e) => onClick(e.latlng.lat, e.latlng.lng) });
   return null;
 }
 
+/** Leaflet helper: moves the map to the given centre when it changes. */
 function Recenter({ center }: { center: [number, number] }) {
   const map = useMap();
   const [lat, lon] = center;
@@ -80,6 +104,7 @@ function Recenter({ center }: { center: [number, number] }) {
   return null;
 }
 
+/** Leaflet helper: zooms to the selected marker (at least zoom 16). */
 function FocusSelectedMarker({ selectedId, latitude, longitude }: {
   selectedId?: string | null;
   latitude?: number;
@@ -93,6 +118,7 @@ function FocusSelectedMarker({ selectedId, latitude, longitude }: {
   return null;
 }
 
+/** Builds the teardrop pin icon for Leaflet, larger when selected. */
 function pinIcon(color: string, selected: boolean): L.DivIcon {
   const size = selected ? 26 : 20;
   return L.divIcon({
@@ -104,6 +130,10 @@ function pinIcon(color: string, selected: boolean): L.DivIcon {
   });
 }
 
+/**
+ * Default renderer using MapLibre: draws markers, location pins and routes, adds zoom, locate,
+ * 3D and recenter controls, and tracks when the map is ready.
+ */
 function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = [], pin, originPin, pendingPin, selectedId, onMarkerClick, onMapClick, height = 380 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -259,6 +289,10 @@ function MapLibreRenderer({ center = TEL_AVIV_CENTER, markers = [], polylines = 
   return <div ref={containerRef} className="map maplibre-map" style={{ height }} data-map-engine="maplibre" data-route-count={polylines.length} />;
 }
 
+/**
+ * Map used across the app. The rest of the app only depends on its props, so the engine can
+ * change: MapLibre by default, or Leaflet with OpenStreetMap tiles when MapLibre is disabled.
+ */
 export function Map({
   center = TEL_AVIV_CENTER,
   markers = [],

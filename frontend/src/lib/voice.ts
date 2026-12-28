@@ -1,3 +1,4 @@
+/** Why recording could not start or finish. */
 export type VoiceErrorCode =
   | "UNSUPPORTED"
   | "PERMISSION_DENIED"
@@ -5,12 +6,14 @@ export type VoiceErrorCode =
   | "EMPTY_RECORDING"
   | "RECORDER_FAILED";
 
+/** A recording error with a safe message for the user. */
 export interface VoiceError {
   code: VoiceErrorCode;
   /** Safe, user-facing Hebrew message. */
   message: string;
 }
 
+/** Stages of recording a voice request, from idle to success or error. */
 export type VoiceState =
   | "idle"
   | "requesting_permission"
@@ -20,13 +23,16 @@ export type VoiceState =
   | "success"
   | "error";
 
+/** Longest single recording, in seconds. */
 export const MAX_RECORDING_SECONDS = 20;
 
+/** Hebrew phrase for how many parking lots were found (none, one, or a count). */
 function foundParking(count: number): string {
   if (count === 0) return "לא נמצאו חניות";
   return count === 1 ? "נמצאה חניה אחת" : `נמצאו ${count} חניות`;
 }
 
+/** All Hebrew texts of the voice feature: labels, messages and spoken answers. */
 export const voiceHe = {
   transcribing: "מתמלל...",
   understanding: "מבין מה ביקשת...",

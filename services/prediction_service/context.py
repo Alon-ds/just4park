@@ -7,6 +7,10 @@ from math import asin, cos, exp, radians, sin, sqrt
 
 @dataclass(frozen=True)
 class Event:
+    """A city event that may affect parking demand: when we learned about it, when it starts and
+    ends, where it is, and optional attendance, route and cancelled flag.
+    """
+
     key: str
     known_at: datetime
     starts_at: datetime
@@ -20,6 +24,7 @@ class Event:
 
 
 def distance_m(lat: float, lon: float, other_lat: float, other_lon: float) -> float:
+    """Distance in metres between two latitude and longitude points (haversine formula)."""
     a, b = radians(lat), radians(other_lat)
     h = sin((b - a) / 2) ** 2 + cos(a) * cos(b) * sin(radians(other_lon - lon) / 2) ** 2
     return 12742000 * asin(sqrt(min(1, max(0, h))))
@@ -32,6 +37,10 @@ def event_pressure(
     lat: float,
     lon: float,
 ) -> float:
+    """Score of how much events push demand near a point. Uses only the latest version of each
+    event known by `issued_at` (so the future is never used), skips cancelled events, and lowers
+    each event's weight with distance from the point.
+    """
     latest: dict[str, Event] = {}
     for event in events:
         if event.known_at <= issued_at and (

@@ -64,6 +64,11 @@ MAX_PRICE_AGOROT = 10_000  # 100 ILS — conservative daily max for normalizatio
 
 @dataclass(frozen=True)
 class CandidateV2:
+    """A lot being considered by search v2, with everything the ranking needs: status, confidence,
+    freshness and source of the availability, distance, driving and walking times, parking cost
+    and its status, and an optional approved availability probability.
+    """
+
     lot_id: str
     status: LotStatus
     confidence: float
@@ -87,6 +92,11 @@ class CandidateV2:
 
 @dataclass
 class ScoredCandidate:
+    """A candidate with its total score (0 to 1) and the parts it was built from (availability,
+    price, driving, walking, distance), plus the reasons, missing data and limitations to show
+    the user.
+    """
+
     candidate: CandidateV2
     score: float
     availability_score: float
@@ -105,6 +115,10 @@ class ScoredCandidate:
 
 
 class HardConstraintResult(NamedTuple):
+    """Result of applying hard constraints: the candidates that passed, and the removed ones with
+    the reason for each.
+    """
+
     passed: list[CandidateV2]
     removed: list[tuple[CandidateV2, str]]  # (candidate, reason)
 
@@ -168,6 +182,10 @@ def apply_max_walking_distance(
 
 
 def _availability_score(c: CandidateV2) -> float:
+    """Availability part of the score. An approved model probability is used as is. Otherwise it is
+    the status base value times the confidence, which is reduced for a stale reading and for a
+    forecast.
+    """
     if c.availability_probability is not None:
         return min(1.0, max(0.0, c.availability_probability))
     base = STATUS_AVAILABILITY[c.status]
@@ -217,6 +235,9 @@ def _price_score(c: CandidateV2) -> tuple[float, str | None]:
 
 
 def _drive_score(c: CandidateV2) -> tuple[float, str | None]:
+    """Driving part of the score: shorter driving is better, scaled against a 30-minute maximum.
+    Returns a neutral score and a note when the driving time is unavailable.
+    """
     if c.drive_seconds is None:
         return MISSING_SCORE, "driving duration unavailable"
     norm = min(c.drive_seconds / MAX_DRIVE_SECONDS, 1.0)
@@ -236,6 +257,9 @@ def walking_distance_m(c: CandidateV2) -> float | None:
 
 
 def _walk_score(c: CandidateV2) -> tuple[float, str | None]:
+    """Walking part of the score: a shorter walk is better, scaled against a 1000 m maximum.
+    Returns a neutral score and a note when the walking distance is unavailable.
+    """
     distance = walking_distance_m(c)
     if distance is None:
         return MISSING_SCORE, "walking distance unavailable"
@@ -243,10 +267,17 @@ def _walk_score(c: CandidateV2) -> tuple[float, str | None]:
 
 
 def _distance_score(c: CandidateV2, radius_m: float) -> float:
+    """Straight-line distance part of the score: 1 at the destination, falling to 0 at the search
+    radius.
+    """
     return 1.0 - min(c.distance_m / max(radius_m, 1.0), 1.0)
 
 
 def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate:
+    """Score a candidate as a weighted sum of availability (30%), price (25%), driving time (20%),
+    walking time (15%) and distance (10%), and collect the reasons, missing data and limitations
+    that explain it. The weights are experimental.
+    """
     avail = _availability_score(c)
     price, price_missing = _price_score(c)
     drive, drive_missing = _drive_score(c)

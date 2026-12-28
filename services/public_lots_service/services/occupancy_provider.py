@@ -32,6 +32,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class OccupancyReading:
+    """How full a lot is: its status and confidence, where the reading comes from (live, forecast,
+    sample or none), whether it is stale and how fresh it is, the exact free spots when a gate
+    camera provides them, and the observation and fetch times.
+    """
+
     status: LotStatus
     confidence: float
     # "sample" = bundled demo data (scripts/seed/seed_lots.py fallback), never a real reading.
@@ -46,6 +51,9 @@ class OccupancyReading:
 
 
 def _forecast_status(avg_occupancy: float) -> LotStatus:
+    """Status for an average occupancy: FULL above the full threshold, LIMITED above the limited
+    threshold, otherwise AVAILABLE.
+    """
     if avg_occupancy >= FULL_THRESHOLD:
         return LotStatus.FULL
     if avg_occupancy >= LIMITED_THRESHOLD:
@@ -97,6 +105,9 @@ def _forecast_confidence(sample_count: int) -> float:
 
 
 def _forecast_reading(stat: LotStat) -> OccupancyReading:
+    """Build a forecast reading from a lot's historical statistics: the status from the average
+    occupancy, the confidence from the sample count, source "forecast".
+    """
     return OccupancyReading(
         status=_forecast_status(stat.avg_occupancy),
         confidence=_forecast_confidence(stat.sample_count),

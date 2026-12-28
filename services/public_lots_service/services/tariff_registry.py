@@ -12,6 +12,10 @@ LOCAL_TZ = ZoneInfo("Asia/Jerusalem")
 
 @dataclass(frozen=True)
 class TariffRules:
+    """The rules of one verified tariff: billing unit, hourly rate, optional daily maximum and cap
+    policy, night and Shabbat rates, and free first minutes.
+    """
+
     billing_unit_minutes: int
     hourly_rate_agorot: int
     daily_max_agorot: int | None = None
@@ -21,6 +25,7 @@ class TariffRules:
     free_first_minutes: int = 0
 
     def __post_init__(self) -> None:
+        """Check that the billing unit is positive and the hourly rate is not negative."""
         if self.billing_unit_minutes <= 0:
             raise ValueError("billing_unit_minutes must be positive")
         if self.hourly_rate_agorot < 0:
@@ -29,6 +34,10 @@ class TariffRules:
 
 @dataclass(frozen=True)
 class RegistryEntry:
+    """A verified tariff of one lot: the lot, operator, the evidence (description and https link),
+    the dates it is in force, and its rules.
+    """
+
     lot_id: str
     operator: str
     source_description: str
@@ -38,6 +47,9 @@ class RegistryEntry:
     rules: TariffRules
 
     def __post_init__(self) -> None:
+        """Check that the identity and source are filled in, the source is an https link, and the
+        expiry is not before the start.
+        """
         if not all(
             value.strip() for value in (self.lot_id, self.operator, self.source_description)
         ):
@@ -55,6 +67,9 @@ _INDEX: dict[str, list[RegistryEntry]] = {}
 
 
 def lookup(lot_id: str, *, as_of: date | None = None) -> RegistryEntry | None:
+    """The registry entry in force for a lot on a date (default today in Israel). With several, the
+    one that started last. None when there is none.
+    """
     day = as_of or datetime.now(LOCAL_TZ).date()
     applicable = sorted(
         (
@@ -68,6 +83,7 @@ def lookup(lot_id: str, *, as_of: date | None = None) -> RegistryEntry | None:
 
 
 def is_verified(lot_id: str, *, as_of: date | None = None) -> bool:
+    """True when the lot has a verified tariff in force on the date."""
     return lookup(lot_id, as_of=as_of) is not None
 
 
@@ -81,6 +97,11 @@ def stay_dates(arrival_at: datetime, exit_at: datetime) -> tuple[date, date]:
 def resolve_tariff(
     lot_id: str, arrival_at: datetime, exit_at: datetime
 ) -> tuple[Tariff, RegistryEntry | None]:
+    """The tariff to use for a stay. Returns an empty (unverified) tariff when the lot has no
+    entry, the stay runs past the entry's end, or another entry starts during the stay. A tariff
+    with night, Shabbat or free-minutes rules is returned as not verified, because those are not
+    supported.
+    """
     first, last = stay_dates(arrival_at, exit_at)
     entry = lookup(lot_id, as_of=first)
     if (

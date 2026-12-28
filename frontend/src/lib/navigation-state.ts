@@ -1,5 +1,6 @@
 import type { AxiosError } from "axios";
 
+/** Where an ETA request stands: in progress, done, or the kind of failure. */
 export type NavigationStatus =
   | "idle"
   | "calculating"
@@ -13,21 +14,34 @@ export type NavigationStatus =
   | "authentication_failure"
   | "invalid_input";
 
+/** The outcome of an ETA request, with the data needed to show it. */
 export interface NavigationResult {
   status: NavigationStatus;
+  /** Request key (see `etaRequestKey`). */
   key: string;
+  /** Estimated arrival time (ISO). */
   arrivalAt: string;
+  /** Departure time used for the estimate (ISO). */
   departureAt?: string;
+  /** Driving time in seconds. */
   durationSeconds: number;
+  /** Where the estimate came from. */
   source: string;
+  /** When the estimate was computed (ISO). */
   computedAt: string;
+  /** Whether live traffic was used. */
   trafficAvailable: boolean;
 }
 
+/** The error body the backend returns on failure. */
 interface BackendErrorBody {
   error?: { code?: string; message?: string; details?: unknown };
 }
 
+/**
+ * Maps a failed ETA request to a status, using the backend's diagnostic or error code first
+ * and the HTTP status as a fallback. Unknown failures count as "provider_unavailable".
+ */
 export function classifyNavigationError(err: unknown): NavigationStatus {
   const axErr = err as AxiosError<BackendErrorBody> | undefined;
   const error = axErr?.response?.data?.error;
@@ -54,6 +68,10 @@ export function classifyNavigationError(err: unknown): NavigationStatus {
   return "provider_unavailable";
 }
 
+/**
+ * Dev-only: returns "<diagnostic_code> · <correlation_id>" from a failed request, to help
+ * trace it in the logs. Returns null in production or when the values look invalid.
+ */
 export function getNavigationDiagnostic(err: unknown): string | null {
   if (!import.meta.env.DEV) return null;
   const axErr = err as AxiosError<BackendErrorBody> | undefined;
@@ -71,6 +89,7 @@ export function getNavigationDiagnostic(err: unknown): string | null {
   return `${diagnostic_code} · ${correlation_id}`;
 }
 
+/** Builds a stable key for an ETA request, so identical requests can share one call. */
 export function etaRequestKey(
   origin: { lat: number; lon: number },
   dest: { lat: number; lon: number },
@@ -79,22 +98,27 @@ export function etaRequestKey(
   return `${origin.lat},${origin.lon}|${dest.lat},${dest.lon}|${departureLocal}`;
 }
 
+/** An ETA request that is still running, with the means to cancel it. */
 export type InflightEntry = {
   promise: Promise<NavigationResult>;
   controller: AbortController;
   aborted: boolean;
 };
 
+/** Running ETA requests by key, so the same request is not sent twice at once. */
 const inflight = new Map<string, InflightEntry>();
 
+/** Returns the running request for `key`, if any. */
 export function getInflight(key: string): InflightEntry | undefined {
   return inflight.get(key);
 }
 
+/** Records `entry` as the running request for `key`. */
 export function setInflight(key: string, entry: InflightEntry): void {
   inflight.set(key, entry);
 }
 
+/** Cancels the running request for `key` and forgets it. */
 export function abortInflight(key: string): void {
   const entry = inflight.get(key);
   if (!entry) return;
@@ -103,6 +127,7 @@ export function abortInflight(key: string): void {
   if (inflight.get(key) === entry) inflight.delete(key);
 }
 
+/** Forgets the request for `key`, but only if `entry` is still the registered one. */
 export function removeInflight(key: string, entry: InflightEntry): void {
   if (inflight.get(key) === entry) inflight.delete(key);
 }

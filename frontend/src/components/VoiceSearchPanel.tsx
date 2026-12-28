@@ -14,17 +14,21 @@ import { OtherPlaces } from "./OtherPlaces";
 import { VoiceSearchButton } from "./VoiceSearchButton";
 import { VoiceStatus } from "./VoiceStatus";
 
+/** Maps the model's follow-up words to the page's follow-up actions. */
 const AI_FOLLOW_UP: Record<string, FollowUpIntent> = {
   cheaper: "sort_cheaper", closer: "sort_closer", select_first: "select_first",
 };
 
 // The voice trip shows this position as the driver's, so an answer that took longer needs a new one. The browser
 // may already return a position that is up to a minute old.
+/** Oldest driver position (ms) that is still used. */
 const MAX_POSITION_AGE_MS = 60_000;
 
 // Choosing between places of the same name is not worth a longer wait.
+/** Longest wait (ms) for the position when resolving a place name. */
 const NEAR_WAIT_MS = 1000;
 
+/** Starts getting the device position and remembers when it was requested. */
 const requestPosition = () => ({ requestedAt: Date.now(), position: getCurrentPosition().catch(() => null) });
 
 /** The driver's position for the resolver, if it is recent and known by now or very soon. */
@@ -36,23 +40,28 @@ async function nearDriver(request: ReturnType<typeof requestPosition> | null): P
 }
 
 // Used only when the model could not be asked: it understands these needs better.
+/** Patterns for needs the search cannot honour (accessible, covered, EV charging). */
 const UNSUPPORTED_NEEDS: [keyof typeof voiceHe.filterIgnored, RegExp][] = [
   ["accessible", /(^| )[הל]?(נגיש|נכה|נכים|accessible|disabled)/],
   ["covered", /(^| )[הבל]?(מקורה|מקורים|מקורות|covered|indoor)( |$)/],
   ["ev", /(^| )[הבל]?(טעינה|חשמלי|חשמלית|electric|charging|charger)( |$)/],
 ];
 
+/** Messages for the unsupported needs mentioned in the transcript. */
 function unsupportedNeeds(transcript: string): string[] {
   const text = normalizeTranscript(transcript);
   return UNSUPPORTED_NEEDS.filter(([, words]) => words.test(text)).map(([need]) => voiceHe.filterIgnored[need]);
 }
 
+/** What was understood from a recording. */
 interface Heard {
   /** False when the model could not be asked, so nothing may be concluded from what is missing here. */
   answered: boolean;
   /** Booking, payment, cancellation or an appeal, in words that only the server knows. */
   blocked: boolean;
+  /** A refinement of the current results (cheaper, closer, first one), if asked. */
   followUp: FollowUpIntent | null;
+  /** The destination as spoken. */
   destinationText: string | null;
   /** Null unless the model heard a parking search. */
   prefs: VoicePrefs | null;
@@ -61,6 +70,7 @@ interface Heard {
 }
 
 // The model only suggests; every result is re-checked by the same local allowlist and place list.
+/** Asks the AI model to interpret the transcript. If the model cannot be reached it returns "not answered", so nothing is concluded from it. */
 async function interpretFreeForm(transcript: string, hasResults: boolean, signal: AbortSignal): Promise<Heard> {
   const nothing: Heard = { answered: false, blocked: false, followUp: null, destinationText: null, prefs: null, ignored: [] };
   try {
@@ -91,15 +101,21 @@ async function interpretFreeForm(transcript: string, hasResults: boolean, signal
 }
 
 /** Extra preferences the model heard that the search form can honour. */
+/** Search preferences heard in the request. */
 export interface VoicePrefs {
+  /** Only private parking. */
   privateOnly?: boolean;
+  /** Parking duration in minutes. */
   durationMinutes?: number;
+  /** Maximum price per hour. */
   maxPricePerHour?: number;
+  /** How to order the results. */
   sortBy?: SortPreference;
   /** Jerusalem wall-clock time, as in the search form. Always the first such hour from now. */
   arrivalAt?: string;
 }
 
+/** A resolved destination handed to the search page. */
 export interface VoiceDestination extends Pick<Place, "name" | "lat" | "lon"> {
   /** What to tell the driver when the place is not exactly what they said. */
   note?: string;
@@ -107,15 +123,19 @@ export interface VoiceDestination extends Pick<Place, "name" | "lat" | "lon"> {
   alternatives?: PlacePoint[];
 }
 
+/** The page's answer to a follow-up request. */
 export interface FollowUpOutcome {
+  /** Text to show (and say in hands-free mode). */
   message: string;
   /** Needs a user click (popup blockers, leaving the page), so it is never run automatically. */
   action?: { label: string; run: () => void };
 }
 
+/** Props of the voice search panel. */
 export interface VoiceSearchPanelProps {
   /** True only while there are live results to refer to ("the first one", "cheaper"). */
   followUpEnabled?: boolean;
+  /** Applies a follow-up request to the current results. */
   onFollowUp?: (intent: FollowUpIntent) => FollowUpOutcome;
   /**
    * Called with a validated place: right away with `autoSearch`, otherwise after the user confirms it. `position` was requested when the recording started (null without `autoSearch`) and
@@ -126,15 +146,21 @@ export interface VoiceSearchPanelProps {
   ) => void | Promise<string | null>;
   /** Pressing the microphone also asks for the current position, and a destination is searched without a confirmation. */
   autoSearch?: boolean;
+  /** Called when the user starts a recording. */
   onRecordingStart?: () => void;
   /** Increment to drop whatever is being processed or asked, e.g. when the destination was changed by hand. */
   cancelSignal?: number;
+  /** Disables the panel. */
   disabled?: boolean;
 }
 
 // Records, transcribes and parses a voice request. With `autoSearch` any destination that was found is searched
 // at once and can be changed afterwards. Only three things wait for the driver: a place in another city than the
 // one they named, a need that the search cannot honour, and words that were not understood as a search there.
+/**
+ * Voice search: records the request, transcribes it, understands it, resolves the destination,
+ * and hands the place to the search page. Also handles follow-ups and a hands-free mode.
+ */
 export function VoiceSearchPanel({
   onConfirmDestination, autoSearch = false, onRecordingStart, cancelSignal = 0, followUpEnabled = false, onFollowUp, disabled,
 }: VoiceSearchPanelProps) {
@@ -174,6 +200,7 @@ export function VoiceSearchPanel({
     if (cancelSignal > 0) close();
   }, [cancelSignal]);
 
+  /** Called when recording starts: requests the position and notifies the page. */
   function handleStart() {
     // An answer to a question belongs to the recording that raised it, so its position is kept.
     if (autoSearch && !(pendingRef.current && positionRef.current)) {
@@ -207,6 +234,7 @@ export function VoiceSearchPanel({
 
   const parsed = useMemo(() => (transcript === null ? null : parseVoiceCommand(transcript)), [transcript]);
 
+  /** Processes a recording: transcribe, interpret, resolve the destination, then search or ask the user. */
   async function handleAudio(audio: Blob) {
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -360,12 +388,14 @@ export function VoiceSearchPanel({
     }
   }, [transcript]);
 
+  /** Stops processing and shows the recording error. */
   function handleError() {
     // The button already shows the message; just drop any stale result.
     setTranscript(null);
     setStage("idle");
   }
 
+  /** Drops the current request and any question, and stops speaking. */
   function close() {
     pendingRef.current = null;
     serialRef.current += 1;

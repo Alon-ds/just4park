@@ -14,6 +14,10 @@ from services.shared.models import LotStatus
 
 @dataclass(frozen=True)
 class SmartFallback:
+    """An estimate of the current status of a lot when there is no live reading: the status, its
+    source and type, the time of the evidence, whether it is research-only, and the reason.
+    """
+
     status: LotStatus
     source: str
     estimate_type: str

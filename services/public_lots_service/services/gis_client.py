@@ -48,6 +48,10 @@ STATUS_MAP = {
 
 @dataclass
 class GISLotRaw:
+    """A parking lot as read from the municipal GIS layer: id, name, position, status, tariffs and
+    opening hours as published, address, capacity, and the observation time.
+    """
+
     lot_id: str
     name: str
     lat: float
@@ -75,6 +79,9 @@ class GISLotRaw:
 
 
 def _to_float(value: Any) -> float | None:
+    """Convert a value to a finite float, or None when it is not a valid number (booleans are
+    rejected).
+    """
     if isinstance(value, bool):
         return None
     try:
@@ -109,6 +116,9 @@ def _to_text(value: Any) -> str | None:
 
 
 def _parse_feature(feature: dict[str, Any]) -> GISLotRaw | None:
+    """Convert one GIS feature to a GISLotRaw. Returns None when the id or position is missing; an
+    unknown status becomes UNKNOWN.
+    """
     attrs = feature.get("attributes") or {}
     geom = feature.get("geometry") or {}
     lot_id = attrs.get(FIELD_MAP["lot_id"])

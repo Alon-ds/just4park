@@ -26,6 +26,10 @@ LIMITED_RATIO = 0.75
 
 @dataclass(frozen=True)
 class CountState:
+    """Current gate count of a lot: capacity, number of cars inside, the derived status, and
+    whether the last event was applied.
+    """
+
     lot_id: str
     capacity: int
     occupied: int
@@ -34,6 +38,7 @@ class CountState:
 
     @property
     def free_spots(self) -> int:
+        """Free spots: capacity minus occupied."""
         return self.capacity - self.occupied
 
 
@@ -49,6 +54,7 @@ def status_for(occupied: int | None, capacity: int | None) -> LotStatus:
 
 
 def _snapshot(state: CountState, at: datetime, confidence: float) -> OccupancySnapshot:
+    """Build an occupancy snapshot from the gate count, marked with the camera as its source."""
     return OccupancySnapshot(
         lot_id=state.lot_id,
         observed_at=at,
@@ -174,6 +180,7 @@ async def apply_event(
 
 
 async def cv_enabled_ids(session: AsyncSession, ids: list[str]) -> set[str]:
+    """The ids, among the given ones, of lots that have camera counting turned on."""
     if not ids:
         return set()
     rows = await session.execute(

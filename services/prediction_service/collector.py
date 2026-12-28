@@ -10,6 +10,10 @@ from services.prediction_service.sources import SOURCES, Source
 
 
 def fetch_sample(client: httpx.Client, source: Source, year: int) -> dict:
+    """Fetch a tiny sample (two records, or one year of holidays) from a candidate source and
+    summarize what came back, to check that the source is reachable and has the expected shape.
+    Read-only.
+    """
     arcgis_params: dict[str, str | int] = {
         "where": "1=1",
         "outFields": "*",
@@ -62,6 +66,9 @@ def fetch_sample(client: httpx.Client, source: Source, year: int) -> dict:
 
 
 def probe_all(client: httpx.Client, year: int) -> list[dict]:
+    """Run `fetch_sample` for the Tel Aviv sources and the holiday calendar. A source that fails is
+    reported as "unverified" with the error type instead of stopping the run.
+    """
     results = []
     for source in SOURCES:
         if not (source.key.startswith("tlv_") or source.key == "hebcal"):

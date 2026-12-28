@@ -6,15 +6,21 @@ import { assistantApi } from "../api/services";
 import { he } from "../i18n/he";
 import type { PendingAction } from "../types";
 
+/** One message in the conversation, from the user, the assistant, or an error notice. */
 interface ChatMessage {
   role: "user" | "assistant" | "error";
   text: string;
+  /** Sources the assistant used. */
   sources?: string[];
+  /** Tools the assistant called to answer. */
   tools?: string[];
+  /** An action waiting for the user's confirmation. */
   pending?: PendingAction | null;
+  /** True when the AI service is down (shows a link to the normal search). */
   unavailable?: boolean;
 }
 
+/** Chat with the AI assistant: message list, input box, tool and source chips, and pending-action prompts. */
 export function ChatWindow() {
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -29,6 +35,7 @@ export function ChatWindow() {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [messages, busy]);
 
+  /** Sends the typed message and appends the assistant's answer (ignored if the chat was reset meanwhile). */
   async function send(e: FormEvent) {
     e.preventDefault();
     const text = input.trim();
@@ -57,6 +64,7 @@ export function ChatWindow() {
     }
   }
 
+  /** Clears the chat and starts a new conversation; late replies to the old one are dropped. */
   function newConversation() {
     generationRef.current += 1;
     setMessages([]);

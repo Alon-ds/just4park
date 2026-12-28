@@ -2,8 +2,10 @@ import axios, { AxiosError } from "axios";
 import { errorCodes, he } from "../i18n/he";
 import type { ApiErrorBody } from "../types";
 
-// Public API prefixes. The Vite dev proxy maps
-// each prefix to its service and strip it.
+/**
+ * Public API prefixes, one per backend service. The Vite dev proxy maps each
+ * prefix to its service and strips it (see vite.config.ts).
+ */
 export const API = {
   users: "/api/users",
   lots: "/api/lots",
@@ -13,8 +15,10 @@ export const API = {
   cv: "/api/cv",
 } as const;
 
+/** localStorage key that holds the sign-in token. */
 export const TOKEN_KEY = "j4p_token";
 
+/** Returns the stored sign-in token, or null if none or storage is unavailable. */
 export function getToken(): string | null {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -23,6 +27,7 @@ export function getToken(): string | null {
   }
 }
 
+/** Stores the token, or removes it when `token` is null. Storage errors are ignored. */
 export function setToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
@@ -38,11 +43,13 @@ export function setUnauthorizedHandler(fn: (() => void) | null): void {
   onUnauthorized = fn;
 }
 
+/** Shared axios instance: adds the bearer token and read timeout, and reports 401s. */
 export const http = axios.create();
 
 /** Reads give up after this long so an unreachable backend ends in an error, not an endless spinner. */
 export const READ_TIMEOUT_MS = 20_000;
 
+// Request: add the read timeout for GETs and the Authorization header.
 http.interceptors.request.use((config) => {
   // Only GETs: uploads and long-running actions (AI extraction, bookings) keep no limit.
   if ((config.method ?? "get").toLowerCase() === "get" && !config.timeout) config.timeout = READ_TIMEOUT_MS;
@@ -51,6 +58,7 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+// Response: a 401 for the token we sent means the session expired, so sign out.
 http.interceptors.response.use(
   (r) => r,
   (error: unknown) => {
@@ -62,11 +70,13 @@ http.interceptors.response.use(
   },
 );
 
+/** Backend error code from the response body (e.g. "NOT_AVAILABLE"), or null. */
 export function errorCode(error: unknown): string | null {
   if (!axios.isAxiosError(error)) return null;
   return (error as AxiosError<ApiErrorBody>).response?.data?.error?.code ?? null;
 }
 
+/** HTTP status of a failed request, or null when there was no response. */
 export function errorStatus(error: unknown): number | null {
   return axios.isAxiosError(error) ? (error.response?.status ?? null) : null;
 }

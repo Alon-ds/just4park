@@ -27,6 +27,9 @@ NEUTRAL_PRICE_NORM = 0.5
 
 
 def availability(status: LotStatus, confidence: float, is_stale: bool = False) -> float:
+    """Availability score of a lot (0 to 1): its status base value times the confidence of the
+    reading. A stale reading counts with a reduced confidence.
+    """
     if is_stale:
         confidence *= STALE_CONFIDENCE_FACTOR
     return STATUS_AVAILABILITY[status] * confidence
@@ -40,6 +43,9 @@ def price_norm(tariff: float | None, max_tariff: float) -> float:
 
 
 def score(option: RankedOption) -> float:
+    """Score of one option (higher is better): 35% availability, 25% low price, 25% short distance
+    and 15% fit to the user's preference.
+    """
     return (
         W_AVAILABILITY * option.availability
         + W_PRICE * (1 - option.price_norm)

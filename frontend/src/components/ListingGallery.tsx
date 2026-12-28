@@ -2,25 +2,30 @@ import { useEffect, useRef, useState } from "react";
 import { ListingMediaImage } from "./ListingMediaImage";
 import type { ListingPhoto } from "../lib/listingMedia";
 
+/** Props: the photos and the listing title; `compact` shows only the main photo. */
 interface Props {
   photos: ListingPhoto[];
   title: string;
   compact?: boolean;
 }
 
+/** Photo gallery for a listing: main image with arrows, thumbnails, and a full-screen dialog. */
 export function ListingGallery({ photos, title, compact = false }: Props) {
   const [index, setIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const photoKey = photos.map((photo) => photo.url).join("|");
   useEffect(() => setIndex(0), [photoKey]);
   if (!photos.length) return <div className="listing-gallery-empty" role="img" aria-label="אין עדיין תמונות לחניה">תמונות החניה יתווספו בקרוב</div>;
+  /** Moves to the next or previous photo, wrapping around. */
   const step = (delta: number) => setIndex((current) => (current + delta + photos.length) % photos.length);
+  /** Opens the full-screen dialog. */
   const openGallery = () => {
     const element = dialog.current;
     if (!element) return;
     if (typeof element.showModal === "function") element.showModal();
     else element.setAttribute("open", "");
   };
+  /** Closes the full-screen dialog. */
   const closeGallery = () => {
     const element = dialog.current;
     if (!element) return;

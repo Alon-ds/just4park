@@ -21,6 +21,11 @@ SUPPORTED_MODEL_HORIZONS_MINUTES = (15, 30, 60, 120)
 
 @dataclass(frozen=True)
 class PredictionRequest:
+    """Input of a forecast: the lot, when the forecast is made, the planned arrival time, and what
+    is known about the lot's current status (and how fresh it is), plus optional research
+    context.
+    """
+
     lot_id: str
     forecast_issue_time: datetime
     target_arrival_time: datetime
@@ -34,6 +39,11 @@ class PredictionRequest:
 
 @dataclass(frozen=True)
 class PredictionResult:
+    """Output of a forecast: the probability of availability (or None when unavailable), its
+    status, model version and source, the horizon, the history and current-status parts with
+    their weights, and the reliability, limitations and reason when no probability is given.
+    """
+
     lot_id: str
     issued_at: datetime
     target_arrival_time: datetime
@@ -57,6 +67,10 @@ class PredictionResult:
 
 @lru_cache(maxsize=2)
 def _load_v1_artifact_cached(artifact_path: str, artifact_root: str, artifact_sha256: str):
+    """Load the V1 model from its JSON artifact, but only if the file's checksum equals the
+    expected one and it is inside the allowed folder. The result is cached, so the file is read
+    once per artifact.
+    """
     from services.prediction_service.registry import load_trusted_json_artifact
     from services.prediction_service.v1 import HistoricalParkingModel
 
@@ -69,6 +83,10 @@ def _load_v1_artifact_cached(artifact_path: str, artifact_root: str, artifact_sh
 
 
 def _configured_v1_model():
+    """The V1 model for the preview mode, or None. It is used only in the dev environment with the
+    preview flag on and the artifact path, root and checksum set, and any load error gives None
+    (fails closed).
+    """
     if settings.ENV != "dev" or not settings.PREDICTION_V1_PREVIEW_ENABLED:
         return None
     if not (

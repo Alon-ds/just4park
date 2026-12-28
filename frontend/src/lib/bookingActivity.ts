@@ -1,5 +1,6 @@
 import type { Booking } from "../types";
 
+/** The two booking fields needed to order bookings by activity. */
 type BookingActivity = Pick<Booking, "id" | "created_at">;
 
 /** Keep unknown historical creation times last in both inbox orderings. */
@@ -20,6 +21,7 @@ export function compareBookingActivity(
   return left.id.localeCompare(right.id);
 }
 
+/** Hebrew label for when a booking was created, or "unknown" for old bookings without a date. */
 export function bookingCreatedAtLabel(
   booking: BookingActivity,
   formatDateTime: (value: string) => string,

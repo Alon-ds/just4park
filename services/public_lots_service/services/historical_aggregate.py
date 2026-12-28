@@ -18,6 +18,11 @@ VALID = {"AVAILABLE", "LIMITED", "FULL", "UNKNOWN", "CLOSED"}
 
 @dataclass(frozen=True)
 class HistoricalEvidence:
+    """A status taken from the historical aggregate, with its source, the number of observations
+    and distinct dates behind it, and flags that it is research-only and whether it is
+    synthetic.
+    """
+
     status: str
     source: str
     observed_at: datetime
@@ -28,6 +33,9 @@ class HistoricalEvidence:
 
 
 def _parse_time(value: object) -> datetime:
+    """Parse an ISO timestamp with a time zone and convert it to UTC; raises ValueError for
+    anything else.
+    """
     if not isinstance(value, str):
         raise ValueError("observed_at must be an ISO timestamp")
     parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -131,6 +139,9 @@ def lookup_profile(
     target_at: datetime,
     max_bucket_distance_minutes: int | None = MAX_BUCKET_DISTANCE_MINUTES,
 ) -> HistoricalEvidence | None:
+    """Find the historical profile of a lot nearest to the target time (within a maximum distance
+    in minutes). Returns None when the lot has no usable profile or the time has no time zone.
+    """
     profiles = artifact.get("profiles", [])
     if not isinstance(profiles, list) or target_at.tzinfo is None:
         return None

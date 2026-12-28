@@ -10,21 +10,26 @@ import { addIsoDays, daysBetween, rangeTotal } from "../lib/slotRange";
 import { toLocalInput } from "../lib/time";
 import type { Listing, ListingCalendar, ListingImage, Slot } from "../types";
 
+/** How many days ahead the booking calendar shows. */
 const CALENDAR_DAYS = 365;
 
+/** Hebrew count of days or nights ("one day", "3 nights"). */
 function countLabel(slot: Slot, count: number): string {
   if (slot === "day") return count === 1 ? "יום אחד" : `${count} ימים`;
   return count === 1 ? "לילה אחד" : `${count} לילות`;
 }
 
+/** A unique key for a booking attempt, so a retry does not book twice. */
 function newIdempotencyKey(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** True on screens at least 768px wide (decides how many months the calendar shows). */
 function isWideScreen(): boolean {
   return typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 768px)").matches : true;
 }
 
+/** Detail page of a private listing: photos, description, and a day or night booking calendar with the price of the chosen range. */
 export function ListingDetailPage() {
   const { listingId = "" } = useParams();
   const [listing, setListing] = useState<Listing | null>(null);
@@ -41,6 +46,7 @@ export function ListingDetailPage() {
   const [bookingError, setBookingError] = useState<string | null>(null);
   const [wide] = useState(isWideScreen);
   const today = toLocalInput(new Date()).slice(0, 10);
+  /** Loads the listing's availability calendar for the next year. */
   const loadCalendar = useCallback(async () => {
     setCalendarError(null);
     try { setCalendar(await marketplaceApi.listingCalendar(listingId, today, addIsoDays(today, CALENDAR_DAYS - 1))); }
@@ -51,6 +57,7 @@ export function ListingDetailPage() {
   const rangeSum = calendar && range.start && range.end
     ? rangeTotal(calendar.days, slot, range.start, range.end, calendar.monthly_price === null ? null : Number(calendar.monthly_price))
     : 0;
+  /** Books the selected date range; explains a conflict (409) or a closed date (422), and clears the selection. */
   async function bookRange() {
     if (!calendar || !range.start || !range.end) return;
     setBooking(true); setBookingError(null);

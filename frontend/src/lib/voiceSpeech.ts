@@ -1,3 +1,4 @@
+/** True when the browser can read text aloud (speech synthesis is available). */
 export function canSpeak(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
 }
@@ -13,6 +14,7 @@ export function speak(text: string, onEnd?: () => void, lang = "he-IL"): boolean
   return true;
 }
 
+/** Stops any speech that is still playing. */
 export function stopSpeaking(): void {
   if (canSpeak()) window.speechSynthesis.cancel();
 }

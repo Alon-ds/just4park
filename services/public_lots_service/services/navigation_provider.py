@@ -23,10 +23,17 @@ logger = logging.getLogger(__name__)
 
 
 class RoutesClient(Protocol):
-    def calculate_routes(self, **kwargs: Any) -> dict[str, Any]: ...
+    """The part of the AWS routes client that the code uses: `calculate_routes`."""
+
+    def calculate_routes(self, **kwargs: Any) -> dict[str, Any]:
+        """Ask the routing provider for routes (keyword arguments are passed to AWS)."""
+        ...
 
 
 def _provider_failure(exc: Exception) -> AppError:
+    """Convert a routing provider error to an AppError with a diagnostic code (missing, expired or
+    invalid credentials, access denied and so on) and a correlation id for the logs.
+    """
     correlation_id = uuid.uuid4().hex
     status = 502
     code = "ROUTES_UNAVAILABLE"

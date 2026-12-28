@@ -74,6 +74,11 @@ class Tariff:
 
 @dataclass(frozen=True)
 class PriceCalculation:
+    """Result of pricing a stay: the status (exact, estimated or unavailable), the total in agorot
+    (or None), the billed hours, whether the daily maximum capped it, and the reason, rule
+    summary and limitations.
+    """
+
     status: str
     total_agorot: int | None
     billed_hours: int
@@ -180,6 +185,9 @@ def calculate_price(
 
 
 def _calculate_demo_estimate(duration_minutes: int, tariff: Tariff) -> PriceCalculation:
+    """Estimate the price at a demo lot: each started hour costs the hourly rate, capped per 24
+    hours by the daily maximum. A demo tariff without both values gives "unavailable".
+    """
     hourly, cap = tariff.hourly_agorot, tariff.daily_max_agorot
     if hourly is None or cap is None:
         return PriceCalculation("unavailable", None, 0, False, "demo tariff is incomplete")
@@ -371,6 +379,9 @@ def _calculate_published_estimate(
     local_exit = local_arrival + timedelta(minutes=duration_minutes)
 
     def window_end() -> datetime:
+        """The time the current pricing window ends: today, or tomorrow for an overnight window
+        that started today.
+        """
         ends_tomorrow = window.overnight and minute >= window.start_minute
         end_date = (
             local_arrival.date() + timedelta(days=1) if ends_tomorrow else local_arrival.date()
@@ -385,6 +396,9 @@ def _calculate_published_estimate(
         )
 
     def different_window_starts_at_boundary(boundary: datetime) -> bool:
+        """True when another pricing window that starts at the boundary has a different rate than
+        the window the stay began in.
+        """
         entry_rate = (
             window.hourly_agorot,
             window.first_hour_agorot,
@@ -419,6 +433,10 @@ def _calculate_published_estimate(
     def transition_limitations(
         boundary: datetime, *, source_continues: bool | None = None
     ) -> tuple[str, ...]:
+        """A warning to show when the stay runs past the end of the entry window into a window with
+        a different rate, because the price assumes the entry rate continues. No warning when
+        the stay ends before the boundary or the source says the rate continues.
+        """
         continues = window.continues_after_end if source_continues is None else source_continues
         if local_exit <= boundary or continues:
             return ()
@@ -556,6 +574,9 @@ def _calculate_published_estimate(
 
 
 def _window_matches(window: PricingWindow, moment: datetime) -> bool:
+    """True when the moment falls inside the pricing window: the right weekday and between its
+    start and end minutes. An overnight window also covers the early hours of the next day.
+    """
     minute = moment.hour * 60 + moment.minute
     if not 0 <= window.start_minute < 1440 or not 0 <= window.end_minute < 1440:
         return False
@@ -569,6 +590,10 @@ def _window_matches(window: PricingWindow, moment: datetime) -> bool:
 def _calculate_policy_estimate(
     *, duration_minutes: int, arrival_at: datetime | None, tariff: Tariff
 ) -> PriceCalculation:
+    """Estimate the price from a tariff's weekly policy schedule, starting at the arrival time in
+    local time. Requires a timezone-aware arrival and a tariff in shekels with an https source;
+    otherwise the result is "unavailable" with the reason.
+    """
     if arrival_at is None or arrival_at.tzinfo is None:
         return PriceCalculation("unavailable", None, 0, False, "arrival time is required")
     if tariff.currency != "ILS" or not tariff.source or not tariff.source.startswith("https://"):
@@ -675,6 +700,7 @@ def _calculate_policy_estimate(
 
 
 def _clock_minutes(value: object) -> int | None:
+    """Convert "HH:MM" (or "24:00") to minutes after midnight; None for anything else."""
     if not isinstance(value, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d|24:00", value):
         return None
     hour, minute = (int(part) for part in value.split(":"))

@@ -5,11 +5,13 @@ import { currentOccupancyLabel } from "../lib/currentOccupancy";
 import { compactMinutes, formatParkingPrice } from "../lib/parkingPresentation";
 import { forecastStatusLabel } from "../lib/forecastStatus";
 
+/** Props: the lots to compare and a callback to clear the comparison. */
 interface Props {
   lots: RecommendedLot[];
   onClose: () => void;
 }
 
+/** The rows of the comparison table: a label and how to read that value from a lot. */
 const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   {
     label: he.lot.futureAvailability,
@@ -27,6 +29,7 @@ const ROWS: { label: string; get: (lot: RecommendedLot) => string }[] = [
   { label: he.lot.drivingDuration, get: (l) => l.driving.status === "exact" ? compactMinutes(l.driving.duration_seconds) : he.lot.routeUnavailable },
 ];
 
+/** Side-by-side table comparing the selected lots (forecast, current occupancy, cost, walking and driving time). Needs at least two lots. */
 export function LotComparePanel({ lots, onClose }: Props) {
   if (lots.length < 2) return null;
 

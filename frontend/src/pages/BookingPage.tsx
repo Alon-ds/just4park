@@ -7,16 +7,21 @@ import { formatCountdown, formatDateTime } from "../lib/time";
 import { navigateUrl } from "../lib/places";
 import type { Booking, Quote } from "../types";
 
+/** How long (ms) the fake payment animation runs before an instant booking is shown. */
 export const PAYMENT_ANIMATION_MS = 1200;
 
+/** Where the booking flow stands: getting a quote, ready to confirm, submitting, done, or failed. */
 type Phase = "quoting" | "quoted" | "submitting" | "result" | "failed";
+/** "instant" books at once; "request" asks the host to approve. */
 type BookingMode = "instant" | "request";
 
+/** The idempotency key and mode of a booking attempt, kept so a retry or reload does not book twice. */
 interface BookingAttempt {
   key: string;
   mode: BookingMode;
 }
 
+/** Reads the saved attempt for a quote from sessionStorage; null when missing or invalid. */
 function savedAttempt(quoteId: string): BookingAttempt | null {
   try {
     const saved = sessionStorage.getItem(`j4p_booking_attempt:${quoteId}`);
@@ -31,6 +36,7 @@ function savedAttempt(quoteId: string): BookingAttempt | null {
   }
 }
 
+/** Saves the attempt for a quote to sessionStorage; failures are ignored. */
 function saveAttempt(quoteId: string, attempt: BookingAttempt) {
   try {
     sessionStorage.setItem(`j4p_booking_attempt:${quoteId}`, JSON.stringify(attempt));
@@ -39,6 +45,7 @@ function saveAttempt(quoteId: string, attempt: BookingAttempt) {
   }
 }
 
+/** Resolves after `ms` milliseconds. */
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
@@ -67,6 +74,7 @@ export function BookingPage() {
   const [busyCancel, setBusyCancel] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
 
+  /** Creates a quote for the listing and time range in the page address. */
   const requestQuote = useCallback(async () => {
     if (!listingId || !start || !end) return;
     setPhase("quoting");
@@ -122,6 +130,7 @@ export function BookingPage() {
   const isExpired = expired || (!attempt && msLeft !== null && msLeft <= 0);
   const requestModeEnabled = import.meta.env.VITE_REQUEST_BOOKING_ENABLED === "true";
 
+  /** Books from the quote: instantly, or as a request for the host. A retry reuses the same key. Shows expiry (410) and conflict (409) errors. */
   async function confirm(mode: BookingMode) {
     if (!quote || phase !== "quoted" || submitting.current) return;
     submitting.current = true;
@@ -158,6 +167,7 @@ export function BookingPage() {
     }
   }
 
+  /** Cancels the booking that was just made. */
   async function cancel() {
     if (!booking) return;
     setBusyCancel(true);

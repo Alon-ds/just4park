@@ -33,6 +33,10 @@ async def quote(
     _user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> PriceQuoteSchema:
+    """Price a stay at a public lot: find the tariff that applies to the arrival and exit times,
+    calculate the price, and return it with the tariff source and how reliable it is. 404 for an
+    unknown or hidden lot.
+    """
     lot = await session.get(PublicLot, request.lot_or_listing_id)
     if lot is None or is_hidden(lot.id):
         raise AppError(NOT_FOUND, "Parking lot not found", 404)

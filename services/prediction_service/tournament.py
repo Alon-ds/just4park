@@ -303,10 +303,17 @@ class _Frequency:
     """Smoothed target frequency per key, falling back to coarser keys."""
 
     def __init__(self, levels: list[list[str]], prior_weight: float = 5.0) -> None:
+        """Set up the smoothed frequency model. `levels` lists the key groups to use, from the
+        coarsest to the most specific, and `prior_weight` is how strongly the overall rate pulls
+        small groups toward it.
+        """
         self.levels = levels  # coarsest first
         self.prior_weight = prior_weight
 
     def fit(self, train: pd.DataFrame) -> _Frequency:
+        """Learn the overall availability rate and, for each key group, a smoothed rate (the
+        group's positives plus the prior, divided by its count plus the prior weight).
+        """
         self.overall = float(train["target"].mean())
         self.tables = []
         for keys in self.levels:
@@ -318,6 +325,9 @@ class _Frequency:
         return self
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
+        """Probability for each row: the overall rate, replaced by the rate of each key group in
+        turn when the group was seen, so the most specific known group wins.
+        """
         probs = np.full(len(df), self.overall)
         if not self.levels:
             return probs
@@ -329,12 +339,20 @@ class _Frequency:
 
 
 class _Persistence:
+    """Baseline that predicts the future will equal the present: available now means available
+    later.
+    """
+
     def predict(self, df: pd.DataFrame) -> np.ndarray:
+        """Return the current availability (0 or 1) as the prediction."""
         return df["cur_available"].to_numpy(dtype=float)
 
 
 class _AlwaysAvailable:
+    """Baseline that always predicts the lot will be available."""
+
     def predict(self, df: pd.DataFrame) -> np.ndarray:
+        """Return 1.0 for every row."""
         return np.ones(len(df), dtype=float)
 
 
@@ -342,10 +360,16 @@ class _RecencyFrequency:
     """Exponentially weighted empirical rate with global fallback."""
 
     def __init__(self, keys: list[str], half_life_days: float = 14.0) -> None:
+        """Set up a frequency model that gives newer observations more weight. `half_life_days` is
+        the age at which an observation's weight halves.
+        """
         self.keys = keys
         self.half_life_days = half_life_days
 
     def fit(self, train: pd.DataFrame) -> _RecencyFrequency:
+        """Learn the recency-weighted availability rate for each key and overall; weights fall by
+        half every `half_life_days`.
+        """
         latest = train["as_of"].max()
         age_days = (latest - train["as_of"]).dt.total_seconds() / 86400
         weights = np.power(0.5, age_days / self.half_life_days)
@@ -360,29 +384,46 @@ class _RecencyFrequency:
         return self
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
+        """Probability for each row: the recency-weighted rate of its key, or the overall rate when
+        the key was not seen.
+        """
         index = pd.MultiIndex.from_frame(df[self.keys]) if len(self.keys) > 1 else df[self.keys[0]]
         rates = self.table["rate"].reindex(index).to_numpy(dtype=float)
         return np.where(np.isnan(rates), self.overall, rates)
 
 
 class _Classifier:
+    """Wrapper that makes a scikit-learn estimator behave like the other candidates (fit, then
+    predict a probability), using the given feature columns.
+    """
+
     def __init__(self, estimator: Any, features: list[str]) -> None:
+        """Keep the estimator and the names of the feature columns it uses."""
         self.estimator = estimator
         self.features = features
 
     def fit(self, train: pd.DataFrame) -> _Classifier:
+        """Train the estimator. If the training target has only one class, the estimator is skipped
+        and that constant rate is predicted instead.
+        """
         self.constant = float(train["target"].mean()) if train["target"].nunique() < 2 else None
         if self.constant is None:
             self.estimator.fit(train[self.features].to_numpy(dtype=float), train["target"])
         return self
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
+        """Probability of availability for each row (the constant rate when the estimator was
+        skipped).
+        """
         if self.constant is not None:
             return np.full(len(df), self.constant)
         return self.estimator.predict_proba(df[self.features].to_numpy(dtype=float))[:, 1]
 
 
 def _hgb(features: list[str]) -> _Classifier:
+    """Build a gradient-boosting classifier for the features. Early stopping is off, because it
+    would take a random, non-chronological validation set out of the training data.
+    """
     # early_stopping would carve a random, non-chronological validation set out of train.
     estimator = HistGradientBoostingClassifier(
         max_iter=100, max_leaf_nodes=15, learning_rate=0.1, early_stopping=False, random_state=42
@@ -391,6 +432,10 @@ def _hgb(features: list[str]) -> _Classifier:
 
 
 def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
+    """Fit all candidate models on the training data: simple baselines (always available,
+    persistence), frequency models of increasing detail, a direct Markov model, and the
+    classifiers (logistic regression, random forest, gradient boosting).
+    """
     return {
         "always_available": _AlwaysAvailable(),
         "global_empirical": _Frequency([]).fit(train),
@@ -426,6 +471,7 @@ def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
 
 
 def _logit(p: np.ndarray) -> np.ndarray:
+    """Log-odds of probabilities (clipped away from 0 and 1), as a column vector."""
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p)).reshape(-1, 1)
 
@@ -439,11 +485,17 @@ def _fit_sigmoid(probs: np.ndarray, y: np.ndarray) -> tuple[float, float]:
 
 
 def _apply_sigmoid(probs: np.ndarray, calibrator: tuple[float, float]) -> np.ndarray:
+    """Apply a fitted calibrator (slope and intercept) to probabilities, returning the calibrated
+    probabilities.
+    """
     slope, intercept = calibrator
     return 1 / (1 + np.exp(-(slope * _logit(probs)[:, 0] + intercept)))
 
 
 def _brier(y: np.ndarray, probs: np.ndarray) -> float:
+    """Brier score: the mean squared difference between the predicted probabilities and the
+    outcomes (lower is better).
+    """
     return float(np.mean((probs - y) ** 2))
 
 
@@ -518,6 +570,9 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
 
 
 def feature_schema_sha256() -> str:
+    """Checksum of the feature schema: the features, labels, tolerances and time settings. A model
+    trained with a different schema has a different checksum and is rejected.
+    """
     schema = {
         "input_integrity_version": 3,
         "features": FEATURES,

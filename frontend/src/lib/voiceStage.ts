@@ -1,5 +1,6 @@
 import { voiceHe } from "./voice";
 
+/** Stage of handling a recorded request: transcribe, understand, resolve the place, or failed. */
 export type VoiceStage =
   | "idle"
   | "transcribing"
@@ -7,6 +8,7 @@ export type VoiceStage =
   | "resolving"
   | "failed";
 
+/** True while the request is being worked on (any stage between recording and result). */
 export function isProcessing(stage: VoiceStage): boolean {
   return (
     stage === "transcribing" ||
@@ -15,6 +17,7 @@ export function isProcessing(stage: VoiceStage): boolean {
   );
 }
 
+/** Hebrew status text for a stage, or null when there is nothing to show. */
 export function stageLabel(stage: VoiceStage): string | null {
   switch (stage) {
     case "transcribing":

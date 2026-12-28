@@ -5,26 +5,33 @@ import { getCurrentPosition } from "../lib/geolocation";
 import { geoErrorLabel, originFromPosition } from "../lib/originFromPosition";
 import type { SavedLocation } from "../types";
 
+/** The point the driver starts from, with a display label. */
 export interface OriginCoords {
   lat: number;
   lon: number;
   label: string;
   /** true = acquired from device GPS */
   fromGps?: boolean;
+  /** GPS accuracy in metres, when known. */
   accuracyM?: number;
 }
 
+/** Props of the origin selector. */
 interface Props {
   value: OriginCoords | null;
   onChange: (origin: OriginCoords | null) => void;
+  /** Starts picking the origin on the map. */
   onChooseMap: () => void;
+  /** True while the user is picking on the map (GPS is then disabled). */
   mapPicking: boolean;
   /** Server-fetched saved locations passed down from the page. */
   savedLocations?: SavedLocation[];
 }
 
+/** What the selector is doing: nothing, waiting for GPS, or showing the manual address input. */
 type Mode = "idle" | "locating" | "manual";
 
+/** Lets the driver choose where they start: device GPS, a saved home or work place, an address, or a point on the map. */
 export function OriginSelector({ value, onChange, onChooseMap, mapPicking, savedLocations = [] }: Props) {
   const [mode, setMode] = useState<Mode>("idle");
   const [manualText, setManualText] = useState("");
@@ -33,6 +40,7 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
   useEffect(() => () => { gpsRequest.current += 1; }, []);
   const knownLocations = savedLocations.filter((l) => l.slot === "home" || l.slot === "work");
 
+  /** Asks the device for its position; on failure shows the reason and switches to manual entry. */
   async function requestGps() {
     if (mapPicking) return;
     const request = ++gpsRequest.current;
@@ -50,6 +58,7 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     }
   }
 
+  /** Cancels any GPS request and hands over to map picking. */
   function chooseMap() {
     gpsRequest.current += 1;
     setMode("idle");
@@ -57,6 +66,7 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     onChooseMap();
   }
 
+  /** Uses the saved location with the given id as the origin. */
   function selectSavedLocation(id: string) {
     const loc = savedLocations.find((l) => l.id === id);
     if (!loc) return;
@@ -66,6 +76,7 @@ export function OriginSelector({ value, onChange, onChooseMap, mapPicking, saved
     setGeoError(null);
   }
 
+  /** Clears the chosen origin and any error. */
   function clear() {
     gpsRequest.current += 1;
     onChange(null);

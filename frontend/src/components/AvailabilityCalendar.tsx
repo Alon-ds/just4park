@@ -1,10 +1,12 @@
 import { he } from "../i18n/he";
 import type { AvailabilityWindow } from "../types";
 
+/** Props: the availability windows to draw. */
 interface Props {
   windows: AvailabilityWindow[];
 }
 
+/** The seven days of the current week (Monday first) with their short Hebrew labels. */
 function weekDays(): { label: string; date: Date }[] {
   const now = new Date();
   const monday = new Date(now);
@@ -20,16 +22,19 @@ function weekDays(): { label: string; date: Date }[] {
   });
 }
 
+/** The whole hours from `start` to `end`, inclusive. */
 function hourRange(start: number, end: number): number[] {
   const hours: number[] = [];
   for (let h = start; h <= end; h++) hours.push(h);
   return hours;
 }
 
+/** Read-only week view (06:00-24:00) that draws each availability window as a priced block. */
 export function AvailabilityCalendar({ windows }: Props) {
   const days = weekDays();
   const hours = hourRange(6, 23);
 
+  /** Blocks (position, height and price label) for the windows that touch the given day. */
   function windowsForDay(day: Date): { top: number; height: number; label: string }[] {
     const dayStart = new Date(day);
     dayStart.setHours(0, 0, 0, 0);

@@ -24,6 +24,11 @@ ALLOWED_STATES = {"experimental", "validated_candidate", "approved", "retired", 
 
 @dataclass(frozen=True)
 class RegisteredModel:
+    """A model entry in the registry: identity and version, artifact path and checksum, the dataset
+    and feature-schema checksums it was trained with, training dates, supported lots and
+    horizons, limitations and validation metrics.
+    """
+
     model_id: str
     model_version: str
     model_family: str
@@ -44,6 +49,7 @@ class RegisteredModel:
 
 
 def sha256_file(path: Path) -> str:
+    """SHA-256 checksum of a file, read in 1 MB blocks."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):

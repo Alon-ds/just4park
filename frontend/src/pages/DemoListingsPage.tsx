@@ -3,6 +3,7 @@ import { marketplaceApi } from "../api/services";
 import type { Listing } from "../types";
 import { AvailabilityCalendar } from "../components/AvailabilityCalendar";
 
+/** Development-only page that lists the demo private-parking inventory with its photos. */
 export function DemoListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [error, setError] = useState<string | null>(null);

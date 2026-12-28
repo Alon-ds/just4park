@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 
+/** Page frame for signed-in pages: skip link, top bar with navigation and user menu, mobile bottom nav, and the page content. */
 export function Layout() {
   const { user, logout, hasRole } = useAuth();
   return (
