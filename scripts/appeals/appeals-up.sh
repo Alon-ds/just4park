@@ -2,7 +2,7 @@
 # Start/restart Appeals with the full COMPOSE_FILE chain from .env and verify
 # the effective runtime config is the approved Bedrock config (not Safe Mode).
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 unset JUST4PARK_ENV_FILE
 CF="$(grep -E '^COMPOSE_FILE=' .env | cut -d= -f2-)"
 [ -n "$CF" ] || { echo "COMPOSE_FILE missing in .env" >&2; exit 1; }

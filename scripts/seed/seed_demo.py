@@ -1,9 +1,9 @@
 """Seed demo users, listings, bookings, and routines.
 
-Usage: ``python -m scripts.seed_demo`` (uses DATABASE_URL). Idempotent: every row is looked up
+Usage: ``python -m scripts.seed.seed_demo`` (uses DATABASE_URL). Idempotent: every row is looked up
 by a natural key (user google_sub, listing host+location, booking idempotency key, ...) before
 it is created, so re-running never duplicates anything. Public lots come from
-``scripts.seed_lots`` and are only seeded when the table is empty.
+``scripts.seed.seed_lots`` and are only seeded when the table is empty.
 
 Dev-login compatible: demo users have ``google_sub = "dev:<email>"``.
 """
@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts import seed_lots
+from scripts.seed import seed_lots
 from services.public_lots_service.services.demo_lot import DEMO_LOT
 from services.shared.config import settings
 from services.shared.database import SessionLocal

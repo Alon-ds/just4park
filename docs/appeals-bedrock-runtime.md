@@ -7,7 +7,7 @@ entry. Run the Bedrock check from the repository root after configuring it.
 
 ```sh
 docker compose up -d --build appeals-service
-docker compose exec appeals-service python -m scripts.check_appeals_bedrock
+docker compose exec appeals-service python -m scripts.appeals.check_appeals_bedrock
 ```
 
 This makes one small billable text inference call, without a ticket or personal data.

@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from scripts import import_legacy_gis_tariffs as importer
-from scripts.import_legacy_gis_tariffs import (
+from scripts.data_import import import_legacy_gis_tariffs as importer
+from scripts.data_import.import_legacy_gis_tariffs import (
     _observations,
     apply_batch,
     restore_batch,

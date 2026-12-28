@@ -3,8 +3,8 @@ from datetime import UTC, date, datetime
 import pytest
 from sqlalchemy import func, select
 
-from scripts import import_tariff_hourly_estimates as importer
-from scripts.import_tariff_hourly_estimates import (
+from scripts.data_import import import_tariff_hourly_estimates as importer
+from scripts.data_import.import_tariff_hourly_estimates import (
     EstimateBatch,
     apply_batch,
     prepare_estimate_batch,

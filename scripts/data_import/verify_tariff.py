@@ -1,7 +1,7 @@
 """Verify a tariff record by lot ID after confirming against entrance signage.
 
 Usage:
-    python -m scripts.verify_tariff tlv_21 tlv_22
+    python -m scripts.data_import.verify_tariff tlv_21 tlv_22
 """
 
 from __future__ import annotations
@@ -60,6 +60,6 @@ async def verify_lot_tariffs(lot_ids: list[str]) -> None:
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        print("Usage: python -m scripts.verify_tariff <lot_id> [lot_id ...]")
+        print("Usage: python -m scripts.data_import.verify_tariff <lot_id> [lot_id ...]")
         sys.exit(1)
     asyncio.run(verify_lot_tariffs(sys.argv[1:]))

@@ -19,8 +19,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-from scripts import appeal_autofill
-from scripts.municipal_forms import adapter_for
+from scripts.appeals import appeal_autofill
+from scripts.appeals.municipal_forms import adapter_for
 
 ORIGIN = "http://127.0.0.1:5199"
 APPEALS_API = "http://127.0.0.1:8005/v1/appeals"

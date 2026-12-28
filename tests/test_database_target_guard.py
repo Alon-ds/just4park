@@ -5,7 +5,7 @@ import pytest
 
 
 def _development_target(**changes):
-    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+    from scripts.db.database_target_guard import ComposeTarget, MigrationTarget
 
     values = MigrationTarget(
         environment="development",
@@ -35,7 +35,7 @@ def _development_target(**changes):
 
 
 def test_migration_guard_accepts_exact_active_development_target() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     validate_migration_target(
         _development_target(), repository_root="/workspace/just4park", expected_revision="abc1234"
@@ -43,7 +43,7 @@ def test_migration_guard_accepts_exact_active_development_target() -> None:
 
 
 def test_rds_cutover_guard_requires_exact_snapshot_and_identity(monkeypatch) -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(
         environment="rds_cutover",
@@ -82,7 +82,7 @@ def test_rds_cutover_guard_requires_exact_snapshot_and_identity(monkeypatch) -> 
 
 
 def test_migration_guard_accepts_revision_neutral_active_postgres_image() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(compose=replace(_development_target().compose, source_revision=""))
     validate_migration_target(
@@ -91,7 +91,7 @@ def test_migration_guard_accepts_revision_neutral_active_postgres_image() -> Non
 
 
 def test_migration_guard_rejects_historical_database_target() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(
         compose=replace(_development_target().compose, project="just4park-recovered")
@@ -107,7 +107,7 @@ def test_migration_guard_rejects_historical_database_target() -> None:
 
 
 def test_migration_guard_rejects_wrong_compose_working_directory() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(
         compose=replace(_development_target().compose, working_dir="/Users/alon/Desktop/old")
@@ -123,7 +123,7 @@ def test_migration_guard_rejects_wrong_compose_working_directory() -> None:
 
 
 def test_migration_guard_rejects_wrong_database_endpoint_and_identity() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(url_port=55439)
     try:
@@ -147,7 +147,7 @@ def test_migration_guard_rejects_wrong_database_endpoint_and_identity() -> None:
 
 
 def test_migration_guard_rejects_source_revision_mismatch() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(
         compose=replace(_development_target().compose, source_revision="old1234")
@@ -163,7 +163,7 @@ def test_migration_guard_rejects_source_revision_mismatch() -> None:
 
 
 def test_migration_guard_rejects_non_development_branch() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     try:
         validate_migration_target(
@@ -178,7 +178,7 @@ def test_migration_guard_rejects_non_development_branch() -> None:
 
 
 def test_migration_guard_rejects_unknown_schema_revision() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     target = _development_target(schema_revision="deadbeef0000")
     try:
@@ -192,7 +192,7 @@ def test_migration_guard_rejects_unknown_schema_revision() -> None:
 
 
 def test_migration_guard_accepts_only_the_isolated_ci_test_database() -> None:
-    from scripts.database_target_guard import MigrationTarget, validate_migration_target
+    from scripts.db.database_target_guard import MigrationTarget, validate_migration_target
 
     target = MigrationTarget(
         environment="ci",
@@ -233,7 +233,7 @@ def test_migration_guard_accepts_only_the_isolated_ci_test_database() -> None:
 def test_ci_candidate_image_uses_embedded_source_revision_without_git(
     monkeypatch,
 ) -> None:
-    from scripts import database_target_guard
+    from scripts.db import database_target_guard
 
     def missing_git(*args, **kwargs):
         raise subprocess.CalledProcessError(128, args[0], stderr="not a git repository")
@@ -247,7 +247,7 @@ def test_ci_candidate_image_uses_embedded_source_revision_without_git(
 def test_non_ci_migration_guard_does_not_trust_embedded_revision_without_git(
     monkeypatch,
 ) -> None:
-    from scripts import database_target_guard
+    from scripts.db import database_target_guard
 
     def missing_git(*args, **kwargs):
         raise subprocess.CalledProcessError(128, args[0], stderr="not a git repository")
@@ -264,7 +264,7 @@ def test_non_ci_migration_guard_does_not_trust_embedded_revision_without_git(
 
 
 def _public_parking_rehearsal_target(**changes):
-    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+    from scripts.db.database_target_guard import ComposeTarget, MigrationTarget
 
     target = MigrationTarget(
         environment="migration_rehearsal",
@@ -299,7 +299,7 @@ def _public_parking_rehearsal_target(**changes):
 
 
 def test_migration_guard_accepts_only_isolated_pricing_rehearsal_target() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     validate_migration_target(
         _public_parking_rehearsal_target(),
@@ -309,7 +309,7 @@ def test_migration_guard_accepts_only_isolated_pricing_rehearsal_target() -> Non
 
 
 def test_migration_guard_rejects_wrong_pricing_rehearsal_port_user_and_volume() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     for target in (
         _public_parking_rehearsal_target(url_port=55441),
@@ -333,7 +333,7 @@ def test_migration_guard_rejects_wrong_pricing_rehearsal_port_user_and_volume() 
 
 
 def _rds_b14_rehearsal_target(**changes):
-    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+    from scripts.db.database_target_guard import ComposeTarget, MigrationTarget
 
     target = MigrationTarget(
         environment="rds_migration_rehearsal",
@@ -368,7 +368,7 @@ def _rds_b14_rehearsal_target(**changes):
 
 
 def test_migration_guard_accepts_only_isolated_b14_rds_rehearsal_target() -> None:
-    from scripts.database_target_guard import (
+    from scripts.db.database_target_guard import (
         MIGRATION_DATABASE_ENVIRONMENTS,
         validate_migration_target,
     )
@@ -382,7 +382,7 @@ def test_migration_guard_accepts_only_isolated_b14_rds_rehearsal_target() -> Non
 
 
 def test_migration_guard_rejects_b14_rehearsal_identity_or_volume_mismatch() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     original = _rds_b14_rehearsal_target()
     for target in (
@@ -404,7 +404,7 @@ def test_migration_guard_rejects_b14_rehearsal_identity_or_volume_mismatch() -> 
 
 
 def test_destructive_test_guard_accepts_only_b14_integration_database() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     target = _rds_b14_rehearsal_target(
         url_database="j4p_rds_rehearsal_test_b14",
@@ -422,7 +422,7 @@ def test_compose_postgres_inspection_reads_loopback_binding_on_internal_network(
 ) -> None:
     import json
 
-    from scripts import database_target_guard
+    from scripts.db import database_target_guard
 
     record = {
         "Name": "/just4park-sprint11-pricing-postgres-1",
@@ -463,7 +463,7 @@ def test_compose_postgres_inspection_reads_loopback_binding_on_internal_network(
 
 
 def _local_test_target(**changes):
-    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+    from scripts.db.database_target_guard import ComposeTarget, MigrationTarget
 
     root = _development_target().compose
     target = MigrationTarget(
@@ -496,7 +496,7 @@ def _local_test_target(**changes):
 
 
 def test_destructive_test_guard_accepts_only_local_isolated_test_database() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     validate_test_target(
         _local_test_target(),
@@ -506,7 +506,7 @@ def test_destructive_test_guard_accepts_only_local_isolated_test_database() -> N
 
 
 def test_destructive_test_guard_rejects_development_database() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     target = replace(
         _local_test_target(),
@@ -529,7 +529,7 @@ def test_destructive_test_guard_rejects_development_database() -> None:
 
 
 def test_destructive_test_guard_rejects_non_development_branch() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     target = replace(_local_test_target(), git_branch="main-1")
     try:
@@ -545,7 +545,7 @@ def test_destructive_test_guard_rejects_non_development_branch() -> None:
 
 
 def test_destructive_test_guard_rejects_historical_compose_project() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     target = _local_test_target(
         compose=replace(_development_target().compose, project="just4park-recovered")
@@ -563,7 +563,7 @@ def test_destructive_test_guard_rejects_historical_compose_project() -> None:
 
 
 def test_destructive_test_guard_rejects_shared_superuser() -> None:
-    from scripts.database_target_guard import validate_test_target
+    from scripts.db.database_target_guard import validate_test_target
 
     target = replace(
         _local_test_target(),
@@ -585,7 +585,7 @@ def test_destructive_test_guard_rejects_shared_superuser() -> None:
 
 
 def _appeals_test_migration_target(**changes):
-    from scripts.database_target_guard import ComposeTarget, MigrationTarget
+    from scripts.db.database_target_guard import ComposeTarget, MigrationTarget
 
     target = MigrationTarget(
         environment="appeals_test",
@@ -618,7 +618,7 @@ def _appeals_test_migration_target(**changes):
 
 
 def test_appeals_migration_guard_accepts_only_the_isolated_tmpfs_database() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     validate_migration_target(
         _appeals_test_migration_target(),
@@ -628,7 +628,7 @@ def test_appeals_migration_guard_accepts_only_the_isolated_tmpfs_database() -> N
 
 
 def test_runtime_migration_rehearsal_profile_is_explicitly_guarded() -> None:
-    from scripts.database_target_guard import (
+    from scripts.db.database_target_guard import (
         APPEALS_RUNTIME_MIGRATION_REHEARSAL,
         validate_migration_target,
     )
@@ -657,7 +657,7 @@ def test_runtime_migration_rehearsal_profile_is_explicitly_guarded() -> None:
 
 
 def test_appeals_migration_guard_rejects_wrong_project_branch_and_privileged_role() -> None:
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     compose = _appeals_test_migration_target().compose
     invalid_targets = (
@@ -680,7 +680,7 @@ def test_appeals_migration_guard_rejects_wrong_project_branch_and_privileged_rol
 
 
 def test_known_alembic_merge_heads_are_allowed_but_unknown_heads_are_rejected() -> None:
-    from scripts.database_target_guard import _validate_schema_revision
+    from scripts.db.database_target_guard import _validate_schema_revision
 
     target = _appeals_test_migration_target(
         schema_revision="c3d4e5f6a7b8,c4d5e6f7a8b9",
@@ -697,7 +697,7 @@ def test_known_alembic_merge_heads_are_allowed_but_unknown_heads_are_rejected() 
 
 
 def _rds_upgrade_target(**changes):
-    from scripts.database_target_guard import SnapshotAttestation
+    from scripts.db.database_target_guard import SnapshotAttestation
 
     target = _development_target(
         environment="rds_schema_upgrade",
@@ -724,7 +724,7 @@ def _rds_upgrade_target(**changes):
 
 
 def _validate(target, **kwargs):
-    from scripts.database_target_guard import validate_migration_target
+    from scripts.db.database_target_guard import validate_migration_target
 
     validate_migration_target(
         target, repository_root="/workspace/just4park", expected_revision="abc1234", **kwargs
@@ -807,7 +807,7 @@ def test_rds_cutover_profile_does_not_authorize_booking_group_upgrade(monkeypatc
 
 
 def test_describe_rds_snapshot_reads_state_and_fails_closed() -> None:
-    from scripts.database_target_guard import describe_rds_snapshot
+    from scripts.db.database_target_guard import describe_rds_snapshot
 
     class Client:
         def describe_db_snapshots(self, DBSnapshotIdentifier):  # noqa: N803

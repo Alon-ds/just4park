@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.prepare_pricing_policy_v2 import validate_policy
+from scripts.data_import.prepare_pricing_policy_v2 import validate_policy
 
 POLICY = Path("data/tariffs/just4park_pricing_policy_v2_94.json")
 # data/ is gitignored, so the owner's policy file is absent in CI and these checks run locally only.

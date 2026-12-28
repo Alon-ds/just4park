@@ -30,7 +30,7 @@ jobs:
           tests/appeals_service/test_autofill_script.py::test_fills_fields_but_never_submits_or_ticks
           --junitxml=browser-junit.xml
       - name: Require zero skipped browser tests
-        run: python -m scripts.ci_verify_junit browser-junit.xml --minimum-tests 1
+        run: python -m scripts.ci.ci_verify_junit browser-junit.xml --minimum-tests 1
 
       - name: Retain browser test evidence
         if: always()
@@ -90,7 +90,7 @@ jobs:
       - name: Install CV test dependencies
         run: python -m pip install -e ".[dev,cv]"
       - name: Fetch the attributed sample clip
-        run: python -m scripts.fetch_cv_sample
+        run: python -m scripts.data_import.fetch_cv_sample
       - name: Download real YOLO weights
         run: python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')"
       - name: Run real model on video
@@ -99,7 +99,7 @@ jobs:
           --capture=tee-sys tests/cv_edge_service/test_yolo_sample.py
           --junitxml=vision-junit.xml
       - name: Require zero skipped vision tests
-        run: python -m scripts.ci_verify_junit vision-junit.xml --minimum-tests 1
+        run: python -m scripts.ci.ci_verify_junit vision-junit.xml --minimum-tests 1
 
       - name: Retain vision test evidence
         if: always()
@@ -139,7 +139,7 @@ jobs:
           tests/ai_service/test_golden_live.py
           --junitxml=live-ai-junit.xml
       - name: Require all five model tests to execute without skips
-        run: python -m scripts.ci_verify_junit live-ai-junit.xml --minimum-tests 5
+        run: python -m scripts.ci.ci_verify_junit live-ai-junit.xml --minimum-tests 5
 
       - name: Retain live-ai test evidence
         if: always()

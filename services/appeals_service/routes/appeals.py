@@ -441,7 +441,7 @@ async def autofill_package(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Package for ``scripts/appeal_autofill.py``, run on the user's own computer. Nothing is sent
+    """Package for ``scripts/appeals/appeal_autofill.py``, run on the user's own computer. Nothing is sent
     to any authority from here."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await svc.prepare_autofill(

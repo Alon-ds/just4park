@@ -4,7 +4,7 @@ Run against the active database AFTER migrations reach a8f1d3c6e902.
 Evidence is stored as unverified until confirmed against entrance signage.
 
 Usage:
-    python -m scripts.seed_tariff_evidence
+    python -m scripts.data_import.seed_tariff_evidence
 """
 
 from __future__ import annotations

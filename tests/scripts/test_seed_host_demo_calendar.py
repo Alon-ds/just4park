@@ -2,7 +2,7 @@ from datetime import date, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts.seed_host_demo import closed_week, demo_booking_runs
+from scripts.seed.seed_host_demo import closed_week, demo_booking_runs
 
 TODAY = date(2026, 12, 15)
 
@@ -39,7 +39,7 @@ def test_booking_runs_density_and_bounds() -> None:
 async def test_seed_twice_is_stable(db_session: AsyncSession) -> None:
     from sqlalchemy import func, select
 
-    from scripts.seed_host_demo import SEED_KEY_PREFIX, seed
+    from scripts.seed.seed_host_demo import SEED_KEY_PREFIX, seed
     from services.shared.models import Booking
 
     first = await seed(db_session)

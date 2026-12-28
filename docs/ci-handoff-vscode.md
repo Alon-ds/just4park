@@ -13,7 +13,7 @@ Rules: no new branches, no force-push, no merge to `main-1` or deploy without ow
   - 6 `test_golden_live`: invalid ANTHROPIC_API_KEY in local .env (CI has none, so they skip and are in --allow-skip)
   - 2 tests: caused by custom DB port 55440 (CI uses 5432)
   - 1 `test_compose_runtime_config`: local .env sets COMPOSE_FILE/COMPOSE_PROFILES; pass with `COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml COMPOSE_PROFILES=`
-- Not run locally: `scripts/ci_rds_upgrade_rehearsal.sh` (needs psql), YOLO test (needs ultralytics)
+- Not run locally: `scripts/db/ci_rds_upgrade_rehearsal.sh` (needs psql), YOLO test (needs ultralytics)
 
 ## Uncommitted CI edits (awaiting owner review)
 - `.github/workflows/ci.yml`: E2E job uses `--reporter=github,html` and uploads playwright-report/test-results on failure

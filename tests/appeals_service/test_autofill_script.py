@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts import appeal_autofill
+from scripts.appeals import appeal_autofill
 from services.appeals_service.services.autofill import build_package
 
 DEMO_HTML = (

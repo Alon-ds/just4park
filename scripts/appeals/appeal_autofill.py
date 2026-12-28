@@ -3,7 +3,7 @@
 Usage (on your own machine, not the server):
 
     pip install playwright && playwright install chromium
-    python scripts/appeal_autofill.py appeal-<id>.json
+    python scripts/appeals/appeal_autofill.py appeal-<id>.json
 
 The JSON file is the "autofill package" downloaded from the Just4Park appeals page after you
 approve the letter. The script:
@@ -156,7 +156,7 @@ def watch_municipality(
 ) -> None:
     from playwright.sync_api import Error
 
-    from scripts.municipal_forms import PARKING, PARKING_DETAILS, EntrySession
+    from scripts.appeals.municipal_forms import PARKING, PARKING_DETAILS, EntrySession
 
     session = EntrySession(pkg)
     context.set_default_timeout(1800)

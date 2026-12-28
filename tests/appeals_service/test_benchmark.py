@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.appeals_benchmark import evaluate
+from scripts.appeals.appeals_benchmark import evaluate
 
 DATASET = Path(__file__).resolve().parents[2] / "benchmarks/appeals/synthetic_v1/ground_truth.json"
 

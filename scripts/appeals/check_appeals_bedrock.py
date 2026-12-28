@@ -1,4 +1,4 @@
-"""Run inside appeals-service: python -m scripts.check_appeals_bedrock."""
+"""Run inside appeals-service: python -m scripts.appeals.check_appeals_bedrock."""
 
 import sys
 

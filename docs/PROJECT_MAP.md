@@ -45,7 +45,7 @@
 | שלב | קובץ |
 |---|---|
 | ליבת המודל (`predict_v1`, `HistoricalParkingModel`) | `services/prediction_service/v1.py` |
-| **אימון** (בונה ארטיפקט JSON עם checksum) | `scripts/train_prediction_v1.py` |
+| **אימון** (בונה ארטיפקט JSON עם checksum) | `scripts/ml/train_prediction_v1.py` |
 | ארטיפקט ורישום גרסאות | `registry.py` (JSON בלבד, ללא pickle), `s3_model_cache.py` |
 | **הגשה** (מצבים: disabled / synthetic_demo / shadow / validated_real / experimental_preview) | `serving.py`, נקרא מ-`services/public_lots_service/routes/lots.py` |
 | טורניר מודלים אופליין (persistence, עונתי, מרקוב), בלי דליפת עתיד | `tournament.py`, `forecast.py`, `evaluation.py`, `features.py`, `validation.py`, `pipeline.py` |
@@ -60,7 +60,7 @@
 ## 5. ראייה ממוחשבת - `services/cv_edge_service/` (פורט 8006)
 - זיהוי רכבים: `detector.py` (YOLOv8n מוכן + ByteTrack), ספירת שער: `gate.py`, `video.py`.
 - תפוסה לפי מקום חניה: `spots.py` (מסווג sklearn, `model.p`).
-- **אימון המסווג:** `scripts/train_parking_spots.py` (`python -m scripts.train_parking_spots data/parking_spots/<lot>`).
+- **אימון המסווג:** `scripts/ml/train_parking_spots.py` (`python -m scripts.ml.train_parking_spots data/parking_spots/<lot>`).
 - נתיבים: `routes/cv.py`, `routes/spots.py`. טסטים: `tests/cv_edge_service/`.
 
 ## 6. AI - קול, סוכן, RAG - `services/ai_service/` (פורט 8004)
@@ -85,3 +85,6 @@
 - Docker: `docker-compose.yml`, `Dockerfile`, `Dockerfile.cv`. CI: `.github/workflows/ci.yml`.
 - איסוף GIS ענן: `lambda/gis_collector/`, `lambda/gis_poller/`; מקומי: `scripts/poll_gis.py`.
 - ייבוא/seed נתונים: `scripts/import_*.py`, `scripts/seed_*.py`. נתוני תעריפים: `reports/audits/` (נקראים על ידי סקריפטי הייבוא).
+
+## 11. סקריפטים - `scripts/`
+מאורגנים לתת-תיקיות לפי נושא (`ml`, `data_import`, `seed`, `appeals`, `db`, `ci`, `ops`). פירוט ומה שנשאר בשורש בכוונה: `scripts/README.md`.

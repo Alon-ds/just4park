@@ -17,4 +17,4 @@ Preserve these invariants:
 - Forecast bins use unique real observations. They exclude sample, unknown, and closed records and require at least three samples.
 - API, database, and frontend fields must agree for the same lot.
 
-Run `scripts/check_live_lots.py` against a local development database after migrations. Run public-lots, integration, migration, lint, and type checks before completion.
+Run `scripts/ops/check_live_lots.py` against a local development database after migrations. Run public-lots, integration, migration, lint, and type checks before completion.

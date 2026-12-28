@@ -12,7 +12,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1] / "benchmarks/appeals/synthetic_v1"
+ROOT = Path(__file__).resolve().parents[2] / "benchmarks/appeals/synthetic_v1"
 CRITICAL = ("ticket_number", "authority", "violation_date", "violation_reason")
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TIME_RE = re.compile(r"(?:[01]\d|2[0-3]):[0-5]\d")

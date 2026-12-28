@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from scripts.database_target_guard import expected_source_revision
+from scripts.db.database_target_guard import expected_source_revision
 from services.appeals_service.main import app
 from services.appeals_service.services import clock, extraction
 from services.shared.database import Base

@@ -5,7 +5,7 @@ is missing any column, table or index the ORM models expect. Run it against
 the target database before deploying or restarting backend services, so a
 missing migration surfaces as a clear deploy failure instead of HTTP 500s.
 
-    python -m scripts.check_schema_compatibility
+    python -m scripts.db.check_schema_compatibility
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from pathlib import Path
 from sqlalchemy import MetaData, inspect, text
 from sqlalchemy.engine import Connection
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @dataclass

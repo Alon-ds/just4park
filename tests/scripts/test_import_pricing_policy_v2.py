@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from scripts.import_pricing_policy_v2 import apply, prepare_policy_batch, rollback
+from scripts.data_import.import_pricing_policy_v2 import apply, prepare_policy_batch, rollback
 from services.shared.models import ParkingTariff
 from tests.public_lots_service.conftest import add_lot
 

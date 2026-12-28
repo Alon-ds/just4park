@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from scripts.import_gis_tariffs import (
+from scripts.data_import.import_gis_tariffs import (
     GIS_LAYER_URL,
     SOURCE_NAME,
     SourceObservation,
@@ -36,7 +36,7 @@ from services.public_lots_service.services.tariff_repository import (
 from services.shared.config import settings
 from services.shared.models import ParkingTariff, TariffImportBatch
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RECONCILIATION_CSV = (
     ROOT / "reports/audits/search_v3_1_pricing_import_reconciliation_2026-12-10.csv"
 )

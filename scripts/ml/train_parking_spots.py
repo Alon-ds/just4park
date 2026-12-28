@@ -1,6 +1,6 @@
 """Train a per-lot empty/occupied classifier from one video of that lot.
 
-    python -m scripts.train_parking_spots data/parking_spots/real-lot
+    python -m scripts.ml.train_parking_spots data/parking_spots/real-lot
 
 The lot directory needs:
   video.mp4    recording of the lot (a whole-lot view, e.g. drone or high mast)

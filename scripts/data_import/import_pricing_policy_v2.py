@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from services.public_lots_service.services.tariff_repository import upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "reports/audits/pricing_policy_v2_94_rds_change_set.json"
 SOURCE_URL = "https://www.ahuzot.co.il/Parking/"
 

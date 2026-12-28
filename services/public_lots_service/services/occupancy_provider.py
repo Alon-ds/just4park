@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 class OccupancyReading:
     status: LotStatus
     confidence: float
-    # "sample" = bundled demo data (scripts/seed_lots.py fallback), never a real reading.
+    # "sample" = bundled demo data (scripts/seed/seed_lots.py fallback), never a real reading.
     source: Literal["live", "sample", "forecast", "none"]
     is_stale: bool
     freshness_minutes: float | None = None

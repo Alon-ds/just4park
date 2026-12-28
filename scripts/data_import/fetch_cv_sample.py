@@ -4,7 +4,7 @@ The clip is Intel's ``car-detection.mp4`` (cars on a road, about 30 s, ~3 MB) fr
 https://github.com/intel-iot-devkit/sample-videos, licensed CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). It is downloaded rather than committed.
 
-    python -m scripts.fetch_cv_sample [--force]
+    python -m scripts.data_import.fetch_cv_sample [--force]
 """
 
 import argparse

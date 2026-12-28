@@ -13,7 +13,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_POLICY = ROOT / "data/tariffs/just4park_pricing_policy_v2_94.json"
 
 

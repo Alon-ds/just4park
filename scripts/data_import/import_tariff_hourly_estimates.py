@@ -26,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from services.public_lots_service.services.tariff_repository import _fingerprint, upsert_tariff
 from services.shared.models import ParkingTariff, PublicLot
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_INPUT = ROOT / "reports/audits/tariff_hourly_estimates_94_2026-12-11.json"
 SOURCE_NAME = "Manual hourly estimate grid"
 SOURCE_CURRENCY = "ILS"
@@ -291,7 +291,7 @@ def _validate_database_connection(connection, *, target: str) -> dict[str, Any]:
             actual_user=user,
         )
     elif target == "test":
-        from scripts.database_target_guard import (
+        from scripts.db.database_target_guard import (
             MigrationTarget,
             current_git_branch,
             expected_source_revision,

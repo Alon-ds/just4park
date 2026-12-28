@@ -28,12 +28,12 @@ INSERT INTO bookings (id, listing_id, driver_id, start_at, end_at, status, idemp
    'confirmed', 'ci-regular', '2026-11-21 00:00+00');
 SQL
 
-if python -m scripts.check_schema_compatibility; then
+if python -m scripts.db.check_schema_compatibility; then
   echo "FAIL: compatibility check accepted the pre-upgrade schema"; exit 1
 fi
 
 alembic upgrade head
-python -m scripts.check_schema_compatibility
+python -m scripts.db.check_schema_compatibility
 
 "${PSQL[@]}" <<'SQL'
 DO $$

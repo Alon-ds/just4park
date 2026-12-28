@@ -1,6 +1,6 @@
 """Build the development-only synthetic Friday-Sunday estimates from the real aggregate.
 
-Usage: python scripts/build_synthetic_weekend.py REAL_AGGREGATE.json OUT.json [LOT_IDS.json]
+Usage: python scripts/seed/build_synthetic_weekend.py REAL_AGGREGATE.json OUT.json [LOT_IDS.json]
 
 LOT_IDS.json is an optional JSON list of every lot id; lots without history get a regional estimate.
 

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from scripts.database_target_guard import (
+from scripts.db.database_target_guard import (
     current_git_branch,
     expected_source_revision,
     inspect_compose_postgres,
@@ -142,7 +142,7 @@ async def _validate_active_target(session: AsyncSession) -> tuple[str, int]:
     if os.environ.get("CI", "").lower() == "true":
         raise RuntimeError("refusing local tariff import in CI")
 
-    root = Path(__file__).resolve().parents[1]
+    root = Path(__file__).resolve().parents[2]
     alembic_config = Config(str(root / "alembic.ini"))
     script = ScriptDirectory.from_config(alembic_config)
     if len(script.get_heads()) != 1:

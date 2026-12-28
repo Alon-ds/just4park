@@ -1,6 +1,6 @@
 """Copy the per-spot model and sample lots from the local 'park vc' folder into CV_SPOTS_DIR.
 
-    python -m scripts.import_parking_spots "/Users/alon/Desktop/park vc "
+    python -m scripts.data_import.import_parking_spots "/Users/alon/Desktop/park vc "
 
 Creates <CV_SPOTS_DIR>/model.p and one lot directory per sample video
 (video.mp4 + mask.png + name.txt). data/ is gitignored, so nothing here is committed.
