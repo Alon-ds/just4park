@@ -38,6 +38,11 @@ MAX_RECORDS = 1000
 
 @dataclass(frozen=True)
 class EstimateRecord:
+    """One lot's hourly price estimate: the lot, its name and source link, the price in agorot for
+    each of the 24 hours (or None), how it was estimated, its limitations, the source text, the
+    rules and a fingerprint.
+    """
+
     lot_id: str
     name: str
     source_url: str
@@ -51,6 +56,10 @@ class EstimateRecord:
 
 @dataclass(frozen=True)
 class EstimateBatch:
+    """A prepared import of hourly estimates: a batch id, the input file's checksum and path,
+    whether writing is approved, and the records.
+    """
+
     batch_id: str
     source_sha256: str
     input_path: str
@@ -60,12 +69,19 @@ class EstimateBatch:
 
 @dataclass(frozen=True)
 class ImportResult:
+    """The result of an import: how many records were inserted, how many already existed and were
+    skipped, and the batch id.
+    """
+
     inserted: int
     skipped_existing: int
     batch_id: str
 
 
 def _hourly_rows(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """The list of hourly prices of an item (under either of its two accepted names); an error when
+    it is missing or not a list.
+    """
     rows = item.get("hourly_prices")
     if rows is None:
         rows = item.get("hourly_estimates_1h_entry")
@@ -77,6 +93,10 @@ def _hourly_rows(item: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _prepare_record(item: dict[str, Any], *, batch_id: str, source_sha256: str) -> EstimateRecord:
+    """Validate one lot's hourly estimate and build its record: a valid lot id (tlv_), an https
+    source, exactly the hours 0 to 23 once each with whole non-negative agorot or null, an ILS
+    currency, an estimate method and at least one limitation.
+    """
     lot_id = item.get("lot_id")
     if not isinstance(lot_id, str) or not lot_id.startswith("tlv_") or len(lot_id) > 64:
         raise ValueError("every hourly estimate requires a valid tlv_ lot ID")
@@ -228,6 +248,7 @@ def prepare_estimate_batch(
 
 
 def load_estimate_batch(path: Path = DEFAULT_INPUT) -> EstimateBatch:
+    """Read the estimates file and build its batch; the file must contain exactly 94 lots."""
     source_bytes = path.read_bytes()
     payload = json.loads(source_bytes)
     return prepare_estimate_batch(
@@ -363,6 +384,10 @@ def _default_test_target() -> str:
 
 
 def _target_database_url(target: str) -> URL:
+    """The database address of the chosen target: the test database from the environment, or for
+    "rds" a read-only dry-run connection whose credentials come from the environment. Missing
+    settings are an error.
+    """
     if target in {"test", "ci"}:
         database_url = os.environ.get("TEST_DATABASE_URL", "")
         if not database_url:
@@ -385,6 +410,7 @@ def _target_database_url(target: str) -> URL:
 
 
 def _target_engine(target: str):
+    """Create the database engine of the chosen target."""
     return create_async_engine(
         _target_database_url(target),
         pool_pre_ping=True,
@@ -397,6 +423,10 @@ async def preview_batch(
     session_factory: async_sessionmaker[AsyncSession],
     target: str,
 ) -> dict[str, Any]:
+    """Report, in a read-only transaction, what an import would do: how many records would be
+    inserted or skipped (same fingerprint), lots that do not exist, verified tariffs that would
+    be kept, and conflicts. Nothing is written.
+    """
     async with session_factory() as session:
         async with session.begin():
             from sqlalchemy import text
@@ -462,6 +492,10 @@ async def apply_batch(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     target: str = _default_test_target(),
 ) -> ImportResult:
+    """Write the estimates as unverified tariff versions in one transaction, skipping records
+    already stored, and return the counts. Refused when the file does not allow writing, and not
+    allowed against RDS.
+    """
     if not batch.apply_allowed:
         raise RuntimeError("apply_allowed is false; import is blocked")
     if session_factory is None:
@@ -527,6 +561,9 @@ async def _change_batch_status(
     session_factory: async_sessionmaker[AsyncSession] | None,
     target: str,
 ) -> int:
+    """Change the status of all the tariffs of a batch from one status to another (not allowed
+    against RDS) and return how many changed.
+    """
     if session_factory is None:
         if target == "rds":
             raise RuntimeError(
@@ -557,6 +594,7 @@ async def _change_batch_status(
 async def retire_batch(
     batch_id: str, *, session_factory=None, target: str = _default_test_target()
 ) -> int:
+    """Mark the unverified tariffs of a batch as retired; history is kept."""
     return await _change_batch_status(
         batch_id, "unverified", "retired", session_factory=session_factory, target=target
     )
@@ -565,12 +603,16 @@ async def retire_batch(
 async def restore_batch(
     batch_id: str, *, session_factory=None, target: str = _default_test_target()
 ) -> int:
+    """Return the retired tariffs of a batch to unverified."""
     return await _change_batch_status(
         batch_id, "retired", "unverified", session_factory=session_factory, target=target
     )
 
 
 async def _run(args: argparse.Namespace) -> None:
+    """Run the requested action: preview (default), retire or restore a batch, or apply. Writing is
+    refused unless the input file allows it.
+    """
     batch = load_estimate_batch(args.input)
     if args.apply and not batch.apply_allowed:
         raise RuntimeError("apply_allowed is false; import is blocked")
@@ -611,6 +653,9 @@ async def _run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """Command-line entry: the input file, the target (test or rds), `--apply`, the action and the
+    batch id.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--target", choices=("test", "rds"), default="test")

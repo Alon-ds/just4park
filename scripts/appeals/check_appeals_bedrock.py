@@ -4,6 +4,9 @@ import sys
 
 
 def main() -> int:
+    """Check inside the appeals service that Bedrock can be reached: the credentials, then a call
+    to the model. It prints the stage that failed and returns a non-zero code on a failure.
+    """
     import boto3
     from botocore.config import Config
 

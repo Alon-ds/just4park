@@ -23,6 +23,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/google")
 async def google_login() -> RedirectResponse:
+    """Start the Google sign-in: create a random state value, keep it in a short-lived cookie
+    (HTTP-only, secure outside dev), and redirect the browser to Google's consent page.
+    """
     state = secrets.token_urlsafe(32)
     response = RedirectResponse(oauth.build_consent_url(state))
     response.set_cookie(
@@ -44,6 +47,10 @@ async def google_callback(
     state: str | None = None,
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, str]:
+    """Finish the Google sign-in. The state value from Google must equal the cookie (otherwise
+    400); the code is exchanged for the user's Google profile, the user is created (as a driver)
+    or updated by their Google id, and a token is returned.
+    """
     expected = request.cookies.get(STATE_COOKIE)
     if not state or not expected or not secrets.compare_digest(state, expected):
         raise AppError("OAUTH_STATE_INVALID", "Invalid or missing OAuth state", 400)
@@ -71,6 +78,7 @@ async def google_callback(
 
 @router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(get_current_user)) -> User:
+    """The signed-in user."""
     return user
 
 
@@ -90,6 +98,8 @@ ALLOWED_DEV_ROLES = {"driver", "host"}
 
 
 class DevLogin(BaseModel):
+    """Request body of the development login: an email and the roles (driver by default)."""
+
     email: str = Field(min_length=3, max_length=254)
     roles: list[str] = Field(default_factory=lambda: ["driver"], min_length=1)
 

@@ -42,6 +42,10 @@ USERS = {DRIVER: ["driver"], HOST: ["host"], BOTH: ["driver", "host"]}
 
 @dataclass(frozen=True)
 class ListingSpec:
+    """The definition of one demo listing: the host, position, access type, package type, price and
+    the hours of its daily window.
+    """
+
     host: str
     lat: float
     lon: float
@@ -64,6 +68,10 @@ LISTINGS = [
 
 @dataclass(frozen=True)
 class BookingSpec:
+    """The definition of one demo booking: which listing, the driver, the day, the start hour, the
+    number of hours and the status.
+    """
+
     listing: int  # index into LISTINGS
     driver: str
     day_offset: int  # days from the first seed day
@@ -105,6 +113,9 @@ ROUTINES = [
 
 
 async def _get_or_create_user(session: AsyncSession, email: str, roles: list[str]) -> User:
+    """The demo user with this email, created if it does not exist; its roles are set to the given
+    roles.
+    """
     sub = f"dev:{email}"
     user = (
         await session.execute(select(User).where((User.google_sub == sub) | (User.email == email)))
@@ -119,12 +130,16 @@ async def _get_or_create_user(session: AsyncSession, email: str, roles: list[str
 
 
 def _local(day: date, hour: int) -> datetime:
+    """The local-time datetime of a date and an hour (an hour of 24 or more moves to the next day)."""
     return datetime.combine(day, time(hour % 24), tzinfo=TZ) + timedelta(days=hour // 24)
 
 
 async def _get_or_create_listing(
     session: AsyncSession, host: User, spec: ListingSpec, today: date
 ) -> tuple[Listing, bool]:
+    """The demo listing of the host at that position, created with its availability window if it
+    does not exist. Returns it and whether it is new.
+    """
     listing = (
         await session.execute(
             select(Listing).where(
@@ -161,6 +176,9 @@ async def _get_or_create_listing(
 
 
 def _booking_total(spec: ListingSpec, hours: int) -> Decimal:
+    """The total of a demo booking: the hourly price times the hours, or the fixed price of other
+    package types.
+    """
     price = Decimal(spec.price)
     return price * hours if spec.package is PackageType.HOURLY else price
 
@@ -168,6 +186,9 @@ def _booking_total(spec: ListingSpec, hours: int) -> Decimal:
 async def _seed_bookings(
     session: AsyncSession, users: dict[str, User], listings: list[Listing], now: datetime
 ) -> int:
+    """Create the demo bookings that do not exist yet (each has a fixed key, so the seed can be
+    repeated). Returns how many were created.
+    """
     created = 0
     for n, b in enumerate(BOOKINGS):
         key = f"demo-booking-{n + 1}"
@@ -207,6 +228,7 @@ async def _seed_bookings(
 
 
 async def _seed_routines(session: AsyncSession, driver: User) -> int:
+    """Create the demo routines of the driver that do not exist yet. Returns how many were created."""
     created = 0
     for label, day, hhmm, lat, lon in ROUTINES:
         exists = await session.scalar(
@@ -260,6 +282,9 @@ async def seed(session: AsyncSession, now: datetime | None = None) -> dict[str, 
 
 
 async def main() -> None:
+    """Run the seed and print what was created and the totals of users, listings, bookings and
+    public lots.
+    """
     async with SessionLocal() as session:
         created = await seed(session)
         counts = {

@@ -17,6 +17,9 @@ EXPECTED_DEMO_IDS = {"DEMO-001", "DEMO-002", "DEMO-003", "DEMO-004", "DEMO-006",
 
 
 def read_manifest(media_dir: Path) -> list[dict[str, Any]]:
+    """Read the manifest of the approved demo images and check it: the supported version, exactly
+    the six approved demo listings, and plain file names.
+    """
     manifest = json.loads((media_dir / "manifest.json").read_text(encoding="utf-8"))
     if manifest.get("schema_version") != 1:
         raise ValueError("Unsupported approved media manifest version")
@@ -52,6 +55,9 @@ async def api_json(
     token: str | None = None,
     **kwargs: Any,
 ) -> Any:
+    """Call the local API (with an optional bearer token) and return its JSON; a failed call raises
+    an error that names the request and the status.
+    """
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     response = await client.request(method, f"/api{path}", headers=headers, **kwargs)
     if not response.is_success:
@@ -62,6 +68,7 @@ async def api_json(
 
 
 async def login(client: httpx.AsyncClient, email: str) -> str:
+    """Sign in as a demo host with the dev login and return the token."""
     response = await client.post(
         "/api/users/auth/dev-login", json={"email": email, "roles": ["host"]}
     )
@@ -71,6 +78,7 @@ async def login(client: httpx.AsyncClient, email: str) -> str:
 
 
 async def get_image_hash(client: httpx.AsyncClient, token: str, image: dict[str, Any]) -> str:
+    """SHA-256 of an image as the marketplace serves it, used to check that it is the approved one."""
     response = await client.get(
         f"/api/marketplace{image['url']}", headers={"Authorization": f"Bearer {token}"}
     )
@@ -86,6 +94,10 @@ async def import_entry(
     listing: dict[str, Any],
     token: str,
 ) -> str:
+    """Attach the approved image to its demo listing and mark the listing with the import record. A
+    listing that already has the approved image is left unchanged, so the import can be repeated
+    safely.
+    """
     demo_id = entry["demo_id"]
     listing_id = listing["id"]
     metadata = dict(listing.get("listing_metadata") or {})
@@ -179,6 +191,9 @@ async def import_entry(
 
 
 async def run(media_dir: Path, base_url: str) -> None:
+    """Log in as each demo host, find the six demo listings by their stable demo id, and import
+    each approved image.
+    """
     entries = read_manifest(media_dir)
     async with httpx.AsyncClient(base_url=base_url.rstrip("/"), timeout=60) as client:
         listings_by_demo: dict[str, tuple[dict[str, Any], str]] = {}
@@ -206,6 +221,7 @@ async def run(media_dir: Path, base_url: str) -> None:
 
 
 def main() -> None:
+    """Command-line entry: takes the media folder and the base URL of the site."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--media-dir",

@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @dataclass
 class SchemaReport:
+    """The result of comparing a database with the code: the database revisions, the code's Alembic
+    heads, and the tables, columns and indexes that the models expect and the database lacks.
+    """
+
     database_revisions: tuple[str, ...]
     code_heads: tuple[str, ...]
     missing_tables: list[str] = field(default_factory=list)
@@ -31,10 +35,12 @@ class SchemaReport:
 
     @property
     def revision_ok(self) -> bool:
+        """True when the database is at exactly the Alembic head(s) of this checkout."""
         return set(self.database_revisions) == set(self.code_heads)
 
     @property
     def compatible(self) -> bool:
+        """True when the revision matches and nothing is missing."""
         return (
             self.revision_ok
             and not self.missing_tables
@@ -43,6 +49,9 @@ class SchemaReport:
         )
 
     def lines(self) -> list[str]:
+        """The report as text lines: the revisions, each error, and a final "SCHEMA COMPATIBLE" or
+        "SCHEMA INCOMPATIBLE".
+        """
         out = [
             f"database revision: {','.join(self.database_revisions) or '<none>'}",
             f"code head:         {','.join(self.code_heads)}",
@@ -64,6 +73,9 @@ def compare_schema(
     database_columns: dict[str, set[str]],
     database_indexes: dict[str, set[str]],
 ) -> SchemaReport:
+    """Compare the models' tables, columns and indexes with what the database has and return a
+    SchemaReport.
+    """
     report = SchemaReport(tuple(sorted(database_revisions)), tuple(sorted(code_heads)))
     for table in metadata.sorted_tables:
         if table.name not in database_columns:
@@ -83,6 +95,7 @@ def compare_schema(
 
 
 def code_heads() -> tuple[str, ...]:
+    """The Alembic head revision(s) of this checkout."""
     from alembic.config import Config
     from alembic.script import ScriptDirectory
 
@@ -91,6 +104,9 @@ def code_heads() -> tuple[str, ...]:
 
 
 def inspect_database(connection: Connection, metadata: MetaData) -> SchemaReport:
+    """Read the database's revisions, columns and indexes in a read-only transaction and compare
+    them with the models.
+    """
     connection.execute(text("SET TRANSACTION READ ONLY"))
     inspector = inspect(connection)
     tables = set(inspector.get_table_names())
@@ -114,6 +130,7 @@ def inspect_database(connection: Connection, metadata: MetaData) -> SchemaReport
 
 
 async def run() -> SchemaReport:
+    """Connect to the configured database, inspect it and return the report."""
     from sqlalchemy.ext.asyncio import create_async_engine
 
     import services.shared.models  # noqa: F401  (register every table)
@@ -131,6 +148,9 @@ async def run() -> SchemaReport:
 
 
 def main() -> int:
+    """Command-line entry: print the report and return 0 when the schema is compatible and 1
+    otherwise.
+    """
     report = asyncio.run(run())
     for line in report.lines():
         print(line)

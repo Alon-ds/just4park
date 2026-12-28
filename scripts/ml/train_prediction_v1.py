@@ -16,6 +16,10 @@ from services.prediction_service.v1 import HistoricalParkingModel, load_training
 def train_artifact(
     source_csv: str | Path, manifest_path: str | Path, output_path: str | Path
 ) -> dict[str, Any]:
+    """Build the V1 model artifact from the training CSV. The CSV's checksum and its number of
+    eligible rows must match the protected manifest. The artifact is written as JSON (no pickle)
+    and its summary is returned.
+    """
     source = Path(source_csv)
     manifest = json.loads(Path(manifest_path).read_text(encoding="utf-8"))
     observations, dataset_sha256 = load_training_observations(source)
@@ -61,6 +65,9 @@ def train_artifact(
 
 
 def main() -> None:
+    """Command-line entry: takes the CSV, the manifest and the output path, and prints the artifact
+    summary.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)

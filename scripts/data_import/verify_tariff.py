@@ -24,6 +24,10 @@ DATABASE_URL = os.environ.get(
 
 
 async def verify_lot_tariffs(lot_ids: list[str]) -> None:
+    """Mark the newest unverified tariff of each given lot as verified (with the time), after the
+    operator has checked it against the signs at the entrance. A lot with no unverified tariff
+    is reported and skipped.
+    """
     engine = create_async_engine(DATABASE_URL)
     Session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     now = datetime.now(UTC)

@@ -7,6 +7,9 @@ from services.shared.database import SessionLocal
 
 
 async def main() -> None:
+    """Erase the uploaded ticket files whose 90-day retention has ended and print how many were
+    erased.
+    """
     async with SessionLocal() as session:
         wiped = await purge_expired(session)
     print(f"purged {wiped} appeal file(s)")

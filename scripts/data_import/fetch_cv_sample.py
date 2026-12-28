@@ -25,6 +25,10 @@ MIN_BYTES = 100_000  # a Git LFS pointer or an error page is much smaller
 
 
 def fetch(dest: Path, *, force: bool = False) -> Path:
+    """Download the demo gate-camera video to the given path (to a temporary file first, then
+    moved) and write its attribution file. Skips the download when a valid file is already
+    there, unless forced. A file that is too small is refused.
+    """
     if dest.is_file() and dest.stat().st_size >= MIN_BYTES and not force:
         print(f"sample already at {dest}")
         return dest
@@ -43,6 +47,9 @@ def fetch(dest: Path, *, force: bool = False) -> Path:
 
 
 def main() -> int:
+    """Command-line entry: download the sample video to the configured path (`--force` downloads
+    again).
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--force", action="store_true", help="download even if present")
     args = parser.parse_args()

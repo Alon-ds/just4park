@@ -18,6 +18,10 @@ from services.public_lots_service.services.synthetic_weekend import build_synthe
 
 
 def main(argv: list[str]) -> int:
+    """Command-line entry: read the real historical aggregate and write the synthetic Friday to
+    Sunday estimates (development only), optionally for a list of lot ids. Returns a non-zero
+    code on wrong arguments or a wrong input file.
+    """
     if len(argv) not in (3, 4):
         print(__doc__)
         return 2

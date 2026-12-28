@@ -33,6 +33,10 @@ _active: set[str] = set()
 
 @dataclass
 class ProgressState:
+    """The progress of one launched appeal: a digest of the token, when it expires, the status, and
+    the fields that were filled and those that were not.
+    """
+
     token_digest: str
     expires_at: float
     status: str
@@ -46,11 +50,17 @@ PROGRESS_LIFETIME = 900
 
 
 class Handler(BaseHTTPRequestHandler):
+    """The local HTTP server of the bridge. It accepts requests only from the local Just4Park
+    address and never logs URLs, tokens or personal data.
+    """
+
     def log_message(self, _format: str, *_args: object) -> None:
+        """Do nothing: requests are never logged, because they can hold private data."""
         # Never log URLs, tokens, private appeal text, or applicant details.
         pass
 
     def _reply(self, status: int, body: dict[str, object]) -> None:
+        """Send a JSON answer with the allowed origin and no caching."""
         data = json.dumps(body).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -62,9 +72,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _trusted(self) -> bool:
+        """True when the request comes from the Just4Park site's origin and from this computer."""
         return self.headers.get("Origin") == ORIGIN and self.client_address[0] == HOST
 
     def do_GET(self) -> None:  # noqa: N802
+        """Answer only the local health check, with whether live transfer is enabled."""
         if self.path != "/health" or self.client_address[0] != HOST:
             self._reply(404, {"error": "not_found"})
             return
@@ -77,6 +89,9 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def do_OPTIONS(self) -> None:  # noqa: N802
+        """Answer the browser's permission check for the three POST paths, only for a trusted
+        request.
+        """
         if not self._trusted() or self.path not in {"/challenge", "/launch", "/status"}:
             self.send_error(403)
             return
@@ -88,6 +103,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802
+        """Handle the three requests of the site: /challenge gives a one-time nonce; /launch checks
+        the nonce, the user's consent and the authenticated token, gets the approved package
+        from the Appeals API, checks that it is valid and then opens the visible browser;
+        /status returns the progress for the user's token. The bridge never accepts a URL or a
+        package from the caller.
+        """
         if not self._trusted():
             self._reply(403, {"error": "origin_rejected"})
             return
@@ -259,6 +280,9 @@ class Handler(BaseHTTPRequestHandler):
             )
 
         def update(status: str, filled_keys: list[str] | None = None) -> None:
+            """Record the status and the filled fields of the launched appeal, and the fields that
+            are still not filled.
+            """
             with _lock:
                 state = _progress.get(appeal_id)
                 if state is not None:
@@ -273,6 +297,9 @@ class Handler(BaseHTTPRequestHandler):
                     state.expires_at = time.monotonic() + PROGRESS_LIFETIME
 
         def launch() -> None:
+            """Run the browser autofill in a background thread and keep its status up to date; at
+            the end the status is "browser_closed" or "failed".
+            """
             try:
                 appeal_autofill.run(package, headless=False, progress=update)
             except Exception:  # noqa: BLE001 - never log personal package data
@@ -300,6 +327,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    """Start the local bridge server and run until stopped."""
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Appeals local browser bridge listening on {HOST}:{PORT}")
     try:

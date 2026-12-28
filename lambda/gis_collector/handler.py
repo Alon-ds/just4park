@@ -48,6 +48,10 @@ STATUS_MAP = {
 
 
 def _scheduled_at(event: dict[str, Any]) -> datetime:
+    """The scheduled time of the run, from the event (`scheduled_at` or EventBridge's `time`), as a
+    UTC datetime. It is required and must have a time zone, so that the same run always gets the
+    same cycle id.
+    """
     value = event.get("scheduled_at") or event.get("time")
     if not isinstance(value, str) or not value.strip():
         raise ValueError("scheduled_at is required for deterministic cycle identity")
@@ -75,6 +79,10 @@ def object_keys(
     scheduled_at: str | datetime,
     archive_prefix: str = "",
 ) -> dict[str, str]:
+    """The S3 keys of one collection cycle (raw file, Parquet file and the latest-cycle pointer),
+    built from the cycle id and the scheduled time. The optional prefix is empty or
+    "validation".
+    """
     if archive_prefix not in {"", "validation"}:
         raise ValueError("archive_prefix must be empty or validation")
     moment = (
@@ -92,6 +100,7 @@ def object_keys(
 
 
 def _text(value: Any) -> str | None:
+    """The value as text: a non-empty string, or a number written as a string; otherwise None."""
     if isinstance(value, str):
         return value or None
     if isinstance(value, int | float) and not isinstance(value, bool):
@@ -100,6 +109,7 @@ def _text(value: Any) -> str | None:
 
 
 def _number(value: Any) -> float | None:
+    """The value as a finite float, or None when it is not a valid number (booleans are rejected)."""
     if isinstance(value, bool):
         return None
     try:
@@ -110,6 +120,9 @@ def _number(value: Any) -> float | None:
 
 
 def _capacity(value: Any) -> int | None:
+    """The value as a whole number of spots between 0 and 2,147,483,647, or None when it is not
+    valid.
+    """
     if isinstance(value, bool) or not isinstance(value, int | float | str):
         return None
     if isinstance(value, float) and not value.is_integer():
@@ -122,6 +135,10 @@ def _capacity(value: Any) -> int | None:
 
 
 def _observed_at(epoch_ms: Any, fetched_at: datetime) -> datetime | None:
+    """Convert the provider's observation time to UTC. The GIS stores the local wall-clock time as
+    an epoch value, so it is read in the provider time zone first. Returns None for an invalid
+    value or one in the future.
+    """
     if not isinstance(epoch_ms, int) or isinstance(epoch_ms, bool) or epoch_ms <= 0:
         return None
     try:
@@ -133,6 +150,10 @@ def _observed_at(epoch_ms: Any, fetched_at: datetime) -> datetime | None:
 
 
 def _normalize_feature(feature: dict[str, Any], fetched_at: datetime) -> dict[str, Any] | None:
+    """Convert one GIS feature to a clean record: id, name, position, status, capacity, tariffs
+    with their texts and windows, address, notes and hours. A feature without an id or with an
+    invalid position gives None, and a status without a valid observation time becomes UNKNOWN.
+    """
     attrs = feature.get("attributes") or {}
     geometry = feature.get("geometry") or {}
     source_lot_id = attrs.get("code_achoza")
@@ -181,6 +202,10 @@ def _normalize_feature(feature: dict[str, Any], fetched_at: datetime) -> dict[st
 
 
 def _parse_features(features: Any, fetched_at: datetime) -> list[dict[str, Any]]:
+    """Convert all the features of a GIS response to records. Invalid features are skipped. A
+    response without a features list, with a repeated lot id, or with no valid lot at all is an
+    error, so a bad response is never archived as a good one.
+    """
     if not isinstance(features, list):
         raise ValueError("GIS response is missing its features array")
     records = []
@@ -201,12 +226,18 @@ def _parse_features(features: Any, fetched_at: datetime) -> list[dict[str, Any]]
 
 
 def _canonical_json(payload: dict[str, Any]) -> bytes:
+    """The payload as JSON bytes in a fixed form (sorted keys, no extra spaces, UTF-8), so the same
+    data always gives the same bytes.
+    """
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
         "utf-8"
     )
 
 
 def _raw_bytes(payload: dict[str, Any]) -> bytes:
+    """The payload as gzip-compressed canonical JSON with a fixed header, so the same data always
+    gives the same file.
+    """
     output = io.BytesIO()
     with gzip.GzipFile(fileobj=output, mode="wb", filename="", mtime=0) as stream:
         stream.write(_canonical_json(payload))
@@ -214,6 +245,9 @@ def _raw_bytes(payload: dict[str, Any]) -> bytes:
 
 
 def _parquet_bytes(payload: dict[str, Any]) -> bytes:
+    """The records as Parquet bytes with a fixed schema (one row per lot, with the cycle id and
+    times).
+    """
     schema = pa.schema(
         [
             ("schema_version", pa.int16()),
@@ -297,10 +331,14 @@ def _parquet_bytes(payload: dict[str, Any]) -> bytes:
 
 
 def _sha256(data: bytes) -> str:
+    """SHA-256 checksum of the bytes as hex."""
     return hashlib.sha256(data).hexdigest()
 
 
 def _read_optional(s3: Any, key: str, cycle_id: str) -> tuple[bytes, str] | None:
+    """Read an object of this cycle from S3, or None if it does not exist. The content, the stored
+    checksum, the cycle id and the version id are all verified, and any mismatch is an error.
+    """
     try:
         response = s3.get_object(Bucket=S3_BUCKET, Key=key)
     except ClientError as exc:
@@ -329,6 +367,10 @@ def _read_optional(s3: Any, key: str, cycle_id: str) -> tuple[bytes, str] | None
 
 
 def _put_once(s3: Any, key: str, data: bytes, cycle_id: str) -> tuple[str, bool]:
+    """Write an object only if it does not exist yet (conditional write with a checksum), then read
+    it back and verify it. If the object already exists, it is verified instead. Returns the
+    version id and whether it already existed.
+    """
     digest = _sha256(data)
     try:
         response = s3.put_object(
@@ -366,6 +408,7 @@ def _put_once(s3: Any, key: str, data: bytes, cycle_id: str) -> tuple[str, bool]
 
 
 def _decode_existing_cycle(data: bytes, cycle_id: str) -> dict[str, Any]:
+    """Read the raw file of an existing cycle and check that it belongs to the same cycle id."""
     payload = json.loads(gzip.decompress(data))
     if payload.get("collection_cycle_id") != cycle_id:
         raise RuntimeError("existing raw object belongs to a different collection cycle")
@@ -413,6 +456,9 @@ def _upgrade_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _read_latest(s3: Any, key: str) -> tuple[dict[str, Any], str] | None:
+    """Read the latest-cycle pointer (manifest) and verify its checksum. Returns the manifest and
+    its ETag, or None when there is none.
+    """
     try:
         response = s3.get_object(Bucket=S3_BUCKET, Key=key)
     except ClientError as exc:
@@ -489,10 +535,14 @@ def _publish_latest(s3: Any, key: str, manifest: dict[str, Any]) -> bool:
 
 
 def _client() -> Any:
+    """The S3 client (a test client if one is set)."""
     return S3_CLIENT or boto3.client("s3", region_name=AWS_REGION)
 
 
 def _publish_metrics(record_count: int, unknown_count: int, collector_name: str) -> None:
+    """Send the success metrics of the collection (records and unknown-status lots) to CloudWatch.
+    A failure is not allowed to fail the run.
+    """
     try:
         boto3.client("cloudwatch", region_name=AWS_REGION).put_metric_data(
             Namespace="Just4Park/GIS",
@@ -522,6 +572,11 @@ def _publish_metrics(record_count: int, unknown_count: int, collector_name: str)
 
 
 def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
+    """The Lambda entry point, run on a schedule. It fetches the Tel Aviv parking layer, normalizes
+    the records, writes the raw and the Parquet files of the cycle to S3 (once, and verified; a
+    repeated run of the same cycle reuses them), moves the latest-cycle pointer forward without
+    ever moving it back, publishes metrics, and returns a summary.
+    """
     if not S3_BUCKET:
         raise RuntimeError("S3_DATA_BUCKET is required")
     event = event or {}

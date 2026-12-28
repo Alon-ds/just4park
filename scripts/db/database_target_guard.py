@@ -110,6 +110,10 @@ RDS_BOOKING_GROUP_SNAPSHOT_ENV = "JUST4PARK_RDS_UPGRADE_SNAPSHOT_ID"
 
 @dataclass(frozen=True)
 class SnapshotAttestation:
+    """The facts about an RDS snapshot that must hold before a migration: its id, the instance it
+    belongs to, its status, progress and type.
+    """
+
     snapshot_id: str
     instance_id: str
     status: str
@@ -133,6 +137,9 @@ def describe_rds_snapshot(client: Any, snapshot_id: str) -> SnapshotAttestation:
 
 
 def validate_snapshot_attestation(attestation: SnapshotAttestation | None) -> None:
+    """Allow the migration only if the pre-migration RDS snapshot is the expected one: the right id
+    and instance, available, 100% complete and taken manually. Otherwise raise ValueError.
+    """
     expected = RDS_BOOKING_GROUP_UPGRADE["snapshot_id"]
     if (
         attestation is None
@@ -157,6 +164,10 @@ RDS_B16_TIMESTAMP_REHEARSAL = (
 
 @dataclass(frozen=True)
 class ComposeTarget:
+    """The identity of the Docker Compose database container: project, folder, service, container
+    name, source revision, network addresses, published ports, and its storage mounts.
+    """
+
     project: str
     working_dir: str
     service: str
@@ -170,6 +181,11 @@ class ComposeTarget:
 
 @dataclass(frozen=True)
 class MigrationTarget:
+    """The identity of the database a migration or a destructive test would run on: the
+    environment, the address and database in the URL, the database and user the connection
+    really reached, the server, the git revision, the schema revision and the Compose identity.
+    """
+
     environment: str
     url_host: str
     url_port: int | None
@@ -215,6 +231,9 @@ def expected_source_revision(repository_root: str | Path) -> str:
 
 
 def current_git_branch(repository_root: str | Path) -> str:
+    """The current git branch of the repository. In CI, when git is unavailable, it falls back to
+    the branch recorded in the image.
+    """
     try:
         return subprocess.run(
             ["git", "-C", str(Path(repository_root).resolve()), "branch", "--show-current"],
@@ -287,12 +306,16 @@ def inspect_compose_postgres(container_name: str = POSTGRES_CONTAINER) -> Compos
 
 
 def _validate_schema_revision(target: MigrationTarget) -> None:
+    """Refuse a database whose schema revision is not one this code knows."""
     revisions = target.schema_revision.split(",") if target.schema_revision is not None else []
     if any(revision not in target.known_schema_revisions for revision in revisions):
         raise ValueError("database has an unknown schema revision")
 
 
 def _validate_database_url_identity(target: MigrationTarget) -> None:
+    """Check that the database and user the connection reached are the ones in the configured URL,
+    and that the server is PostgreSQL on port 5432.
+    """
     if target.database_name != target.url_database or target.database_user != target.url_username:
         raise ValueError("connected database identity does not match configured database URL")
     if not target.server_address or target.server_port != 5432:
@@ -306,6 +329,11 @@ def _validate_compose_identity(
     expected_revision: str,
     require_revision: bool = True,
 ) -> None:
+    """Check that the database is the verified development Compose container of this checkout: the
+    project, the working folder, the PostgreSQL service and container, and the git revision must
+    match, the server address must belong to that container, and the endpoint must be the port
+    that Compose published. Raises ValueError otherwise.
+    """
     compose = target.compose
     if compose is None:
         raise ValueError("development migration requires verified Compose identity")

@@ -33,6 +33,9 @@ TARIFF_FIELDS = (
 
 
 def monthly_snapshot_key(refresh_month: str, cycle_id: str) -> str:
+    """The S3 key of the monthly tariff snapshot for a month (YYYY-MM) and a cycle. The month and
+    the cycle id are checked.
+    """
     if len(refresh_month) != 7 or refresh_month[4] != "-":
         raise ValueError("refresh_month must use YYYY-MM format")
     year, month = refresh_month.split("-", 1)
@@ -44,6 +47,9 @@ def monthly_snapshot_key(refresh_month: str, cycle_id: str) -> str:
 
 
 def monthly_snapshot_bytes(refresh_month: str, changes: list[dict[str, Any]]) -> bytes:
+    """The monthly snapshot as gzip-compressed JSON with a fixed form, so the same changes always
+    give the same bytes.
+    """
     payload = json.dumps(
         {"schema_version": 1, "refresh_month": refresh_month, "changes": changes},
         sort_keys=True,
@@ -57,6 +63,7 @@ def monthly_snapshot_bytes(refresh_month: str, changes: list[dict[str, Any]]) ->
 
 
 def tariff_fingerprint(record: dict[str, Any]) -> str:
+    """SHA-256 of a lot's tariff fields. A lot's tariff counts as changed when this value changes."""
     evidence = {field: record.get(field) for field in TARIFF_FIELDS}
     encoded = json.dumps(
         evidence, sort_keys=True, separators=(",", ":"), ensure_ascii=False

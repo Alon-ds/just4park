@@ -30,6 +30,10 @@ SOURCE_URL = "https://www.ahuzot.co.il/Parking/"
 
 @dataclass(frozen=True)
 class PolicyRecord:
+    """One lot's record of the pricing policy: the lot, its Hebrew pricing label, the source link,
+    the rules, the source text and a fingerprint.
+    """
+
     lot_id: str
     pricing_label_he: str
     source_url: str
@@ -40,6 +44,10 @@ class PolicyRecord:
 
 @dataclass(frozen=True)
 class PolicyBatch:
+    """A prepared import of the whole policy: a batch id derived from the file's checksum, the
+    checksum, whether writing is approved, and the records.
+    """
+
     batch_id: str
     source_sha256: str
     apply_allowed: bool
@@ -47,6 +55,10 @@ class PolicyBatch:
 
 
 def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> PolicyBatch:
+    """Validate the policy file and build the batch: it must have exactly 94 records and stay
+    approval-gated (writing is allowed only for an approved manifest with rds_write true), and a
+    batch id is derived from the file's SHA-256.
+    """
     rows = payload.get("records")
     if payload.get("records_count") != 94 or not isinstance(rows, list) or len(rows) != 94:
         raise ValueError("policy must contain exactly 94 records")
@@ -94,6 +106,9 @@ def prepare_policy_batch(payload: dict[str, Any], *, source_bytes: bytes) -> Pol
 
 
 async def preview(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -> dict[str, Any]:
+    """Report what an import would do, without writing: which of the policy's lots exist and which
+    of their tariffs are already stored.
+    """
     async with factory() as session, session.begin():
         lots = set(
             (
@@ -127,6 +142,9 @@ async def preview(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession])
 
 
 async def apply(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -> int:
+    """Write the policy as tariff records in one transaction (a record already stored is not
+    duplicated), and return how many were inserted. Refused while the approval gate is closed.
+    """
     if not batch.apply_allowed:
         raise RuntimeError("approval gate is closed; policy import is blocked")
     inserted = 0
@@ -158,6 +176,9 @@ async def apply(batch: PolicyBatch, factory: async_sessionmaker[AsyncSession]) -
 async def change_batch_status(
     batch_id: str, status_from: str, status_to: str, factory: async_sessionmaker[AsyncSession]
 ) -> int:
+    """Change the verification status of all tariffs of a policy batch from one status to another,
+    and return how many changed.
+    """
     async with factory() as session, session.begin():
         result = await session.execute(
             update(ParkingTariff)
@@ -177,6 +198,10 @@ async def rollback(batch_id: str, factory: async_sessionmaker[AsyncSession]) -> 
 
 
 def main() -> None:
+    """Command-line entry: reads the policy file and prepares the batch. By default it only
+    previews against the test database; `--apply` writes, and only when the approval gate is
+    open.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT)
     parser.add_argument("--target", choices=("test", "rds"), default="test")
@@ -209,6 +234,7 @@ def main() -> None:
         )
 
     async def run() -> None:
+        """Connect to the chosen database and either apply the batch or print its preview."""
         engine = create_async_engine(url)
         try:
             factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

@@ -20,6 +20,9 @@ LOTS = {
 
 
 def main(src: Path) -> None:
+    """Copy the per-spot model and the sample lots (video, mask and name) from the local source
+    folder into the CV spots folder. A lot whose files are missing is skipped.
+    """
     dst = Path(settings.CV_SPOTS_DIR)
     dst.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src / "model" / "model.p", dst / "model.p")

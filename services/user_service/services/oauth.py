@@ -11,6 +11,9 @@ USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 
 
 def build_consent_url(state: str) -> str:
+    """The Google consent page address for the sign-in, asking for the user's email, with the state
+    value.
+    """
     params = {
         "client_id": settings.GOOGLE_CLIENT_ID,
         "redirect_uri": settings.GOOGLE_REDIRECT_URI,
@@ -22,6 +25,7 @@ def build_consent_url(state: str) -> str:
 
 
 def _upstream_error(message: str) -> AppError:
+    """The 502 error used when Google's service fails."""
     return AppError("OAUTH_FAILED", message, 502)
 
 

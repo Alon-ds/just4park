@@ -10,6 +10,7 @@ from services.shared.schemas.user import SavedLocationCreate, SavedLocationOut
 
 
 def to_out(loc: SavedLocation) -> SavedLocationOut:
+    """Convert a saved location to the response."""
     return SavedLocationOut(
         id=loc.id,
         slot=loc.slot,
@@ -21,6 +22,9 @@ def to_out(loc: SavedLocation) -> SavedLocationOut:
 
 
 async def _owned(session: AsyncSession, user: User, loc_id: uuid.UUID) -> SavedLocation:
+    """The saved location if it belongs to the user: 404 when it does not exist and 403 when it is
+    another user's.
+    """
     loc = await session.get(SavedLocation, loc_id)
     if loc is None:
         raise AppError(NOT_FOUND, "Saved location not found", 404)
@@ -30,6 +34,7 @@ async def _owned(session: AsyncSession, user: User, loc_id: uuid.UUID) -> SavedL
 
 
 async def list_saved_locations(session: AsyncSession, user: User) -> list[SavedLocation]:
+    """The user's saved locations, oldest first."""
     result = await session.execute(
         select(SavedLocation)
         .where(SavedLocation.user_id == user.id)
@@ -66,6 +71,9 @@ async def upsert_saved_location(
 async def update_saved_location(
     session: AsyncSession, user: User, loc_id: uuid.UUID, data: SavedLocationCreate
 ) -> SavedLocation:
+    """Update the name, address and position of a location. Its slot (home or work) cannot be
+    changed.
+    """
     loc = await _owned(session, user, loc_id)
     loc.name = data.name
     loc.address = data.address
@@ -77,6 +85,7 @@ async def update_saved_location(
 
 
 async def delete_saved_location(session: AsyncSession, user: User, loc_id: uuid.UUID) -> None:
+    """Delete one of the user's saved locations."""
     loc = await _owned(session, user, loc_id)
     await session.delete(loc)
     await session.commit()

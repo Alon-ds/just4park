@@ -8,6 +8,9 @@ from services.shared.database import SessionLocal
 
 
 async def main() -> None:
+    """Delete the occupancy snapshots older than the 90-day history window and print how many were
+    deleted.
+    """
     async with SessionLocal() as session:
         deleted = await prune_old_snapshots(session, datetime.now(UTC))
         await session.commit()

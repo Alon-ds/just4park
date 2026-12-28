@@ -153,6 +153,10 @@ SPECS = [
 
 
 def window_for(day: date, hour: int, close: int) -> tuple[datetime, datetime]:
+    """The start and end (in UTC) of a daily availability window from a local date, an opening hour
+    and a closing hour; a closing hour that is not later than the opening hour means the next
+    morning.
+    """
     start = datetime.combine(day, time(hour % 24), tzinfo=TZ) + timedelta(days=hour // 24)
     end_hour = close if close > hour else close + 24
     end = datetime.combine(day, time(end_hour % 24), tzinfo=TZ) + timedelta(days=end_hour // 24)
@@ -288,6 +292,9 @@ async def seed_calendar(
 
 
 async def seed(session: AsyncSession) -> dict[str, int]:
+    """Create or update the host-sprint demo users and their synthetic private listings
+    (development environment only). Running it again updates only the demo rows.
+    """
     if settings.ENV != "dev":
         raise RuntimeError("Host demo seeding requires ENV=dev")
     users: dict[str, User] = {}
@@ -456,6 +463,9 @@ async def seed(session: AsyncSession) -> dict[str, int]:
 
 
 async def main() -> None:
+    """Run the seed and print the demo account ids. The demo logins use the dev quick-login; no
+    passwords exist.
+    """
     async with SessionLocal() as session:
         print(await seed(session))
     print("Demo account IDs:", *(HOST_EMAILS + DRIVER_EMAILS), sep="\n- ")

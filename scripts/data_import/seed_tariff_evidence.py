@@ -244,6 +244,9 @@ TARIFF_EVIDENCE: list[dict] = [
 
 
 async def main() -> None:
+    """Load the tariff evidence from the Ahuzot HaHof operator pages into the database: create or
+    update the operator and then each tariff record, and print what was written.
+    """
     engine = create_async_engine(DATABASE_URL)
     Session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 

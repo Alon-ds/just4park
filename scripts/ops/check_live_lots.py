@@ -17,6 +17,10 @@ from services.user_service.main import app as user_app
 
 
 async def check() -> dict:
+    """Check the whole path with live data: load the live GIS lots into the local development
+    database and read them back through the authenticated API. It runs only against a local
+    database in the dev environment and returns the counts before and after.
+    """
     url = make_url(settings.DATABASE_URL)
     if settings.ENV != "dev" or url.host not in {"localhost", "127.0.0.1", "::1"}:
         raise RuntimeError("This check requires a local development database and ENV=dev")
@@ -140,6 +144,7 @@ async def check() -> dict:
 
 
 async def main() -> None:
+    """Run the check and print its result as JSON."""
     try:
         print(json.dumps(await check(), ensure_ascii=False, indent=2))
     finally:

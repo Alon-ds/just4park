@@ -20,12 +20,16 @@ AMOUNT_RE = re.compile(r"\d+(?:\.\d{1,2})?")
 
 
 def _value(value: Any) -> Any:
+    """The value of a field, whether given as a plain value or as an object with a value."""
     if isinstance(value, dict) and "value" in value:
         return value.get("value")
     return value
 
 
 def _valid(field: str, value: Any) -> bool:
+    """True when a value has the right format for its field (for example 5 to 15 digits for the
+    ticket number, a valid date or time); an empty value is valid.
+    """
     if value is None:
         return True
     if not isinstance(value, str):
@@ -42,6 +46,10 @@ def _valid(field: str, value: Any) -> bool:
 
 
 def evaluate(records: list[dict[str, Any]], predictions: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compare the extraction predictions with the ground truth of the synthetic tickets. It
+    reports the accuracy of each field, how many values were missing, fabricated or invalid, and
+    the latency, corrections and cost when given. No model is called.
+    """
     by_id = {row.get("document_id"): row for row in predictions if isinstance(row, dict)}
     field_counts: dict[str, list[int]] = defaultdict(lambda: [0, 0])
     expected_present = missing = fabricated = invalid_fields = total_fields = 0
@@ -109,6 +117,9 @@ def evaluate(records: list[dict[str, Any]], predictions: list[dict[str, Any]]) -
 
 
 def main() -> None:
+    """Command-line entry: takes the dataset and a JSONL file of predictions and prints the
+    evaluation.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", type=Path, default=ROOT / "ground_truth.json")
     parser.add_argument(

@@ -108,6 +108,9 @@ def allowed_url(url: str, *, demo: bool) -> bool:
 
 
 def load_package(path: Path) -> dict[str, Any]:
+    """Read an autofill package file. It must be a Just4Park package marked never-submit, and its
+    start address must be an allowed one; otherwise the program exits.
+    """
     pkg = json.loads(path.read_text(encoding="utf-8"))
     if pkg.get("version") != 1 or not pkg.get("never_submit"):
         raise SystemExit("This file is not a Just4Park autofill package.")
@@ -154,6 +157,10 @@ def fill_page(page: Any, fields: list[dict[str, Any]], *, demo: bool = True) -> 
 def watch_municipality(
     context: Any, pkg: dict[str, Any], progress: Callable[[str, list[str] | None], None] | None
 ) -> None:
+    """Open the Tel Aviv municipal form in the user's visible browser, fill the allowed fields step
+    by step as the pages load, and report progress. It only fills fields and stops at the point
+    where the user continues; it never presses send.
+    """
     from playwright.sync_api import Error
 
     from scripts.appeals.municipal_forms import PARKING, PARKING_DETAILS, EntrySession
@@ -224,6 +231,9 @@ def run(
     headless: bool = False,
     progress: Callable[[str, list[str] | None], None] | None = None,
 ) -> None:
+    """Open a visible browser on the user's own computer with the package, after checking that its
+    address is an allowed one, and fill the form (demo form or municipal form).
+    """
     from playwright.sync_api import sync_playwright
 
     demo = pkg.get("is_demo") is True
@@ -241,6 +251,7 @@ def run(
             return
 
         def on_load(page: Any) -> None:
+            """When an allowed page loads, fill the verified fields and show the side panel."""
             if not allowed_url(page.url, demo=demo):
                 return
             done = fill_page(page, pkg["fields"], demo=True)
@@ -248,6 +259,7 @@ def run(
             print(f"Verified fields: {', '.join(done) or 'nothing (use the side panel)'}")
 
         def watch(page: Any) -> None:
+            """Run the autofill each time a page of the form loads."""
             page.on("load", lambda: on_load(page))
 
         context.on("page", watch)
@@ -265,6 +277,9 @@ def run(
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Command-line entry for the demo form only. A package for a live appeal must go through the
+    authenticated bridge.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("package", type=Path, help="autofill package JSON from Just4Park")
     args = parser.parse_args(argv)

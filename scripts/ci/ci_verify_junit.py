@@ -41,6 +41,9 @@ def verify_report(
 
 
 def main() -> None:
+    """Command-line entry: check a JUnit report. It needs at least the given number of tests, no
+    failure, and no skipped test other than the explicitly allowed ones.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     parser.add_argument("--minimum-tests", type=int, required=True)

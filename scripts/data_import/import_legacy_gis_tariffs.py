@@ -50,6 +50,9 @@ _BATCH_NAMESPACE = UUID("6d4a497d-c6e4-4b80-9ab9-8ff6cce63720")
 
 
 def validate_fingerprint_allowlist(actual: dict[str, str], allowed: dict[str, str]) -> None:
+    """Check that the lots and the tariff fingerprints in the source file are exactly the approved
+    ones; any unexpected or missing lot or fingerprint is an error.
+    """
     unexpected_lots = set(actual) - set(allowed)
     missing_lots = set(allowed) - set(actual)
     if unexpected_lots:
@@ -64,6 +67,9 @@ def validate_fingerprint_allowlist(actual: dict[str, str], allowed: dict[str, st
 
 
 def load_allowlist(path: Path = RECONCILIATION_CSV) -> dict[str, str]:
+    """Read the approved list of 29 lots and their SHA-256 tariff fingerprints from the
+    reconciliation CSV.
+    """
     with path.open(newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
     result = {f"tlv_{row['lot_id']}": row["legacy_proposed_fingerprint"] for row in rows}
@@ -75,6 +81,7 @@ def load_allowlist(path: Path = RECONCILIATION_CSV) -> dict[str, str]:
 
 
 def _digest(data: bytes) -> str:
+    """SHA-256 checksum of the bytes as hex."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -84,6 +91,9 @@ def load_source_observations(
     version_id: str,
     allowlist: dict[str, str],
 ) -> tuple[list[SourceObservation], str, datetime]:
+    """Read the legacy tariff file from a local path. Its S3 version id and checksum must equal the
+    audited ones. Returns the observations that are on the approved list.
+    """
     if version_id != SOURCE_VERSION_ID:
         raise ValueError("S3 object VersionId does not match the verified legacy version")
     compressed = path.read_bytes()
@@ -132,6 +142,9 @@ def load_source_observations(
 
 
 def _require_local_write_target() -> None:
+    """Allow writing only to the guarded local development database (development class, dev
+    environment, localhost, port 5433, database just4park).
+    """
     url = make_url(settings.DATABASE_URL)
     if (
         os.environ.get("JUST4PARK_DATABASE_CLASS") != "development"
@@ -151,6 +164,10 @@ async def apply_batch(
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> tuple[UUID, int]:
+    """Write the approved observations as one import batch, skipping tariffs that were already
+    stored (same fingerprint), and record the batch with the fingerprints it inserted. Returns
+    the batch id and the number inserted.
+    """
     owned_engine = None
     if session_factory is None:
         _require_local_write_target()
@@ -236,6 +253,9 @@ async def retire_batch(
     *,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> int:
+    """Mark an import batch and the tariff versions it inserted as retired, without deleting any
+    history. Returns the number of versions retired.
+    """
     owned_engine = None
     if session_factory is None:
         _require_local_write_target()
@@ -318,6 +338,9 @@ async def restore_batch(
 
 
 async def main_async(args: argparse.Namespace) -> None:
+    """Run the requested action: retire a batch, restore a batch, or load the source, check it
+    against the approved list and (with --apply) write it.
+    """
     if args.retire_batch:
         count = await retire_batch(UUID(args.retire_batch))
         print(f"retired_versions={count} batch_id={args.retire_batch}")
@@ -350,6 +373,9 @@ async def main_async(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    """Command-line entry. Takes the local source file and its S3 version id, the allowlist,
+    `--apply`, and the retire and restore options; it writes nothing unless --apply is given.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--source", type=Path, help="local copy of the exact compressed S3 source object"

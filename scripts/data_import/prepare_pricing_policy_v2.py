@@ -18,6 +18,9 @@ DEFAULT_POLICY = ROOT / "data/tariffs/just4park_pricing_policy_v2_94.json"
 
 
 def validate_policy(payload: dict[str, Any]) -> dict[str, Any]:
+    """Validate the owner's pricing policy: exactly 94 lots, no repeated or invalid lot id, and
+    still staging-only (writing not allowed). Returns a deterministic change set for review.
+    """
     lots = payload.get("lots")
     if payload.get("record_count") != 94 or not isinstance(lots, list) or len(lots) != 94:
         raise ValueError("policy must contain exactly 94 lots")
@@ -90,6 +93,9 @@ def validate_policy(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def main() -> None:
+    """Command-line entry: read the policy, validate it and write the change set to the output
+    file. It never writes the database.
+    """
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", type=Path, default=DEFAULT_POLICY)
     parser.add_argument("--output", type=Path, required=True)

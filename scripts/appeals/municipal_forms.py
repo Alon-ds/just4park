@@ -7,6 +7,10 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Adapter:
+    """A verified municipal form page: its name and category, the start page, the entry page and
+    the marker that shows the form is open.
+    """
+
     name: str
     category: str
     start: str
@@ -30,6 +34,9 @@ ADAPTERS = {"authority": PARKING, "municipal": SCOOTER}
 
 
 def adapter_for(pkg: dict[str, Any]) -> Adapter:
+    """The adapter that fits an autofill package. The authority, category, adapter name and start
+    address must all match, otherwise the route is unsupported.
+    """
     adapter = ADAPTERS[pkg["target"]]
     if (
         pkg.get("authority") != "tel_aviv"
@@ -42,7 +49,14 @@ def adapter_for(pkg: dict[str, Any]) -> Adapter:
 
 
 class EntrySession:
+    """The state of filling one municipal entry page: the package values, what was attempted and
+    filled, and any error. It never moves the form to the next step.
+    """
+
     def __init__(self, pkg: dict[str, Any]):
+        """Create the session from a package: the adapter, the field values and the user's
+        confirmations.
+        """
         self.adapter = adapter_for(pkg)
         self.values = {f["key"]: f["value"] for f in pkg["fields"]}
         self.confirm_id = pkg.get("notice_id_confirmed") is True
@@ -54,6 +68,9 @@ class EntrySession:
         self.finished = False
 
     def put(self, frame: Any, key: str, selector: str, pattern: str) -> None:
+        """Fill one field only if it has a value that matches the expected pattern and the page is
+        the verified entry page and has exactly one such field; otherwise it records an error.
+        """
         value = self.values.get(key)
         if not value or self.error:
             return
@@ -132,6 +149,9 @@ class EntrySession:
         return "ticket_verification_required"
 
     def scooter(self, frame: Any) -> None:
+        """Fill the scooter-ticket entry page: choose the request-to-cancel option (only after
+        checking its text) and enter the ticket number.
+        """
         choice = frame.locator('input#cntBody_rdbRequestType1[type=radio][value="1"]')
         if (
             self.category != "cancel_or_object"
@@ -171,6 +191,9 @@ class EntrySession:
             self.put(frame, "id_number", "input#cntBody_txtIdNumber[type=text]", "[0-9]{9}")
 
     def parking(self, frame: Any) -> None:
+        """Fill the parking entry page: check that the page is the expected one and that the ID
+        type is an identity card, then enter the ID number.
+        """
         if not frame.get_by_text("בקשה לביטול דוח או השגה על החלטה להטיל קנס", exact=True).count():
             self.error = "selector_unverified"
             return
@@ -190,6 +213,10 @@ class EntrySession:
             self.error = "selector_unverified"
 
     def inspect(self, frame: Any) -> str:
+        """Check which page is open and fill it with the right method (scooter or parking). Returns
+        the state: filled, or an error such as selector unverified or manual completion
+        required.
+        """
         if self.finished:
             return self.error or "manual_completion_required"
         if frame.url != self.adapter.entry or not frame.locator(self.adapter.marker).is_visible():

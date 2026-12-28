@@ -13,6 +13,7 @@ POLL_INTERVAL_SECONDS = 600
 
 
 def _required(name: str) -> str:
+    """The value of an environment variable; raises an error when it is missing or empty."""
     value = os.environ.get(name, "").strip()
     if not value:
         raise RuntimeError(f"Missing required environment variable {name}")
@@ -27,6 +28,9 @@ async def poll_once(
     cycle_id: str | None = None,
     scheduled_at: datetime | None = None,
 ) -> dict[str, int]:
+    """Call the lots service's ingest endpoint once, with the internal key and a cycle id and
+    scheduled time (so a retry is recognized), and return its counts.
+    """
     cycle_id = cycle_id or str(uuid.uuid4())
     scheduled_at = scheduled_at or datetime.now(UTC)
     response = await client.post(
@@ -64,6 +68,9 @@ async def poll_with_retry(
 
 
 async def main() -> None:
+    """Poll the ingest endpoint every 10 minutes, forever. The interval is checked to be exactly
+    600 seconds.
+    """
     url = _required("GIS_INGEST_URL")
     key = _required("INTERNAL_API_KEY")
     interval = int(os.environ.get("GIS_POLL_INTERVAL_SECONDS", str(POLL_INTERVAL_SECONDS)))

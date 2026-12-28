@@ -71,6 +71,10 @@ _TARIFF_FIELDS = (
 
 @dataclass(frozen=True)
 class SourceObservation:
+    """One lot's tariff as published by the GIS layer: the raw lot, the operator, the source
+    fields, the normalized tariff and the source text.
+    """
+
     raw: GISLotRaw
     lot_id: str
     operator: tuple[str, str, str]
@@ -80,6 +84,7 @@ class SourceObservation:
 
 
 def _source_fields(raw: GISLotRaw) -> dict[str, Any]:
+    """The tariff text and window fields of a GIS lot, as they were published."""
     return {
         "tariff_day_text": raw.tariff_day_text,
         "tariff_day_window": raw.tariff_day_window,
@@ -99,12 +104,16 @@ def _source_fields(raw: GISLotRaw) -> dict[str, Any]:
 
 
 def _operator_for(raw: GISLotRaw) -> tuple[str, str, str]:
+    """The operator of a lot: Sport Palace when the notes say so explicitly, otherwise Ahuzot
+    HaHof.
+    """
     if _EXPLICIT_OPERATOR.search(raw.tariff_notes or ""):
         return SPORT_PALACE_OPERATOR
     return AHUZOT_OPERATOR
 
 
 def _observations(raw_lots: list[GISLotRaw]) -> list[SourceObservation]:
+    """Build the tariff observations of all the GIS lots. A repeated GIS id is an error."""
     observations: list[SourceObservation] = []
     seen_external_ids: set[str] = set()
     for raw in raw_lots:
@@ -135,6 +144,10 @@ def _observations(raw_lots: list[GISLotRaw]) -> list[SourceObservation]:
 
 
 async def _validate_active_target(session: AsyncSession) -> tuple[str, int]:
+    """Check that writing is allowed: the database class must be "development", the environment
+    dev, not CI, the migrations must have a single head and the database must be at it. Returns
+    the revision and the server port, or raises an error.
+    """
     if os.environ.get("JUST4PARK_DATABASE_CLASS") != "development":
         raise RuntimeError("refusing tariff import: set JUST4PARK_DATABASE_CLASS=development")
     if settings.ENV != "dev":
@@ -204,6 +217,10 @@ async def _validate_active_target(session: AsyncSession) -> tuple[str, int]:
 
 
 async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
+    """Fetch the GIS layer, build the observations and, with --apply, write them as unverified
+    tariffs of the guarded local database in one transaction. Without --apply it only reports
+    (dry run). It prints the counts before and after and can write a coverage CSV.
+    """
     raw_lots = await fetch_layer_970()
     if not raw_lots:
         raise RuntimeError("GIS layer 970 returned no rows; no import attempted")
@@ -315,6 +332,7 @@ async def _run(*, apply: bool, coverage_csv: Path | None) -> None:
 
 
 def _write_coverage_csv(path: Path, observations: list[SourceObservation]) -> None:
+    """Write a CSV that shows, for each lot, whether a tariff was published and in which format."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(
@@ -357,6 +375,9 @@ def _write_coverage_csv(path: Path, observations: list[SourceObservation]) -> No
 
 
 def main() -> None:
+    """Command-line entry: dry run by default, `--apply` to write, and an optional `--coverage-csv`
+    path.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--apply",

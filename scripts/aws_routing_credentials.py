@@ -18,6 +18,9 @@ REQUIRED_CREDENTIAL_FIELDS = ("AccessKeyId", "SecretAccessKey", "SessionToken")
 
 
 def credential_expiration(document: dict[str, Any]) -> datetime:
+    """The expiration time of a credentials document, as UTC. It must exist and include a time
+    zone; otherwise CredentialDocumentError.
+    """
     value = document.get("Expiration")
     if not isinstance(value, str):
         raise CredentialDocumentError("Expiration is missing")
@@ -61,6 +64,9 @@ def should_refresh(
     now: datetime | None = None,
     refresh_before: timedelta = timedelta(minutes=10),
 ) -> bool:
+    """True when the credentials are missing, invalid, or expire within the next 10 minutes (or the
+    given margin).
+    """
     current = (now or datetime.now(UTC)).astimezone(UTC)
     if current_document is None:
         return True
@@ -72,6 +78,7 @@ def should_refresh(
 
 
 def _read_document(path: Path) -> dict[str, Any] | None:
+    """Read a credentials file as a dict; None when it is missing or invalid."""
     try:
         value = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
