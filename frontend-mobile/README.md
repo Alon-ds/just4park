@@ -29,12 +29,11 @@ frontend-mobile/
 
 ```bash
 cd ~/just4park/frontend-mobile
-npm install
-npx expo start
+npm install --legacy-peer-deps
+npx expo start --dev-client
 ```
 
-סרוק את ה-QR עם **Expo Go** באייפון/אנדרואיד. האפליקציה תתחבר ל-backend ב-`http://10.100.102.14:8081`
-(ניתן לשנות ב-`app.json` → `extra.apiBaseUrl`).
+האפליקציה על Expo SDK 52, ו-Expo Go בחנויות כנראה כבר לא תומך בו: בונים development build עם `eas build --profile development`. הנחיות מלאות, כולל חיבור ל-backend ורשימת בדיקות, ב-[`docs/mobile-device-testing.md`](../docs/mobile-device-testing.md). כתובת ה-API נקבעת ב-`EXPO_PUBLIC_API_BASE_URL` (הערך ב-`app.json` → `extra.apiBaseUrl` הוא רק ברירת מחדל ישנה לפיתוח).
 
 ### חשוב — הטלפון והמחשב באותה רשת
 
@@ -79,6 +78,26 @@ npx expo start
 - **בלי "אחוזי חיזוי" או סרגלי confidence** בממשק (לפי המפרט)
 - **מחירים משוערים מסומנים במפורש** (`isEstimated`) כדי לא להטעות
 - **טיפוגרפיה**: System font (SF Pro ב-iOS / Roboto ב-Android) — 4 גדלים בלבד
+
+## חיפוש קולי (טיוטה, כבוי כברירת מחדל)
+
+- קול: כפתור המיקרופון במסך המפה (`src/voice/`, `VoiceButton`) הוא המימוש של `devloper`: הקלטה, תמלול, פענוח ופתרון יעד בשרת. הוא דורש שהשרת יפעיל את שירותי הקול.
+- `src/lib/voice/places.ts` הוא עותק של רשימת המקומות של האתר (`frontend/src/lib/places.ts`), לשימוש בהצעות מקומות. הקול עצמו נמצא ב-`src/voice/`.
+- בגרסאות release הכתובת של ה-API חייבת להיות HTTPS ולהגיע מ-`EXPO_PUBLIC_API_BASE_URL`; כתובת ה-LAN ב-`app.json` מיועדת לפיתוח בלבד.
+- בנייה פנימית: `eas build --profile staging` (דורש חשבון Expo ומשתנה `EXPO_PUBLIC_API_BASE_URL` בפרופיל).
+- לא נבדק על מכשיר פיזי. האפליקציה עדיין לא מחוברת ל-backend האמיתי (נתיבי `/api/search` ו-`/api/auth/*` אינם קיימים בשרת, אין מסך התחברות), ולכן חיפוש קולי יעבוד מקצה לקצה רק אחרי חיבור זה. ראו `docs/voice-interface-design.md`, סעיף 9.
+
+## חיבור ל-backend אמיתי
+
+- הלקוח משתמש באותן קידומות כמו ה-web: `/api/users`, `/api/lots`, `/api/assistant`. בפיתוח, שרת ה-Vite של ה-web (פורט 5199) מנתב אותן לשירותים, לכן מגדירים `EXPO_PUBLIC_API_BASE_URL=http://<LAN-IP>:5199` (במקום הכתובת הישנה ב-`app.json`).
+- התחברות: כפתור "המשך עם Google" (מופיע כשמוגדר Client ID לפלטפורמה: `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` / `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) ו-`dev-login` לפיתוח בלבד (רק כשה-backend רץ עם `ENV=dev`). ה-backend מאמת את ה-ID token מול `POST /api/users/auth/google/id-token` ודורש `GOOGLE_MOBILE_CLIENT_IDS`. שלבי ההגדרה ב-Google Cloud ב-`docs/voice-interface-design.md`. לא נבדק עם Google אמיתי ועל מכשיר; לא עובד ב-Expo Go.
+- חיפוש: `POST /api/lots/v1/lots/search/v2`. מחיר לא מאומת לא מוצג, וזמינות מוצגת רק כשהמדידה חיה, עדכנית ולא מיושנת.
+- בדיקה מול שרת אמיתי: `MOBILE_E2E_BASE_URL=http://127.0.0.1:5199 npm test` (בלי המשתנה הבדיקה מדולגת). קבצי הדוגמה ב-`src/api/__fixtures__/` נוצרים מהמודלים של ה-backend: `python -m scripts.gen_mobile_contract_fixtures`.
+- הזמנות: הטאב טוען את ההזמנות האמיתיות (`GET /api/marketplace/v1/bookings/mine`), פעילות מול היסטוריה, וכפתור ניווט להזמנה מאושרת. קריאה בלבד; ביטול ושינוי באתר.
+- ערעורים: הטאב מציג את הערעורים האמיתיים (`/api/appeals/v1/appeals`) ומאפשר לצלם או לבחור תמונת דוח ולהעלות אותה. ההעלאה רק שומרת את הדוח; השלמת הפרטים, הנוסח והשליחה נעשים באתר, ו-Just4Park לא שולחת ערעור בשמך.
+- מסך החיפוש: "המיקום הנוכחי שלי" לוקח מיקום (עד 10 שניות) ומחפש חניות לידו; "בחר על המפה" מחזיר למפה במצב בחירה (הקשה להצבת סיכה, "אשר יעד" להפעלת החיפוש). השירות מכסה כרגע את תל אביב, ומחוצה לה תוצג הודעה שלא נמצאו חניות.
+- חניות מועדפות: כפתור הסימנייה במסך החניה (נשמר מיד, ומתבטל אם השרת מסרב) ומסך "חניות מועדפות" מהפרופיל. "מיקומים שמורים" (בית, עבודה ומקומות נוספים) הם פיצ'ר נפרד, עם מסך משלו מהפרופיל: הגדרה והחלפה של בית ועבודה, הוספה מהמיקום הנוכחי או מרשימת מקומות, מחיקה, וחיפוש חניה ליד מקום בלחיצה. בית ועבודה מופיעים גם בראש הצעות החיפוש. נשמר בשרת (`/api/users/v1/saved-lots`, עד 100 חניות), והוא מסונכרן עם ה-web (דף "מועדפים" וכפתור "שמור במועדפים" בתוצאות החיפוש). דורש את מיגרציה `d4e5f6071829`.
+- לא נבדק על מכשיר או סימולטור.
 
 ## Build profiles
 

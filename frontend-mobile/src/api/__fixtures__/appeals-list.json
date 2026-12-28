@@ -1,0 +1,29 @@
+[
+  {
+    "authority": null,
+    "created_at": "2026-12-02T09:30:00Z",
+    "id": "00000000-0000-4000-8000-000000000301",
+    "status": "uploaded",
+    "submission_reference": null,
+    "ticket_number": null,
+    "violation_date": null
+  },
+  {
+    "authority": "tel_aviv",
+    "created_at": "2026-12-02T09:30:00Z",
+    "id": "00000000-0000-4000-8000-000000000302",
+    "status": "drafted",
+    "submission_reference": null,
+    "ticket_number": "12345678",
+    "violation_date": "2026-11-28"
+  },
+  {
+    "authority": "tel_aviv",
+    "created_at": "2026-12-02T09:30:00Z",
+    "id": "00000000-0000-4000-8000-000000000303",
+    "status": "submitted_by_user",
+    "submission_reference": "REF-1",
+    "ticket_number": "87654321",
+    "violation_date": "2026-10-01"
+  }
+]

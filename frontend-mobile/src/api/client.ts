@@ -1,24 +1,46 @@
 /**
- * API client — talks to the existing just4park backend.
- * Base URL from app.config.ts extra.apiBaseUrl, overridable via env.
+ * API client for the real just4park backend. Paths use the same prefixes as the web app
+ * (`/api/users`, `/api/lots`, `/api/assistant`), which the dev server and nginx route to each service.
+ * Base URL: see baseUrl() below.
  */
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
-import { toLot, type RawRecommendation } from "./lot.ts";
+import { resolveBaseUrl } from "@/lib/baseUrl";
+import {
+  appealsFromResponse,
+  bookingsFromResponse,
+  buildSearchRequest,
+  lotOutToLot,
+  savedLotsFromResponse,
+  savedPlaceFromResponse,
+  savedPlacesFromResponse,
+  searchResponseToLots,
+} from "./adapters";
+import type { ApiError, AppealSummary, AuthUser, Booking, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
+import { placeBody, type PlaceInput } from "@/places/savedPlaces";
 
-// In development the app talks to the same host:port it loaded its JS from (Metro forwards /api, see
-// metro.config.js), so a changed Mac IP or proxy port needs no config edit. Production builds use extra.apiBaseUrl.
-const devHost: string | undefined = __DEV__ ? (Constants.expoConfig as any)?.hostUri : undefined;
-const BASE_URL: string = devHost
-  ? `http://${devHost}`
-  : ((Constants.expoConfig?.extra as any)?.apiBaseUrl ?? (__DEV__ ? "http://10.100.102.14:5199" : ""));
+export type { ApiError, AppealSummary, AuthUser, Booking, LatLng, Lot, SavedLot, SavedPlace, SearchQuery } from "./types";
 
-/** Dev only: the backend serves /auth/dev-login only when ENV=dev. Never read outside __DEV__; app.config.ts omits it for non-development profiles. */
-const DEV_LOGIN_EMAIL: string | undefined = !__DEV__ ? undefined : (Constants.expoConfig?.extra as any)?.devLoginEmail;
+const DEV_FALLBACK_URL = "http://10.100.102.14:5199";
+
+/**
+ * Checked on every request. EXPO_PUBLIC_API_BASE_URL wins; in development the app otherwise talks to the host it
+ * loaded its JS from (Metro forwards /api, see metro.config.js); builds use extra.apiBaseUrl from app.config.ts.
+ * Release builds refuse a non-https address instead of sending tokens in clear.
+ */
+function baseUrl(): string {
+  const devHost: string | undefined = __DEV__ ? (Constants.expoConfig as any)?.hostUri : undefined;
+  const configured =
+    process.env.EXPO_PUBLIC_API_BASE_URL ||
+    (devHost ? `http://${devHost}` : undefined) ||
+    (Constants.expoConfig?.extra as any)?.apiBaseUrl ||
+    (__DEV__ ? DEV_FALLBACK_URL : "");
+  return resolveBaseUrl(configured, __DEV__);
+}
 
 const TOKEN_KEY = "just4park.token";
 
-async function getToken(): Promise<string | null> {
+export async function getToken(): Promise<string | null> {
   try {
     return await SecureStore.getItemAsync(TOKEN_KEY);
   } catch {
@@ -31,50 +53,36 @@ export async function setToken(value: string | null): Promise<void> {
   else await SecureStore.setItemAsync(TOKEN_KEY, value);
 }
 
-export type ApiError = { status: number; message: string; body?: unknown };
-
-let devLoginInFlight: Promise<string | null> | null = null;
-
-async function ensureToken(): Promise<string | null> {
-  const existing = await getToken();
-  if (existing || !DEV_LOGIN_EMAIL) return existing;
-  devLoginInFlight ??= (async () => {
-    try {
-      const res = await fetch(`${BASE_URL}/api/users/auth/dev-login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
-        body: JSON.stringify({ email: DEV_LOGIN_EMAIL, roles: ["driver"] }),
-      });
-      if (!res.ok) return null;
-      const { access_token } = (await res.json()) as { access_token: string };
-      await setToken(access_token);
-      return access_token;
-    } catch {
-      return null;
-    } finally {
-      devLoginInFlight = null;
-    }
-  })();
-  return devLoginInFlight;
+let onUnauthorized: (() => void) | null = null;
+/** The auth provider registers its sign-out here so an expired or rejected token ends the session. */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const token = await ensureToken();
+  const token = await getToken();
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...(init.headers as Record<string, string> | undefined),
   };
-  if (init.body && !(init.body instanceof FormData) && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  // A FormData body needs fetch to set its own multipart boundary.
+  if (init.body && !(init.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
+  }
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE_URL}${path}`, { ...init, headers });
+  const res = await fetch(`${baseUrl()}${path}`, { ...init, headers });
   const ctype = res.headers.get("content-type") ?? "";
   const payload = ctype.includes("application/json") ? await res.json().catch(() => null) : await res.text();
 
   if (!res.ok) {
+    if (res.status === 401 && token) onUnauthorized?.();
+    const nested = payload && typeof payload === "object" ? (payload as any).error : undefined;
     const err: ApiError = {
       status: res.status,
-      message: (payload && typeof payload === "object" && (payload as any).message) || `HTTP ${res.status}`,
+      message:
+        (payload && typeof payload === "object" && (payload as any).message) || nested?.message || `HTTP ${res.status}`,
+      code: typeof nested?.code === "string" ? nested.code : undefined,
       body: payload,
     };
     throw err;
@@ -86,90 +94,92 @@ export const api = {
   get: <T>(path: string) => request<T>(path, { method: "GET" }),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body != null ? JSON.stringify(body) : undefined }),
-  postForm: <T>(path: string, body: FormData) => request<T>(path, { method: "POST", body }),
   put: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "PUT", body: body != null ? JSON.stringify(body) : undefined }),
   del: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  /** Multipart upload with a hard timeout so a bad connection ends in an error, not a spinner. */
+  postForm: async <T>(path: string, form: FormData, timeoutMs = 20_000): Promise<T> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await request<T>(path, { method: "POST", body: form, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  },
 };
 
 /* ------------------------------------------------------------------
- * Domain types & endpoints — mirror the existing backend contracts.
+ * Endpoints — mirror the real backend contracts (see the web app's api/services.ts).
  * ------------------------------------------------------------------ */
 
-export type LatLng = { lat: number; lng: number };
-
-export type Lot = {
-  id: string;
-  name: string;
-  address?: string;
-  lat: number;
-  lng: number;
-  status: "AVAILABLE" | "LIMITED" | "ALMOST_FULL" | "FULL" | "UNKNOWN" | "CLOSED";
-  availableNow?: number | null;
-  capacity?: number | null;
-  predicted?: { atArrival?: number; confidence?: "low" | "medium" | "high" } | null;
-  price?: { total?: number; currency?: string; isEstimated?: boolean } | null;
-  driveMinutes?: number | null;
-  walkMinutes?: number | null;
-  walkDistanceM?: number | null;
-  tariff?: { label: string; value: string }[] | null;
-  isPrivate?: boolean;
-  /** Simulated lot: always labelled as a demo. */
-  isDemo?: boolean;
-};
-
-export type SearchQuery = {
-  destination: LatLng;
-  origin?: LatLng | null;
-  departAt?: string | null; // ISO
-  durationMinutes: number;
-  radiusMeters?: number;
-  parkingKind?: "public" | "private";
-};
-
-const lotCache = new Map<string, Lot>(); // the detail screen shows what search already returned
-
 export const lots = {
-  search: async (q: SearchQuery) => {
-    const kind = q.parkingKind ?? "public";
-    const raw = await api.post<{ recommendations: RawRecommendation[] }>("/api/lots/v1/lots/search/v2", {
-      destination: { lat: q.destination.lat, lon: q.destination.lng },
-      origin: q.origin ? { lat: q.origin.lat, lon: q.origin.lng } : undefined,
-      departure_at: q.departAt ?? undefined,
-      duration_minutes: q.durationMinutes,
-      radius_m: q.radiusMeters,
-      include_unknown_price_alternatives: false,
-      parking_kind: kind,
-      routing_enabled: !!q.origin,
-    });
-    const results = raw.recommendations.map((r) => toLot(r, kind));
-    results.forEach((l) => lotCache.set(l.id, l));
-    return { results };
+  search: async (q: SearchQuery): Promise<{ results: Lot[] }> => {
+    const raw = await api.post<unknown>("/api/lots/v1/lots/search/v2", buildSearchRequest(q));
+    return { results: searchResponseToLots(raw) };
   },
-  byId: async (id: string): Promise<Lot> => {
-    const hit = lotCache.get(id);
-    if (!hit) throw { status: 404, message: "lot not in cache" } as ApiError;
-    return hit;
-  },
+  byId: async (id: string): Promise<Lot> =>
+    lotOutToLot(await api.get<unknown>(`/api/lots/v1/lots/${encodeURIComponent(id)}`)),
 };
 
 export const auth = {
-  me: () => api.get<{ email: string; roles: string[] }>("/api/users/auth/me"),
+  /** Only works when the backend runs with ENV=dev; real servers answer 404. */
+  devLogin: (email: string) =>
+    api.post<{ access_token: string }>("/api/users/auth/dev-login", { email, roles: ["driver"] }),
+  /** Exchanges a Google ID token (and the nonce used for the request) for an app token. */
+  googleIdToken: (idToken: string, nonce: string) =>
+    api.post<{ access_token: string }>("/api/users/auth/google/id-token", { id_token: idToken, nonce }),
+  me: () => api.get<AuthUser>("/api/users/auth/me"),
 };
 
 export const bookings = {
-  list: () => api.get<{ bookings: unknown[] }>("/api/bookings"),
+  /** The signed-in driver's bookings, newest data first from the server. Read-only on mobile. */
+  mine: async (): Promise<Booking[]> =>
+    bookingsFromResponse(await api.get<unknown>("/api/marketplace/v1/bookings/mine")),
 };
+
+const SAVED_LOTS_PATH = "/api/users/v1/saved-lots";
+
+export const savedLots = {
+  list: async (): Promise<SavedLot[]> => savedLotsFromResponse(await api.get<unknown>(SAVED_LOTS_PATH)),
+  /** Idempotent on the server. */
+  save: (lotId: string) => api.put<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
+  /** Idempotent on the server: removing a lot that is not saved is not an error. */
+  remove: (lotId: string) => api.del<unknown>(`${SAVED_LOTS_PATH}/${encodeURIComponent(lotId)}`),
+};
+
+const SAVED_PLACES_PATH = "/api/users/v1/saved-locations";
+
+export const savedPlaces = {
+  list: async (): Promise<SavedPlace[]> => savedPlacesFromResponse(await api.get<unknown>(SAVED_PLACES_PATH)),
+  /** Writing an occupied home or work slot replaces that place in place (the server keeps its id). */
+  create: async (input: PlaceInput): Promise<SavedPlace> => {
+    const place = savedPlaceFromResponse(await api.post<unknown>(SAVED_PLACES_PATH, placeBody(input)));
+    if (!place) throw new Error("Unexpected saved place response");
+    return place;
+  },
+  /** Changes name, address and position of one place; its slot never changes. */
+  update: async (id: string, input: PlaceInput): Promise<SavedPlace> => {
+    const place = savedPlaceFromResponse(await api.put<unknown>(`${SAVED_PLACES_PATH}/${encodeURIComponent(id)}`, placeBody(input)));
+    if (!place) throw new Error("Unexpected saved place response");
+    return place;
+  },
+  remove: (id: string) => api.del<unknown>(`${SAVED_PLACES_PATH}/${encodeURIComponent(id)}`),
+};
+
+const APPEALS_PATH = "/api/appeals/v1/appeals";
+const APPEAL_UPLOAD_TIMEOUT_MS = 60_000;
 
 export const appeals = {
-  list: () => api.get<{ appeals: unknown[] }>("/api/appeals"),
-  extract: (imageUri: string) => api.post<{ fields: Record<string, string> }>("/api/appeals/extract", { imageUri }),
+  list: async (): Promise<AppealSummary[]> => appealsFromResponse(await api.get<unknown>(APPEALS_PATH)),
+  /** Stores a photographed ticket as a new appeal. Details are completed on the website. */
+  upload: (file: { uri: string; name: string; type: string }) => {
+    const form = new FormData();
+    // React Native uploads a file from its local uri; the cast is the documented FormData shape.
+    form.append("file", file as unknown as Blob);
+    return api.postForm<{ id: string; status: string }>(APPEALS_PATH, form, APPEAL_UPLOAD_TIMEOUT_MS);
+  },
 };
-
-/* ------------------------------------------------------------------
- * Voice — ai-service (/api/assistant). Mirrors frontend/src/api/services.ts.
- * The server only returns a closed-schema instruction; it never books, pays or cancels.
- * ------------------------------------------------------------------ */
 
 export type VoiceInterpretation = {
   request_id: string;

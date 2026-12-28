@@ -16,6 +16,7 @@ const HostPage = lazy(() => import("./pages/HostPage").then((m) => ({ default: m
 const ListingDetailPage = lazy(() => import("./pages/ListingDetailPage").then((m) => ({ default: m.ListingDetailPage })));
 const DemoListingsPage = lazy(() => import("./pages/DemoListingsPage").then((m) => ({ default: m.DemoListingsPage })));
 const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
+const SavedLotsPage = lazy(() => import("./pages/SavedLotsPage").then((m) => ({ default: m.SavedLotsPage })));
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
 export function App() {
@@ -52,6 +53,7 @@ export function App() {
           <Route path="/host/spots" element={<Navigate to="/lot-demo" replace />} />
           <Route path="/chat" element={<Navigate to="/" replace />} />
           <Route path="/appeals" element={<AppealsPage />} />
+          <Route path="/saved-lots" element={<SavedLotsPage />} />
           <Route path="/profile" element={<ProfilePage />} />
         </Route>
       </Routes>

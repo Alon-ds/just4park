@@ -26,6 +26,7 @@ import type {
   Routine,
   RoutineCreate,
   SavedLocation,
+  SavedLotOut,
   SavedLocationCreate,
   SearchRequestV2,
   SpotLot,
@@ -88,6 +89,16 @@ export const savedLocationsApi = {
     http.put<SavedLocation>(`${API.users}/v1/saved-locations/${id}`, body).then((r) => r.data),
   remove: (id: string) =>
     http.delete(`${API.users}/v1/saved-locations/${id}`).then(() => undefined),
+};
+
+export const savedLotsApi = {
+  list: () => http.get<SavedLotOut[]>(`${API.users}/v1/saved-lots`).then((r) => r.data),
+  /** Idempotent on the server. */
+  save: (lotId: string) =>
+    http.put<SavedLotOut>(`${API.users}/v1/saved-lots/${encodeURIComponent(lotId)}`).then((r) => r.data),
+  /** Idempotent on the server: removing a lot that is not saved is not an error. */
+  remove: (lotId: string) =>
+    http.delete(`${API.users}/v1/saved-lots/${encodeURIComponent(lotId)}`).then(() => undefined),
 };
 
 export const lotsApi = {

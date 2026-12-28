@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = "http://localhost:8001/auth/google/callback"
+    # Comma-separated Google OAuth client IDs of the iOS, Android and Expo apps. Empty disables the
+    # mobile Google sign-in endpoint (fail closed).
+    GOOGLE_MOBILE_CLIENT_IDS: str = ""
     ANTHROPIC_API_KEY: str = ""
     ASSISTANT_PROVIDER: str = "disabled"
     # Voice transcription kill switch and limits. Off by default; no paid provider is wired in.

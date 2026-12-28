@@ -37,6 +37,7 @@ export function Layout() {
         <nav aria-label={"ראשי"}>
           <NavLink to="/">{he.nav.search}</NavLink>
           <NavLink to="/bookings">{he.nav.bookings}</NavLink>
+          <NavLink to="/saved-lots">{he.nav.savedLots}</NavLink>
           <NavLink to="/lot-demo">{he.nav.spots}</NavLink>
           {hasRole("host") && (
             <NavLink to="/host" end>
@@ -99,6 +100,7 @@ function ProfileMenu({ email, onLogout }: { email: string; onLogout: () => void 
       <div className="profile-pop" role="menu">
         <span className="profile-email" dir="ltr">{email}</span>
         <NavLink to="/profile" role="menuitem">פרופיל</NavLink>
+        <NavLink to="/saved-lots" role="menuitem">{he.nav.savedLots}</NavLink>
         <button type="button" role="menuitem" className="profile-logout" onClick={onLogout}>
           {he.nav.logout}
         </button>
