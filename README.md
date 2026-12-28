@@ -19,7 +19,7 @@ The controlled RDS runtime uses the untracked, owner-local `compose.rds.yml` ove
 docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.rds.yml up -d --build
 ```
 
-The overlay removes application dependencies on the local PostgreSQL service while preserving its container and volume for rollback. See [the RDS migration audit](docs/audits/rds-migration-2026-12-10.md) for verified database identity, migration evidence, runtime status, security blocker and rollback steps. This local development cutover is not a production deployment.
+The overlay removes application dependencies on the local PostgreSQL service while preserving its container and volume for rollback. (The detailed migration audit was removed from the tree; it is in git history.) This local development cutover is not a production deployment.
 
 ## Running locally / demo
 
