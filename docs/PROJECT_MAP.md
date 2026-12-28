@@ -53,7 +53,6 @@
 | טבלאות DB | `alembic/versions/*prediction*` |
 | תצוגה בפרונט | `frontend/src/lib/forecast*.ts` |
 | טסטים | `tests/prediction_service/` |
-| דוחות/ניסויים | `scripts/generate_prediction_*`, `analyze_prediction_transitions.py`, `probe_prediction_sources.py`, `consolidate_prediction_sources.py` |
 | ארכיטקטורה | `docs/architecture/parking-prediction-architecture.md` |
 
 הערה: `services/public_lots_service/services/forecast_training.py` ו-`context_forecast.py` הם הערכות גסות/ניסיוניות נפרדות (לא החיזוי של `prediction_service`).
