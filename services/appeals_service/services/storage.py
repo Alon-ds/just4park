@@ -26,6 +26,9 @@ _MAGIC = {
 
 
 def check_production_key() -> None:
+    """Check the file encryption key at startup. A key that is set must be a valid Fernet key, and
+    outside the dev environment a key is required. Raises RuntimeError otherwise.
+    """
     if settings.APPEALS_FILE_KEY:
         try:
             Fernet(settings.APPEALS_FILE_KEY.encode())
@@ -36,6 +39,9 @@ def check_production_key() -> None:
 
 
 def _fernet() -> Fernet:
+    """The Fernet cipher for the uploaded files, from the configured key. In dev only, with no key,
+    a stable key is derived from the dev JWT secret so local restarts can still decrypt.
+    """
     if settings.APPEALS_FILE_KEY:
         return Fernet(settings.APPEALS_FILE_KEY.encode())
     check_production_key()
@@ -45,6 +51,10 @@ def _fernet() -> Fernet:
 
 
 def validate_upload(content_type: str, data: bytes) -> None:
+    """Check an uploaded ticket or evidence file: an allowed type (JPEG, PNG, WebP or PDF), not
+    empty, within 10 MB, and starting with the file signature that matches its declared type.
+    Raises a validation error otherwise.
+    """
     if content_type not in ALLOWED_TYPES:
         raise AppError(VALIDATION, "Unsupported file type", 415, {"allowed": sorted(ALLOWED_TYPES)})
     if not data:
@@ -69,6 +79,9 @@ def _is_webp(data: bytes) -> bool:
         return False
 
     def has_image_chunk(start: int, end: int, *, allow_frames: bool) -> tuple[bool, bool]:
+        """Walk the chunks of a WebP file between two offsets and report whether it contains image
+        data (and whether it is animated), stopping on a malformed chunk.
+        """
         offset = start
         has_image = False
         while offset < end:
@@ -125,14 +138,19 @@ def _is_webp(data: bytes) -> bool:
 
 
 def encrypt(data: bytes) -> bytes:
+    """Encrypt file bytes."""
     return _fernet().encrypt(data)
 
 
 def decrypt(token: bytes) -> bytes:
+    """Decrypt file bytes."""
     return _fernet().decrypt(token)
 
 
 def new_document(appeal_id: object, content_type: str, data: bytes) -> AppealDocument:
+    """Create the stored record of an uploaded file: its type, size, SHA-256, the encrypted
+    content, and the date after which it is purged (90 days).
+    """
     now = clock.utcnow()
     return AppealDocument(
         appeal_id=appeal_id,
@@ -146,6 +164,7 @@ def new_document(appeal_id: object, content_type: str, data: bytes) -> AppealDoc
 
 
 def wipe(doc: AppealDocument, when: datetime | None = None) -> None:
+    """Erase a stored file's content and mark it deleted."""
     doc.ciphertext = None
     doc.deleted_at = when or clock.utcnow()
 

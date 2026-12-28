@@ -20,6 +20,9 @@ from services.appeals_service.services.bedrock_budget import BedrockBudgetExceed
 
 
 def _count_payload(*, region: str, model_id: str, payload: dict[str, Any]) -> int:
+    """Ask the AWS token-counting endpoint (signed request) how many input tokens a request has.
+    Only the verified region and models are allowed.
+    """
     mantle_models = {
         "us.anthropic.claude-sonnet-5-5": "anthropic.claude-sonnet-5-5",
         "us.anthropic.claude-sonnet-5": "anthropic.claude-sonnet-5",
@@ -65,6 +68,9 @@ def count_mantle_tokens(
     messages: list[dict[str, Any]],
     tool_config: dict[str, Any],
 ) -> int:
+    """Count the input tokens of a text request: the system text, the messages and the tool
+    definition.
+    """
     tool = tool_config["tools"][0]["toolSpec"]
     payload = {
         "system": "\n".join(block["text"] for block in system),
@@ -99,6 +105,7 @@ def count_mantle_multimodal_tokens(
     data: bytes,
     prompt: str,
 ) -> int:
+    """Count the input tokens of a request that has a ticket file (image or PDF) and a prompt."""
     if content_type not in {"image/jpeg", "image/png", "image/webp", "application/pdf"}:
         raise BedrockBudgetExceeded("unsupported_multimodal_count_type")
     media_type = content_type

@@ -22,6 +22,8 @@ COUNTRY_FILTER = {"IncludeCountries": ["ISR"]}
 
 @dataclass(frozen=True)
 class PlaceCandidate:
+    """A place from the place search: title, address label, type and position."""
+
     title: str
     label: str
     place_type: str
@@ -30,16 +32,25 @@ class PlaceCandidate:
 
 
 class PlaceSearchError(Exception):
+    """The place search failed."""
+
     pass
 
 
 class PlaceSearcher(Protocol):
+    """The interface of a place search: text, a position to bias towards and a maximum number of
+    results.
+    """
+
     async def search(
         self, text: str, bias_lat: float, bias_lon: float, max_results: int = 5
-    ) -> list[PlaceCandidate]: ...
+    ) -> list[PlaceCandidate]:
+        """Search for the text, biased towards a position, and return up to `max_results` places."""
+        ...
 
 
 def make_places_client(region: str) -> Any:
+    """Create the Amazon Location places client, with short timeouts and no retries."""
     import boto3
     from botocore.config import Config
 
@@ -53,6 +64,9 @@ def make_places_client(region: str) -> Any:
 
 
 def _to_candidate(item: dict[str, Any]) -> PlaceCandidate | None:
+    """Convert one search result to a PlaceCandidate. None when it has no position, and an error
+    when the position is not a number.
+    """
     position = item.get("Position")
     if not position or len(position) < 2:
         return None
@@ -70,14 +84,22 @@ def _to_candidate(item: dict[str, Any]) -> PlaceCandidate | None:
 
 
 class AmazonPlaceSearcher:
+    """Place search with Amazon Location, limited to Israel and in Hebrew."""
+
     def __init__(self, region: str, client_factory: Callable[[], Any] | None = None) -> None:
+        """Create the searcher for a region, with an optional client factory (for tests)."""
         self._region = region
         self._client_factory = client_factory or (lambda: make_places_client(region))
 
     async def search(
         self, text: str, bias_lat: float, bias_lon: float, max_results: int = 5
     ) -> list[PlaceCandidate]:
+        """Search for the text, biased towards a position, and return the candidates. A failure
+        becomes PlaceSearchError.
+        """
+
         def call() -> dict[str, Any]:
+            """The blocking search call that runs in a thread."""
             return self._client_factory().search_text(
                 QueryText=text,
                 BiasPosition=[bias_lon, bias_lat],

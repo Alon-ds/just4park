@@ -21,28 +21,44 @@ SUPPORTED_LANGUAGES = frozenset({"he-IL", "en-US"})
 
 @dataclass(frozen=True)
 class TranscriptEvent:
+    """A piece of transcript from the streaming service, and whether it is partial."""
+
     text: str
     is_partial: bool
 
 
 class AudioDecoder(Protocol):
+    """The interface of a decoder that turns a recording into PCM audio."""
+
     async def to_pcm16(self, audio: bytes, content_type: str) -> bytes:
         """Return mono signed 16-bit little-endian PCM at PCM_SAMPLE_RATE."""
         ...
 
 
 class StreamingClient(Protocol):
+    """The interface of a streaming speech-to-text client."""
+
     def stream(
         self, pcm: bytes, language_code: str, sample_rate: int
-    ) -> AsyncIterator[TranscriptEvent]: ...
+    ) -> AsyncIterator[TranscriptEvent]:
+        """Stream the audio to the service and yield the transcript events as they arrive."""
+        ...
 
 
 class TranscribeTranscriber:
+    """Speech to text: decodes the recording to PCM, streams it to the service and joins the final
+    text.
+    """
+
     def __init__(self, client: StreamingClient, decoder: AudioDecoder) -> None:
+        """Create it with a streaming client and an audio decoder."""
         self._client = client
         self._decoder = decoder
 
     async def transcribe(self, audio: bytes, content_type: str, language: str) -> str:
+        """Convert a recording to text in the given language. Raises TranscriptionError for an
+        unsupported language, audio that cannot be decoded or is empty, and a failed service.
+        """
         if language not in SUPPORTED_LANGUAGES:
             raise TranscriptionError("unsupported language")
         try:

@@ -41,6 +41,10 @@ ID_PLACEHOLDER = (
 
 @dataclass(frozen=True)
 class Question:
+    """A question the user must or should answer before a draft is made, and whether it blocks the
+    draft.
+    """
+
     key: str
     text: str
     blocking: bool
@@ -48,6 +52,10 @@ class Question:
 
 @dataclass(frozen=True)
 class QuestionnaireField:
+    """One field of the grounds questionnaire: its label, input type, options, whether it is
+    required, an optional condition on another answer, and the current value.
+    """
+
     key: str
     label: str
     input_type: str = "text"
@@ -199,6 +207,9 @@ QUESTIONNAIRES: dict[str, tuple[QuestionnaireField, ...]] = {
 def questionnaire_for(
     ground: str | None, responses: dict[str, Any], grounds: list[str] | None = None
 ) -> list[QuestionnaireField]:
+    """The questionnaire fields for the chosen grounds, with the current answers filled in. A field
+    that depends on another answer is shown only when that answer has the required value.
+    """
     selected = grounds or ([ground] if ground else [])
     fields = tuple(item for key in selected for item in QUESTIONNAIRES.get(key, ()))
     visible: list[QuestionnaireField] = []
@@ -212,6 +223,9 @@ def questionnaire_for(
 
 
 def case_summary(user_facts: str | None, responses: dict[str, Any]) -> str:
+    """A text summary of the case for the user's review: the facts they wrote and each answered
+    questionnaire item as "label: answer".
+    """
     facts = user_facts or ""
     labels = {item.key: item.label for group in QUESTIONNAIRES.values() for item in group}
     details = [
@@ -224,6 +238,10 @@ def case_summary(user_facts: str | None, responses: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class Review:
+    """The check of an appeal before drafting: the deadline, the procedure rule, the applicable
+    rules, the open questions, the warnings and the questionnaire.
+    """
+
     deadline: DeadlineCheck | None
     route: Rule | None
     rules: list[Rule]
@@ -233,14 +251,19 @@ class Review:
 
     @property
     def can_draft(self) -> bool:
+        """True when no open question blocks the draft."""
         return not any(q.blocking for q in self.questions)
 
 
 def text_hash(body: str) -> str:
+    """SHA-256 of a draft's text. Approval is tied to this hash, so a text that changed after
+    approval is not approved.
+    """
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def _value(fields: dict[str, Any], name: str) -> Any:
+    """The value of a ticket field, or None when the field is missing."""
     return (fields.get(name) or {}).get("value")
 
 
@@ -259,6 +282,10 @@ def review(
     today: date,
     grounds: list[str] | None = None,
 ) -> Review:
+    """Check the appeal and list what is missing. A missing or unsure required ticket field becomes
+    a blocking question, an unknown authority or place becomes a warning, and the deadline and
+    the rules of the authority and of the chosen grounds are attached.
+    """
     questions: list[Question] = []
     warnings: list[str] = []
     labels = {
@@ -409,6 +436,9 @@ def review(
 
 
 def _first_sentence(text: str) -> str:
+    """The first sentence of a text (up to the first period, question or exclamation mark), or the
+    whole text.
+    """
     m = re.match(r"(.+?[.!?])(\s|$)", text.replace("\n", " "))
     return (m.group(1) if m else text).strip()
 
@@ -490,6 +520,10 @@ def build_draft(
 
 
 class DraftSourceQuote(BaseModel):
+    """A quote that supports a claim, taken from exactly one source: a user's fact or a legal
+    source.
+    """
+
     model_config = ConfigDict(extra="forbid", strict=True)
     fact_id: str | None = Field(default=None, max_length=100)
     source_id: str | None = Field(default=None, max_length=100)
@@ -497,12 +531,17 @@ class DraftSourceQuote(BaseModel):
 
     @model_validator(mode="after")
     def exactly_one_source(self) -> "DraftSourceQuote":
+        """Check that the quote refers to exactly one fact or one legal source."""
         if bool(self.fact_id) == bool(self.source_id):
             raise ValueError("each quote must refer to one fact or one legal source")
         return self
 
 
 class DraftClaim(BaseModel):
+    """One claim in the draft (fact, argument, legal point or request), with the facts and legal
+    sources that support it and the quotes from them.
+    """
+
     model_config = ConfigDict(extra="forbid", strict=True)
     text: str = Field(min_length=3, max_length=2000)
     kind: str = Field(pattern=r"^(fact|argument|legal|request)$")
@@ -512,6 +551,11 @@ class DraftClaim(BaseModel):
 
 
 class StructuredDraftOutput(BaseModel):
+    """The structured answer the model must return: the text of the appeal, its claims, the facts
+    and legal sources used, what is missing, conflicts, warnings, and whether the user must
+    confirm.
+    """
+
     model_config = ConfigDict(extra="forbid", strict=True)
     body: str = Field(min_length=20, max_length=8000)
     claims: list[DraftClaim] = Field(min_length=1, max_length=30)
@@ -539,6 +583,10 @@ class ModelDraftOutput(BaseModel):
 
 @dataclass(frozen=True)
 class DraftingInput:
+    """Everything the drafting gets: the facts, the verified legal sources, the user's own
+    narrative, the grounds, the questionnaire answers and the evidence descriptions.
+    """
+
     facts: dict[str, str]
     legal_sources: dict[str, dict[str, Any]]
     original_user_narrative: str
@@ -549,6 +597,10 @@ class DraftingInput:
 
 @dataclass(frozen=True)
 class ValidatedAIDraft:
+    """A model draft that passed validation: the text, its claims, the facts and sources used, what
+    is missing, conflicts, warnings and the citations.
+    """
+
     body: str
     claims: list[dict[str, Any]]
     supporting_fact_ids: list[str]
@@ -569,6 +621,7 @@ class DraftingFailure(RuntimeError):
     """Safe failure reason only; never carries prompt or customer content."""
 
     def __init__(self, code: str) -> None:
+        """Create the failure with a code that says which check failed."""
         super().__init__(code)
         self.code = code
 
@@ -780,6 +833,9 @@ def _redact_identity_values(text: str) -> str:
 
 
 def drafting_input_hash(drafting_input: DraftingInput) -> str:
+    """SHA-256 of the drafting input (facts, legal sources, grounds, answers and evidence), so the
+    same input can be recognized.
+    """
     payload = {
         "facts": drafting_input.facts,
         "legal_sources": drafting_input.legal_sources,
@@ -792,6 +848,9 @@ def drafting_input_hash(drafting_input: DraftingInput) -> str:
 
 
 def _normalized_words(value: str) -> set[str]:
+    """The set of words of a text in lower case (single letters are ignored), used to compare a
+    claim with its quote.
+    """
     return {word.lower() for word in _FACT_WORDS.findall(value) if len(word) > 1}
 
 
@@ -805,6 +864,9 @@ _NEUTRAL_REQUEST_CLAUSES = (
 
 
 def _strip_neutral_request(text: str) -> str:
+    """Remove the neutral request phrases (such as a polite request to cancel) from a claim before
+    it is compared with its source.
+    """
     for clause in _NEUTRAL_REQUEST_CLAUSES:
         text = text.replace(clause, "")
     return text.strip(" \n,.;")
@@ -815,6 +877,12 @@ def _validate_claim_support(
     facts: dict[str, str],
     legal_sources: dict[str, dict[str, Any]],
 ) -> None:
+    """Check that a draft claim is grounded in the source material, or raise DraftingFailure with
+    the reason. A factual or argument claim needs a supporting fact, a legal claim needs a legal
+    source, every quote must appear exactly in its source, the claim must use words from its
+    quotes (with some allowed paraphrases), and it must not turn a negative quote into a
+    positive claim or the reverse.
+    """
     if claim.kind in {"fact", "argument"} and not claim.supporting_fact_ids:
         raise DraftingFailure("claim_without_fact_support")
     if claim.kind == "legal" and not claim.supporting_source_ids:
@@ -962,6 +1030,10 @@ def validate_structured_draft(
 
 
 def _invoke_bedrock(prompt: str, model_id: str | None = None) -> dict[str, Any]:
+    """Ask the Bedrock model for a structured draft through a required tool call. Within the budget
+    guard: the input tokens are counted, the maximum cost is reserved, the model is called once
+    without retry, and the actual usage is recorded.
+    """
     import boto3
     from botocore.config import Config
 
@@ -1190,4 +1262,5 @@ async def build_ai_draft(
 
 
 def unfilled_placeholders(body: str) -> list[str]:
+    """The placeholders in a draft text that the user has not filled in yet."""
     return [m.group(0) for m in PLACEHOLDER.finditer(body)]

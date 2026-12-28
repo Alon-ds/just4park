@@ -22,9 +22,11 @@ class BotoCredentialResolver:
     """
 
     def __init__(self, session: Any = None) -> None:
+        """Keep an optional boto3 session (the default session is used otherwise)."""
         self._session = session
 
     def _frozen(self) -> Any:
+        """The current AWS credentials as a fixed snapshot, or None."""
         import boto3
 
         session = self._session or boto3.Session()
@@ -32,6 +34,9 @@ class BotoCredentialResolver:
         return credentials.get_frozen_credentials() if credentials is not None else None
 
     async def get_credentials(self) -> Any:
+        """The credentials in the format the Transcribe client expects, read in a thread; None when
+        there are none.
+        """
         from amazon_transcribe.auth import Credentials  # type: ignore[import-not-found]
 
         frozen = await asyncio.to_thread(self._frozen)
@@ -45,11 +50,15 @@ class BotoCredentialResolver:
 
 
 class AmazonTranscribeClient:
+    """Streaming speech-to-text with Amazon Transcribe."""
+
     def __init__(self, region: str, client_factory: Any = None) -> None:
+        """Create the client for a region, with an optional client factory (for tests)."""
         self._region = region
         self._client_factory = client_factory
 
     def _make_client(self) -> Any:
+        """Create the Transcribe streaming client with the boto3 credentials."""
         if self._client_factory is not None:
             return self._client_factory(region=self._region)
         from amazon_transcribe.client import (
@@ -64,6 +73,9 @@ class AmazonTranscribeClient:
     async def stream(
         self, pcm: bytes, language_code: str, sample_rate: int
     ) -> AsyncIterator[TranscriptEvent]:
+        """Send the audio to Transcribe in chunks and yield the transcript events (partial and
+        final) as they arrive.
+        """
         client = self._make_client()
         stream = await client.start_stream_transcription(
             language_code=language_code,
@@ -72,6 +84,7 @@ class AmazonTranscribeClient:
         )
 
         async def send() -> None:
+            """Send the audio chunks and end the stream."""
             for start in range(0, len(pcm), CHUNK_BYTES):
                 await stream.input_stream.send_audio_event(
                     audio_chunk=pcm[start : start + CHUNK_BYTES]

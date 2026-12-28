@@ -6,6 +6,11 @@ from datetime import date
 
 @dataclass(frozen=True)
 class LegalRecord:
+    """A verified legal source: its official link, jurisdiction, the ticket category it covers, the
+    dates it is in force, the section, when it was last verified, its review status, version and
+    verified text.
+    """
+
     source_id: str
     official_url: str
     jurisdiction: str

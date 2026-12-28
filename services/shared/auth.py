@@ -108,6 +108,7 @@ def require_role(role: str) -> Callable[..., Awaitable[User]]:
     """Build a FastAPI dependency that only lets users with the given role through; others get 403."""
 
     async def dependency(user: User = Depends(get_current_user)) -> User:
+        """Return the signed-in user if they have the required role; otherwise raise 403."""
         if role not in user.roles:
             raise AppError(FORBIDDEN, f"Requires role '{role}'", 403)
         return user

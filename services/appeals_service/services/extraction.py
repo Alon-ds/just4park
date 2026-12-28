@@ -88,6 +88,10 @@ def preprocess_image(data: bytes, content_type: str) -> tuple[bytes, str]:
 
 
 class Extractor(Protocol):
+    """The interface of a ticket reader: it receives a file and returns each field with a value and
+    a confidence.
+    """
+
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
         """Return the raw model output: {field: {"value": str | None, "confidence": float}}."""
         ...
@@ -166,13 +170,21 @@ def _json_object_candidates(text: str) -> list[str]:
 
 
 class AnthropicExtractor:
+    """Reads a ticket with the Anthropic API directly. It is kept for tests and migration only,
+    because it has no budget control.
+    """
+
     def __init__(self, model: str | None = None) -> None:
+        """Create the Anthropic client and choose the model."""
         from anthropic import AsyncAnthropic
 
         self._client = AsyncAnthropic(api_key=settings.ANTHROPIC_API_KEY or None)
         self._model = model or settings.ANTHROPIC_MODEL
 
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
+        """Send the ticket (as an image or a PDF document) to the model and return the fields it
+        read, using a tool call that forces a structured answer.
+        """
         b64 = base64.standard_b64encode(data).decode()
         source = {"type": "base64", "media_type": content_type, "data": b64}
         block: dict[str, Any] = (
@@ -198,6 +210,9 @@ class BedrockExtractor:
     """Extract ticket fields directly from the original image using Claude Vision on AWS Bedrock."""
 
     def __init__(self, model: str | None = None) -> None:
+        """Create the Bedrock session and client and choose the extraction model (the configured
+        one, or the default Bedrock model).
+        """
         import boto3
 
         self._session = boto3.Session()
@@ -205,6 +220,9 @@ class BedrockExtractor:
         self._model = model or settings.APPEALS_EXTRACTION_MODEL or settings.BEDROCK_MODEL
 
     def _make_client(self) -> Any:
+        """Create the Bedrock runtime client with short timeouts and no retries, so a failed paid
+        call is never repeated.
+        """
         from botocore.config import Config
 
         return self._session.client(
@@ -219,6 +237,9 @@ class BedrockExtractor:
         )
 
     async def extract(self, content_type: str, data: bytes) -> dict[str, Any]:
+        """Read a ticket with Bedrock. An image is first reduced in size; the call runs in a thread
+        through the budget guard, and the model's answer is returned as raw fields.
+        """
         import asyncio
 
         if content_type != "application/pdf":
@@ -307,6 +328,9 @@ Rules:
         data: bytes,
         client: Any,
     ) -> dict[str, Any]:
+        """Make the paid call only within the budget: check the budget is enabled, count the input
+        tokens, reserve the maximum cost in the ledger, and then call the model.
+        """
         bedrock_budget.assert_enabled(settings=settings, model_id=self._model)
         counted = count_mantle_multimodal_tokens(
             region=settings.AWS_REGION,
@@ -330,6 +354,11 @@ Rules:
         client: Any | None = None,
         reservation: Reservation | None = None,
     ) -> dict[str, Any]:
+        """Call the Bedrock model (Converse API) with the ticket and the prompt, and record the
+        actual token usage on the reservation. The text answer is read as one JSON object (a
+        code fence is removed). A truncated, empty or unparsable answer gives an empty result,
+        never an error.
+        """
         import json
 
         response = (client or self._client).converse(
@@ -400,6 +429,9 @@ _extractor: Extractor | None = None
 
 
 def get_extractor() -> Extractor | None:
+    """The extractor to use, from the settings: none when disabled, Bedrock when configured. The
+    direct Anthropic path is refused because it has no budget control.
+    """
     global _extractor
     if _extractor is None:
         provider = (settings.APPEALS_EXTRACTION_PROVIDER or "").strip().lower()
@@ -427,6 +459,9 @@ def set_extractor(extractor: Extractor | None) -> None:
 
 
 def _clean(raw: Any) -> tuple[str | None, float]:
+    """Read one field of the model's answer: its text value (or None) and a confidence. A wrong
+    type is marked invalid, and wording that means "absent" becomes None.
+    """
     if not isinstance(raw, dict):
         return None, 0.0
     value = raw.get("value")
@@ -525,6 +560,10 @@ def _validate(
 
 
 def build_fields(raw: dict[str, Any]) -> FieldMap:
+    """Build all the ticket fields from the model's answer: each is cleaned and validated, its
+    confidence lowered when invalid, and marked uncertain when missing or below the threshold,
+    so the app asks the user to check it.
+    """
     today = clock.utcnow().date()
     out: FieldMap = {}
     for name in (*FIELDS, *APPLICANT_FIELDS):
@@ -555,6 +594,9 @@ def build_fields(raw: dict[str, Any]) -> FieldMap:
 
 
 def empty_fields(problem: str = "extraction_failed") -> FieldMap:
+    """All the ticket fields with no value, marked uncertain with the given problem (used when
+    extraction fails).
+    """
     return {
         name: {
             "value": None,

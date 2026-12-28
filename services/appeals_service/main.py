@@ -18,6 +18,7 @@ app.include_router(appeals.router)
 
 @app.get("/health")
 async def health() -> JSONResponse:
+    """Health check of the appeals service."""
     return await service_health("appeals-service")
 
 

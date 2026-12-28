@@ -16,6 +16,8 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Landmark:
+    """A known place in Tel Aviv: id, name, position and the other names it may be called."""
+
     id: str
     name: str
     lat: float
@@ -24,6 +26,7 @@ class Landmark:
 
 
 def _load() -> tuple[Landmark, ...]:
+    """Read the landmarks from landmarks.json."""
     raw = json.loads((Path(__file__).with_name("landmarks.json")).read_text("utf-8"))
     return tuple(Landmark(e["id"], e["name"], e["lat"], e["lon"], tuple(e["aliases"])) for e in raw)
 
@@ -39,6 +42,9 @@ _NUMBER = re.compile(r"\d+[א-תa-z]?")
 
 
 def normalize_text(text: str) -> str:
+    """Normalize text for matching: unify the Unicode form, remove niqqud, quotes and punctuation,
+    lower-case and collapse spaces.
+    """
     text = unicodedata.normalize("NFKC", text)
     text = _NIQQUD.sub("", text)
     text = _QUOTES.sub("", text)
@@ -58,10 +64,12 @@ def skeleton(token: str) -> str:
 
 
 def number_tokens(text: str) -> set[str]:
+    """The numbers (such as house numbers) in a text."""
     return {token for token in normalize_text(text).split() if _NUMBER.fullmatch(token)}
 
 
 def _tokens(text: str) -> tuple[str, ...]:
+    """The words of an already normalized text, each reduced to its consonant skeleton."""
     return tuple(skeleton(t) for t in text.split())
 
 
@@ -164,6 +172,9 @@ def _is_on_the_way(words: list[str], i: int) -> bool:
 
 
 def _filler_positions(words: list[str]) -> set[int]:
+    """The positions of the words that say nothing about the place (filler, driving words and "on
+    the way to").
+    """
     return {
         i
         for i, word in enumerate(words)
@@ -205,6 +216,7 @@ def match_landmark(text: str) -> Landmark | None:
 
 
 def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distance in metres between two latitude and longitude points (haversine formula)."""
     r = 6371000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp, dl = p2 - p1, math.radians(lon2 - lon1)
@@ -213,6 +225,9 @@ def haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def nearest_landmark(lat: float, lon: float, max_m: float) -> tuple[Landmark, float] | None:
+    """The landmark nearest to a point and its distance, if one is within `max_m` metres; otherwise
+    None.
+    """
     best: tuple[Landmark, float] | None = None
     for lm in LANDMARKS:
         d = haversine_m(lat, lon, lm.lat, lm.lon)

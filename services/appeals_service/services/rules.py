@@ -13,6 +13,10 @@ RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
 
 @dataclass(frozen=True)
 class Rule:
+    """A legal rule or guideline text with its id and title, and the file it comes from (shown to
+    the user as the source).
+    """
+
     id: str
     title: str
     text: str
@@ -21,6 +25,10 @@ class Rule:
 
 @dataclass(frozen=True)
 class Authority:
+    """A supported issuing authority: its key and name, the rule that describes its procedure, and
+    the aliases it may be written as.
+    """
+
     key: str
     name: str
     route_rule: str
@@ -67,6 +75,10 @@ AUTHORITIES: dict[str, Authority] = {
 
 @dataclass(frozen=True)
 class Ground:
+    """A ground for an appeal: its key and label, the rule behind it, the question to ask about the
+    facts, a hint about useful evidence, and the keywords that suggest it.
+    """
+
     key: str
     label: str
     rule_id: str
@@ -238,6 +250,9 @@ _HEADER = re.compile(r"^## \[(?P<id>[a-z0-9-]+)\] (?P<title>.+)$")
 
 
 def _parse(path: Path) -> list[Rule]:
+    """Read a rules file into rules: each section that starts with a header carrying an id and a
+    title becomes one rule.
+    """
     out: list[Rule] = []
     current: tuple[str, str] | None = None
     body: list[str] = []
@@ -254,6 +269,7 @@ def _parse(path: Path) -> list[Rule]:
 
 @cache
 def load_rules() -> dict[str, Rule]:
+    """Load all the rules from the rules folder, by id."""
     return {r.id: r for path in sorted(RULES_DIR.glob("*.md")) for r in _parse(path)}
 
 
@@ -291,6 +307,10 @@ def location_identifies_tel_aviv(location: str | None) -> bool:
 
 @dataclass(frozen=True)
 class DeadlineCheck:
+    """The appeal deadline check: the deadline date, the days left, a status (ok, soon, passed or
+    unknown) and the rule it comes from.
+    """
+
     deadline: date | None
     days_left: int | None
     status: str  # "ok" | "soon" | "passed" | "unknown"

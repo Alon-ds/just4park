@@ -11,6 +11,10 @@ from typing import Any
 
 
 class TicketKind(StrEnum):
+    """The kinds of ticket the system recognizes: regular parking, scooter, electric bicycle, bus
+    lane, municipal enforcement, administrative fine, police, or unknown or unsupported.
+    """
+
     PARKING = "regular_parking_ticket"
     SCOOTER = "scooter_ticket"
     E_BIKE = "electric_bicycle_ticket"
@@ -23,6 +27,10 @@ class TicketKind(StrEnum):
 
 
 class ClassificationStatus(StrEnum):
+    """The outcome of classifying a ticket: classified, unknown, unsupported, or conflict (evidence
+    points to different kinds).
+    """
+
     CLASSIFIED = "classified"
     UNKNOWN = "unknown"
     UNSUPPORTED = "unsupported"
@@ -31,6 +39,10 @@ class ClassificationStatus(StrEnum):
 
 @dataclass(frozen=True)
 class Classification:
+    """The result of classifying a ticket by fixed rules: the status and kind, the candidates and
+    conflicts, the evidence, whether it is uncertain, and whether the kind is supported.
+    """
+
     status: ClassificationStatus
     kind: TicketKind
     candidates: tuple[TicketKind, ...]

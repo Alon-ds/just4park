@@ -41,6 +41,10 @@ _POSTAL_CODE = re.compile(r"\b\d{5,7}\b")
 
 @dataclass(frozen=True)
 class ResolveConfig:
+    """The settings of the place lookup: the snap radius to a landmark, the centre of the service
+    area and its radius.
+    """
+
     snap_radius_m: int
     center_lat: float
     center_lon: float
@@ -49,6 +53,11 @@ class ResolveConfig:
 
 @dataclass(frozen=True)
 class RankedPlace:
+    """A place found by the search, with how well it matches the spoken text: words matched in its
+    name and in the rest of the address, house number matches, distance from the centre, and
+    whether it is in the service area.
+    """
+
     place: PlaceCandidate
     label: str
     primary: int  # query words found in the place name (before the first comma)
@@ -66,10 +75,14 @@ class RankedPlace:
 
     @property
     def full_match(self) -> bool:
+        """True when every word that names something is in the address and the name itself matches."""
         return self.complete and self.primary > 0
 
     @property
     def score(self) -> tuple[bool, int, int, int, bool]:
+        """The sort key of the match: a full match first, then the words matched in the name and in
+        the address, then the house numbers, then whether it is the named city.
+        """
         # Full match first: a two-word city matches more words than the street that was asked for.
         # The named city last: "Jerusalem" is the city, not Jerusalem Street in Bat Yam.
         return (
@@ -82,6 +95,7 @@ class RankedPlace:
 
     @property
     def in_home_city(self) -> bool:
+        """True when the place is in Tel Aviv."""
         return _is_in_home_city(self.place)
 
     @property
@@ -98,14 +112,17 @@ class RankedPlace:
 
     @property
     def city(self) -> str:
+        """The city of the place, taken from its address."""
         return _city(self.place)
 
     @property
     def is_named_place(self) -> bool:
+        """True when the place is a named place type (such as a venue) and not only an address."""
         return self.place.place_type in NAMED_PLACE_TYPES
 
     @property
     def label_key(self) -> tuple[str, ...]:
+        """The words of the place's label, as skeletons, used to recognize the same place."""
         return tuple(skeleton(t) for t in normalize_text(self.label).split())
 
     @property
@@ -116,6 +133,10 @@ class RankedPlace:
 
     @property
     def confidence(self) -> Confidence:
+        """How sure the match is: low when the name does not match, a word is missing, the place is
+        in another city than the one said, or the house number is missing; high for a precise
+        place with its number; otherwise medium.
+        """
         # Nobody asked for another city than Tel Aviv, so being there is a guess.
         elsewhere_unasked = not self.in_home_city and not self.city_was_said
         # A street can be far from a house number that was not found on it, so that is a guess too.
@@ -142,6 +163,7 @@ def _address_parts(address: str) -> tuple[str, list[str]]:
 
 
 def _city(place: PlaceCandidate) -> str:
+    """The city part of a place's address (for a city itself, its own name)."""
     name, rest = _address_parts(place.label)
     if place.place_type == CITY:  # what follows is its region: "אילת, דרום"
         return normalize_text(name)
@@ -149,6 +171,7 @@ def _city(place: PlaceCandidate) -> str:
 
 
 def _is_in_home_city(place: PlaceCandidate) -> bool:
+    """True when the city of the place is Tel Aviv."""
     return 0 in home_city_positions(_city(place).split())
 
 
@@ -167,12 +190,17 @@ class _Word:
 
     @property
     def distinctive(self) -> bool:
+        """True when the word helps to tell places apart (it is not a filler word)."""
         return self.as_said not in FILLER_WORDS
 
     def is_as_said_in(self, tokens: AbstractSet[str]) -> bool:
+        """True when the word as it was said is among the tokens (compared by skeleton)."""
         return skeleton(self.as_said) in {skeleton(token) for token in tokens}
 
     def is_in(self, tokens: AbstractSet[str]) -> bool:
+        """True when the word is among the tokens, as said or without its prefix letter. A short
+        remainder is compared as written.
+        """
         if self.is_as_said_in(tokens):
             return True
         if self.stripped is None:
@@ -239,6 +267,7 @@ def _home_city_words(text: str) -> set[str]:
 
 
 def _without_entrance(numbers: set[str]) -> set[str]:
+    """Keep only the digits of the house numbers, so an entrance letter is ignored ("12א" is "12")."""
     return {re.sub(r"\D", "", number) for number in numbers}
 
 
@@ -300,10 +329,12 @@ def rank_places(
 
 
 def is_apart(a: RankedPlace, b: RankedPlace) -> bool:
+    """True when two places are far enough from each other to be different places."""
     return haversine_m(a.place.lat, a.place.lon, b.place.lat, b.place.lon) > SAME_PLACE_M
 
 
 def names_home_city(text: str) -> bool:
+    """True when the text names Tel Aviv."""
     return bool(_home_city_words(text))
 
 

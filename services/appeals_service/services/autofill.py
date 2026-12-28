@@ -12,6 +12,10 @@ MUNICIPAL = "municipal"
 
 @dataclass(frozen=True)
 class SiteProfile:
+    """What is known about an authority's online form: its address, whether its field labels were
+    checked against the live form, and a note.
+    """
+
     authority: str
     start_url: str
     verified_fields: bool  # True only when the field labels were checked against the live form
@@ -99,6 +103,7 @@ FIELD_TITLES = {
 
 
 def demo_form_url() -> str:
+    """The address of the demo form from the settings."""
     return settings.APPEALS_DEMO_FORM_URL
 
 
@@ -114,6 +119,10 @@ def build_package(
     id_number: str | None,
     personal_confirmed: bool = False,
 ) -> dict[str, Any]:
+    """Build the data for filling the municipal form in the user's own browser: the letter text and
+    its hash, and the field values. An uncertain, problematic or not-yet-confirmed personal
+    field is left empty, so nothing unverified is filled in.
+    """
     profile = (
         (MUNICIPAL_PROFILE if authority == "tel_aviv" else None)
         if target == MUNICIPAL
@@ -126,6 +135,9 @@ def build_package(
     start_url = profile.start_url if profile else demo_form_url()
 
     def value(name: str) -> str | None:
+        """The value of a field for the form, or None when it is uncertain, has a problem, or is a
+        personal detail that the user has not confirmed.
+        """
         field = fields.get(name) or {}
         if profile and (
             field.get("uncertain")

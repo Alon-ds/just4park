@@ -134,6 +134,9 @@ _FUTURE_PREFIXES = "תינא"
 
 
 def normalize(text: str) -> str:
+    """Normalize text for matching: unify the Unicode form, drop niqqud and quote marks and
+    punctuation, collapse spaces and lower-case it.
+    """
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"[\u0591-\u05c7]", "", text)
     text = re.sub(r"[\u05f3\u05f4'’\"“”]", "", text)
@@ -142,6 +145,9 @@ def normalize(text: str) -> str:
 
 
 def _is_blocked_stem_with_prefix(token: str) -> bool:
+    """True when a word is a blocked action word (book, pay, cancel, appeal), alone or after one
+    Hebrew prefix letter.
+    """
     if token in _BLOCKED_STEMS:
         return True
     return len(token) > 3 and token[0] in _HEBREW_PREFIXES and token[1:] in _BLOCKED_STEMS
@@ -151,6 +157,7 @@ _FINAL_FORMS = {"מ": "ם", "נ": "ן", "כ": "ך", "צ": "ץ", "פ": "ף"}
 
 
 def _is_blocked_form(token: str) -> bool:
+    """True when a word is a blocked action word, also with a future-tense prefix letter."""
     if _is_blocked_stem_with_prefix(token):
         return True
     return (
@@ -159,6 +166,9 @@ def _is_blocked_form(token: str) -> bool:
 
 
 def contains_blocked_action(transcript: str) -> bool:
+    """True when the transcript asks for booking, payment, cancellation or an appeal, including
+    Hebrew prefixes and plural forms. Such requests are refused before the model is called.
+    """
     for token in normalize(transcript).split():
         if _is_blocked_form(token):
             return True
@@ -175,6 +185,11 @@ def contains_blocked_action(transcript: str) -> bool:
 
 
 class VoiceInterpretation(BaseModel):
+    """The checked result of understanding a request: the intent, the confidence, the destination
+    text, time, duration, maximum price, filters, a follow-up and whether the user must confirm.
+    Unknown fields are not allowed.
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     intent: Intent
@@ -194,6 +209,9 @@ class VoiceInterpretation(BaseModel):
 
     @model_validator(mode="after")
     def _decide_confirmation(self) -> "VoiceInterpretation":
+        """Require confirmation for a search without a destination or with less than high
+        confidence, and for any low-confidence result.
+        """
         if self.intent == "search_parking" and (
             not self.destination_text or self.confidence != "high"
         ):
@@ -213,14 +231,20 @@ class InterpretContext:
 
 
 class LanguageModel(Protocol):
-    async def complete(self, transcript: str, context: InterpretContext) -> str: ...
+    """The interface of the language model that interprets a transcript."""
+
+    async def complete(self, transcript: str, context: InterpretContext) -> str:
+        """Ask the model to interpret the transcript and return its raw text answer."""
+        ...
 
 
 def _unsupported(reason: Reason) -> VoiceInterpretation:
+    """An "unsupported" interpretation with the reason."""
     return VoiceInterpretation(intent="unsupported", reason=reason)
 
 
 def _extract_json(raw: str) -> object:
+    """Parse the model's answer as JSON, removing a code fence around it if there is one."""
     text = raw.strip()
     fenced = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", text, flags=re.DOTALL)
     if fenced:
@@ -243,6 +267,11 @@ def _keep_city(transcript: str, heard: VoiceInterpretation) -> VoiceInterpretati
 async def interpret_transcript(
     transcript: str, context: InterpretContext, model: LanguageModel
 ) -> VoiceInterpretation:
+    """Turn a transcript into a checked search request. An empty transcript or a blocked action is
+    refused before the model is called; the model's answer is then parsed and validated, and any
+    model or format error gives an "unsupported" result. The transcript and the answer are never
+    logged.
+    """
     if not transcript.strip():
         return _unsupported("empty_transcript")
     if contains_blocked_action(transcript):
