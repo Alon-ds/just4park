@@ -37,6 +37,8 @@ JPEG_QUALITY = 75
 
 @dataclass(frozen=True)
 class Spot:
+    """A parking space: the top-left corner and the size of its rectangle in the frame."""
+
     x: int
     y: int
     w: int
@@ -66,6 +68,9 @@ class NumpyRbfSvc:
     def __init__(
         self, sv: Any, dual_coef: Any, intercept: float, gamma: float, crop_size: tuple[int, int]
     ) -> None:
+        """Build the classifier from the support vectors, coefficients, intercept and gamma of a
+        trained SVC, and the crop size it was trained with.
+        """
         import numpy as np
 
         self.sv = np.asarray(sv, dtype=np.float32)
@@ -76,6 +81,10 @@ class NumpyRbfSvc:
         self.crop_size = crop_size
 
     def predict(self, rows: Any) -> Any:
+        """Classify the rows with an RBF-kernel SVM computed with NumPy only: the kernel between
+        each row and the support vectors, then the sign of the weighted sum. Returns 1 for
+        occupied and 0 for empty.
+        """
         import numpy as np
 
         x = np.asarray(rows, dtype=np.float32)
@@ -85,6 +94,7 @@ class NumpyRbfSvc:
 
     @classmethod
     def load(cls, path: Path) -> "NumpyRbfSvc":
+        """Load the model from an .npz file (arrays only, no pickle, so loading cannot run code)."""
         import numpy as np
 
         with np.load(path, allow_pickle=False) as z:
@@ -108,6 +118,9 @@ def export_svc(model: Any, path: Path) -> None:
 
 
 def load_model(path: Path) -> Any:
+    """Load a classifier: an .npz file as the NumPy classifier, anything else as a project-owned
+    pickle (which can run code, so it must never be a user upload).
+    """
     if path.suffix == ".npz":
         return NumpyRbfSvc.load(path)  # no code execution, no scikit-learn needed
     # The pickle is a project-owned artifact (never user-uploaded): unpickling runs code.
@@ -119,12 +132,18 @@ class SpotClassifier:
     """Wraps the 15x15-crop classifier. ``predict`` takes a matrix of flattened crops."""
 
     def __init__(self, model: Any) -> None:
+        """Wrap a trained model and read its crop size (width, height); a model without one uses
+        the original 15 by 15.
+        """
         self.model = model
         # Models trained here carry their crop size (w, h); the original park vc model is 15x15.
         cw, ch = getattr(model, "crop_size", (CROP, CROP))
         self.crop_size = (int(cw), int(ch))
 
     def occupied(self, frame: Any, spots: list[Spot]) -> list[bool]:
+        """For each parking space, cut its crop from the frame, resize it to the crop size, scale
+        it to 0-1 and classify it. Returns True for each occupied space.
+        """
         import cv2
         import numpy as np
 
@@ -190,6 +209,7 @@ def draw_overlay(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any 
 
 
 def annotate(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any = None) -> bytes:
+    """Draw the spots on the frame (free in green, occupied in red) and encode it as a JPEG."""
     import cv2
 
     out = draw_overlay(frame, spots, occupied, warp)
@@ -201,6 +221,10 @@ def annotate(frame: Any, spots: list[Spot], occupied: list[bool], warp: Any = No
 
 @dataclass
 class Snapshot:
+    """One reading of a lot: the counts of occupied, free and total spots, the state of each spot,
+    the video time, the time of the reading and the annotated JPEG.
+    """
+
     occupied: int
     free: int
     total: int
@@ -212,6 +236,10 @@ class Snapshot:
 
 @dataclass(frozen=True)
 class LotConfig:
+    """The files of one lot: its key and name, the video, the mask, and the optional reference
+    frame and per-lot model.
+    """
+
     key: str
     name: str
     video: Path
@@ -224,11 +252,13 @@ class Stabilizer:
     """Undo camera drift (e.g. a hovering drone): warp each frame onto the reference frame."""
 
     def __init__(self, ref_bgr: Any) -> None:
+        """Keep the reference frame (prepared for alignment) that every frame is aligned to."""
         self.ref = self._prep(ref_bgr)
         self.warp: Any = None
 
     @staticmethod
     def _prep(img: Any) -> Any:
+        """Prepare an image for alignment: gray, reduced in size and blurred."""
         import cv2
         import numpy as np
 
@@ -245,6 +275,10 @@ class Stabilizer:
         return full
 
     def __call__(self, frame: Any) -> Any:
+        """Align a frame to the reference frame (to undo camera drift) with an ECC transform, and
+        return it warped. If the alignment fails it keeps the previous transform, or returns the
+        frame as it is.
+        """
         import cv2
         import numpy as np
 
@@ -273,6 +307,9 @@ class Stabilizer:
 
 
 def discover_lots(root: Path) -> list[LotConfig]:
+    """Find the lots in a folder: every sub-folder with a video and a mask is a lot, with an
+    optional name, reference frame and its own model.
+    """
     if not root.is_dir():
         return []
     lots = []
@@ -295,6 +332,7 @@ class SpotMonitor:
     def __init__(
         self, lot: LotConfig, classifier: SpotClassifier, *, interval_s: float = 2.0
     ) -> None:
+        """Create the monitor of one lot with its classifier and the interval between readings."""
         self.lot = lot
         self.classifier = classifier
         self.interval_s = interval_s
@@ -307,10 +345,12 @@ class SpotMonitor:
         self._task: asyncio.Task[None] | None = None
 
     def start(self) -> None:
+        """Start the background loop that reads the lot (once)."""
         if self._task is None:
             self._task = asyncio.create_task(self._loop(), name=f"spots-{self.lot.key}")
 
     async def stop(self) -> None:
+        """Stop the background loop and wait for it to end."""
         if self._task is not None:
             self._task.cancel()
             try:
@@ -320,6 +360,9 @@ class SpotMonitor:
             self._task = None
 
     def _open(self) -> tuple[Any, float, int]:
+        """Open the video and the mask, find the spots, and prepare the stabilizer when a reference
+        frame exists. Returns the capture, its frame rate and number of frames.
+        """
         import cv2
 
         mask = cv2.imread(str(self.lot.mask), cv2.IMREAD_GRAYSCALE)
@@ -361,6 +404,10 @@ class SpotMonitor:
         )
 
     async def _loop(self) -> None:
+        """The background loop: read the next frame of the (replayed) video every interval,
+        classify it, and keep the latest snapshot and a short history. An error is kept as the
+        status and does not stop the loop.
+        """
         cap = None
         pending: asyncio.Future[Snapshot] | None = None
         try:
@@ -395,7 +442,12 @@ class SpotMonitor:
 
 
 def build_monitors(root: Path, *, interval_s: float) -> dict[str, SpotMonitor]:
+    """Create a monitor for every lot in the folder. A lot whose model cannot be loaded is skipped
+    and never stops the service.
+    """
+
     def safe_load(path: Path) -> SpotClassifier | None:
+        """Load a model, or return None (and log the problem) when it cannot be loaded."""
         # A broken or unloadable model disables that lot, never the whole service.
         try:
             return SpotClassifier(load_model(path))

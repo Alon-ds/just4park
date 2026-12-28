@@ -4,6 +4,10 @@ from pydantic import BaseModel
 
 
 class RankedOption(BaseModel):
+    """The inputs of the v1 ranking for one lot: availability, normalized price and distance, and
+    how well it fits the user's preference.
+    """
+
     availability: float
     price_norm: float
     distance_norm: float

@@ -26,6 +26,8 @@ SLOT_PACKAGE = {Slot.DAY: PackageType.DAILY, Slot.NIGHT: PackageType.NIGHTLY}
 
 @dataclass(frozen=True)
 class SlotInfo:
+    """The state of one slot of a day (free, booked or closed) and its price."""
+
     state: SlotState
     price: Decimal | None
 
@@ -83,6 +85,7 @@ async def load_listing_slots_context(
 
 
 def monthly_price(windows: Sequence[AvailabilityWindow]) -> Decimal | None:
+    """The lowest monthly price among the windows, or None when there is no monthly window."""
     prices = [w.price for w in windows if w.package_type is PackageType.MONTHLY]
     return min(prices) if prices else None
 
@@ -90,6 +93,9 @@ def monthly_price(windows: Sequence[AvailabilityWindow]) -> Decimal | None:
 async def listing_calendar(
     session: AsyncSession, listing_id: uuid.UUID, start: date, end: date
 ) -> ListingCalendarOut:
+    """The calendar of a listing for a date range: for each date, the state and price of the day
+    and the night slots. The range is limited, and an end before the start is rejected.
+    """
     if end < start:
         raise AppError(VALIDATION, "'to' must not be before 'from'", 422)
     count = (end - start).days + 1

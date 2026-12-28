@@ -6,6 +6,10 @@ from services.shared.models import LotStatus
 
 
 class LotOut(BaseModel):
+    """A public lot in a response: its details, current status and where the status comes from, how
+    fresh it is, and its tariffs.
+    """
+
     id: str
     name: str
     lat: float
@@ -36,5 +40,7 @@ class LotOut(BaseModel):
 
 
 class LotSearchResult(BaseModel):
+    """The lots found by a search, and an error message when only part of the search worked."""
+
     lots: list[LotOut]
     partial_error: str | None = None

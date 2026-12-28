@@ -40,9 +40,12 @@ SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
 class Base(DeclarativeBase):
+    """Base class of all database models (SQLAlchemy declarative base)."""
+
     pass
 
 
 async def get_session() -> AsyncGenerator[AsyncSession]:
+    """FastAPI dependency that gives a database session for the request and closes it afterwards."""
     async with SessionLocal() as session:
         yield session

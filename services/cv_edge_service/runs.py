@@ -33,6 +33,11 @@ PREVIEW_EVERY_S = 0.3  # annotated preview frame refresh (wall clock)
 
 @dataclass
 class Run:
+    """One counting run over a video for a lot: its owner, status, progress, the entered and exited
+    counts, the lot's count after the last event, the recent events, and the latest preview
+    frame.
+    """
+
     id: str
     owner_id: str
     lot_id: str
@@ -54,6 +59,10 @@ class Run:
 
 @dataclass(frozen=True)
 class RunOptions:
+    """The settings of a run: the gate line, the minimum confidence, the frame stride and whether
+    to play in real time.
+    """
+
     line: GateLine
     min_confidence: float = 0.4
     frame_stride: int = 1
@@ -107,18 +116,25 @@ async def process_video(
 
 
 class RunManager:
+    """Starts and tracks counting runs (a few at a time, because detection uses a lot of CPU), and
+    reports each crossing to the lots service.
+    """
+
     def __init__(self, lots: LotsClient, detector_factory: DetectorFactory) -> None:
+        """Create the manager with the lots client and a factory that creates a detector."""
         self.lots = lots
         self.detector_factory = detector_factory
         self._runs: dict[str, Run] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def active(self) -> int:
+        """The number of runs that are still running."""
         return sum(1 for r in self._runs.values() if r.status == "running")
 
     def start(
         self, *, owner_id: str, lot_id: str, video_id: str, path: Path, options: RunOptions
     ) -> Run:
+        """Start a run in the background. Refuses with 429 when too many runs are active."""
         if self.active() >= MAX_ACTIVE_RUNS:
             raise AppError("BUSY", "Too many demo runs in progress, try again shortly", 429)
         run = Run(
@@ -134,33 +150,44 @@ class RunManager:
         return run
 
     def get(self, run_id: str, owner_id: str) -> Run | None:
+        """The run with the id, only if it belongs to the owner; otherwise None."""
         run = self._runs.get(run_id)
         return run if run is not None and run.owner_id == owner_id else None
 
     def stop(self, run: Run) -> None:
+        """Ask a run to stop; it ends at its next frame."""
         run.stop_requested = True
 
     async def wait(self, run_id: str) -> None:
+        """Wait until the run's task finishes (used in tests)."""
         task = self._tasks.get(run_id)
         if task is not None:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
     async def shutdown(self) -> None:
+        """Ask all runs to stop and wait for them."""
         for run in self._runs.values():
             run.stop_requested = True
         await asyncio.gather(*self._tasks.values(), return_exceptions=True)
 
     def _forget_old(self) -> None:
+        """Drop the oldest finished runs, keeping a limited number."""
         done = [r for r in self._runs.values() if r.status != "running"]
         for run in done[: max(0, len(self._runs) - KEEP_RUNS)]:
             self._runs.pop(run.id, None)
             self._tasks.pop(run.id, None)
 
     async def _execute(self, run: Run, path: Path, options: RunOptions) -> None:
+        """The body of a run: create a counter, process the video, and set the final status: done,
+        stopped, or failed (a lots-service error or any processing error).
+        """
         counter = GateCounter(options.line, min_confidence=options.min_confidence)
 
         async def on_event(event: CrossingEvent) -> None:
+            """Send one crossing to the lots service, update the run's counts and its recent events
+            list.
+            """
             state = await self.lots.post_event(run.lot_id, event, operator_id=run.owner_id)
             run.occupancy = state
             if event.type == "entered":

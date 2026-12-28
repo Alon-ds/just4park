@@ -7,6 +7,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, Field, model_vali
 
 
 def _to_utc(value: datetime) -> datetime:
+    """Convert a datetime to UTC; a datetime without a time zone is taken as UTC."""
     return value.astimezone(UTC) if value.tzinfo else value.replace(tzinfo=UTC)
 
 
@@ -15,18 +16,23 @@ UTCDatetime = Annotated[datetime, AfterValidator(_to_utc)]
 
 
 class QuoteCreate(BaseModel):
+    """Request body to get a price offer for a listing between a start and an end time."""
+
     listing_id: uuid.UUID
     start_at: AwareDatetime
     end_at: AwareDatetime
 
     @model_validator(mode="after")
     def _end_after_start(self) -> Self:
+        """Check that the end time is after the start time."""
         if self.end_at <= self.start_at:
             raise ValueError("end_at must be after start_at")
         return self
 
 
 class QuoteOut(BaseModel):
+    """A price offer in a response, with its total and its expiry."""
+
     id: uuid.UUID
     listing_id: uuid.UUID
     start_at: UTCDatetime
@@ -36,11 +42,15 @@ class QuoteOut(BaseModel):
 
 
 class BookingCreate(BaseModel):
+    """Request body to book from a quote, with a key that makes a retry safe."""
+
     quote_id: uuid.UUID
     idempotency_key: str = Field(min_length=1, max_length=200)
 
 
 class BookingOut(BaseModel):
+    """A booking in a response: its status, times, total and the navigation point."""
+
     id: uuid.UUID
     listing_id: uuid.UUID
     start_at: UTCDatetime
@@ -55,6 +65,8 @@ class BookingOut(BaseModel):
 
 
 class BookingRequestCreate(BookingCreate):
+    """Request body to ask a host to approve a booking (same fields as a booking)."""
+
     pass
 
 
@@ -69,6 +81,10 @@ class SlotRangeBookingCreate(BaseModel):
 
 
 class SlotRangeBookingOut(BaseModel):
+    """Result of booking a day or night slot over a date range: how many days or nights and the
+    total.
+    """
+
     booking_group_id: uuid.UUID
     listing_id: uuid.UUID
     slot: Literal["day", "night"]

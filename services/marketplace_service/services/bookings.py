@@ -74,6 +74,9 @@ async def _driver_has_overlap(
     start_at: datetime,
     end_at: datetime,
 ) -> bool:
+    """True when the driver already has a held, confirmed or in-use booking that overlaps the time
+    range.
+    """
     conflict = await session.scalar(
         select(Booking.id)
         .where(
@@ -95,6 +98,7 @@ async def _lock_driver_booking_changes(session: AsyncSession, driver_id: uuid.UU
 
 
 async def _booking_out(session: AsyncSession, booking: Booking) -> BookingOut:
+    """Build the booking response: the booking with its listing and payment."""
     listing = await session.get(Listing, booking.listing_id)
     payment = (
         await session.execute(select(Payment).where(Payment.booking_id == booking.id))
@@ -104,6 +108,9 @@ async def _booking_out(session: AsyncSession, booking: Booking) -> BookingOut:
 
 
 def _to_out(booking: Booking, listing: Listing, payment: Payment) -> BookingOut:
+    """Convert a booking, its listing and its payment to the response (status, times, total and the
+    navigation point).
+    """
     return BookingOut(
         id=booking.id,
         listing_id=booking.listing_id,
@@ -120,6 +127,9 @@ def _to_out(booking: Booking, listing: Listing, payment: Payment) -> BookingOut:
 
 
 async def _list_out(session: AsyncSession, *where: ColumnElement[bool]) -> list[BookingOut]:
+    """Query bookings joined with their listings and payments, newest first, and return them as
+    responses.
+    """
     rows = await session.execute(
         select(Booking, Listing, Payment)
         .join(Listing, Listing.id == Booking.listing_id)
@@ -131,6 +141,7 @@ async def _list_out(session: AsyncSession, *where: ColumnElement[bool]) -> list[
 
 
 async def list_driver_bookings(session: AsyncSession, driver_id: uuid.UUID) -> list[BookingOut]:
+    """All the bookings of a driver, newest first."""
     return await _list_out(session, Booking.driver_id == driver_id)
 
 
@@ -140,6 +151,9 @@ async def list_listing_bookings(
     listing_id: uuid.UUID,
     status: BookingStatus | None = None,
 ) -> list[BookingOut]:
+    """The bookings of one listing, only for its host and optionally by status. 404 for an unknown
+    listing and 403 for another host's listing.
+    """
     listing = await session.get(Listing, listing_id)
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
@@ -361,6 +375,9 @@ async def create_booking_request(
 async def _get_host_booking(
     session: AsyncSession, host_id: uuid.UUID, booking_id: uuid.UUID
 ) -> tuple[Booking, Listing]:
+    """Lock and return a booking and its listing for the host that owns them. The locks use the
+    same order as booking creation, so concurrent changes cannot deadlock.
+    """
     # Keep the same lock order as booking creation and availability edits.
     listing = await session.scalar(
         select(Listing)
@@ -379,6 +396,13 @@ async def _get_host_booking(
 async def approve_booking_request(
     session: AsyncSession, host_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    """The host approves a pending request. Under row locks it checks that the request is still
+    pending (an expired or already handled request is refused with 410 or 409), that the start
+    time has not passed, that the listing is still active and rentable, that one availability
+    window still covers the time, and that neither the driver nor the listing has an overlapping
+    booking. Then it confirms the booking and records a simulated payment. Allowed only in the
+    dev environment, because no real payment exists.
+    """
     # This implementation records a simulated payment, not a verified provider charge.
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Booking confirmation requires verified payment", 403)
@@ -452,6 +476,7 @@ async def approve_booking_request(
 async def decline_booking_request(
     session: AsyncSession, host_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    """The host declines a pending request and the payment is marked failed."""
     booking, _listing = await _get_host_booking(session, host_id, booking_id)
     if booking.status is not BookingStatus.PENDING:
         current = booking.status.value
@@ -489,6 +514,9 @@ async def expire_stale_requests(session: AsyncSession) -> int:
 async def cancel_booking(
     session: AsyncSession, user_id: uuid.UUID, booking_id: uuid.UUID
 ) -> BookingOut:
+    """The driver cancels a pending or confirmed booking. Locks the booking first, and a booking of
+    another driver or in another status is refused (403, 409).
+    """
     await _lock_driver_booking_changes(session, user_id)
     booking = (
         await session.execute(select(Booking).where(Booking.id == booking_id).with_for_update())
@@ -617,6 +645,9 @@ async def create_slot_range_booking(
 async def _slot_range_out(
     session: AsyncSession, group_id: uuid.UUID, body: SlotRangeBookingCreate
 ) -> SlotRangeBookingOut:
+    """Build the response of a range booking: its bookings sorted by date, their count and their
+    total.
+    """
     rows = sorted(
         await _list_out(session, Booking.booking_group_id == group_id), key=lambda b: b.start_at
     )

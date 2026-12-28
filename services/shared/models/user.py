@@ -23,6 +23,8 @@ DEFAULT_CITY = "tel_aviv"
 
 
 class User(Base):
+    """A person using the app: email and roles (driver, host)."""
+
     __tablename__ = "users"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -36,6 +38,8 @@ class User(Base):
 
 
 class SavedLocation(Base):
+    """A place the user saved (home, work or another): name, address and position."""
+
     __tablename__ = "saved_locations"
     __table_args__ = (
         Index(
@@ -60,6 +64,10 @@ class SavedLocation(Base):
 
 
 class Routine(Base):
+    """A recurring trip of the user: destination, days and departure time, and the preferences for
+    the parking search.
+    """
+
     __tablename__ = "routines"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -82,6 +90,8 @@ class Routine(Base):
 
 
 class Trip(Base):
+    """A trip of a user to a destination, with when it started."""
+
     __tablename__ = "trips"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

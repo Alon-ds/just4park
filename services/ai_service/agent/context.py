@@ -8,12 +8,18 @@ from services.ai_service.rag.retriever import RetrievalResult
 
 
 class Retriever(Protocol):
+    """The interface of the document search used by the assistant: a query, with an optional source
+    prefix and a citations requirement, returns the matching chunks.
+    """
+
     async def __call__(
         self,
         query: str,
         source_prefix: str | None = None,
         require_citations: bool = False,
-    ) -> RetrievalResult: ...
+    ) -> RetrievalResult:
+        """Search the documents for the query."""
+        ...
 
 
 @dataclass

@@ -12,6 +12,11 @@ from services.shared.database import Base
 
 
 class TariffImportBatch(Base):
+    """A record of a tariff import from one version of one S3 file: where it came from, its
+    checksum, the fingerprints it inserted, and its state. The same file version can be imported
+    only once.
+    """
+
     __tablename__ = "tariff_import_batches"
     __table_args__ = (
         UniqueConstraint(

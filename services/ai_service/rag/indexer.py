@@ -95,10 +95,16 @@ def _sliding_window(text: str, size: int, overlap: int) -> list[str]:
 
 
 def chunk_id(source: str, index: int) -> uuid.UUID:
+    """A stable id for a chunk, from its source file and index, so re-indexing replaces the same
+    chunk.
+    """
     return uuid.uuid5(_NAMESPACE, f"{source}#{index}")
 
 
 async def _index(session: AsyncSession, docs_dir: str, embedder: Embedder) -> int:
+    """Read the supported documents of a folder, split them into chunks, embed them and store the
+    chunks. Raises an error when the folder has no supported documents.
+    """
     root = Path(docs_dir)
     paths = sorted(p for p in root.rglob("*") if p.suffix in SUFFIXES and p.is_file())
     if not paths:
@@ -160,6 +166,7 @@ async def index_documents(
 
 
 async def _main(docs_dir: str) -> None:
+    """Command-line entry: index the folder and print the number of chunks."""
     count = await index_documents(docs_dir)
     print(f"indexed {count} chunks from {docs_dir}")
 

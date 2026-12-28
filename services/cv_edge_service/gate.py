@@ -16,6 +16,8 @@ EventType = Literal["entered", "exited"]
 
 @dataclass(frozen=True)
 class Point:
+    """A point in the frame, with x and y between 0 and 1 (0,0 is the top-left corner)."""
+
     x: float
     y: float
 
@@ -33,11 +35,13 @@ class GateLine:
     invert: bool = False
 
     def __post_init__(self) -> None:
+        """Reject a gate line whose two points are the same."""
         if self.length == 0:
             raise ValueError("gate line needs two different points")
 
     @property
     def length(self) -> float:
+        """Length of the line in frame units."""
         return float(((self.b.x - self.a.x) ** 2 + (self.b.y - self.a.y) ** 2) ** 0.5)
 
     def offset(self, p: Point) -> float:
@@ -51,12 +55,20 @@ class GateLine:
         return ((p.x - self.a.x) * dx + (p.y - self.a.y) * dy) / self.length**2
 
     def direction(self, from_side: int, to_side: int) -> EventType:
+        """Whether a vehicle that moved from one side of the line to the other entered or exited.
+        Going from the positive side to the negative side is an entry, and `invert` swaps the
+        meaning.
+        """
         entered = from_side > 0 and to_side < 0
         return "exited" if entered == self.invert else "entered"
 
 
 @dataclass(frozen=True)
 class Detection:
+    """One detected vehicle in a frame: its track id (None if not tracked), class, confidence and
+    bounding box.
+    """
+
     track_id: int | None
     cls: int
     confidence: float
@@ -64,12 +76,18 @@ class Detection:
 
     @property
     def center(self) -> Point:
+        """The center point of the bounding box."""
         x1, y1, x2, y2 = self.box
         return Point((x1 + x2) / 2, (y1 + y2) / 2)
 
 
 @dataclass(frozen=True)
 class CrossingEvent:
+    """A confirmed crossing of the gate line: the direction (entered or exited), the track, the
+    confidence, the frame and video time, and a unique event id so that a retry is applied only
+    once.
+    """
+
     type: EventType
     track_id: int
     confidence: float
@@ -80,6 +98,11 @@ class CrossingEvent:
 
 @dataclass
 class _Track:
+    """What the counter remembers about one tracked vehicle: the side of the line it is confirmed
+    on, its last point, when it was last seen, and a pending side change waiting for
+    confirmation.
+    """
+
     side: int  # -1 / +1: the side of the line the vehicle is confirmed on
     last_point: Point
     last_seen: int
@@ -118,6 +141,10 @@ class GateCounter:
         max_missing_frames: int = 60,
         classes: frozenset[int] = frozenset(VEHICLE_CLASSES),
     ) -> None:
+        """Create a counter for one gate line. The settings reduce false counts: minimum detection
+        confidence, a margin around the line, the number of frames a side change must last, a
+        cooldown after an event, a slack at the line's ends, and how long a lost track is kept.
+        """
         self.line = line
         self.min_confidence = min_confidence
         self.margin = margin
@@ -131,6 +158,10 @@ class GateCounter:
     def update(
         self, frame_index: int, video_time_s: float, detections: list[Detection]
     ) -> list[CrossingEvent]:
+        """Process the detections of one frame, in order, and return the crossings that were
+        confirmed in it. Detections without a track id, of a non-vehicle class or with low
+        confidence are ignored.
+        """
         events: list[CrossingEvent] = []
         for det in detections:
             if det.track_id is None or det.cls not in self.classes:
@@ -146,6 +177,10 @@ class GateCounter:
     def _observe(
         self, det: Detection, track_id: int, frame_index: int, t: float
     ) -> CrossingEvent | None:
+        """Update one vehicle's track from its detection. A crossing is reported only when the
+        vehicle is clearly on the other side for the required number of frames, after the
+        cooldown, and the crossing point is within the line's length.
+        """
         p = det.center
         d = self.line.offset(p)
         side = 0 if abs(d) < self.margin else (1 if d > 0 else -1)
@@ -188,6 +223,7 @@ class GateCounter:
         )
 
     def _prune(self, frame_index: int) -> None:
+        """Forget the tracks that were not seen for more than the allowed number of frames."""
         gone = [
             tid
             for tid, tr in self._tracks.items()

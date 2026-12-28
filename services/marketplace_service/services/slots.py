@@ -17,6 +17,8 @@ NIGHT_START = time(19)
 
 
 class Slot(enum.StrEnum):
+    """A part of the day that can be booked: the day slot or the night slot."""
+
     DAY = "day"
     NIGHT = "night"
 

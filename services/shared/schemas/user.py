@@ -17,6 +17,8 @@ _VALID_SLOTS = {"home", "work"}
 
 
 class UserOut(BaseModel):
+    """The signed-in user in a response: id, email and roles."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -30,6 +32,10 @@ class UserOut(BaseModel):
 
 
 class SavedLocationCreate(BaseModel):
+    """Request body to save a place: an optional slot (home or work), a name, an address and a
+    position.
+    """
+
     slot: str | None = None  # "home" | "work" | None for custom
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     address: Annotated[str, StringConstraints(strip_whitespace=True, max_length=255)] = ""
@@ -39,12 +45,15 @@ class SavedLocationCreate(BaseModel):
     @field_validator("slot")
     @classmethod
     def _check_slot(cls, v: str | None) -> str | None:
+        """Check that the slot is home, work or empty."""
         if v is not None and v not in _VALID_SLOTS:
             raise ValueError("slot must be 'home', 'work' or null")
         return v
 
 
 class SavedLocationOut(BaseModel):
+    """A saved place in a response."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -61,6 +70,10 @@ class SavedLocationOut(BaseModel):
 
 
 class RoutineCreate(BaseModel):
+    """Request body for a recurring trip: the destination, the days and departure time, an optional
+    origin, and the preferences (duration, budget, radius, parking kind).
+    """
+
     destination_lat: float = Field(ge=-90, le=90)
     destination_lon: float = Field(ge=-180, le=180)
     day_of_week: int = Field(ge=0, le=6)
@@ -79,6 +92,7 @@ class RoutineCreate(BaseModel):
     @field_validator("departure_time")
     @classmethod
     def _check_time(cls, v: str) -> str:
+        """Check that the departure time is HH:MM in 24 hours."""
         if not _HHMM.match(v):
             raise ValueError("departure_time must be HH:MM (24h)")
         return v
@@ -86,6 +100,7 @@ class RoutineCreate(BaseModel):
     @field_validator("days_of_week")
     @classmethod
     def _check_days(cls, v: list[int] | None) -> list[int] | None:
+        """Check that the weekdays are 0 to 6 and not empty; they are sorted and made unique."""
         if v is not None:
             if not v:
                 raise ValueError("days_of_week must not be empty when provided")
@@ -98,12 +113,14 @@ class RoutineCreate(BaseModel):
     @field_validator("parking_kind")
     @classmethod
     def _check_kind(cls, v: str | None) -> str | None:
+        """Check that the parking kind is public, private or both."""
         if v is not None and v not in _VALID_PARKING_KINDS:
             raise ValueError("parking_kind must be 'public', 'private' or 'both'")
         return v
 
     @model_validator(mode="after")
     def _check_origin_pair(self) -> Self:
+        """Check that the origin latitude and longitude are given together."""
         sent = {"origin_lat", "origin_lon"} & self.model_fields_set
         if len(sent) == 1 or (self.origin_lat is None) != (self.origin_lon is None):
             raise ValueError("origin_lat and origin_lon must be provided together")
@@ -111,6 +128,8 @@ class RoutineCreate(BaseModel):
 
 
 class RoutineOut(BaseModel):
+    """A routine in a response."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID

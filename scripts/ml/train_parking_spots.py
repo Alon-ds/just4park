@@ -33,6 +33,11 @@ MAX_TRAIN = 15000
 
 
 def build(lot: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build the training data from one lot folder. For every sampled frame (every 0.5 s,
+    stabilized to the reference frame) it cuts the crop of each parking space, also shifted by a
+    few pixels (jitter), resizes it to 12 by 24, and labels it with the space's value from
+    labels.json. Returns the crops, the labels and the video time of each crop.
+    """
     cap = cv2.VideoCapture(str(lot / "video.mp4"))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
     n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
@@ -60,6 +65,11 @@ def build(lot: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 def main(lot: Path) -> None:
+    """Train and evaluate the classifier for one lot: the first two thirds of the video (by time)
+    are used for training and the last third is held out to test it. It trains an RBF-kernel
+    SVC, prints the confusion matrix and the classification report, and saves the model as
+    model.p with its crop size.
+    """
     x, y, t = build(lot)
     split = t.max() * 2 / 3
     train, test = np.where(t < split)[0], np.where(t >= split)[0]

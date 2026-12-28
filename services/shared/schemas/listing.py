@@ -11,6 +11,8 @@ from services.shared.schemas.booking import UTCDatetime
 
 
 class AvailabilityWindowCreate(BaseModel):
+    """Request body to add a period when a listing is available, with its package type and price."""
+
     start_at: AwareDatetime
     end_at: AwareDatetime
     package_type: PackageType
@@ -18,12 +20,15 @@ class AvailabilityWindowCreate(BaseModel):
 
     @model_validator(mode="after")
     def _end_after_start(self) -> Self:
+        """Check that the end time is after the start time."""
         if self.end_at <= self.start_at:
             raise ValueError("end_at must be after start_at")
         return self
 
 
 class AvailabilityWindowOut(BaseModel):
+    """An availability window in a response."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -34,6 +39,8 @@ class AvailabilityWindowOut(BaseModel):
 
 
 class ListingImageOut(BaseModel):
+    """A listing photo in a response: its URL, position and whether it is the cover."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -46,6 +53,10 @@ class ListingImageOut(BaseModel):
 
 
 class ListingCreate(BaseModel):
+    """Request body to create a listing: its location, access type, vehicle limits, availability
+    and descriptive details.
+    """
+
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
     city: str = DEFAULT_CITY
@@ -74,6 +85,8 @@ class ListingUpdate(BaseModel):
 
 
 class ListingOut(BaseModel):
+    """A listing in a response (without the host-only details)."""
+
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -91,10 +104,14 @@ class ListingOut(BaseModel):
 
 
 class ListingHostDetailsOut(ListingOut):
+    """A listing with the details only its host may see (such as the access instructions)."""
+
     access_instructions: str | None = None
 
 
 class ListingSearchItem(BaseModel):
+    """A listing in search results: its price for the requested time, the distance and the photos."""
+
     id: uuid.UUID
     lat: float
     lon: float
@@ -121,6 +138,10 @@ class CalendarDayOut(BaseModel):
 
 
 class ListingCalendarOut(BaseModel):
+    """A listing's calendar: for each day whether the day and the night slots are free, booked or
+    closed, with their prices.
+    """
+
     listing_id: uuid.UUID
     monthly_price: Decimal | None = None
     days: list[CalendarDayOut]

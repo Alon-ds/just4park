@@ -26,6 +26,8 @@ from services.shared.models.user import DEFAULT_CITY
 
 
 class LotStatus(enum.StrEnum):
+    """How full a public lot is: AVAILABLE, LIMITED, FULL, CLOSED or UNKNOWN."""
+
     AVAILABLE = "AVAILABLE"
     LIMITED = "LIMITED"
     FULL = "FULL"
@@ -34,6 +36,10 @@ class LotStatus(enum.StrEnum):
 
 
 class PublicLot(Base):
+    """A public parking lot (from the municipal GIS data): position, address, capacity, opening
+    hours, published tariffs, and whether camera counting is enabled.
+    """
+
     __tablename__ = "public_lots"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
@@ -126,6 +132,10 @@ class ParkingTariff(Base):
 
 
 class OccupancySnapshot(Base):
+    """A reading of a lot's status at a time: its status, confidence, source, free spots and the
+    collection cycle it came from. There is one per lot per cycle.
+    """
+
     __tablename__ = "occupancy_snapshots"
     __table_args__ = (
         UniqueConstraint("collection_cycle_id", "lot_id", name="uq_snapshot_cycle_lot"),
@@ -145,6 +155,8 @@ class OccupancySnapshot(Base):
 
 
 class GateEventType(enum.StrEnum):
+    """Direction of a car at the gate: entered or exited."""
+
     ENTERED = "entered"
     EXITED = "exited"
 

@@ -8,7 +8,9 @@ from services.cv_edge_service.gate import VEHICLE_CLASSES, Detection
 class Detector(Protocol):
     """Detects and tracks vehicles; ``track`` is called once per processed frame, in order."""
 
-    def track(self, frame: Any) -> list[Detection]: ...
+    def track(self, frame: Any) -> list[Detection]:
+        """Detect and track vehicles in one frame; called once per frame, in order."""
+        ...
 
 
 class YoloDetector:
@@ -23,6 +25,9 @@ class YoloDetector:
         imgsz: int = 640,
         classes: list[int] | None = None,
     ) -> None:
+        """Load the YOLO model (the import is lazy because it needs torch). `classes` limits
+        detection to vehicle classes.
+        """
         from ultralytics import YOLO  # heavy (torch); only the cv extra installs it
 
         self._model: Any = YOLO(model)
@@ -31,6 +36,10 @@ class YoloDetector:
         self._imgsz = imgsz
 
     def track(self, frame: Any) -> list[Detection]:
+        """Run YOLO with the ByteTrack tracker on a frame, and return the vehicles found as
+        detections with their track id, class, confidence and normalized box. Returns an empty
+        list when nothing is tracked.
+        """
         result: Any = self._model.track(
             frame,
             persist=True,

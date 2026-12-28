@@ -40,6 +40,9 @@ _thread_locks: dict[str, asyncio.Lock] = {}  # per-conversation concurrency guar
 
 
 def _touch_thread(thread_id: str) -> None:
+    """Mark a conversation as the most recently used. When there are too many conversations in
+    memory, the oldest one is dropped (with its saved state and lock).
+    """
     _threads[thread_id] = None
     _threads.move_to_end(thread_id)
     while len(_threads) > MAX_THREADS:
@@ -49,6 +52,9 @@ def _touch_thread(thread_id: str) -> None:
 
 
 def _thread_lock(thread_id: str) -> asyncio.Lock:
+    """The lock of a conversation, created when needed, so only one turn of a conversation runs at
+    a time.
+    """
     lock = _thread_locks.get(thread_id)
     if lock is None:
         lock = asyncio.Lock()
@@ -90,6 +96,10 @@ def _dangling_tool_replies(messages: list[BaseMessage]) -> list[ToolMessage]:
 
 
 class AgentState(TypedDict):
+    """The state carried through the agent graph: the messages, the sources and tool names used, a
+    pending action for the user to confirm, and the count of consecutive error rounds.
+    """
+
     messages: Annotated[list[BaseMessage], add_messages]
     sources: Annotated[list[str], operator.add]
     tool_calls: Annotated[list[str], operator.add]  # names, in call order
@@ -99,6 +109,10 @@ class AgentState(TypedDict):
 
 @dataclass
 class AgentResult:
+    """The result of one turn: the reply text, the sources, the tools called, the trace and
+    conversation ids, and a pending action.
+    """
+
     response: str
     sources: list[str] = field(default_factory=list)
     tools_called: list[str] = field(default_factory=list)
@@ -108,6 +122,9 @@ class AgentResult:
 
 
 def build_llm() -> BaseChatModel:
+    """Create the Anthropic chat model with the configured model name, a 60-second timeout, one
+    retry and a 1024-token limit.
+    """
     return ChatAnthropic(  # type: ignore[call-arg]
         model_name=settings.ANTHROPIC_MODEL,
         api_key=settings.ANTHROPIC_API_KEY,  # type: ignore[arg-type]
@@ -118,6 +135,7 @@ def build_llm() -> BaseChatModel:
 
 
 def _text(message: BaseMessage) -> str:
+    """The plain text of a model message (joins the text blocks when the content is a list)."""
     content = message.content
     if isinstance(content, str):
         return content
@@ -127,16 +145,27 @@ def _text(message: BaseMessage) -> str:
 
 
 def build_graph(llm: BaseChatModel, ctx: AgentContext) -> Any:
+    """Build the agent: a loop of the model and its tools. The model answers or asks for tools, the
+    tools run (each with a timeout), and the loop ends with an answer. After three rounds in
+    which every tool failed, it stops with a fallback reply.
+    """
     tools = build_tools(ctx)
     bound = llm.bind_tools(list(tools.values()))
 
     async def agent(state: AgentState) -> dict[str, Any]:
+        """The model step: send the system prompt and the recent messages to the model and return
+        its reply.
+        """
         now = datetime.now(ISRAEL_TZ)
         system = SystemMessage(build_system_prompt(now, TEL_AVIV_PLACES))
         reply = await bound.ainvoke([system, *trim_messages_window(state["messages"])])
         return {"messages": [reply]}
 
     async def run_tools(state: AgentState) -> dict[str, Any]:
+        """The tools step: run every tool the model asked for (with a timeout, and unknown or
+        failing tools turned into error messages), collect the sources and any pending action,
+        and count rounds in which all tools failed.
+        """
         last = state["messages"][-1]
         assert isinstance(last, AIMessage)
         out_messages: list[BaseMessage] = []
@@ -190,6 +219,9 @@ def build_graph(llm: BaseChatModel, ctx: AgentContext) -> Any:
         return update
 
     def route(state: AgentState) -> str:
+        """Decide the next step: finish when the model did not ask for tools, go to the fallback
+        after too many failed rounds, otherwise run the tools.
+        """
         last = state["messages"][-1]
         if not (isinstance(last, AIMessage) and last.tool_calls):
             return END
@@ -255,6 +287,7 @@ def _tracing(trace_id: str) -> list[Any]:
 
 
 def _new_trace_id() -> str:
+    """A new trace id: from Langfuse when it is configured, otherwise a random id."""
     if settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY:
         try:
             from langfuse import Langfuse

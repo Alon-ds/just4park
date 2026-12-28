@@ -18,4 +18,5 @@ app.include_router(bookings.router)
 
 @app.get("/health")
 async def health() -> JSONResponse:
+    """Health check of the marketplace service."""
     return await service_health("marketplace-service")

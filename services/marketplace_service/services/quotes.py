@@ -58,6 +58,9 @@ def _units(duration: timedelta, unit: timedelta) -> int:
 def price_for(
     window: AvailabilityWindow | AvailabilityWindowCreate, start_at: datetime, end_at: datetime
 ) -> Decimal:
+    """The price of a time range under a window: per hour or per day (rounded up), or the fixed
+    price of a nightly or monthly window, rounded to agorot.
+    """
     duration = end_at - start_at
     if window.package_type is PackageType.HOURLY:
         total = window.price * _units(duration, timedelta(hours=1))
@@ -137,6 +140,10 @@ async def create_quote(
     start_at: datetime,
     end_at: datetime,
 ) -> Quote:
+    """Create a price quote for a driver. The time must not be in the past, the listing must exist
+    and be active, and one availability window must cover the whole range and no active booking
+    may overlap it. The quote expires after a short time.
+    """
     if start_at < clock.utcnow() - PAST_START_GRACE:
         raise AppError(VALIDATION, "start_at must not be in the past", 422)
     listing = await session.get(Listing, listing_id)

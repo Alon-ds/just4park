@@ -14,6 +14,8 @@ PREVIEW_WIDTH = 640
 
 @dataclass(frozen=True)
 class VideoInfo:
+    """Basic facts about a video: frame rate, number of frames, width and height."""
+
     fps: float
     frame_count: int
     width: int
@@ -21,11 +23,16 @@ class VideoInfo:
 
 
 class VideoError(Exception):
+    """A video cannot be opened, read or encoded."""
+
     pass
 
 
 @contextmanager
 def open_video(path: Path) -> Iterator[tuple[Any, VideoInfo]]:
+    """Open a video file for reading and give the capture with its VideoInfo (an invalid frame rate
+    becomes 25). The capture is released when done.
+    """
     import cv2
 
     cap = cv2.VideoCapture(str(path))
@@ -56,6 +63,9 @@ def probe(path: Path) -> VideoInfo:
 
 
 def _resize(frame: Any) -> Any:
+    """Shrink a frame to the preview width, keeping the proportions; a smaller frame is returned as
+    is.
+    """
     import cv2
 
     h, w = frame.shape[:2]
@@ -65,6 +75,7 @@ def _resize(frame: Any) -> Any:
 
 
 def encode_jpeg(frame: Any) -> bytes:
+    """Encode a frame as a JPEG (resized to the preview width)."""
     import cv2
 
     ok, buf = cv2.imencode(".jpg", _resize(frame), [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
@@ -74,6 +85,7 @@ def encode_jpeg(frame: Any) -> bytes:
 
 
 def first_frame_jpeg(path: Path) -> bytes:
+    """The first frame of a video as a JPEG, used to draw the gate line on."""
     with open_video(path) as (cap, _):
         ok, frame = cap.read()
         if not ok:

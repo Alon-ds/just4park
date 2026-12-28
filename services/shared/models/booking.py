@@ -12,6 +12,10 @@ from services.shared.models._enums import enum_values
 
 
 class BookingStatus(enum.StrEnum):
+    """Where a booking is in its life: quoted, pending (waiting for the host), held, confirmed, in
+    use, completed, cancelled, declined, expired or disputed.
+    """
+
     QUOTED = "quoted"
     PENDING = "pending"
     HELD = "held"
@@ -25,6 +29,8 @@ class BookingStatus(enum.StrEnum):
 
 
 class PaymentStatus(enum.StrEnum):
+    """State of a payment: pending, paid, refunded or failed."""
+
     PENDING = "pending"
     PAID = "paid"
     REFUNDED = "refunded"
@@ -45,6 +51,8 @@ booking_created_at_rollback = Table(
 
 
 class Quote(Base):
+    """A price offer to a driver for a listing and a time range, valid until it expires."""
+
     __tablename__ = "quotes"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -102,6 +110,8 @@ class Booking(Base):
 
 
 class Payment(Base):
+    """A payment for a booking: amount, status and provider (a mock provider for now)."""
+
     __tablename__ = "payments"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -115,6 +125,8 @@ class Payment(Base):
 
 
 class ParkingOutcome(Base):
+    """How a trip or booking ended (the outcome and when it was recorded)."""
+
     __tablename__ = "parking_outcomes"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
