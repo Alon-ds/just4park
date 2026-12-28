@@ -53,8 +53,7 @@ Check CloudWatch Logs for the logged result (`GIS ingest ok: {...}`).
 
 ## Requirements on the server side
 
-- The ingest endpoint must be reachable over **HTTPS from the internet**: nginx routes
-  `/api/lots/` to public-lots-service (see `docs/deployment.md`; the Lambda is outside the VPC).
+- The ingest endpoint must be reachable over **HTTPS from the internet** (the Lambda is outside the VPC).
 - The endpoint is protected only by the `X-Internal-Key` header, so HTTPS is mandatory and the
   key must be long and random.
 

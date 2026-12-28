@@ -3,7 +3,7 @@ import { defineConfig } from "vitest/config";
 
 // Each public prefix is proxied to its backend service with the prefix stripped,
 // e.g. /api/lots/v1/lots/search -> http://127.0.0.1:8002/v1/lots/search.
-// The production nginx uses the same prefixes.
+
 const servicePort = (envName: string, fallback: number) => {
   const configured = process.env[envName];
   if (configured === undefined || configured === "") return fallback;

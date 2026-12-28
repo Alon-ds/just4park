@@ -1,7 +1,7 @@
 # Just4Park
 
-Smart-parking platform for Tel Aviv (MVP). See [docs/deployment.md](docs/deployment.md) for
-production deployment and [docs/aws-setup.md](docs/aws-setup.md) for the AWS setup.
+Smart-parking platform for Tel Aviv . Production/EC2 deployment is intentionally out of scope for now (removed;
+recoverable from git history). See [docs/aws-setup.md](docs/aws-setup.md) for the AWS setup.
 
 ## Active local workspace
 

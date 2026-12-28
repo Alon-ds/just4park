@@ -1,7 +1,7 @@
 # Voice transcription (Phase 3)
 
 Endpoint: `POST /api/assistant/v1/voice/transcriptions` (ai-service, port 8004; the existing
-`/api/assistant` nginx and Vite routes already cover it, so no routing change is needed).
+`/api/assistant` Vite route already covers it, so no routing change is needed).
 
 Request: `multipart/form-data` with `audio` (file) and `language` (`he-IL` default, or `en-US`).
 Response: `{request_id, transcript, language}`. Errors use the shared envelope; the 503 code is

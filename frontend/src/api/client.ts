@@ -2,7 +2,7 @@ import axios, { AxiosError } from "axios";
 import { errorCodes, he } from "../i18n/he";
 import type { ApiErrorBody } from "../types";
 
-// Public API prefixes. The Vite dev proxy and the production nginx both map
+// Public API prefixes. The Vite dev proxy maps
 // each prefix to its service and strip it.
 export const API = {
   users: "/api/users",
