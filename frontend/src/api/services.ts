@@ -1,3 +1,14 @@
+/**
+ * Just4Park API client layer.
+ *
+ * Every HTTP request from the React app to a backend service is defined here, grouped by
+ * service: usersApi, routinesApi, savedLocationsApi, lotsApi, cvApi, marketplaceApi,
+ * assistantApi, voiceApi, appealsApi and spotsApi.
+ *
+ * This file only sends requests and returns the responses. It runs no database query and no
+ * model; the ranking, forecast and pricing are done by the backend.
+ */
+
 import type {
   ListingCalendar,
   Slot,

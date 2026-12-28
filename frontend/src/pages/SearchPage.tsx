@@ -1,3 +1,18 @@
+/**
+ * Just4Park search page (the home page).
+ *
+ * The driver sets a destination, a starting point and the times (or speaks a request). The
+ * page then searches public lots and private listings, calculates the route and arrival time
+ * when needed, and shows the ranked results on the map and in a list.
+ *
+ * Reliability: a duplicate search that is already running is ignored, answers that arrive
+ * after a newer request are dropped, and the two searches run together with
+ * Promise.allSettled, so one failing source does not hide the results of the other.
+ *
+ * Flow: SearchPage -> api/services.ts -> backend services. The page does not read PostgreSQL
+ * or S3 itself.
+ */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { availabilityTier } from "../lib/availabilityTier";
 import type { FormEvent } from "react";

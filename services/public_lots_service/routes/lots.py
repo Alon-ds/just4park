@@ -1,3 +1,29 @@
+"""Public parking routes: GIS ingestion, lot details, price quotes and the ranked search.
+
+Endpoints (prefix /v1/lots):
+    POST /ingest            Pull the municipal GIS layer and store the lots (internal key).
+    GET  /search            Legacy search by radius.
+    POST /search/v2         Ranked recommendations (the main search).
+    GET  /{lot_id}          One lot with its occupancy.
+    GET  /{lot_id}/price    Price quote for a stay.
+
+Search v2 pipeline (see `_search_v2_execute`):
+    1. Find nearby public lots in PostgreSQL and collapse duplicate lot identities.
+    2. Read their current occupancy and build the candidates.
+    3. Remove closed lots, then keep a shortlist of at most 10 by straight-line distance.
+    4. Get driving and walking times through the routing policy (limited and budgeted).
+    5. Request an availability forecast for each candidate's own arrival time.
+    6. Use a forecast probability only when the release gate allows it; otherwise use the
+       labelled fallbacks (history, estimate) and never present them as live data.
+    7. Price each stay with the same tariff resolver as a stand-alone quote.
+    8. Apply the budget and walking limits, rank, and return the top 3 recommendations
+       (the demo lot may be added after them).
+
+Missing routing, forecast or price data lowers the result's detail and adds a message;
+it does not fail the search. This module orchestrates the steps; ranking, routing, forecast
+and pricing live in their own modules.
+"""
+
 import asyncio
 import hashlib
 import json
@@ -556,6 +582,7 @@ async def _search_v2_execute(
     elif body.routing_enabled and (body.origin or body.max_walking_distance_m is not None):
         degradation_messages.append("routing disabled by server policy")
 
+    # 7. Walking-distance limit, if the driver asked for one (needs the walking legs above).
     if body.max_walking_distance_m is not None:
         walking_constraint = ranking_v2.apply_max_walking_distance(
             routed, body.max_walking_distance_m
@@ -564,6 +591,7 @@ async def _search_v2_execute(
             constraint_messages.append(reason)
         routed = walking_constraint.passed
 
+    # 8. Each candidate's own arrival time: the requested one, or departure plus its driving time.
     candidate_arrivals: dict[str, datetime | None] = {
         candidate.lot_id: body.arrival_at
         or (
@@ -573,6 +601,8 @@ async def _search_v2_execute(
         )
         for candidate in routed
     }
+    # 9. One batch of availability forecasts for those arrival times. A failure only removes
+    #    the forecast and adds a message.
     prediction_requests = [
         PredictionRequest(
             lot_id=lot_id,
@@ -647,6 +677,8 @@ async def _search_v2_execute(
             continue
         if estimated in (LotStatus.AVAILABLE, LotStatus.LIMITED, LotStatus.FULL):
             current_estimates[lot_id] = estimated
+    # 10. A probability may enter the ranking only in validated_real mode, after the release
+    #     gate passed. Everything else stays a labelled estimate.
     trusted_probabilities = {
         lot_id: result.probability_available
         for lot_id, result in predictions.items()
@@ -657,6 +689,8 @@ async def _search_v2_execute(
             and result.probability_available is not None
         )
     }
+    # 11. Put the occupancy facts on each candidate: only a live reading counts as a status;
+    #     a forecast or missing reading becomes UNKNOWN with zero confidence.
     routed = [
         replace(
             candidate,
@@ -1022,6 +1056,8 @@ async def _search_v2_execute(
             ),
         )
 
+    # Final step: rank the priced candidates and return the top 3 (and up to 3 alternatives
+    # whose price is unknown), with the counts and the messages collected on the way.
     response = SearchResponseV2(
         recommendations=[
             recommendation(item)

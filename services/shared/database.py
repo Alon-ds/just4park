@@ -1,3 +1,10 @@
+"""Asynchronous PostgreSQL access (SQLAlchemy): the engine, session factory and base model.
+
+`database_connect_args` adds verified SSL when a CA file is configured, and reads the password
+from a file when one is configured (a password inside DATABASE_URL is then rejected).
+This module only gives connections and sessions; it does not run business queries.
+"""
+
 import ssl
 from collections.abc import AsyncGenerator
 from pathlib import Path
@@ -29,6 +36,8 @@ def database_connect_args() -> dict[str, object]:
     return connect_args
 
 
+# The engine manages the connection pool. pool_pre_ping tests a reused connection before use;
+# pool_size is the normal pool capacity and max_overflow the extra temporary connections.
 engine = create_async_engine(
     settings.DATABASE_URL,
     pool_pre_ping=True,
@@ -36,6 +45,8 @@ engine = create_async_engine(
     max_overflow=settings.DATABASE_MAX_OVERFLOW,
     connect_args=database_connect_args(),
 )
+# Factory of independent sessions. expire_on_commit=False keeps loaded attributes readable
+# after a commit instead of expiring them.
 SessionLocal = async_sessionmaker(engine, expire_on_commit=False)
 
 
@@ -46,6 +57,9 @@ class Base(DeclarativeBase):
 
 
 async def get_session() -> AsyncGenerator[AsyncSession]:
-    """FastAPI dependency that gives a database session for the request and closes it afterwards."""
+    """FastAPI dependency that gives a database session for the request and closes it afterwards.
+
+    It never commits by itself: the code that changes data must commit explicitly.
+    """
     async with SessionLocal() as session:
         yield session
