@@ -55,5 +55,9 @@ services:
       public-lots-service:
         condition: service_started
 
+  prediction-shadow-worker:
+    <<: *rds-runtime
+    depends_on: !reset []
+
   gis-poller:
     <<: *rds-runtime

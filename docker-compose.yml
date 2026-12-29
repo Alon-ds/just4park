@@ -138,6 +138,34 @@ services:
       start_period: 15m
       retries: 2
 
+  prediction-shadow-worker:
+    # Experimental V1 shadow forecasts (services/prediction_service/shadow_worker.py), dev only.
+    # Reads the refreshed event list from the shared events_data volume (written by events-refresher).
+    # Stays idle (exit 0) unless PREDICTION_SHADOW_LEDGER_ENABLED=true.
+    # Opt in with: docker compose --profile events --profile shadow up -d
+    profiles:
+      - shadow
+    restart: on-failure
+    logging: *local-logging
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
+        SOURCE_BRANCH: ${JUST4PARK_SOURCE_BRANCH:-unknown}
+    command: python -m services.prediction_service.shadow_worker
+    env_file: ${JUST4PARK_ENV_FILE:-.env}
+    environment:
+      ENV: dev  # the worker refuses to run in any other environment
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/just4park
+      PREDICTION_SHADOW_LEDGER_ENABLED: ${PREDICTION_SHADOW_LEDGER_ENABLED:-false}
+      PREDICTION_V1_ARTIFACT_ROOT: /var/cache/just4park/models
+    volumes:
+      - v1_model_cache:/var/cache/just4park/models:ro
+      - events_data:/app/data/events:ro  # events.csv / events_history.csv from events-refresher
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   marketplace-service:
     restart: unless-stopped
     logging: *local-logging
