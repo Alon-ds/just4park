@@ -13,6 +13,13 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from services.prediction_service.event_ingest import (
+    DEFAULT_DIR as EVENTS_DIR,
+)
+from services.prediction_service.event_ingest import (
+    event_context_for_lot,
+    load_event_plan,
+)
 from services.prediction_service.registry import load_registered_experimental_model
 from services.prediction_service.serving import PredictionResult
 from services.prediction_service.shadow_ledger import (
@@ -78,6 +85,8 @@ ORDER BY s.lot_id, s.fetched_at DESC, s.id DESC
     current_by_lot = {str(row["lot_id"]): dict(row) for row in current_result.mappings().all()}
     results: dict[str, PredictionResult] = {}
     coverage: dict[str, dict[str, object]] = {}
+    # Real municipal events (all revisions; aggregate_event_impact keeps known_at <= issue_at).
+    events = load_event_plan(EVENTS_DIR / "events_history.csv")
     for lot_id in metadata["supported_lots"]:
         lot = current_by_lot.get(str(lot_id), {})
         source = lot.get("source")
@@ -97,14 +106,24 @@ ORDER BY s.lot_id, s.fetched_at DESC, s.id DESC
                 if isinstance(fetched_at, datetime)
                 else None
             ),
-            "event_source_coverage": "unknown",
-            "event_active": None,
-            "active_event_count": 0,
             "closure_active": None,
         }
         for horizon in horizons:
             target = issue_at + timedelta(minutes=horizon)
+            lat, lon = lot.get("latitude"), lot.get("longitude")
+            event_context = (
+                event_context_for_lot(
+                    events,
+                    issued_at=issue_at,
+                    arrival_at=target,
+                    lat=float(lat),
+                    lon=float(lon),
+                )
+                if lat is not None and lon is not None
+                else {"event_source_coverage": "unknown", "event_active": None}
+            )
             inference = model.predict(
+                context=event_context,
                 lot_id=str(lot_id),
                 issue_at=issue_at,
                 arrival_at=target,
@@ -117,6 +136,7 @@ ORDER BY s.lot_id, s.fetched_at DESC, s.id DESC
             local_target = target.astimezone(JERUSALEM)
             coverage[result_key] = {
                 **coverage[str(lot_id)],
+                **event_context,
                 "historical_probability": inference.historical_probability,
                 "persistence_probability": (
                     1.0 if status == "AVAILABLE" else 0.0 if status == "FULL" else None
