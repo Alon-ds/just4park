@@ -112,7 +112,10 @@ def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int,
 
 @dataclass(frozen=True)
 class NormalizedGISTariff:
-    """Parsed evidence; `parseable` does not mean price-calculation ready."""
+    """The result of reading a GIS tariff: the rules found and the original text.
+
+    `parseable` means the text was understood. It does not mean the price can be calculated safely.
+    """
 
     status: str
     rules: tuple[dict[str, Any], ...]
@@ -136,7 +139,9 @@ def _has_calendar_window(rule: Mapping[str, Any]) -> bool:
 
 
 def _has_explicit_day_night_pair(values: Mapping[str, str], rules: list[dict[str, Any]]) -> bool:
-    """Recognize explicit weekday day/night billing in combined or split GIS fields."""
+    """Return True if the GIS fields clearly say there is a different day price and night price on
+    named weekdays (in one field or split over several).
+    """
     hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
     fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
     free = [rule for rule in rules if rule.get("type") == "free_stay"]
@@ -257,7 +262,9 @@ def _has_explicit_day_night_pair(values: Mapping[str, str], rules: list[dict[str
 def _has_bounded_day_and_entry_schedule(
     values: Mapping[str, str], rules: list[dict[str, Any]]
 ) -> bool:
-    """Recognize entry pricing bounded to the selected local calendar day."""
+    """Return True if the entry price in the GIS fields is clearly limited to the selected calendar
+    day.
+    """
     hourly = [rule for rule in rules if rule.get("type") == "first_hour_increment"]
     fixed = [rule for rule in rules if rule.get("type") == "fixed_entry"]
     free = [rule for rule in rules if rule.get("type") == "free_stay"]
@@ -352,11 +359,12 @@ def _append_rule(
 
 
 def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
-    """Normalize explicit GIS fare patterns while keeping unknown semantics unknown.
+    """Read the price text fields of a municipal GIS lot and turn them into clear rules.
 
-    Supported source structures are first-hour plus quarter-hour increments,
-    stated fixed-entry fees, and hourly actual-minute rates with an explicit
-    daily cap. Day/night windows are retained verbatim and are not interpreted.
+    It understands only patterns that are stated explicitly: a first hour plus quarter-hour steps, a
+    fixed entry fee, and an hourly rate by actual minutes with a stated daily maximum. Day/night
+    windows are kept as written, and not interpreted. Anything unclear stays "unknown" instead of
+    being guessed.
     """
     values = {key: _text(fields.get(key)) for key in _ALL_FIELDS}
     has_price_text = any(values[key] for key in _PRICE_FIELDS)
@@ -563,7 +571,9 @@ def normalize_gis_tariff(fields: Mapping[str, Any]) -> NormalizedGISTariff:
 
 
 def gis_tariff_source_text(fields: Mapping[str, Any]) -> str:
-    """Serialize all tariff-relevant GIS fields with field names and original text."""
+    """Join all the price-related GIS fields (name and original text of each) into one text, to keep as
+    evidence of where a tariff came from.
+    """
     return "\n".join(
         f"{key}={_text(fields.get(key))}" for key in _ALL_FIELDS if _text(fields.get(key))
     )
