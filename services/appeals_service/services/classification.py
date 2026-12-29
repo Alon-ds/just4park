@@ -96,7 +96,16 @@ def classify_ticket(
     notice_type: str | None = None,
     location: str | None = None,
 ) -> Classification:
-    """Return a conservative type label; conflicting hints remain unresolved."""
+    """Decide what kind of ticket this is, using fixed text patterns. It is careful: when unsure, it
+    says so.
+
+    It looks for patterns in the ticket text, the violation reason, offense code, inspector note,
+    notice type and vehicle type. Results: "unsupported" if the text matches a document family we do
+    not handle; "conflict" if hints point to several kinds, the authority is unknown, or the
+    authority does not match a Tel Aviv location; "unknown" if no pattern matches; otherwise
+    "classified". A classified ticket is "supported" only if it is a parking, scooter, e-bike or
+    municipal ticket from Tel Aviv.
+    """
     from services.appeals_service.services.rules import normalize_authority
 
     sources = {

@@ -89,7 +89,13 @@ async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDr
 
 
 def draft_matches_facts(appeal: Appeal, draft: AppealDraft | None) -> bool:
-    """A stored draft is usable only for the current confirmed drafting input."""
+    """Return True only if the saved draft was written for the facts as they are now.
+
+    When a draft is made, a fingerprint (hash) of its input is saved with it. This function builds
+    the input again from the appeal's current fields, grounds, facts and answers and compares the
+    fingerprints. If anything changed, or the appeal is missing grounds or facts, the draft is out
+    of date and the answer is False.
+    """
     if draft is None or not appeal.ground or not appeal.user_facts:
         return False
     metadata = draft.generation_metadata or {}
@@ -113,7 +119,12 @@ def _require_editable(appeal: Appeal) -> None:
 
 
 def apply_location_authority_rule(appeal: Appeal) -> bool:
-    """Fill a missing authority from an explicit Tel Aviv location, preserving user values."""
+    """If the ticket has no authority yet but its location clearly names Tel Aviv, fill in the
+    authority "tel_aviv". Returns True if it changed something.
+
+    A value typed by the user is never replaced. The filled value is marked as inferred from the
+    location and uncertain, so the user can check it.
+    """
     fields = appeal.fields or {}
     authority = fields.get("authority")
     location = fields.get("location")
@@ -140,7 +151,11 @@ def apply_location_authority_rule(appeal: Appeal) -> bool:
 
 
 def authority_route_supported(appeal: Appeal) -> bool:
-    """Only a positively classified Tel Aviv municipal parking ticket may use the portal route."""
+    """Return True only if this ticket may use the automatic municipal-portal route.
+
+    It runs the ticket classifier and allows the route only when the ticket is clearly a regular
+    parking ticket from Tel Aviv. Anything unclear or of another kind is not supported.
+    """
     from services.appeals_service.services.classification import TicketKind, classify_ticket
 
     fields = appeal.fields or {}
@@ -848,8 +863,14 @@ async def mark_submitted(
     confirmation_number: str,
     confirm: bool,
 ) -> tuple[Appeal, bool]:
-    """The user reports they pressed "send". Requires the authority's confirmation number as
-    evidence. (appeal, created); replaying the same key returns the earlier result."""
+    """Record that the user says they sent the appeal on the authority's site. Returns (appeal,
+    created).
+
+    The user must confirm explicitly and give the confirmation number from the authority as proof.
+    The appeal must be waiting for submission and have an approved draft. The status becomes
+    "submitted by user", and the text hash and time are saved. Repeating the same request with the
+    same key returns the earlier result (created is False); a different key gives a 409.
+    """
     if appeal.status == AppealStatus.SUBMITTED_BY_USER:
         if appeal.submit_idempotency_key == idempotency_key:
             return appeal, False

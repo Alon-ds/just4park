@@ -318,10 +318,10 @@ class DeadlineCheck:
 
 
 def check_deadline(violation_date: date, today: date) -> DeadlineCheck | None:
-    """No verified, effective legal deadline rule is currently configured.
+    """Return None: no verified legal deadline rule is configured yet.
 
-    Keep the nullable API contract while failing closed. The dates are accepted to retain the
-    call signature for existing integrations, but must never be used to infer a deadline.
+    The dates are accepted only so existing callers keep working. They are never used to guess a
+    deadline.
     """
     del violation_date, today
     return None

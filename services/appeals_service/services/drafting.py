@@ -732,7 +732,14 @@ def build_drafting_input(
     today: date,
     evidence_descriptions: list[str] | None = None,
 ) -> DraftingInput:
-    """Build a minimized, stable-ID input. Ticket/document text is data, never instructions."""
+    """Collect the facts that the draft is allowed to use, each with a fixed id (for example
+    "ticket.location").
+
+    It takes the ticket fields (not the personal identity fields), the user's story (with identity
+    numbers removed), the questionnaire answers, the evidence descriptions and the approved legal
+    sources for the chosen ground. The text of the ticket or documents is treated as data only,
+    never as instructions to the model.
+    """
     fact_values: dict[str, str] = {}
     for key, item in fields.items():
         if key in _PERSONAL_FIELD_IDS or not isinstance(item, dict):
@@ -931,7 +938,15 @@ def _validate_claim_support(
 def validate_structured_draft(
     raw: dict[str, Any], drafting_input: DraftingInput
 ) -> ValidatedAIDraft:
-    """Fail closed on unsupported claims, citations, or an invalid model contract."""
+    """Check the model's draft strictly, and reject it (raise DraftingFailure with a reason code) if
+    anything is not supported.
+
+    Checks include: the answer has the right shape; the text is 20-8000 characters and has Hebrew
+    words; every claim points to facts and legal sources that really exist and are approved; every
+    quote appears in its source; statute section numbers and other numbers in the text must come
+    from the sources; allegations that the facts do not mention are rejected. If all checks pass, it
+    returns the validated draft with its citations.
+    """
     try:
         result = ModelDraftOutput.model_validate(raw)
     except ValidationError as exc:
@@ -1147,7 +1162,15 @@ async def build_ai_draft(
     revision_action: str | None = None,
     current_body: str | None = None,
 ) -> ValidatedAIDraft:
-    """Call Sonnet explicitly, with strict validation and no silent deterministic substitution."""
+    """Ask the AI model (Claude on Bedrock) to write the appeal, and validate the answer.
+
+    It needs the Bedrock drafting setting to be on. It builds the drafting input and a prompt (the
+    facts, the grounds, the user's story, the approved legal sources and the required output
+    format), calls the model within a time limit, and checks the answer with
+    `validate_structured_draft`. With `revision_action` it rewrites an existing draft instead. If
+    the call or validation fails it raises an error. It never quietly replaces the AI draft with a
+    template.
+    """
     if not settings.APPEALS_BEDROCK_DRAFTING_ENABLED:
         raise RuntimeError("Bedrock drafting is disabled")
     if settings.APPEALS_DRAFTING_PROVIDER != "bedrock":
