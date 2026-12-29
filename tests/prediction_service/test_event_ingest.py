@@ -147,3 +147,23 @@ def test_real_snapshot_parses():
     assert len(recs) > 1000 and all(
         r.url.startswith("https://www.tel-aviv.gov.il") for r in recs[:50]
     )
+
+
+def test_refresh_loop_runs_immediately_then_waits_for_the_configured_interval(
+    tmp_path, monkeypatch
+):
+    import asyncio
+
+    calls: list[str] = []
+    sleeps: list[float] = []
+    monkeypatch.setenv("EVENTS_REFRESH_INTERVAL_SECONDS", "10")  # below the 900 s floor
+    monkeypatch.setattr(ei, "refresh_events", lambda **kw: calls.append("refresh") or {})
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(ei.asyncio, "sleep", fake_sleep)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(ei.run_forever(tmp_path))
+    assert calls == ["refresh"] and 890 <= sleeps[0] <= 900

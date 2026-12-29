@@ -110,6 +110,34 @@ services:
       public-lots-service:
         condition: service_started
 
+  events-refresher:
+    # Municipal + ticketing + football event refresh loop (services/prediction_service/event_ingest.py).
+    # Opt in with: docker compose --profile events up -d events-refresher
+    profiles:
+      - events
+    restart: unless-stopped
+    logging: *local-logging
+    build:
+      context: .
+      args:
+        SOURCE_REVISION: ${JUST4PARK_SOURCE_REVISION:-unknown}
+        SOURCE_BRANCH: ${JUST4PARK_SOURCE_BRANCH:-unknown}
+    command: python -m services.prediction_service.event_ingest
+    env_file: ${JUST4PARK_ENV_FILE:-.env}
+    environment:
+      ENV: dev
+      EVENTS_REFRESH_INTERVAL_SECONDS: ${EVENTS_REFRESH_INTERVAL_SECONDS:-21600}  # 6 h; floor 900 s
+      S3_ARCHIVE_ENABLED: ${EVENTS_S3_ARCHIVE_ENABLED:-false}  # raw snapshots to S3_DATA_BUCKET when true
+    volumes:
+      - events_data:/app/data/events  # events.csv, events_history.csv, rejected.csv, raw snapshots
+    healthcheck:
+      # healthy while the last successful refresh is younger than 36 h (source freshness monitor)
+      test: ["CMD", "python", "-c", "import sys; from services.prediction_service.event_ingest import source_freshness; sys.exit(0 if source_freshness().get('fresh') else 1)"]
+      interval: 15m
+      timeout: 30s
+      start_period: 15m
+      retries: 2
+
   marketplace-service:
     restart: unless-stopped
     logging: *local-logging
@@ -213,6 +241,7 @@ services:
 
 volumes:
   pgdata:
+  events_data:
   cv_videos:
   frontend_node_modules:
   v1_model_cache:
