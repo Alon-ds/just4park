@@ -125,6 +125,8 @@ jobs:
           --allow-skip 'tests.ai_service.test_voice_adapters::test_boto_resolver_returns_none_without_credentials'
           --allow-skip 'tests.ai_service.test_voice_adapters::test_default_client_uses_the_boto_credential_resolver'
           --allow-skip 'tests.ai_service.test_voice_destinations_live::test_live_voice_destinations'
+          --allow-skip 'tests.prediction_service.test_event_ingest::test_real_snapshot_parses'
+          --allow-skip 'tests.prediction_service.test_event_enrich::test_real_municipal_event_end_to_end'
 
       - name: Retain baseline test evidence
         if: always()

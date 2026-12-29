@@ -92,7 +92,7 @@ class EventActivation:
     attendance_uncertain: bool
     distance_m: float
     window_starts_at: datetime
-    window_ends_at: datetime | None
+    window_ends_at: datetime
 
 
 @dataclass(frozen=True)
@@ -142,14 +142,12 @@ def distance_to_route_m(lat: float, lon: float, route: tuple[tuple[float, float]
 
 def estimated_event_end(
     event: Event, fallback_minutes: int = DEFAULT_UNKNOWN_END_FALLBACK_MINUTES
-) -> datetime | None:
-    """Return the effective end of an event's impact window, or None if it cannot be known.
+) -> datetime:
+    """Return the effective end of an event's impact window (the start time must be known).
 
     A known end time gives the end plus the usual 60 minute tail. If the end is missing, the end is
     estimated as start + `fallback_minutes` (an assumption, not verified data).
     """
-    if event.starts_at is None:
-        return None
     if event.ends_at is not None:
         return event.ends_at + timedelta(minutes=60)
     return event.starts_at + timedelta(minutes=fallback_minutes)
