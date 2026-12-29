@@ -39,7 +39,12 @@ def slot_info(
     day: date,
     slot: Slot,
 ) -> SlotInfo:
-    """State and price of one slot. Booked wins over closed; price only when free."""
+    """Return the state and price of one slot (a day or night of one date).
+
+    The state is "booked" if any booking overlaps it (this wins over everything), "closed" if the
+    listing is not active or rentable or no window covers the slot, and "free" otherwise. The price
+    is given only when the slot is free (the lowest price of the covering windows).
+    """
     start, end = slot_bounds(day, slot)
     if any(b.start_at < end and b.end_at > start for b in bookings):
         return SlotInfo("booked", None)
@@ -85,7 +90,7 @@ async def load_listing_slots_context(
 
 
 def monthly_price(windows: Sequence[AvailabilityWindow]) -> Decimal | None:
-    """The lowest monthly price among the windows, or None when there is no monthly window."""
+    """Return the lowest monthly price among the windows, or None if there is no monthly window."""
     prices = [w.price for w in windows if w.package_type is PackageType.MONTHLY]
     return min(prices) if prices else None
 

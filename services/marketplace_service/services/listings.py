@@ -41,7 +41,10 @@ METERS_PER_DEGREE = EARTH_RADIUS_M * 3.141592653589793 / 180
 
 
 def is_rentable(parking_right_type: str | None, rental_eligibility: str | None) -> bool:
-    """The approved eligibility policy: own parking with permitted rental."""
+    """Return True if the parking may be rented out: the parking right type is not "shared" or
+    "restricted", and the rental eligibility is "permitted". In other words: own parking with
+    permitted rental.
+    """
     return (
         parking_right_type not in BLOCKED_PARKING_RIGHTS and rental_eligibility == ELIGIBLE_RENTAL
     )

@@ -45,7 +45,9 @@ REQUEST_IDEMPOTENCY_PREFIX = "request:"
 
 
 def _constraint_name(exc: IntegrityError) -> str | None:
-    """Constraint behind an IntegrityError (asyncpg exposes it on the wrapped driver error)."""
+    """Find the name of the database rule (constraint) that caused an IntegrityError, or None if it
+    cannot be found.
+    """
     orig = exc.orig
     for err in (orig, getattr(orig, "__cause__", None)):
         name = getattr(err, "constraint_name", None)
@@ -55,7 +57,13 @@ def _constraint_name(exc: IntegrityError) -> str | None:
 
 
 def raise_for_integrity_error(exc: IntegrityError) -> NoReturn:
-    """Map a booking-insert race to the right 409; anything unexpected propagates (500)."""
+    """Turn a database "conflict" error into a clear API error (409).
+
+    The database has rules that stop double bookings. If two requests race and one breaks a rule,
+    this explains why: "Requested time is already booked", "Driver already has an overlapping
+    reservation", or "A booking with this idempotency key is already being processed". Any other
+    error is raised again unchanged (it becomes a 500).
+    """
     name = _constraint_name(exc)
     if name == BOOKING_NO_OVERLAP:
         raise AppError(CONFLICT, "Requested time is already booked", 409) from exc
@@ -74,8 +82,8 @@ async def _driver_has_overlap(
     start_at: datetime,
     end_at: datetime,
 ) -> bool:
-    """True when the driver already has a held, confirmed or in-use booking that overlaps the time
-    range.
+    """Return True if the driver already has a booking (held, confirmed or in use) that overlaps the
+    given time range.
     """
     conflict = await session.scalar(
         select(Booking.id)
@@ -91,7 +99,12 @@ async def _driver_has_overlap(
 
 
 async def _lock_driver_booking_changes(session: AsyncSession, driver_id: uuid.UUID) -> None:
-    """Serialize interval-changing writes for one driver before locking listing/booking rows."""
+    """Take a database lock for this driver, so two requests of the same driver cannot change bookings
+    at the same moment.
+
+    It is taken first, before locking the listing, so the locks are always in the same order and
+    cannot deadlock.
+    """
     await session.execute(
         select(func.pg_advisory_xact_lock(func.hashtextextended(f"booking-driver:{driver_id}", 0)))
     )
@@ -173,7 +186,13 @@ async def _replay(
     *,
     prefix: str,
 ) -> BookingOut | None:
-    """Bind one client key to its original quote, driver, and booking mode."""
+    """Handle a repeated request (same idempotency key): return the booking that was already created,
+    if there is one.
+
+    The key is tied to the original driver, quote and booking type (instant or request). Using the
+    same key for another quote or driver, or for the other booking type, gives a 409 error. Returns
+    None if the key is new.
+    """
     # Both modes must serialize the same key even when their quotes use different listings.
     await session.execute(
         select(func.pg_advisory_xact_lock(func.hashtextextended(f"booking:{key}", 0)))
@@ -203,7 +222,18 @@ async def _replay(
 async def create_booking(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
-    """Returns ``(booking, created)``; ``created`` is False for an idempotent replay."""
+    """Book a listing right away from a quote (instant booking). Returns (booking, created).
+
+    `created` is False when this is a safe retry of an earlier request with the same key. This path
+    works only in the dev environment; in production a booking needs host approval and real payment
+    (403 otherwise).
+
+    Steps: lock the driver and the listing, check the quote is the driver's and has not expired
+    (410), check the listing is active and rentable, check an availability window still covers the
+    time, check the driver has no overlapping booking and the listing is not already booked (409).
+    Then save a CONFIRMED booking and a payment marked PAID by the "mock" provider, and commit. If
+    any check fails, everything is rolled back.
+    """
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
     await _lock_driver_booking_changes(session, driver_id)
@@ -295,7 +325,14 @@ async def create_booking(
 async def create_booking_request(
     session: AsyncSession, driver_id: uuid.UUID, quote_id: uuid.UUID, idempotency_key: str
 ) -> tuple[BookingOut, bool]:
-    """Create a host-approved request without reserving or charging the interval."""
+    """Create a booking request that waits for the host's approval. Returns (booking, created).
+
+    The booking is saved as PENDING and the payment as PENDING. The time is NOT reserved and nothing
+    is charged yet. It uses the same checks as an instant booking about the quote, the listing and
+    the availability window, but it does not check overlaps. Those are checked when the host
+    approves. It needs the setting MARKETPLACE_REQUEST_BOOKING_ENABLED (403 if off), and a request
+    whose start time has already passed is refused (410).
+    """
     await _lock_driver_booking_changes(session, driver_id)
     quote = await session.get(Quote, quote_id)
     if quote is None:
@@ -543,9 +580,10 @@ async def cancel_booking(
 async def create_slot_range_booking(
     session: AsyncSession, driver_id: uuid.UUID, body: SlotRangeBookingCreate
 ) -> tuple[SlotRangeBookingOut, bool]:
-    """Book one day/night slot on every date of a range, all or nothing.
+    """Book one day slot or night slot on every date of a range, all or nothing (dev environment only).
 
-    Returns ``(group, created)``; ``created`` is False for an idempotent replay.
+    If any date cannot be booked, none is booked. The dates must be 1-365 days and not in the past.
+    Returns (group, created); `created` is False for a safe retry.
     """
     if settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Direct booking requires host approval and verified payment", 403)
