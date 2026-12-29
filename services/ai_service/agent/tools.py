@@ -96,7 +96,11 @@ _LOT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _safe_lot_id(value: str) -> str:
-    """LLM-supplied ids go into a URL path: allowlist first, then percent-encode."""
+    """Check a lot id written by the model before it is put into a URL.
+
+    Only ids that match the allowed pattern pass (otherwise a ToolError in Hebrew says the lot id is
+    invalid). The id is then percent-encoded, so it cannot change the URL path.
+    """
     if not _LOT_ID.fullmatch(value):
         raise ToolError(
             "\u05de\u05d6\u05d4\u05d4 \u05d4\u05d7\u05e0\u05d9\u05d5\u05df \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df"

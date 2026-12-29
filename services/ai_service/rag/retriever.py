@@ -78,8 +78,13 @@ async def retrieve(
     source_prefix: str | None = None,
     require_citations: bool = False,
 ) -> RetrievalResult:
-    """Top-k chunks by cosine similarity; chunks scoring below ``min_score`` are dropped, so an
-    unanswerable question yields an empty result (the agent must then say it does not know)."""
+    """Find the document chunks that best match a question (the top 5 by default, by cosine
+    similarity).
+
+    Chunks below the minimum score are dropped. So if the documents have no answer, the result is
+    empty, and the assistant must say it does not know. You can limit the search to a source prefix
+    or to chunks that have citations.
+    """
     emb = embedder or get_embedder()
     if session is not None:
         return await _search(

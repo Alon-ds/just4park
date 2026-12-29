@@ -63,9 +63,11 @@ def _thread_lock(thread_id: str) -> asyncio.Lock:
 
 
 def trim_messages_window(messages: list[BaseMessage]) -> list[BaseMessage]:
-    """Last ``MAX_HISTORY_MESSAGES`` messages, starting at a HumanMessage.
+    """Choose which messages the model sees: the last 20 (MAX_HISTORY_MESSAGES), starting from a
+    message of the user.
 
-    Starting at a human turn never splits an AIMessage(tool_calls) from its ToolMessages.
+    Starting at a user message makes sure a tool request is never separated from its tool reply. The
+    full history stays saved; only the model's view is cut.
     """
     if len(messages) <= MAX_HISTORY_MESSAGES:
         return messages
@@ -80,7 +82,11 @@ def trim_messages_window(messages: list[BaseMessage]) -> list[BaseMessage]:
 
 
 def _dangling_tool_replies(messages: list[BaseMessage]) -> list[ToolMessage]:
-    """ToolMessages for tool calls that never got a reply (e.g. a recursion-limit abort)."""
+    """Create empty replies for tool calls that never got an answer (for example after a step-limit
+    stop).
+
+    The model needs every tool call to have a reply, or the next turn would fail.
+    """
     answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
     return [
         ToolMessage(
@@ -304,7 +310,14 @@ async def run_agent(
     llm: BaseChatModel | None = None,
     conversation_id: str | None = None,
 ) -> AgentResult:
-    """Run one user turn. Raises on LLM/graph failure (the route maps that to AI_UNAVAILABLE)."""
+    """Run one turn of the conversation: the user's message goes in, the assistant's answer comes out.
+
+    The conversation is saved under "<user id>:<conversation id>", so a user who guesses another
+    conversation id still cannot read someone else's history. Only one turn of a conversation runs
+    at a time. The loop is limited to 16 steps. The result contains only the sources and tools of
+    this turn. If the model or the graph fails, it raises an error, and the route turns it into
+    AI_UNAVAILABLE.
+    """
     conversation_id = conversation_id or uuid.uuid4().hex
     trace_id = _new_trace_id()
     graph = build_graph(llm or build_llm(), ctx)

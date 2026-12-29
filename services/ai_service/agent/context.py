@@ -24,10 +24,11 @@ class Retriever(Protocol):
 
 @dataclass
 class AgentContext:
-    """Per-request identity and wiring.
+    """The identity and wiring of one assistant request: the user's token (authorization), the user id,
+    and optional HTTP transport and document retriever.
 
-    Tools read the caller's token from here, never from LLM-supplied arguments, and forward it
-    on every downstream call so the downstream services enforce authorization.
+    The tools always take the user's token from here and never from text written by the model. They
+    send it to every other service, so each service checks the user's permissions itself.
     """
 
     authorization: str

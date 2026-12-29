@@ -42,10 +42,11 @@ def _bucket(feature: str) -> tuple[int, float]:
 
 
 class HashingEmbedder:
-    """Offline, deterministic embedder: signed character n-gram hashing into 1024 dims.
+    """A simple embedder that needs no model and no internet.
 
-    Works on Hebrew (and any \\w text) with no model download; prefixes attached to a word
-    (\u05d1/\u05d4/\u05dc...) still share n-grams with the bare word.
+    It turns a text into a 1024-number vector by hashing small groups of letters (character n-grams)
+    of each word. The same text always gives the same vector. It works for Hebrew too, and a word
+    with an attached prefix letter (ב, ה, ל...) still shares many letter groups with the plain word.
     """
 
     default_min_score = 0.3
@@ -74,7 +75,9 @@ class HashingEmbedder:
 
 
 class VoyageEmbedder:
-    """voyage-multilingual-2 (1024 dims) over HTTP."""
+    """An embedder that uses the Voyage AI service (voyage-multilingual-2, 1024 numbers per text) over
+    HTTP.
+    """
 
     default_min_score = 0.5
     _BATCH = 64

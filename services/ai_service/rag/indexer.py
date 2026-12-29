@@ -23,9 +23,13 @@ _URL = re.compile(r"https://[^\s)>]+")
 
 
 def chunk_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) -> list[str]:
-    """Paragraph-aware sliding window: splits on double newlines first, then merges
-    paragraphs up to ``size`` chars. Falls back to whitespace cuts for long paragraphs.
-    ``overlap`` chars are shared between consecutive chunks."""
+    """Cut a text into pieces (chunks) of about 500 characters, with 100 characters shared between
+    neighbours.
+
+    It splits on blank lines first and then joins paragraphs up to the size. A paragraph that is too
+    long is cut at spaces. The shared part keeps a sentence from being lost at a cut. Raises
+    ValueError for a size that is not positive or an overlap outside 0 to size.
+    """
     if size <= 0:
         raise ValueError(f"size must be positive, got {size}")
     if not 0 <= overlap < size:
@@ -65,10 +69,10 @@ def chunk_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) 
 
 
 def _sliding_window(text: str, size: int, overlap: int) -> list[str]:
-    """Character-level sliding window with whitespace-aligned cuts.
+    """Cut a long text into overlapping pieces, preferring to cut at spaces.
 
-    Guarantees forward progress and no content loss: a stretch with no whitespace
-    (long URL or token) is sliced at char boundaries rather than skipped.
+    It always moves forward and never loses text: a stretch with no spaces (a long link, for
+    example) is cut at any character instead of being skipped.
     """
     chunks: list[str] = []
     start = 0
@@ -151,9 +155,11 @@ async def _index(session: AsyncSession, docs_dir: str, embedder: Embedder) -> in
 async def index_documents(
     docs_dir: str, session: AsyncSession | None = None, embedder: Embedder | None = None
 ) -> int:
-    """Chunk, embed and upsert every .md/.txt under docs_dir; returns the chunk count.
+    """Read every .md and .txt file under a folder, cut it into chunks, embed them and save them.
+    Returns the number of chunks.
 
-    Idempotent: chunk ids derive from (source, chunk index).
+    Safe to run again: a chunk id comes from its file and position, so the same chunk is replaced,
+    not duplicated.
     """
     root = Path(docs_dir)
     if not root.is_dir():
