@@ -13,11 +13,12 @@ T = TypeVar("T")
 
 
 class SearchSingleFlight:
-    """Join concurrent identical requests without caching completed responses.
+    """Make identical requests that run at the same time share one execution.
 
-    The owner executes inline so its database session remains valid. Cancelling
-    the owner cancels the shared operation and wakes waiters; cancelling a
-    waiter is shielded from the owner. The key must include user identity.
+    If the same search is already running, a new identical request waits for its result instead of
+    starting again. Finished results are not kept. The first caller runs the work itself, so its
+    database session stays valid. If it is cancelled, everyone waiting is woken up. The key must
+    include the user, so users never share results.
     """
 
     def __init__(self) -> None:
@@ -72,12 +73,12 @@ def _copy_result(result: object) -> object:
 
 
 class SearchReplay:
-    """Bounded idempotency replay for explicit logical request IDs.
+    """Remember a finished search result for a few seconds, so a client that repeats the same request
+    gets the same answer.
 
-    Completed results are retained only for a short TTL and bounded entry count.
-    Callers must opt into replay by supplying a stable request ID. `refresh=True`
-    intentionally bypasses a completed response while retaining in-flight
-    singleflight behavior.
+    A result is kept only briefly (a time limit) and only a limited number are stored. It is used
+    only when the client sends a stable request id. `refresh=True` skips the stored result but still
+    joins a search that is already running.
     """
 
     def __init__(

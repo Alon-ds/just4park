@@ -8,7 +8,13 @@ from services.shared.models import PublicLot
 
 
 def distance_m(lat: float, lon: float) -> ColumnElement[float]:
-    """Return a Haversine SQL expression in metres; clamp rounding near the poles."""
+    """Build a database expression that gives the distance in metres between a point (lat, lon) and
+    each lot's position.
+
+    It uses the haversine formula (straight line over the Earth's surface). A small clamp avoids
+    rounding errors near the poles. Used to find lots inside a search radius and to sort them by
+    distance.
+    """
     lat_delta = func.radians(PublicLot.lat - lat)
     lon_delta = func.radians(PublicLot.lon - lon)
     half_lat = func.sin(lat_delta / 2)

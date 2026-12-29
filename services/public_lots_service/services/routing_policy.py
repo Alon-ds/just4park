@@ -189,7 +189,11 @@ class RoutingPolicy:
     async def drive(
         self, user_id: uuid.UUID, origin: Point, destination: Point, departure: datetime | None
     ) -> int:
-        """Traffic-aware duration; None requests departure now from AWS."""
+        """Get the driving time in seconds, with traffic, through the policy (limits, sharing and
+        budget apply).
+
+        If `departure` is None, the route is calculated for "leave now".
+        """
         exact_departure = departure.astimezone(UTC) if departure is not None else None
         return cast(
             int,
@@ -203,7 +207,9 @@ class RoutingPolicy:
     async def walk(
         self, user_id: uuid.UUID, origin: Point, destination: Point
     ) -> tuple[int, float | None, list[Point] | None]:
-        """Pedestrian duration, route distance in meters, and path coordinates."""
+        """Get the walking time in seconds, the route distance in metres and the path points, through
+        the policy.
+        """
         return cast(
             tuple[int, float | None, list[Point] | None],
             await self._run(
@@ -244,7 +250,12 @@ class RoutingPolicy:
             calls.popleft()
 
     def _admit(self, user_id: uuid.UUID) -> float:
-        """Charge one provider call to the user and the shared budget, or refuse it."""
+        """Count one paid route call for this user and for the daily budget, or refuse it.
+
+        It raises ROUTES_RATE_LIMITED (429) when the user has used up the calls allowed per minute,
+        and ROUTES_BUDGET_EXHAUSTED (503) when the whole server has used the calls allowed per day.
+        Old call records are removed first. Returns the time of the call.
+        """
         for idle_user, calls in list(self._user_calls.items()):
             self._expire(calls, USER_WINDOW_SECONDS)
             if not calls:
@@ -302,10 +313,11 @@ class RoutingPolicy:
             task.exception()  # mark retrieved; waiters receive it through shield()
 
     async def _execute(self, call: Callable[[RoutesClient], object], stamp: float) -> object:
-        """Run one call on the bounded pool under a deadline covering queue, init and call.
+        """Run one provider call on a limited pool of worker threads, with a time limit.
 
-        The pool size is the cross-request concurrency limit. A thread cannot be
-        interrupted, so one that outlives its deadline keeps occupying its worker.
+        The limit covers waiting in the queue, creating the client and the call itself. The pool
+        size is also the limit of parallel routing calls. A thread cannot be stopped, so a call that
+        is too slow keeps its worker busy until it ends.
         """
         if self._executor is None:
             self._executor = ThreadPoolExecutor(

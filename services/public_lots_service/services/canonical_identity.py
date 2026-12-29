@@ -81,7 +81,10 @@ MANUAL_REVIEW_CANONICAL_PAIRS: tuple[tuple[str, str], ...] = (
 
 
 def canonical_aliases_enabled() -> bool:
-    """Approval gate: aliases stay separate unless explicitly enabled at runtime."""
+    """Return True only if the setting SEARCH_V2_CANONICAL_ALIASES_ENABLED is on.
+
+    By default the alias lots stay separate; merging them needs explicit approval.
+    """
     return settings.SEARCH_V2_CANONICAL_ALIASES_ENABLED
 
 
@@ -89,7 +92,12 @@ CANONICAL_LOT_ALIASES: dict[str, str] = APPROVED_CANONICAL_LOT_ALIASES
 
 
 def canonical_lot_id(lot_id: str, aliases: dict[str, str] | None = None) -> str:
-    """Resolve alias chains and fail closed on malformed/cyclic mappings."""
+    """Return the "main" lot id for a lot id that may be an alias of another lot.
+
+    Example: if A is an alias of B and B is an alias of C, then A gives C. If the alias map has a
+    loop (A -> B -> A) it raises ValueError instead of running forever. If aliases are not enabled,
+    the id is returned unchanged.
+    """
     mapping = (
         (APPROVED_CANONICAL_LOT_ALIASES if canonical_aliases_enabled() else {})
         if aliases is None
@@ -112,11 +120,12 @@ def collapse_candidate_rows[LotRow](
     duplicate_key: Callable[[LotRow], str] | None = None,
     aliases: dict[str, str] | None = None,
 ) -> list[tuple[str, LotRow, float]]:
-    """Return one spatial candidate per canonical identity.
+    """Make sure each real parking lot appears only once in the search results, even if the data has
+    several records for it.
 
-    Prefer the canonical database row when it is in the radius. If only an
-    audited alias row is in radius, keep its spatial position while carrying
-    the canonical ID to downstream occupancy, prediction, pricing and ranking.
+    If the main record is inside the search radius, it is used. If only an alias record is inside
+    the radius, its position is kept but the main lot id is used from then on, so occupancy,
+    prediction, price and ranking all refer to the same lot.
     """
     grouped: dict[str, list[tuple[LotRow, float]]] = {}
     seen_duplicate_keys: set[str] = set()

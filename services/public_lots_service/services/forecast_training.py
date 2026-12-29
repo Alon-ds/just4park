@@ -23,7 +23,7 @@ OCCUPANCY_VALUE = {
 
 
 async def prune_old_snapshots(session: AsyncSession, now: datetime) -> int:
-    """Delete snapshots older than the history window. Returns rows removed."""
+    """Delete occupancy snapshots older than the history window. Returns how many rows were deleted."""
     result = await session.execute(
         delete(OccupancySnapshot).where(
             OccupancySnapshot.observed_at < now - HISTORY_WINDOW,
@@ -33,7 +33,7 @@ async def prune_old_snapshots(session: AsyncSession, now: datetime) -> int:
 
 
 async def has_new_data(session: AsyncSession, lot_ids: list[str], since: datetime) -> bool:
-    """Return True if any live snapshot exists for these lots after *since*."""
+    """Return True if any live snapshot of these lots was observed after `since`."""
     row = await session.execute(
         select(func.count())
         .select_from(OccupancySnapshot)

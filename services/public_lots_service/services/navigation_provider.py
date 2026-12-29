@@ -94,9 +94,10 @@ def driving_seconds(
     destination: tuple[float, float],
     departure: datetime | None,
 ) -> int:
-    """Blocking AWS driving duration with traffic, without inventing a fallback.
+    """Ask AWS for the driving time in seconds, with traffic.
 
-    Call through ``routing_policy``, which enforces limits and runs it off the event loop.
+    It blocks while it waits, so call it only through the routing policy, which applies the limits
+    and runs it off the main loop. It never makes up a number; if AWS fails, an error is raised.
     """
     try:
         departure_options: dict[str, str | bool] = (
@@ -196,10 +197,10 @@ def walking_seconds(
     origin: tuple[float, float],
     destination: tuple[float, float],
 ) -> tuple[int, float | None, list[tuple[float, float]] | None]:
-    """Blocking pedestrian duration, route distance (meters), and path geometry.
+    """Ask AWS for a walking route and return (seconds, distance in metres, path points).
 
-    Raises AppError("ROUTES_UNAVAILABLE") - never derives a duration from straight-line
-    distance.
+    It blocks while it waits. If routing is not available it raises AppError("ROUTES_UNAVAILABLE").
+    It never estimates a time from the straight-line distance.
     """
     try:
         result = client.calculate_routes(

@@ -157,10 +157,16 @@ def _bucket(context: Context) -> tuple[object, ...]:
 def estimate_demand(
     context: Context, issued_at: datetime, observations: Iterable[Observation] = ()
 ) -> DemandEstimate:
-    """Combine a documented contextual prior with independent-day historical averages.
+    """Estimate how busy a lot is (a "demand index", not a probability) for a given situation.
 
-    The caller supplies verified calendar, area and weather context. No external provider
-    is called here. Do not use this unvalidated experiment to overwrite live status.
+    It mixes two things: a rule-of-thumb starting guess (the prior, from area, weekday, hour,
+    holiday and rain) and the average of similar past days (same kind of day and hour, from the last
+    90 days, one value per day). With fewer than 3 days of history it returns the prior only. With 3
+    or more days it blends them, where the prior counts like 5 days.
+
+    If the kind of day is unknown it returns no estimate. The arrival must be within the next 7
+    days. The caller supplies the calendar, area and weather. This is an experiment; do not use it
+    to replace a live status.
     """
     if issued_at.utcoffset() is None:
         raise ValueError("Issue timestamp must be timezone-aware")

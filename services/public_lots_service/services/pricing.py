@@ -89,14 +89,20 @@ class PriceCalculation:
 
 
 def billable_minutes(duration: timedelta) -> int:
-    """Round any partial minute up using the full elapsed-time precision."""
+    """Return the length of a stay in whole minutes, rounding any started minute up."""
     return -(-duration // timedelta(minutes=1))
 
 
 def calculate_price(
     *, duration_minutes: int, tariff: Tariff, arrival_at: datetime | None = None
 ) -> PriceCalculation:
-    """Calculate a conservative estimate; unknown tariffs never become free."""
+    """Calculate the price of a stay and return a PriceCalculation.
+
+    The status is "exact" (only for a verified tariff with full evidence), "estimated" (from
+    published rules) or "unavailable". An unknown tariff never becomes "free": it gives
+    "unavailable" with a reason. A stay of zero or negative minutes is unavailable too. Prices are
+    in agorot (100 agorot = 1 shekel).
+    """
     if duration_minutes <= 0:
         return PriceCalculation("unavailable", None, 0, False, "duration must be positive")
     if tariff.demo:
@@ -729,7 +735,11 @@ def _has_exact_evidence(tariff: Tariff) -> bool:
 
 
 def _hourly_cost(duration_minutes: int, hourly_agorot: int, increment_minutes: int) -> int:
-    """Price whole explicit billing increments without fractional agorot rounding."""
+    """Price a stay by whole billing steps (for example 15-minute steps).
+
+    A started step is charged in full. The price of one step is the hourly rate times the step
+    length divided by 60, rounded down to a whole agora.
+    """
     billed_increments = (duration_minutes + increment_minutes - 1) // increment_minutes
     amount_per_increment = hourly_agorot * increment_minutes // 60
     return billed_increments * amount_per_increment
@@ -738,7 +748,12 @@ def _hourly_cost(duration_minutes: int, hourly_agorot: int, increment_minutes: i
 def applied_tariff_rules(
     *, duration_minutes: int, tariff: Tariff, calculation: PriceCalculation
 ) -> list[str]:
-    """Describe the verified rules used by an exact calculation."""
+    """Return short sentences that explain which tariff rules were used for the price.
+
+    For example: the free grace period, the fixed entry fee, the hourly rate and the number of steps
+    billed, and the daily maximum if it applied. Returns an empty list when the price is
+    unavailable.
+    """
     if calculation.status not in {"exact", "estimated"}:
         return []
     if calculation.status == "estimated":

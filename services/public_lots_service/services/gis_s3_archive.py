@@ -187,7 +187,13 @@ class GISArchiveStore:
 async def archive_pending_once(
     session_factory: async_sessionmaker[AsyncSession], store: GISArchiveStore
 ) -> bool:
-    """Archive one committed ingestion batch; return whether work was attempted."""
+    """Archive one waiting batch from the outbox table, and return True if there was something to try.
+
+    It locks the oldest batch that is ready (skipping rows other workers hold), uploads it to S3,
+    and marks it archived with the S3 keys and version ids. If the upload fails, the failure is
+    counted and the next try is delayed (15 seconds, doubling up to 1 hour). Returns False when no
+    batch is waiting.
+    """
     async with session_factory() as session:
         async with session.begin():
             row = await session.scalar(
@@ -265,7 +271,12 @@ async def _advance_watermark(
 async def archive_worker(
     session_factory: async_sessionmaker[AsyncSession], *, stop_event: asyncio.Event
 ) -> None:
-    """Retry durable batches in the existing public-lots process, never fetch GIS itself."""
+    """Keep archiving waiting batches until `stop_event` is set.
+
+    It works through the outbox one batch at a time and then sleeps 15 seconds. After an error it
+    also sleeps and creates a new store on the next round. It never downloads GIS data itself; it
+    only uploads batches that ingestion has already saved.
+    """
     store: GISArchiveStore | None = None
     while not stop_event.is_set():
         try:

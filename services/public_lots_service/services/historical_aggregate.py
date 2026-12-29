@@ -45,7 +45,14 @@ def _parse_time(value: object) -> datetime:
 
 
 def build_aggregate(rows: Iterable[dict[str, object]], *, cutoff: datetime) -> dict[str, object]:
-    """Build day-balanced ten-minute profiles from causal, deduplicated rows."""
+    """Build the "typical day" table (the aggregate) from many past observations.
+
+    Steps: skip invalid rows, rows fetched after the cutoff, and rows observed after they were
+    fetched; remove duplicates (if two versions of the same reading disagree, drop it). Then group
+    by lot, weekday and 10-minute time slot. In each group, every date gets one vote and the most
+    common status wins (a tie goes to AVAILABLE). The result also stores how many observations and
+    dates are behind each profile, and a SHA-256 checksum. It is marked research-only.
+    """
     if cutoff.tzinfo is None or cutoff.utcoffset() is None:
         raise ValueError("cutoff must be timezone-aware")
     dedup: dict[tuple[str, str, str], dict[str, object]] = {}
@@ -139,8 +146,11 @@ def lookup_profile(
     target_at: datetime,
     max_bucket_distance_minutes: int | None = MAX_BUCKET_DISTANCE_MINUTES,
 ) -> HistoricalEvidence | None:
-    """Find the historical profile of a lot nearest to the target time (within a maximum distance
-    in minutes). Returns None when the lot has no usable profile or the time has no time zone.
+    """Find the typical status of a lot for a target time.
+
+    It takes the profile of the same weekday whose 10-minute slot is closest to the target time, but
+    only if it is within 60 minutes. The weekday and time are taken in UTC. Returns None if the lot
+    has no profile, the slot is too far away, or the time has no timezone.
     """
     profiles = artifact.get("profiles", [])
     if not isinstance(profiles, list) or target_at.tzinfo is None:

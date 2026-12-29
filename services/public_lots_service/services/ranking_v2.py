@@ -129,9 +129,12 @@ def apply_hard_constraints(
     max_total_agorot: int | None = None,
     exclude_closed: bool = True,
 ) -> HardConstraintResult:
-    """Remove candidates that violate hard user constraints.
+    """Remove the candidates that break a hard rule of the user.
 
-    Estimates may satisfy a budget as disclosed estimates; unknown prices never do.
+    Closed lots are removed (unless told otherwise). If the user set a maximum price, a lot is
+    removed when its price is unknown or higher than the maximum. An estimated price can pass the
+    budget (it is shown as an estimate); an unknown price never passes. Returns the lots that
+    passed, and the removed lots with the reason for each.
     """
     passed: list[CandidateV2] = []
     removed: list[tuple[CandidateV2, str]] = []
@@ -198,7 +201,21 @@ def _availability_score(c: CandidateV2) -> float:
 
 
 def availability_tier(c: CandidateV2) -> int:
-    """Evidence-first ordering; composite weights apply only inside each tier."""
+    """Put a candidate in a group (tier 0-7) that depends on how good its availability evidence is.
+    Lower is better.
+
+      0 = trusted forecast above 50%
+      1 = fresh live reading (up to 10 minutes old) says AVAILABLE
+      2 = fresh live reading says LIMITED
+      3 = forecast exactly 50%
+      4 = no good evidence
+      5 = forecast below 50%
+      6 = fresh live reading says FULL
+      7 = closed
+
+    The final order uses this group first, and the score only decides inside a group. So a lot with
+    fresh live evidence beats a cheaper lot with no evidence.
+    """
     fresh_live = (
         c.source == "live"
         and not c.is_stale
@@ -226,7 +243,11 @@ def availability_tier(c: CandidateV2) -> int:
 
 
 def _price_score(c: CandidateV2) -> tuple[float, str | None]:
-    """High score = cheap or unknown (safe neutral). Returns (score, missing_note)."""
+    """Price part of the score: 1 for a free stay, going down to 0 at 100 shekels.
+
+    Only an exact price is scored. If the price is unknown or only an estimate, the score is the
+    neutral 0.5 with a note "verified price unavailable". Returns (score, note).
+    """
     if c.total_cost_agorot is None or c.cost_status != "exact":
         return MISSING_SCORE, "verified price unavailable"
     # Normalize: cost=0 → score=1 (cheapest), cost>=MAX → score~=0.
