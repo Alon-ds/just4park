@@ -4,18 +4,24 @@ import { navigateUrl } from "../lib/places";
 import type { Booking, Listing, ListingImage } from "../types";
 import { ListingCover } from "./ListingCover";
 
+/** Props of a booking card. */
 interface Props {
   booking: Booking;
+  /** Test id for the card element. */
   testId: string;
   /** Present for the driver's own list: shows navigate and (when confirmed) cancel. */
   onCancel?: (b: Booking) => void;
+  /** True while a cancel is in progress; disables the button. */
   busy?: boolean;
+  /** The booked listing, to show its cover image. */
   listing?: Listing;
+  /** The listing's cover image. */
   cover?: ListingImage;
   /** Calendar range bookings: replaces the date-time heading, e.g. "3 ימים · 10/01–12/01". */
   groupLabel?: string | null;
 }
 
+/** Card for one booking: dates, status badge, total, and (for drivers) navigate and cancel buttons. */
 export function BookingItem({ booking, testId, onCancel, busy, listing, cover, groupLabel }: Props) {
   return (
     <article className="card" data-testid={testId}>

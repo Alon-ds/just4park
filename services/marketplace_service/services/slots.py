@@ -17,12 +17,18 @@ NIGHT_START = time(19)
 
 
 class Slot(enum.StrEnum):
+    """A part of the day that can be booked: the day slot or the night slot."""
+
     DAY = "day"
     NIGHT = "night"
 
 
 def slot_bounds(day: date, slot: Slot) -> tuple[datetime, datetime]:
-    """Return the UTC ``[start, end)`` of ``slot`` starting on local ``day``."""
+    """Return the start and end (in UTC) of a day slot or night slot that starts on a local Jerusalem
+    date.
+
+    The day slot is 07:00-19:00. The night slot is 19:00 until 07:00 the next morning.
+    """
     if slot is Slot.DAY:
         start = datetime.combine(day, DAY_START, tzinfo=JERUSALEM)
         end = datetime.combine(day, NIGHT_START, tzinfo=JERUSALEM)
@@ -33,7 +39,9 @@ def slot_bounds(day: date, slot: Slot) -> tuple[datetime, datetime]:
 
 
 def slot_dates(start: date, end: date) -> list[date]:
-    """Inclusive list of dates from ``start`` to ``end`` (1 to 365 dates)."""
+    """List all dates from `start` to `end`, including both. Raises ValueError if the end is before the
+    start or if there are more than 365 dates.
+    """
     if end < start:
         raise ValueError("end date must not be before start date")
     count = (end - start).days + 1
@@ -43,7 +51,11 @@ def slot_dates(start: date, end: date) -> list[date]:
 
 
 def range_total(slot_prices: list[Decimal], monthly_price: Decimal | None) -> Decimal:
-    """Sum of slot prices, replacing each full 30-slot block by the monthly price if cheaper."""
+    """Add up the prices of all the slots in a range.
+
+    If there is a monthly price, every full block of 30 slots may be charged at the monthly price
+    instead, when that is cheaper. The rest is charged slot by slot.
+    """
     total = sum(slot_prices, Decimal(0))
     if monthly_price is not None:
         full = len(slot_prices) // MONTH_DAYS

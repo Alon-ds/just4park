@@ -16,6 +16,9 @@ async def add(
     content_type: str,
     data: bytes,
 ) -> AppealEvidenceDocument:
+    """Validate and store an evidence file of an appeal (encrypted, with its checksum and purge
+    date).
+    """
     storage.validate_upload(content_type, data)
     now = clock.utcnow()
     document = AppealEvidenceDocument(
@@ -36,6 +39,7 @@ async def add(
 async def list_for_appeal(
     session: AsyncSession, appeal_id: uuid.UUID
 ) -> list[AppealEvidenceDocument]:
+    """The evidence files of an appeal, newest first."""
     result = await session.execute(
         select(AppealEvidenceDocument)
         .where(AppealEvidenceDocument.appeal_id == appeal_id)
@@ -47,6 +51,7 @@ async def list_for_appeal(
 async def get(
     session: AsyncSession, appeal_id: uuid.UUID, document_id: uuid.UUID
 ) -> AppealEvidenceDocument | None:
+    """One evidence file of an appeal by id, or None."""
     result = await session.execute(
         select(AppealEvidenceDocument).where(
             AppealEvidenceDocument.appeal_id == appeal_id,
@@ -57,6 +62,7 @@ async def get(
 
 
 async def delete(session: AsyncSession, document: AppealEvidenceDocument) -> None:
+    """Erase an evidence file's content and mark it deleted."""
     document.ciphertext = None
     document.deleted_at = clock.utcnow()
     await session.commit()

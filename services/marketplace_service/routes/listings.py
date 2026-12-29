@@ -34,6 +34,8 @@ require_host = require_role("host")
 
 
 class ListingImageOrder(BaseModel):
+    """Request body with the image ids in their new order."""
+
     image_ids: list[uuid.UUID]
 
 
@@ -43,6 +45,9 @@ async def create_listing(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
+    """Create a listing that is published at once. Allowed only in the dev environment; in
+    production the draft workflow with review is required.
+    """
     if settings.ENV != "dev":
         raise AppError("PUBLICATION_REVIEW_REQUIRED", "Use the draft listing workflow", 403)
     return await svc.create_listing(session, host.id, body, draft=False)
@@ -54,6 +59,7 @@ async def create_draft(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
+    """Create a draft listing for the host."""
     return await svc.create_listing(session, host.id, body, draft=True)
 
 
@@ -63,6 +69,7 @@ async def my_listings(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> list[ListingOut]:
+    """List the host's listings."""
     return await svc.list_mine(session, host.id)
 
 
@@ -71,6 +78,7 @@ async def demo_inventory(
     _user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[ListingOut]:
+    """List the demo listings (dev environment only)."""
     if settings.ENV != "dev":
         raise AppError("NOT_FOUND", "Not Found", 404)
     return await svc.list_demo_inventory(session)
@@ -82,6 +90,7 @@ async def list_listing_images(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[ListingImageOut]:
+    """List a listing's images, if the user may see the listing."""
     await images_svc.get_accessible_listing(session, listing_id, user.id)
     return [
         images_svc.image_out(image) for image in await images_svc.list_images(session, listing_id)
@@ -95,6 +104,7 @@ async def upload_listing_image(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingImageOut:
+    """Upload an image (up to the maximum size) to the host's listing."""
     data = await file.read(media_storage.MAX_IMAGE_BYTES + 1)
     if len(data) > media_storage.MAX_IMAGE_BYTES:
         raise AppError("VALIDATION", "Image exceeds the 10 MiB limit", 413)
@@ -109,6 +119,7 @@ async def reorder_listing_images(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> list[ListingImageOut]:
+    """Set the order of the listing's images."""
     ordered = await images_svc.reorder(session, listing_id, body.image_ids, host.id)
     return [images_svc.image_out(image) for image in ordered]
 
@@ -120,6 +131,7 @@ async def set_listing_cover(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingImageOut:
+    """Make the image the listing's cover."""
     return images_svc.image_out(await images_svc.set_cover(session, listing_id, image_id, host.id))
 
 
@@ -130,6 +142,7 @@ async def delete_listing_image(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Delete an image of the listing (204)."""
     await images_svc.remove(session, listing_id, image_id, host.id)
     return Response(status_code=204)
 
@@ -141,6 +154,9 @@ async def get_listing_image_content(
     user: User | None = Depends(get_optional_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Return the image file. A draft listing's image is visible only to its host. The response is
+    marked private and not to be sniffed.
+    """
     listing = await session.get(Listing, listing_id)
     if listing is None or (
         listing.state is ListingState.DRAFT and (user is None or listing.host_id != user.id)
@@ -162,6 +178,7 @@ async def host_listing_details(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingHostDetailsOut:
+    """The listing with the details that only its host may see."""
     listing = await images_svc.owned_listing(session, listing_id, host.id)
     listing_out = await svc.get_listing(session, listing_id, host.id)
     return ListingHostDetailsOut(
@@ -181,6 +198,9 @@ async def search(
     _user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[ListingSearchItem]:
+    """Search private listings near a point for a time range, available (not booked) in it, with an
+    optional maximum price.
+    """
     if end_at <= start_at:
         raise AppError(VALIDATION, "end_at must be after start_at", 422)
     return await svc.search_listings(
@@ -201,6 +221,7 @@ async def get_listing(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
+    """Return one listing (a draft only to its host)."""
     return await svc.get_listing(session, listing_id, user.id)
 
 
@@ -223,6 +244,7 @@ async def listing_bookings(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> list[BookingOut]:
+    """List the bookings of a listing, only for its host, optionally by status."""
     return await booking_svc.list_listing_bookings(session, host.id, listing_id, status)
 
 
@@ -233,4 +255,5 @@ async def update_listing(
     host: User = Depends(require_host),
     session: AsyncSession = Depends(get_session),
 ) -> ListingOut:
+    """Update a listing's fields or availability windows (host only)."""
     return await svc.update_listing(session, host.id, listing_id, body)

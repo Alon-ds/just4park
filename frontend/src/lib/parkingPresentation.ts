@@ -1,6 +1,10 @@
 import type { RecommendedLot } from "../api/services";
 import { he } from "../i18n/he";
 
+/**
+ * Full price text for a lot: "unknown" when the price is missing or not trustworthy, "free"
+ * only for a verified zero, and "estimated" wording (with the provider) for estimates.
+ */
 export function formatParkingPrice(lot: RecommendedLot): string {
   const { total_agorot, status, tariff_confidence, tariff_source, applied_tariff_rules } = lot.price;
   if (total_agorot === null || (status === "exact" && tariff_confidence !== "verified") || (status === "estimated" && tariff_confidence !== "published_estimate")) {
@@ -35,6 +39,7 @@ export function formatParkingPriceShort(lot: RecommendedLot): string {
   return `${prefix}${amount} ${he.common.shekel}${provider}`;
 }
 
+/** Rounds a trip time in seconds to minutes (at least 1), or says the route is unavailable. */
 export function compactMinutes(seconds: number | null): string {
   if (seconds === null) return he.lot.routeUnavailable;
   return he.lot.minutes(Math.max(1, Math.round(seconds / 60)));

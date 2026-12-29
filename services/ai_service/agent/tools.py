@@ -65,10 +65,14 @@ class ToolError(Exception):
 
 
 def _error(message: str) -> ToolOutput:
+    """A tool result that reports an error to the model: the error text and no data."""
     return f"{ERROR_PREFIX}: {message}", {}
 
 
 def _parse_dt(value: str) -> datetime:
+    """Parse an ISO date-time; a time without a time zone is taken as Israel time. Raises a
+    ToolError for an invalid value.
+    """
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError as exc:
@@ -79,6 +83,7 @@ def _parse_dt(value: str) -> datetime:
 
 
 def _time_range(start_at: str, end_at: str) -> tuple[datetime, datetime]:
+    """Parse a start and an end time and check that the end is after the start."""
     start, end = _parse_dt(start_at), _parse_dt(end_at)
     if end.astimezone(UTC) <= start.astimezone(UTC):
         raise ToolError(
@@ -91,7 +96,11 @@ _LOT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _safe_lot_id(value: str) -> str:
-    """LLM-supplied ids go into a URL path: allowlist first, then percent-encode."""
+    """Check a lot id written by the model before it is put into a URL.
+
+    Only ids that match the allowed pattern pass (otherwise a ToolError in Hebrew says the lot id is
+    invalid). The id is then percent-encoded, so it cannot change the URL path.
+    """
     if not _LOT_ID.fullmatch(value):
         raise ToolError(
             "\u05de\u05d6\u05d4\u05d4 \u05d4\u05d7\u05e0\u05d9\u05d5\u05df \u05dc\u05d0 \u05ea\u05e7\u05d9\u05df"
@@ -100,6 +109,9 @@ def _safe_lot_id(value: str) -> str:
 
 
 def _parse_uuid(value: str, what: str) -> str:
+    """Check that the text is a valid UUID and return it as a string; raises a ToolError naming
+    what is invalid.
+    """
     try:
         return str(uuid.UUID(value))
     except ValueError as exc:
@@ -110,11 +122,15 @@ class _Downstream:
     """httpx wrapper: forwards the caller's Authorization and maps failures to ToolError."""
 
     def __init__(self, ctx: AgentContext) -> None:
+        """Keep the agent context (the user's token and the HTTP transport)."""
         self._ctx = ctx
 
     async def request(
         self, service: str, base_url: str, method: str, path: str, **kwargs: Any
     ) -> Any:
+        """Call another service with the user's own authorization and a timeout, and return its
+        JSON. Failures become a ToolError with a readable message.
+        """
         async with httpx.AsyncClient(
             base_url=base_url,
             timeout=HTTP_TIMEOUT_S,
@@ -133,6 +149,9 @@ class _Downstream:
 
     @staticmethod
     def _describe(service: str, resp: httpx.Response) -> str:
+        """A readable message for a failed response (not found, no permission, service down, or the
+        error message of the service).
+        """
         if resp.status_code == 404:
             return f"{service}: \u05d4\u05e4\u05e8\u05d9\u05d8 \u05d4\u05de\u05d1\u05d5\u05e7\u05e9 \u05dc\u05d0 \u05e0\u05de\u05e6\u05d0"
         if resp.status_code in (401, 403):
@@ -149,6 +168,7 @@ class _Downstream:
 
 
 def _freshness_note(availability: AvailabilityEvidenceSchema) -> str:
+    """A short note on how old the availability reading is, or that there is no data."""
     if availability.source == "none":
         return "\u05d0\u05d9\u05df \u05e0\u05ea\u05d5\u05df \u05d6\u05de\u05d9\u05e0\u05d5\u05ea"
     minutes = availability.freshness_minutes
@@ -167,6 +187,9 @@ def _freshness_note(availability: AvailabilityEvidenceSchema) -> str:
 
 
 def _lot_line(rank: int, lot: RecommendedLotSchema) -> str:
+    """One line describing a public lot for the model: rank, name, status and its age, price,
+    walking and driving time.
+    """
     availability = lot.availability
     status = LotStatus(availability.tier.value)
     if availability.source == "none":
@@ -198,6 +221,9 @@ def _lot_line(rank: int, lot: RecommendedLotSchema) -> str:
 
 
 def _listing_line(rank: int, item: dict[str, Any]) -> str:
+    """One line describing a private listing for the model: rank, id, distance, availability, total
+    price and access.
+    """
     package = PACKAGE_HE.get(item["package_type"], item["package_type"])
     return (
         f"{rank}. [\u05d7\u05e0\u05d9\u05d4 \u05e4\u05e8\u05d8\u05d9\u05ea] (listing_id={item['id']}) | \u05de\u05e8\u05d7\u05e7 {item['distance_m']:.0f} \u05de' | "
@@ -207,6 +233,10 @@ def _listing_line(rank: int, item: dict[str, Any]) -> str:
 
 
 def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
+    """Create the assistant's tools: search parking (public lots and private listings), get the
+    tariff rules of a lot, get the user's routine, get a price quote for a private listing, and
+    prepare a hold. Every tool is wrapped so that errors reach the model as text.
+    """
     api = _Downstream(ctx)
     lots_url, market_url = settings.PUBLIC_LOTS_SERVICE_URL, settings.MARKETPLACE_SERVICE_URL
 
@@ -219,6 +249,10 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         max_price: float | None = None,
         include_unknown_price_alternatives: bool = False,
     ) -> ToolOutput:
+        """Search public lots (search v2, without routing) and private listings near a destination
+        for a time range, with an optional budget. If both sources fail it reports an error, and
+        if only one fails it shows the other with a note.
+        """
         start, end = _time_range(start_at, end_at)
         radius_m = max(50, min(radius_m, MAX_RADIUS_M))
         budget = Decimal(str(max_price)) if max_price is not None else None
@@ -308,6 +342,7 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         return "\n".join([header, *lines, *footer]), {"sources": sources}
 
     async def get_tariff_rules(lot_id: str) -> ToolOutput:
+        """Get the published tariffs (day, night, daily) and notes of a public lot."""
         parts: list[str] = []
         sources: list[str] = []
         lot = await api.request(
@@ -372,6 +407,7 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         return f"{evidence}\n{limitations}", {"sources": [*sources, *citations]}
 
     async def get_routine() -> ToolOutput:
+        """Get the user's saved routines (parking trips)."""
         routines = await api.request(
             "\u05e9\u05d9\u05e8\u05d5\u05ea \u05d4\u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd",
             settings.USER_SERVICE_URL,
@@ -395,6 +431,9 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         )
 
     async def get_quote(listing_id: str, start_at: str, end_at: str) -> ToolOutput:
+        """Ask the marketplace for a price quote for a private listing and a time range. The quote
+        is a proposal, not a booking.
+        """
         listing = _parse_uuid(listing_id, "\u05de\u05d6\u05d4\u05d4 \u05d4\u05d7\u05e0\u05d9\u05d4")
         start, end = _time_range(start_at, end_at)
         quote = await api.request(
@@ -412,6 +451,9 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         return text, {"sources": [f"listing:{listing}"]}
 
     async def create_hold(quote_id: str) -> ToolOutput:
+        """Prepare a booking from a quote. It does not book: it only returns an action that the app
+        shows to the user, who must confirm. The assistant never books by itself.
+        """
         quote = _parse_uuid(
             quote_id,
             "\u05de\u05d6\u05d4\u05d4 \u05d4\u05e6\u05e2\u05ea \u05d4\u05de\u05d7\u05d9\u05e8",
@@ -425,7 +467,12 @@ def build_tools(ctx: AgentContext) -> dict[str, StructuredTool]:
         )
 
     def wrap(fn: Callable[..., Awaitable[ToolOutput]]) -> Callable[..., Awaitable[ToolOutput]]:
+        """Wrap a tool so that a ToolError or any other error becomes an error text for the model
+        instead of an exception.
+        """
+
         async def safe(**kwargs: Any) -> ToolOutput:
+            """Run the tool and convert errors to error text."""
             try:
                 return await fn(**kwargs)
             except ToolError as exc:

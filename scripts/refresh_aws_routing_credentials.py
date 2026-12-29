@@ -45,6 +45,9 @@ def _run_json(
     runner: Runner,
     env: dict[str, str],
 ) -> dict[str, Any]:
+    """Run an AWS CLI command and return its JSON output. A CLI that cannot start, or a non-zero
+    exit, raises CredentialDocumentError.
+    """
     try:
         result = runner(command, capture_output=True, text=True, env=env, check=False)
     except OSError as exc:
@@ -144,6 +147,9 @@ def refresh_credentials(
 
 
 def _read_state(path: Path) -> dict[str, Any]:
+    """Read the saved retry state (attempts and the time to retry); an empty dict when the file is
+    missing or invalid.
+    """
     try:
         value = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError):
@@ -152,6 +158,9 @@ def _read_state(path: Path) -> dict[str, Any]:
 
 
 def _write_state(path: Path, value: dict[str, Any]) -> None:
+    """Write the retry state to a private file (owner-only permissions) in a safe way: to a
+    temporary file first, flushed to disk, then moved into place.
+    """
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
     )
@@ -171,11 +180,19 @@ def _write_state(path: Path, value: dict[str, Any]) -> None:
 
 
 def _next_retry(attempts: int, now: datetime) -> datetime:
+    """The time of the next retry after a failed refresh: 5 minutes after the first failure,
+    doubling up to 1 hour.
+    """
     delay = min(300 * (2 ** min(max(attempts - 1, 0), 4)), 3600)
     return now + timedelta(seconds=delay)
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Refresh the routing credentials file for the services. It takes a lock so two runs do not
+    overlap, skips while a failure back-off is in force (unless forced), refreshes the
+    credentials and prints the new expiration, and on a failure saves the retry state and
+    returns 1.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--directory",
@@ -239,6 +256,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def credential_expiration_from_file(path: Path) -> datetime:
+    """The expiration time of a credentials file; raises CredentialDocumentError when the file is
+    invalid.
+    """
     try:
         document = json.loads(path.read_text())
     except (OSError, json.JSONDecodeError) as exc:

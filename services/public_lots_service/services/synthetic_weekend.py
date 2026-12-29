@@ -25,15 +25,20 @@ _ORDER = ["FULL", "LIMITED", "AVAILABLE"]
 
 
 def _lean_available(status: str) -> str:
+    """The status one step more available (FULL to LIMITED to AVAILABLE)."""
     return _ORDER[min(_ORDER.index(status) + 1, len(_ORDER) - 1)]
 
 
 def _leans_available(weekday: int, minute_bucket: int) -> bool:
+    """True for the times when weekend lots are assumed to be emptier: Friday from 12:00 and
+    Saturday until 19:00 (local time).
+    """
     local_hour = ((minute_bucket // 60) + LOCAL_UTC_OFFSET_HOURS) % 24
     return (weekday == FRIDAY and local_hour >= 12) or (weekday == SATURDAY and local_hour < 19)
 
 
 def _majority(counts: Counter[str]) -> str:
+    """The most common status; on a tie, the more crowded one (safer for drivers)."""
     # Ties resolve toward the more crowded status (safer for drivers).
     return max(counts, key=lambda s: (counts[s], -_ORDER.index(s)))
 
@@ -41,6 +46,9 @@ def _majority(counts: Counter[str]) -> str:
 def _profile(
     lot_id: str, weekday: int, minute: int, base: str, cutoff: str, basis: str
 ) -> dict[str, object]:
+    """One synthetic profile row for a lot, weekday and time bucket, marked as synthetic and with
+    no real observations.
+    """
     status = _lean_available(base) if _leans_available(weekday, minute) else base
     return {
         "lot_id": lot_id,

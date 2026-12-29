@@ -9,7 +9,7 @@ from sqlalchemy.engine import Connection, make_url
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from scripts.database_target_guard import (
+from scripts.db.database_target_guard import (
     APPEALS_MIGRATION_TEST,
     APPEALS_MIGRATION_TEST_V2,
     APPEALS_RUNTIME_MIGRATION_REHEARSAL,
@@ -70,6 +70,7 @@ def run_migrations_offline() -> None:
 
 
 def do_run_migrations(connection: Connection) -> None:
+    """Run the migrations on a connection, but only after its database identity is verified."""
     validate_migration_connection(connection)
     context.configure(connection=connection, target_metadata=target_metadata)
 

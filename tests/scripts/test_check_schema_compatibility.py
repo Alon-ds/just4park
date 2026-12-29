@@ -1,7 +1,7 @@
 from sqlalchemy import Column, Index, Integer, MetaData, Table
 from sqlalchemy.dialects.postgresql import UUID
 
-from scripts.check_schema_compatibility import compare_schema
+from scripts.db.check_schema_compatibility import compare_schema
 
 
 def _metadata() -> MetaData:

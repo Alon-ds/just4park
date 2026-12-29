@@ -1,7 +1,7 @@
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts import seed_lots
+from scripts.seed import seed_lots
 from services.shared.models import PublicLot
 
 

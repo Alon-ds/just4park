@@ -62,6 +62,11 @@ def s3_credentials_status(session: boto3.Session | None = None) -> dict[str, Any
 
 
 def create_s3_client(*, region: str | None = None, session: boto3.Session | None = None):
+    """Create an S3 client (retrying up to 5 times) and check that it uses the approved scoped
+    credentials: the expected provider and, when a role name is configured, the matching assumed
+    IAM role. Raises RuntimeError otherwise, so data is never read or written with the wrong
+    identity.
+    """
     selected = session or create_s3_session()
     client = selected.client(
         "s3",

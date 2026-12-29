@@ -52,12 +52,19 @@ _HOME_CITY_SAID = re.compile(
 
 
 class ResolvedCandidate(BaseModel):
+    """An alternative place with the same name: label and position."""
+
     label: str
     latitude: float
     longitude: float
 
 
 class Resolution(BaseModel):
+    """The result of resolving a spoken destination: its status (resolved, ambiguous, not found,
+    out of area), the place, how it was found (landmark, geocoder, or snapped to a landmark),
+    the confidence, whether the app should ask the user, and the other places of the same name.
+    """
+
     status: Literal["resolved", "ambiguous", "not_found", "out_of_area"]
     label: str | None = None
     latitude: float | None = None

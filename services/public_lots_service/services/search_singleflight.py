@@ -13,18 +13,24 @@ T = TypeVar("T")
 
 
 class SearchSingleFlight:
-    """Join concurrent identical requests without caching completed responses.
+    """Make identical requests that run at the same time share one execution.
 
-    The owner executes inline so its database session remains valid. Cancelling
-    the owner cancels the shared operation and wakes waiters; cancelling a
-    waiter is shielded from the owner. The key must include user identity.
+    If the same search is already running, a new identical request waits for its result instead of
+    starting again. Finished results are not kept. The first caller runs the work itself, so its
+    database session stays valid. If it is cancelled, everyone waiting is woken up. The key must
+    include the user, so users never share results.
     """
 
     def __init__(self) -> None:
+        """Create an empty table of running operations."""
         self._lock = asyncio.Lock()
         self._inflight: dict[str, asyncio.Future[object]] = {}
 
     async def run(self, key: str, operation: Callable[[], Awaitable[T]]) -> T:
+        """Run `operation` once per key: if the same key is already running, wait for its result
+        and return a copy of it instead of running again. A failure is passed to everyone who
+        waited.
+        """
         async with self._lock:
             future = self._inflight.get(key)
             owner = future is None
@@ -59,6 +65,7 @@ class SearchSingleFlight:
 
 
 def _copy_result(result: object) -> object:
+    """A deep copy of a result, so that callers cannot change each other's data."""
     model_copy = getattr(result, "model_copy", None)
     if callable(model_copy):
         return model_copy(deep=True)
@@ -66,12 +73,12 @@ def _copy_result(result: object) -> object:
 
 
 class SearchReplay:
-    """Bounded idempotency replay for explicit logical request IDs.
+    """Remember a finished search result for a few seconds, so a client that repeats the same request
+    gets the same answer.
 
-    Completed results are retained only for a short TTL and bounded entry count.
-    Callers must opt into replay by supplying a stable request ID. `refresh=True`
-    intentionally bypasses a completed response while retaining in-flight
-    singleflight behavior.
+    A result is kept only briefly (a time limit) and only a limited number are stored. It is used
+    only when the client sends a stable request id. `refresh=True` skips the stored result but still
+    joins a search that is already running.
     """
 
     def __init__(
@@ -81,6 +88,9 @@ class SearchReplay:
         max_entries: int = 512,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
+        """Create a short-lived result cache with a time-to-live (default 8 seconds) and a maximum
+        size.
+        """
         if ttl_seconds <= 0 or max_entries < 1:
             raise ValueError("replay TTL and max_entries must be positive")
         self._ttl = ttl_seconds
@@ -98,6 +108,10 @@ class SearchReplay:
         refresh: bool = False,
         ttl_for_result: Callable[[T], float] | None = None,
     ) -> T:
+        """Return a recent result for the key if there is one (unless `refresh`), otherwise run the
+        operation once (shared with identical running calls) and keep its result for the time-
+        to-live.
+        """
         async with self._lock:
             now = self._clock()
             self._expire(now)
@@ -109,6 +123,9 @@ class SearchReplay:
                 self._completed.pop(key, None)
 
         async def execute() -> T:
+            """Run the operation, then keep its result for the time-to-live (never longer than the
+            maximum, and dropping the oldest entries when the cache is full).
+            """
             result = await operation()
             ttl = (
                 self._ttl
@@ -127,6 +144,7 @@ class SearchReplay:
         return await self._inflight.run(key, execute)
 
     def _expire(self, now: float) -> None:
+        """Remove the results whose time has run out."""
         expired = [key for key, (deadline, _) in self._completed.items() if deadline <= now]
         for key in expired:
             self._completed.pop(key, None)

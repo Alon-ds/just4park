@@ -13,6 +13,10 @@ DISCLAIMER = (
 
 
 class FieldOut(BaseModel):
+    """One extracted ticket field in a response: its value, source, validation status and whether
+    the extraction was unsure.
+    """
+
     value: Any = None
     confidence: float | None
     uncertain: bool
@@ -57,6 +61,9 @@ class FieldsUpdate(BaseModel):
     @field_validator("applicant_id_number")
     @classmethod
     def validate_id_number(cls, value: str | None) -> str | None:
+        """Check an Israeli identity number with its check digit; raises an error for an invalid
+        number.
+        """
         if value is None:
             return None
         checksum = sum(
@@ -70,6 +77,10 @@ class FieldsUpdate(BaseModel):
 
 
 class AnswersUpdate(BaseModel):
+    """Request body to save the user's answers: the grounds, the facts, the evidence description
+    and the answers to the questions.
+    """
+
     ground: str | None = Field(default=None, min_length=1, max_length=50)
     grounds: list[str] = Field(default_factory=list, max_length=17)
     facts: str = Field(default="", max_length=2000)
@@ -78,25 +89,42 @@ class AnswersUpdate(BaseModel):
 
 
 class DraftEdit(BaseModel):
+    """Request body to replace the current draft text with the user's edit."""
+
     body: str = Field(min_length=20, max_length=10000)
 
 
 class DraftRevision(BaseModel):
+    """Request body to rewrite a draft (improve, formal, strengthen or shorten); the draft id and
+    text hash make sure the draft has not changed.
+    """
+
     action: Literal["improve", "formal", "strengthen", "shorten"]
     draft_id: uuid.UUID
     text_hash: str = Field(min_length=64, max_length=64)
 
 
 class DraftCreate(BaseModel):
+    """Request body to create a draft, choosing how it is generated (deterministic or with the
+    model).
+    """
+
     provider: Literal["deterministic", "bedrock"] = "deterministic"
 
 
 class ApproveRequest(BaseModel):
+    """Request body to approve a draft: the draft id and the hash of its exact text."""
+
     draft_id: uuid.UUID
     text_hash: str = Field(min_length=64, max_length=64)
 
 
 class AutofillRequest(BaseModel):
+    """Request body to prepare the municipal form: which form, the text hash, the user's
+    confirmation that they will press send themselves, and optional name and ID used only to
+    fill the form (not stored).
+    """
+
     notice_type: Literal["fine_notice", "fine_decision"] | None = None
     personal_confirmed: bool = False
     text_hash: str = Field(min_length=64, max_length=64)
@@ -109,6 +137,10 @@ class AutofillRequest(BaseModel):
 
 
 class MarkSubmittedRequest(BaseModel):
+    """Request body to record that the user submitted the appeal: a key that makes a retry safe,
+    the confirmation number the site showed, and the confirmation.
+    """
+
     idempotency_key: str = Field(min_length=1, max_length=200)
     # Evidence: the confirmation number the authority's site showed after the user pressed send.
     confirmation_number: str = Field(min_length=3, max_length=64)
@@ -116,6 +148,8 @@ class MarkSubmittedRequest(BaseModel):
 
 
 class RuleOut(BaseModel):
+    """A legal rule or reference shown to the user: id, title, text and source."""
+
     id: str
     title: str
     text: str
@@ -123,18 +157,24 @@ class RuleOut(BaseModel):
 
 
 class QuestionOut(BaseModel):
+    """A question the user should answer, and whether it blocks continuing."""
+
     key: str
     text: str
     blocking: bool
 
 
 class DeadlineOut(BaseModel):
+    """The appeal deadline, the days left, and whether it is fine, soon or passed."""
+
     deadline: date
     days_left: int
     status: Literal["ok", "soon", "passed"]
 
 
 class QuestionnaireFieldOut(BaseModel):
+    """One question of the grounds questionnaire: its label, input type (text, choice or date), the options, whether it is required, and the current answer."""
+
     key: str
     label: str
     input_type: Literal["text", "choice", "date"]
@@ -144,6 +184,8 @@ class QuestionnaireFieldOut(BaseModel):
 
 
 class ReviewOut(BaseModel):
+    """The review of an appeal before drafting: the deadline, the procedure route and the rules that apply, the questions and questionnaire to answer, warnings, and whether a draft can be created."""
+
     deadline: DeadlineOut | None
     route: RuleOut | None
     rules: list[RuleOut]
@@ -154,6 +196,8 @@ class ReviewOut(BaseModel):
 
 
 class CitationOut(BaseModel):
+    """A legal source cited in a draft: its id, title, source and the quoted text."""
+
     id: str
     title: str
     source: str
@@ -161,6 +205,8 @@ class CitationOut(BaseModel):
 
 
 class DraftOut(BaseModel):
+    """A draft in a response: its text, hash, how it was generated, and whether it was approved."""
+
     id: uuid.UUID
     version: int
     body: str
@@ -173,6 +219,8 @@ class DraftOut(BaseModel):
 
 
 class DocumentOut(BaseModel):
+    """The stored ticket file: content type, size, when it was uploaded, when it will be purged, and whether it was already deleted."""
+
     content_type: str
     size_bytes: int
     uploaded_at: UTCDatetime
@@ -181,6 +229,8 @@ class DocumentOut(BaseModel):
 
 
 class EvidenceDocumentOut(BaseModel):
+    """An evidence file of an appeal: its id, content type, size, upload and purge times, and whether it was deleted."""
+
     id: uuid.UUID
     content_type: str
     size_bytes: int
@@ -190,6 +240,8 @@ class EvidenceDocumentOut(BaseModel):
 
 
 class TicketClassificationOut(BaseModel):
+    """The classification of the ticket, made by fixed rules: the status, the kind (regular parking, scooter, electric bicycle, bus lane, municipal enforcement and others), the candidates and conflicts found, the evidence, and whether the kind is supported."""
+
     status: Literal["classified", "unknown", "unsupported", "conflict"]
     kind: Literal[
         "regular_parking_ticket",
@@ -213,6 +265,10 @@ class TicketClassificationOut(BaseModel):
 
 
 class AppealOut(BaseModel):
+    """The full appeal in a response: status, fields, grounds, draft, evidence, deadline, questions
+    and submission record.
+    """
+
     id: uuid.UUID
     status: str
     fields: dict[str, FieldOut]
@@ -237,6 +293,8 @@ class AppealOut(BaseModel):
 
 
 class AppealSummary(BaseModel):
+    """A short appeal entry for the list: id, status, ticket number, authority, violation date, creation time and the submission reference."""
+
     id: uuid.UUID
     status: str
     ticket_number: str | None
@@ -247,11 +305,15 @@ class AppealSummary(BaseModel):
 
 
 class Option(BaseModel):
+    """A choice offered to the user, with a key and a label."""
+
     key: str
     label: str
 
 
 class AppealsMeta(BaseModel):
+    """Static data for the appeals screen: the grounds and the authorities to choose from, how drafts are generated, and the disclaimer text."""
+
     grounds: list[Option]
     authorities: list[Option]
     drafting_provider: Literal["deterministic", "bedrock"] = "deterministic"

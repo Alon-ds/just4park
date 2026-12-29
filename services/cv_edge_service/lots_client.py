@@ -13,12 +13,19 @@ RETRIES = 3
 
 
 class LotsServiceError(Exception):
+    """An error from the lots service: a message and an optional error code."""
+
     def __init__(self, message: str, code: str | None = None) -> None:
+        """Create the error with its message and code."""
         super().__init__(message)
         self.code = code
 
 
 class LotsClient:
+    """HTTP client for the lots service: checks that a user may operate a lot's gate, and sends
+    crossing events. Uses the internal service key.
+    """
+
     def __init__(
         self,
         base_url: str,
@@ -27,6 +34,9 @@ class LotsClient:
         transport: httpx.AsyncBaseTransport | None = None,
         backoff_s: float = 0.5,
     ) -> None:
+        """Create the client with the base URL, the internal key, an optional test transport and
+        the retry back-off.
+        """
         self._client = httpx.AsyncClient(
             base_url=base_url,
             headers={"X-Internal-Key": internal_key},
@@ -36,6 +46,7 @@ class LotsClient:
         self._backoff_s = backoff_s
 
     async def aclose(self) -> None:
+        """Close the HTTP client."""
         await self._client.aclose()
 
     async def authorize_operator(self, lot_id: str, authorization: str) -> None:
@@ -87,6 +98,9 @@ class LotsClient:
 
 
 def _error(resp: httpx.Response) -> dict[str, Any]:
+    """The error part of a lots-service error response, or an empty dict when the body is not valid
+    JSON.
+    """
     try:
         err = resp.json().get("error") or {}
         return err if isinstance(err, dict) else {}

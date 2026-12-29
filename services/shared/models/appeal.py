@@ -28,6 +28,11 @@ from services.shared.models._enums import enum_values
 
 
 class AppealStatus(enum.StrEnum):
+    """Where an appeal is in its process: uploaded, extracted, confirmed, drafted, approved,
+    pending user submit, submitted by the user, or cancelled. The system never submits an appeal
+    itself.
+    """
+
     UPLOADED = "uploaded"  # file stored, extraction failed or pending
     EXTRACTED = "extracted"  # fields extracted, awaiting user review
     CONFIRMED = "confirmed"  # user reviewed/corrected the fields
@@ -45,6 +50,11 @@ APPEAL_ACTIVE_UNIQUE = "uq_appeals_active_ticket"
 
 
 class Appeal(Base):
+    """A parking-ticket appeal of a user: the uploaded ticket, the extracted and confirmed fields,
+    the grounds and facts, the status, and the submission record. A user can have only one
+    active appeal per authority and ticket number.
+    """
+
     __tablename__ = "appeals"
     # One active appeal per (user, authority, ticket number); the DB refuses duplicates.
     __table_args__ = (
@@ -122,6 +132,10 @@ class AppealEvidenceDocument(Base):
 
 
 class AppealDraft(Base):
+    """One version of the generated appeal text, with how it was produced and whether the user
+    approved it.
+    """
+
     __tablename__ = "appeal_drafts"
     __table_args__ = (UniqueConstraint("appeal_id", "version", name="uq_appeal_drafts_version"),)
 

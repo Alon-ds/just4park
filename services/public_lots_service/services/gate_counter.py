@@ -26,6 +26,10 @@ LIMITED_RATIO = 0.75
 
 @dataclass(frozen=True)
 class CountState:
+    """Current gate count of a lot: capacity, number of cars inside, the derived status, and
+    whether the last event was applied.
+    """
+
     lot_id: str
     capacity: int
     occupied: int
@@ -34,11 +38,16 @@ class CountState:
 
     @property
     def free_spots(self) -> int:
+        """Free spots: capacity minus occupied."""
         return self.capacity - self.occupied
 
 
 def status_for(occupied: int | None, capacity: int | None) -> LotStatus:
-    """The one status rule for every lot with exact counts; missing counts stay unknown."""
+    """Turn a car count into a lot status.
+
+    FULL when occupied is at least the capacity, LIMITED when at least 75% is occupied, otherwise
+    AVAILABLE. If a count or the capacity is missing (or the capacity is 0), the status is UNKNOWN.
+    """
     if occupied is None or capacity is None or capacity <= 0:
         return LotStatus.UNKNOWN
     if occupied >= capacity:
@@ -49,6 +58,7 @@ def status_for(occupied: int | None, capacity: int | None) -> LotStatus:
 
 
 def _snapshot(state: CountState, at: datetime, confidence: float) -> OccupancySnapshot:
+    """Build an occupancy snapshot from the gate count, marked with the camera as its source."""
     return OccupancySnapshot(
         lot_id=state.lot_id,
         observed_at=at,
@@ -63,7 +73,11 @@ def _snapshot(state: CountState, at: datetime, confidence: float) -> OccupancySn
 async def require_gate_operator(
     session: AsyncSession, lot_id: str, user_id: uuid.UUID, *, lock: bool = False
 ) -> PublicLot:
-    """Require an explicitly assigned lot operator; a host role alone is insufficient."""
+    """Load the lot and make sure this user is its assigned gate operator.
+
+    Raises 404 if the lot does not exist and 403 if the user is not the operator. A "host" role
+    alone is not enough. With `lock=True` the row is locked for update.
+    """
     stmt = select(PublicLot).where(PublicLot.id == lot_id)
     if lock:
         stmt = stmt.with_for_update()
@@ -84,7 +98,11 @@ async def configure(
     capacity: int,
     occupied: int,
 ) -> CountState:
-    """Turn counting on/off only for an assigned lot operator. Commits."""
+    """Turn gate counting on or off for a lot and set its capacity and current number of cars.
+
+    Only the assigned operator may do it. Raises a 422 error if the cars exceed the capacity. Saves
+    the change (commits).
+    """
     if occupied > capacity:
         raise AppError("VALIDATION", "occupied cannot exceed capacity", 422)
     lot = await require_gate_operator(session, lot_id, operator_id, lock=True)
@@ -109,10 +127,11 @@ async def apply_event(
     occurred_at: datetime,
     confidence: float,
 ) -> CountState:
-    """Apply one gate crossing atomically; a repeated ``event_id`` changes nothing. Commits.
+    """Apply one car crossing (enter or exit) to the lot's count, and save it.
 
-    The count is clamped to [0, capacity]: a camera that misses a car must not drive the
-    lot to a negative count or more cars than spots.
+    An event id that was already used changes nothing, so a retry is safe. The count is kept between
+    0 and the capacity, so a camera that misses a car can never create a negative count or more cars
+    than spots.
     """
     # Serialize authorization, revocation, and count updates on the same lot row.
     lot = await require_gate_operator(session, lot_id, operator_id, lock=True)
@@ -174,6 +193,7 @@ async def apply_event(
 
 
 async def cv_enabled_ids(session: AsyncSession, ids: list[str]) -> set[str]:
+    """The ids, among the given ones, of lots that have camera counting turned on."""
     if not ids:
         return set()
     rows = await session.execute(

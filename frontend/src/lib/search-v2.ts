@@ -9,36 +9,44 @@ import type {
   RankingExplanation,
 } from "../types";
 
+/** An object whose values have not been checked yet. */
 type UnknownRecord = Record<string, unknown>;
 
+/** Allowed values for each enumerated field; anything else is replaced by a safe default. */
 const TIERS = new Set(["AVAILABLE", "LIMITED", "FULL", "CLOSED", "UNKNOWN"]);
 const PREDICTED_STATUSES = new Set(["AVAILABLE", "LIMITED", "FULL", "UNKNOWN"]);
 const SOURCES = new Set(["live", "forecast", "sample", "none"]);
 const PREDICTION_MODES = new Set(["production", "shadow", "experimental", "synthetic", "unavailable"]);
 const RELIABILITIES = new Set(["high", "medium", "low", "insufficient_data"]);
 
+/** Returns `value` as an object, or null if it is not a plain object. */
 function record(value: unknown): UnknownRecord | null {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? value as UnknownRecord
     : null;
 }
 
+/** Returns `value` if it is a string, otherwise null. */
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" ? value : null;
 }
 
+/** Keeps only the string items of an array; anything else gives []. */
 function stringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+/** Returns `value` if it is a finite number, otherwise null. */
 function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+/** Returns `value` if it is one of `choices`, otherwise `fallback`. */
 function enumValue<T extends string>(value: unknown, choices: Set<string>, fallback: T): T {
   return typeof value === "string" && choices.has(value) ? value as T : fallback;
 }
 
+/** Cleans an availability reading (tier, source, freshness, confidence); null if not an object. */
 function normalizeEvidence(value: unknown): AvailabilityEvidence | null {
   const raw = record(value);
   if (!raw) return null;
@@ -55,6 +63,7 @@ function normalizeEvidence(value: unknown): AvailabilityEvidence | null {
   };
 }
 
+/** Cleans an arrival forecast; invalid numbers become null and unknown enums get safe defaults. */
 function normalizePrediction(value: unknown): ArrivalPrediction | null {
   const raw = record(value);
   if (!raw) return null;
@@ -96,6 +105,7 @@ function normalizePrediction(value: unknown): ArrivalPrediction | null {
   };
 }
 
+/** Cleans a price estimate; only non-negative whole agorot amounts are kept. */
 function normalizePrice(value: unknown): PriceEstimate {
   const raw = record(value) ?? {};
   const total = finiteNumber(raw.total_agorot);
@@ -122,6 +132,7 @@ function normalizePrice(value: unknown): PriceEstimate {
   };
 }
 
+/** Cleans a driving or walking leg; a leg without a valid duration is marked unavailable. */
 function normalizeLeg(value: unknown): JourneyLeg {
   const raw = record(value) ?? {};
   const duration = finiteNumber(raw.duration_seconds);
@@ -148,6 +159,7 @@ function normalizeLeg(value: unknown): JourneyLeg {
   };
 }
 
+/** Cleans the ranking explanation; missing scores become 0. */
 function normalizeRanking(value: unknown): RankingExplanation {
   const raw = record(value) ?? {};
   const numberOrZero = (key: string) => finiteNumber(raw[key]) ?? 0;
@@ -164,6 +176,7 @@ function normalizeRanking(value: unknown): RankingExplanation {
   };
 }
 
+/** Cleans one recommended lot; returns null when its id, name or coordinates are invalid. */
 function normalizeRecommendation(value: unknown): RecommendedLot | null {
   const raw = record(value);
   if (!raw) return null;
@@ -205,6 +218,10 @@ function normalizeRecommendation(value: unknown): RecommendedLot | null {
   } as RecommendedLot;
 }
 
+/**
+ * Validates the raw search v2 response from the server and fills safe defaults, so the UI
+ * never has to handle malformed data. Invalid lots are dropped.
+ */
 export function normalizeSearchResponseV2(value: unknown): SearchResponseV2 {
   const raw = record(value) ?? {};
   const recommendations = Array.isArray(raw.recommendations)

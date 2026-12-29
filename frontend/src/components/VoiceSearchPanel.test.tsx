@@ -9,8 +9,11 @@ const interpret = vi.hoisted(() => vi.fn());
 const resolve = vi.hoisted(() => vi.fn());
 vi.mock("../api/services", () => ({ voiceApi: { transcribe: (...a: unknown[]) => transcribe(...a), interpret: (...a: unknown[]) => interpret(...a), resolve: (...a: unknown[]) => resolve(...a) } }));
 vi.mock("./VoiceSearchButton", () => ({
-  VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, autoStartSignal }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; autoStartSignal?: number }) => (
-    <button type="button" data-listens={autoStartSignal} onClick={() => { onRecordingStart?.(); onRecordingComplete(new Blob(["a"])); }}>mic</button>
+  VoiceSearchButton: ({ onRecordingComplete, onRecordingStart, autoStartSignal, busyLabel }: { onRecordingComplete: (b: Blob) => void; onRecordingStart?: () => void; autoStartSignal?: number; busyLabel?: string }) => (
+    <>
+      <button type="button" data-listens={autoStartSignal} onClick={() => { onRecordingStart?.(); onRecordingComplete(new Blob(["a"])); }}>mic</button>
+      {busyLabel && <span>{busyLabel}</span>}
+    </>
   ),
 }));
 const locate = vi.hoisted(() => vi.fn());
@@ -237,6 +240,71 @@ describe("VoiceSearchPanel", () => {
     await user.click(screen.getByText("mic"));
     await waitFor(() => expect(transcribe).toHaveBeenCalledTimes(3));
     expect(onConfirm).not.toHaveBeenCalled();
+  });
+});
+
+describe("VoiceSearchPanel stages", () => {
+  beforeEach(() => { transcribe.mockReset(); interpret.mockReset(); interpret.mockRejectedValue(new Error("off")); resolve.mockReset(); resolve.mockRejectedValue(new Error("503")); });
+
+  it("shows the transcribing stage, and a cancel hides it and drops a late answer", async () => {
+    let finish!: (v: unknown) => void;
+    transcribe.mockReturnValue(new Promise((r) => { finish = r; }));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByText(voiceHe.transcribing)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: voiceHe.cancelProcessing }));
+    expect(screen.queryByText(voiceHe.transcribing)).not.toBeInTheDocument();
+    finish(reply("חניה ליד שרונה"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByDisplayValue("חניה ליד שרונה")).not.toBeInTheDocument();
+    expect(screen.queryByText(voiceHe.transcribing)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a failed transcription shows an alert; retry reuses the same recording", async () => {
+    transcribe.mockRejectedValueOnce(new Error("503")).mockResolvedValueOnce(reply("חניה ליד שרונה"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(voiceHe.transcriptionFailed);
+    await user.click(screen.getByRole("button", { name: voiceHe.retry }));
+    expect(await screen.findByDisplayValue("חניה ליד שרונה")).toBeInTheDocument();
+    expect(transcribe).toHaveBeenCalledTimes(2);
+    expect(transcribe.mock.calls[1][0]).toBe(transcribe.mock.calls[0][0]);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("pressing the microphone after a failure clears the message", async () => {
+    transcribe.mockRejectedValueOnce(new Error("503")).mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await screen.findByRole("alert");
+    await user.click(screen.getByText("mic"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows no error when only the model is unavailable", async () => {
+    transcribe.mockResolvedValue(reply("חניה ליד שרונה"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await screen.findByDisplayValue("חניה ליד שרונה");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("type instead opens an empty transcript field", async () => {
+    transcribe.mockRejectedValue(new Error("503"));
+    const user = userEvent.setup();
+    render(<VoiceSearchPanel onConfirmDestination={vi.fn()} />);
+    await user.click(screen.getByText("mic"));
+    await user.click(await screen.findByRole("button", { name: voiceHe.typeInstead }));
+    const field = screen.getByLabelText(voiceHe.transcriptLabel);
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(voiceHe.notUnderstood))).not.toBeInTheDocument();
   });
 });
 

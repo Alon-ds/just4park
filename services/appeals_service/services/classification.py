@@ -11,6 +11,10 @@ from typing import Any
 
 
 class TicketKind(StrEnum):
+    """The kinds of ticket the system recognizes: regular parking, scooter, electric bicycle, bus
+    lane, municipal enforcement, administrative fine, police, or unknown or unsupported.
+    """
+
     PARKING = "regular_parking_ticket"
     SCOOTER = "scooter_ticket"
     E_BIKE = "electric_bicycle_ticket"
@@ -23,6 +27,10 @@ class TicketKind(StrEnum):
 
 
 class ClassificationStatus(StrEnum):
+    """The outcome of classifying a ticket: classified, unknown, unsupported, or conflict (evidence
+    points to different kinds).
+    """
+
     CLASSIFIED = "classified"
     UNKNOWN = "unknown"
     UNSUPPORTED = "unsupported"
@@ -31,6 +39,10 @@ class ClassificationStatus(StrEnum):
 
 @dataclass(frozen=True)
 class Classification:
+    """The result of classifying a ticket by fixed rules: the status and kind, the candidates and
+    conflicts, the evidence, whether it is uncertain, and whether the kind is supported.
+    """
+
     status: ClassificationStatus
     kind: TicketKind
     candidates: tuple[TicketKind, ...]
@@ -84,7 +96,16 @@ def classify_ticket(
     notice_type: str | None = None,
     location: str | None = None,
 ) -> Classification:
-    """Return a conservative type label; conflicting hints remain unresolved."""
+    """Decide what kind of ticket this is, using fixed text patterns. It is careful: when unsure, it
+    says so.
+
+    It looks for patterns in the ticket text, the violation reason, offense code, inspector note,
+    notice type and vehicle type. Results: "unsupported" if the text matches a document family we do
+    not handle; "conflict" if hints point to several kinds, the authority is unknown, or the
+    authority does not match a Tel Aviv location; "unknown" if no pattern matches; otherwise
+    "classified". A classified ticket is "supported" only if it is a parking, scooter, e-bike or
+    municipal ticket from Tel Aviv.
+    """
     from services.appeals_service.services.rules import normalize_authority
 
     sources = {

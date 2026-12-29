@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class RagChunkOut:
+    """A chunk found by the search: its text, source, similarity score and citations."""
+
     text: str
     source: str
     score: float  # cosine similarity, 1 - pgvector cosine distance
@@ -21,6 +23,8 @@ class RagChunkOut:
 
 @dataclass
 class RetrievalResult:
+    """The result of a document search: the list of chunks found."""
+
     chunks: list[RagChunkOut] = field(default_factory=list)
 
 
@@ -33,6 +37,10 @@ async def _search(
     source_prefix: str | None,
     require_citations: bool,
 ) -> RetrievalResult:
+    """Embed the query and find the closest chunks in the database (cosine similarity), above a
+    minimum score, optionally only from a source prefix or with citations. An empty index gives
+    an empty result.
+    """
     # Graceful handling: if index is empty, return empty result instead of crashing
     count = await session.scalar(select(func.count()).select_from(RagChunk))
     if not count:
@@ -70,8 +78,13 @@ async def retrieve(
     source_prefix: str | None = None,
     require_citations: bool = False,
 ) -> RetrievalResult:
-    """Top-k chunks by cosine similarity; chunks scoring below ``min_score`` are dropped, so an
-    unanswerable question yields an empty result (the agent must then say it does not know)."""
+    """Find the document chunks that best match a question (the top 5 by default, by cosine
+    similarity).
+
+    Chunks below the minimum score are dropped. So if the documents have no answer, the result is
+    empty, and the assistant must say it does not know. You can limit the search to a source prefix
+    or to chunks that have citations.
+    """
     emb = embedder or get_embedder()
     if session is not None:
         return await _search(

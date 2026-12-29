@@ -12,6 +12,7 @@ from services.shared.schemas.listing import ListingImageOut
 
 
 def image_out(image: ListingImage) -> ListingImageOut:
+    """Convert an image record to the response."""
     return ListingImageOut(
         id=image.id,
         listing_id=image.listing_id,
@@ -26,6 +27,9 @@ def image_out(image: ListingImage) -> ListingImageOut:
 async def owned_listing(
     session: AsyncSession, listing_id: uuid.UUID, host_id: uuid.UUID
 ) -> Listing:
+    """The listing, only if it belongs to the host: 404 for an unknown listing and 403 for another
+    host's.
+    """
     listing = await session.get(Listing, listing_id)
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
@@ -35,6 +39,7 @@ async def owned_listing(
 
 
 async def list_images(session: AsyncSession, listing_id: uuid.UUID) -> list[ListingImage]:
+    """A listing's images in display order."""
     return list(
         (
             await session.scalars(
@@ -53,6 +58,10 @@ async def upload(
     content_type: str,
     data: bytes,
 ) -> ListingImage:
+    """Check the file is a valid image, save the file and add it to the listing at the end of the
+    order; the first image becomes the cover. If the database save fails the file is deleted
+    again. Only the host may do it.
+    """
     listing = await owned_listing(session, listing_id, host_id)
     extension = media_storage.validate_image(content_type, data)
     images = await list_images(session, listing_id)
@@ -80,6 +89,7 @@ async def upload(
 async def get_accessible_listing(
     session: AsyncSession, listing_id: uuid.UUID, user_id: uuid.UUID
 ) -> Listing:
+    """The listing if the user may see it; a draft is visible only to its host (otherwise 404)."""
     listing = await session.get(Listing, listing_id)
     if listing is None or (listing.state is ListingState.DRAFT and listing.host_id != user_id):
         raise AppError(NOT_FOUND, "Listing not found", 404)
@@ -87,6 +97,7 @@ async def get_accessible_listing(
 
 
 async def get_image(session: AsyncSession, image_id: uuid.UUID) -> ListingImage:
+    """An image record by id, or 404."""
     image = await session.get(ListingImage, image_id)
     if image is None:
         raise AppError(NOT_FOUND, "Image not found", 404)
@@ -96,6 +107,7 @@ async def get_image(session: AsyncSession, image_id: uuid.UUID) -> ListingImage:
 async def set_cover(
     session: AsyncSession, listing_id: uuid.UUID, image_id: uuid.UUID, host_id: uuid.UUID
 ) -> ListingImage:
+    """Make one image the cover and the others not, under a lock on the listing."""
     await owned_listing(session, listing_id, host_id)
     await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
     images = await list_images(session, listing_id)
@@ -117,6 +129,9 @@ async def set_cover(
 async def reorder(
     session: AsyncSession, listing_id: uuid.UUID, ordered_ids: list[uuid.UUID], host_id: uuid.UUID
 ) -> list[ListingImage]:
+    """Apply a new order of all the listing's images (the list must contain exactly the same
+    images), under a lock on the listing.
+    """
     await owned_listing(session, listing_id, host_id)
     await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
     images = await list_images(session, listing_id)
@@ -135,6 +150,9 @@ async def reorder(
 async def remove(
     session: AsyncSession, listing_id: uuid.UUID, image_id: uuid.UUID, host_id: uuid.UUID
 ) -> str:
+    """Delete an image under a lock on the listing: the remaining images are renumbered, the first
+    one becomes the cover if the cover was deleted, and then the file is deleted.
+    """
     await owned_listing(session, listing_id, host_id)
     await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
     images = await list_images(session, listing_id)

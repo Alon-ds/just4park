@@ -3,9 +3,13 @@ import { API, getToken } from "../api/client";
 import { he } from "../i18n/he";
 import type { SpotLot } from "../types";
 
+/** How often (ms) the lots list is refreshed. */
 const POLL_MS = 2000;
+/** How often (ms) the video stream token is renewed. */
 const TOKEN_REFRESH_MS = 8 * 60 * 1000; // stream tokens live 10 minutes
+/** The pre-recorded demo clip. */
 const RECORDED_VIDEO = "/lot-demo/lot-demo.mp4";
+/** The free and occupied counts over the demo clip. */
 const RECORDED_TIMELINE = "/lot-demo/lot-demo.json";
 
 /** Plain fetch with the session token: a 401 here must not log the user out of the site. */
@@ -17,6 +21,7 @@ async function cvFetch<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Counts over time for the recorded clip. */
 interface RecordedTimeline {
   total: number;
   timeline: [number, number, number][]; // [video seconds, free, occupied]
@@ -96,6 +101,7 @@ function RecordedLot() {
 }
 
 /** Occupied-spots history as a tiny inline sparkline. */
+/** A small line chart of a value over time. Renders nothing for fewer than two points. */
 function Sparkline({ points, max }: { points: [number, number][]; max: number }) {
   if (points.length < 2 || max <= 0) return null;
   const w = 300;
@@ -151,11 +157,13 @@ function LotVideo({ lotKey }: { lotKey: string }) {
   );
 }
 
+/** Public lot demo: live per-spot occupancy with a video stream, or a recorded clip when the live service is down. */
 export function ParkingSpotsPage() {
   const [lots, setLots] = useState<SpotLot[] | null>(null);
   const [key, setKey] = useState("");
   const [liveDown, setLiveDown] = useState(false);
 
+  /** Loads the camera lots and selects the first one if none is selected. */
   const poll = useCallback(async () => {
     try {
       const all = await cvFetch<SpotLot[]>("/v1/cv/spots/lots");

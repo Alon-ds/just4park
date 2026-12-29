@@ -15,6 +15,9 @@ MIN_HOURLY_COVERAGE_FRACTION = 0.70
 
 
 def _number_in_range(value: object, minimum: float, maximum: float) -> bool:
+    """True when the value is a real int or float (not a bool), finite, and between `minimum` and
+    `maximum`.
+    """
     return (
         type(value) in (int, float)
         and isinstance(value, int | float)
@@ -24,14 +27,20 @@ def _number_in_range(value: object, minimum: float, maximum: float) -> bool:
 
 
 def _count_at_least(value: object, minimum: int) -> bool:
+    """True when the value is an int (not a bool) and at least `minimum`."""
     return type(value) is int and isinstance(value, int) and value >= minimum
 
 
 def release_gate_failures(report: dict) -> list[str]:
-    """Explain every failed report check, without changing release thresholds.
+    """Return a list of the reasons why a validation report does not pass the release gate (empty list
+    = passes).
 
-    These checks validate report fields, not the authenticity of the data or
-    model artifact. Callers must use a trusted, independently reviewed report.
+    The checks are: real data (not synthetic), a chronological hold-out test, independent review, at
+    least 15% better than the baseline, calibration verified, all 7 weekdays in the training data,
+    at least 28 training days, and at least 70% of the hours covered.
+
+    These checks only read the report's fields. They cannot prove the data or the model file is
+    genuine, so the report must come from a trusted, independent review.
     """
     checks = (
         ("real_data_required", report.get("synthetic_only") is False),
@@ -62,11 +71,18 @@ def release_gate_failures(report: dict) -> list[str]:
 
 
 def release_gate(report: dict) -> bool:
-    """Return True only when ALL report checks pass; fail closed otherwise."""
+    """Return True only if every release check passes. If any check fails or is missing, return False
+    ("fail closed").
+    """
     return not release_gate_failures(report)
 
 
 def local_response(report: dict) -> dict:
+    """Build the response for the local environment.
+
+    It never returns a probability or an occupancy percentage. The status is "eligible_for_review"
+    only if the release gate passes, otherwise "experimental".
+    """
     if not release_gate(report):
         return {
             "status": "experimental",
@@ -83,9 +99,11 @@ def local_response(report: dict) -> dict:
 def validate_observation(
     lot_id: str, observed_at: datetime, status: str, now: datetime | None = None
 ) -> list[str]:
-    """Return a list of validation error strings; empty list = valid.
+    """Check one observation and return a list of error messages (an empty list means it is valid).
 
-    Callers must reject observations with any errors before ingestion (M3).
+    It reports an empty lot id, an observation time in the future, and a status that is not one of
+    the known statuses (English or Hebrew). Observations with any error must be rejected before they
+    are stored.
     """
     errors: list[str] = []
     if not lot_id or not lot_id.strip():

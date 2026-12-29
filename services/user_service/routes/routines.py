@@ -16,6 +16,7 @@ router = APIRouter(prefix="/v1/routines", tags=["routines"])
 async def list_routines(
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
 ) -> list[RoutineOut]:
+    """List the signed-in user's routines."""
     return [svc.to_out(r) for r in await svc.list_routines(session, user)]
 
 
@@ -25,6 +26,7 @@ async def create_routine(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> RoutineOut:
+    """Create a routine for the signed-in user."""
     return svc.to_out(await svc.create_routine(session, user, data))
 
 
@@ -35,6 +37,7 @@ async def update_routine(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> RoutineOut:
+    """Replace the fields of one of the user's routines."""
     return svc.to_out(await svc.update_routine(session, user, routine_id, data))
 
 
@@ -44,5 +47,6 @@ async def delete_routine(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Delete one of the user's routines (204)."""
     await svc.delete_routine(session, user, routine_id)
     return Response(status_code=204)

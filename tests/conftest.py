@@ -99,7 +99,7 @@ async def assert_disposable_test_database(connection: AsyncConnection) -> None:
         actual_user=current_user,
     )
 
-    from scripts.database_target_guard import (
+    from scripts.db.database_target_guard import (
         RDS_B14_INTEGRATION_TEST,
         MigrationTarget,
         current_git_branch,

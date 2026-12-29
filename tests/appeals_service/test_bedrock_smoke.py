@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from scripts.check_appeals_bedrock import main
+from scripts.appeals.check_appeals_bedrock import main
 
 
 @pytest.mark.parametrize("scenario", ["missing", "denied", "empty", "success"])

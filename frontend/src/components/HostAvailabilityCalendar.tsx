@@ -6,15 +6,27 @@ import { formatDateTime, localInputToUtcIso, toLocalInput } from "../lib/time";
 import { he } from "../i18n/he";
 import type { Booking, Listing, PackageType } from "../types";
 
+/** The calendar views the host can switch between. */
 type View = "month" | "week" | "day";
+/** Props: the listing to edit, its bookings, and a callback to reload after a change. */
 interface Props { listing: Listing; bookings: Booking[]; onChanged: () => Promise<void>; }
+/** Short Hebrew weekday names, Sunday first. */
 const DAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+/** The date part (YYYY-MM-DD) of a Date. */
 function dateKey(date: Date) { return date.toISOString().slice(0, 10); }
+/** The date `offset` days after the YYYY-MM-DD `key`. */
 function addDays(key: string, offset: number) { const date = new Date(`${key}T12:00:00Z`); date.setUTCDate(date.getUTCDate() + offset); return dateKey(date); }
+/** A datetime-local value for the given date at the given whole hour. */
 function timeFor(date: string, hour: number) { return `${date}T${String(hour).padStart(2, "0")}:00`; }
+/** The weekday (0 = Sunday) of the first day of the month that contains `key`. */
 function weekdaysInMonth(key: string) { return new Date(`${key.slice(0, 7)}-01T12:00:00Z`).getUTCDay(); }
+/** The Jerusalem calendar date of a UTC ISO time. */
 function localDate(iso: string) { return toLocalInput(new Date(iso)).slice(0, 10); }
 
+/**
+ * Host tool to manage a listing's availability: month, week and day views showing free,
+ * booked and requested hours, plus actions to open or block a range and to repeat weekly.
+ */
 export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props) {
   const today = toLocalInput(new Date()).slice(0, 10);
   const [anchor, setAnchor] = useState(today);
@@ -38,6 +50,7 @@ export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
   const shownDays = view === "day" ? [anchor] : view === "week" ? weekDays : [];
 
+  /** For one hour cell: whether it is available, and the booking or pending request that overlaps it. */
   function stateAt(date: string, hour: number) {
     const start = new Date(localInputToUtcIso(timeFor(date, hour))).getTime();
     const end = new Date(localInputToUtcIso(timeFor(date, hour + 1))).getTime();
@@ -46,6 +59,7 @@ export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props
     const request = bookings.find((b) => b.status === "pending" && new Date(b.start_at).getTime() < end && new Date(b.end_at).getTime() > start);
     return { available: available && !booking, booking, request };
   }
+  /** Saves the new set of availability windows to the server, then reloads. */
   async function save(windows: typeof listing.availability_windows | ReturnType<typeof generateWeeklyWindows>) {
     setBusy(true); setError(null); setNotice(null);
     try {
@@ -54,6 +68,7 @@ export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
+  /** Removes the chosen range from the availability (the last window cannot be removed). */
   async function blockRange() {
     try {
       const remaining = removeAvailabilityRange(listing.availability_windows, localInputToUtcIso(from), localInputToUtcIso(until));
@@ -61,6 +76,7 @@ export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props
       await save(remaining);
     } catch (reason) { setError(reason instanceof Error ? reason.message : errorMessage(reason)); }
   }
+  /** Adds the chosen range, at the chosen package and price, to the availability. */
   async function openRange() {
     try {
       const start_at = localInputToUtcIso(from), end_at = localInputToUtcIso(until);
@@ -70,6 +86,7 @@ export function HostAvailabilityCalendar({ listing, bookings, onChanged }: Props
       await save(result);
     } catch (reason) { setError(reason instanceof Error ? reason.message : errorMessage(reason)); }
   }
+  /** Adds the same time window on the selected weekdays for the coming weeks. */
   async function repeatWeekly() {
     try {
       if (!weekdays.length || Number(price) < 0) throw new Error("בחר ימים ומחיר תקין.");

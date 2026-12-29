@@ -45,12 +45,17 @@ ALLOWED_MIME = {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav
 
 
 class TranscriptionResponse(BaseModel):
+    """The result of speech to text: a request id, the text and the language."""
+
     request_id: str
     transcript: str
     language: str
 
 
 def get_transcriber() -> Transcriber:
+    """The speech-to-text service to use: Amazon Transcribe (with audio conversion) when
+    configured, otherwise one that reports the service as not configured.
+    """
     if settings.VOICE_PROVIDER == "transcribe":
         return TranscribeTranscriber(AmazonTranscribeClient(settings.AWS_REGION), FfmpegDecoder())
     return UnconfiguredTranscriber()
@@ -63,6 +68,9 @@ async def create_transcription(
     _user: User = Depends(get_current_user),
     transcriber: Transcriber = Depends(get_transcriber),
 ) -> TranscriptionResponse:
+    """Convert an uploaded audio recording to text. Returns 503 when voice transcription is turned
+    off.
+    """
     request_id = f"voice-{uuid.uuid4()}"
     if not settings.VOICE_TRANSCRIPTION_ENABLED:
         raise AppError(
@@ -99,6 +107,10 @@ async def create_transcription(
 
 
 class InterpretRequest(BaseModel):
+    """Request body to interpret a transcript: the text, whether results are on screen (for follow-
+    ups like "the first one"), how many, and the language.
+    """
+
     transcript: str = Field(min_length=1, max_length=500)
     has_results: bool = False
     result_count: int = Field(default=0, ge=0, le=100)
@@ -106,10 +118,13 @@ class InterpretRequest(BaseModel):
 
 
 class InterpretResponse(VoiceInterpretation):
+    """The interpreted request (intent, destination, time, price and filters) with a request id."""
+
     request_id: str
 
 
 def get_language_model() -> LanguageModel:
+    """The small language model (Bedrock) used to turn a sentence into a structured request."""
     return BedrockLanguageModel(make_bedrock_client(), settings.VOICE_INTERPRET_MODEL)
 
 
@@ -119,6 +134,9 @@ async def interpret(
     _user: User = Depends(get_current_user),
     model: LanguageModel = Depends(get_language_model),
 ) -> InterpretResponse:
+    """Understand a transcript with the language model and return a structured search request.
+    Returns 503 when turned off.
+    """
     request_id = f"voice-{uuid.uuid4()}"
     if not settings.VOICE_INTERPRET_ENABLED:
         raise AppError(
@@ -137,17 +155,25 @@ async def interpret(
 
 
 class NearPoint(BaseModel):
+    """The driver's position, used only to choose between places of the same name."""
+
     lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
     lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
 
 
 class ResolveRequest(BaseModel):
+    """Request body to find a destination: the spoken place name and optionally the driver's
+    position (used for this answer only, never stored or logged).
+    """
+
     text: str = Field(min_length=1, max_length=200)
     # The driver's position, when known. Used for this answer only: never stored or logged.
     near: NearPoint | None = None
 
 
 class ResolveResponse(Resolution):
+    """The result of the place lookup, with a request id."""
+
     request_id: str
 
 
@@ -157,6 +183,7 @@ _resolution_cache = ResolutionCache(
 
 
 def get_place_searcher() -> PlaceSearcher:
+    """The place-search service (Amazon Location) used to find places."""
     return AmazonPlaceSearcher(settings.AWS_REGION)
 
 
@@ -166,6 +193,9 @@ async def resolve_destination_route(
     _user: User = Depends(get_current_user),
     searcher: PlaceSearcher = Depends(get_place_searcher),
 ) -> ResolveResponse:
+    """Turn a spoken place name into a real place: a known landmark, a geocoded address or an
+    ambiguous list. Returns 503 when turned off.
+    """
     request_id = f"voice-{uuid.uuid4()}"
     if not settings.VOICE_RESOLVE_ENABLED:
         raise AppError(

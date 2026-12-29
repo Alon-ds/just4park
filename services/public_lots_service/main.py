@@ -1,3 +1,17 @@
+"""public-lots-service: the FastAPI application for public parking (port 8002).
+
+This module builds the app: it registers the error handlers and middleware, includes the
+routers (lots, gate, navigation, pricing, diagnostics) and starts or stops the optional
+background tasks around the app's life:
+
+    startup:   download and verify the forecast model from S3, warm up the historical data,
+               start the GIS archive worker, start the demo-lot sync (each only if enabled).
+    shutdown:  stop the archive worker and the demo-lot sync.
+
+It does not search parking itself; the search is in `routes/lots.py`. A feature being coded
+here does not mean it runs in every environment: it depends on the settings and flags.
+"""
+
 import asyncio
 import logging
 from contextlib import suppress
@@ -35,6 +49,9 @@ _demo_lot_task: asyncio.Task[None] | None = None
 
 @app.on_event("startup")
 async def prepare_optional_v1_model() -> None:
+    """At startup, when S3 model storage is enabled, download the V1 model from S3 into the local
+    cache and check its checksum. Raises an error if the bucket or key is missing.
+    """
     if not settings.S3_MODEL_STORAGE_ENABLED:
         return
     if not settings.S3_DATA_BUCKET or not settings.S3_MODEL_KEY:
@@ -65,6 +82,9 @@ _historical_warm_task: asyncio.Task[None] | None = None
 
 @app.on_event("startup")
 async def warm_historical_aggregate() -> None:
+    """At startup, when enabled, begin loading the historical availability data from S3 in the
+    background.
+    """
     global _historical_warm_task
     if settings.HISTORICAL_S3_AGGREGATE_ENABLED:
         _historical_warm_task = asyncio.create_task(
@@ -74,6 +94,7 @@ async def warm_historical_aggregate() -> None:
 
 @app.on_event("startup")
 async def start_optional_gis_archive_worker() -> None:
+    """Start the background worker that archives GIS readings to S3, if archiving is enabled."""
     global _archive_stop, _archive_task
     if not settings.S3_ARCHIVE_ENABLED:
         return
@@ -86,6 +107,7 @@ async def start_optional_gis_archive_worker() -> None:
 
 @app.on_event("shutdown")
 async def stop_optional_gis_archive_worker() -> None:
+    """Stop the archive worker (signal it, cancel it and wait for it to end)."""
     if _archive_stop is not None:
         _archive_stop.set()
     if _archive_task is not None:
@@ -96,6 +118,9 @@ async def stop_optional_gis_archive_worker() -> None:
 
 @app.on_event("startup")
 async def start_optional_demo_lot() -> None:
+    """Start the background task that keeps the demo lot's data updated, if the demo lot is
+    enabled.
+    """
     global _demo_lot_task
     if settings.DEMO_LOT_ENABLED:
         _demo_lot_task = asyncio.create_task(demo_lot_worker(SessionLocal), name="demo-lot-sync")
@@ -103,6 +128,7 @@ async def start_optional_demo_lot() -> None:
 
 @app.on_event("shutdown")
 async def stop_optional_demo_lot() -> None:
+    """Stop the demo lot task and wait for it to end."""
     global _demo_lot_task
     if _demo_lot_task is not None:
         _demo_lot_task.cancel()
@@ -113,4 +139,5 @@ async def stop_optional_demo_lot() -> None:
 
 @app.get("/health")
 async def health() -> JSONResponse:
+    """Health check of the service."""
     return await service_health("public-lots-service")

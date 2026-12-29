@@ -9,6 +9,7 @@ from services.shared.schemas.user import RoutineCreate, RoutineOut
 
 
 def to_out(r: Routine) -> RoutineOut:
+    """Convert a routine to the response (the departure time as HH:MM)."""
     return RoutineOut(
         id=r.id,
         user_id=r.user_id,
@@ -30,6 +31,9 @@ def to_out(r: Routine) -> RoutineOut:
 
 
 def _apply(r: Routine, data: RoutineCreate, *, preserve_omitted: bool = False) -> None:
+    """Copy the request fields to the routine. A legacy client that only changes the day resets the
+    multi-day schedule.
+    """
     # A legacy client that moves the routine to another day means the whole schedule.
     if (
         preserve_omitted
@@ -59,6 +63,9 @@ def _apply(r: Routine, data: RoutineCreate, *, preserve_omitted: bool = False) -
 
 
 async def _owned(session: AsyncSession, user: User, routine_id: uuid.UUID) -> Routine:
+    """The routine if it belongs to the user: 404 when it does not exist and 403 when it is another
+    user's.
+    """
     routine = await session.get(Routine, routine_id)
     if routine is None:
         raise AppError(NOT_FOUND, "Routine not found", 404)
@@ -68,6 +75,7 @@ async def _owned(session: AsyncSession, user: User, routine_id: uuid.UUID) -> Ro
 
 
 async def list_routines(session: AsyncSession, user: User) -> list[Routine]:
+    """The user's routines, ordered by day and hour."""
     result = await session.execute(
         select(Routine)
         .where(Routine.user_id == user.id)
@@ -77,6 +85,7 @@ async def list_routines(session: AsyncSession, user: User) -> list[Routine]:
 
 
 async def create_routine(session: AsyncSession, user: User, data: RoutineCreate) -> Routine:
+    """Create and save a routine."""
     routine = Routine(user_id=user.id)
     _apply(routine, data)
     session.add(routine)
@@ -87,6 +96,7 @@ async def create_routine(session: AsyncSession, user: User, data: RoutineCreate)
 async def update_routine(
     session: AsyncSession, user: User, routine_id: uuid.UUID, data: RoutineCreate
 ) -> Routine:
+    """Update one of the user's routines; fields the client left out are kept."""
     routine = await _owned(session, user, routine_id)
     _apply(routine, data, preserve_omitted=True)
     await session.commit()
@@ -94,6 +104,7 @@ async def update_routine(
 
 
 async def delete_routine(session: AsyncSession, user: User, routine_id: uuid.UUID) -> None:
+    """Delete one of the user's routines."""
     routine = await _owned(session, user, routine_id)
     await session.delete(routine)
     await session.commit()

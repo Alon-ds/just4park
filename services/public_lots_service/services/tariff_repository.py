@@ -33,6 +33,10 @@ def _fingerprint(
     rules: list[dict[str, object]],
     discount_conditions: list[dict[str, object]],
 ) -> str:
+    """Checksum (SHA-256) of a tariff's content: lot, operator, source, effective dates, status,
+    rules and discount conditions. The same content always gives the same checksum, so an
+    identical tariff is recognized and not stored twice.
+    """
     payload = {
         "lot_id": lot_id,
         "operator_id": operator_id,
@@ -56,7 +60,11 @@ async def upsert_operator(
     name: str,
     website_url: str | None = None,
 ) -> ParkingOperator:
-    """Register a stable operator identity without silently reassigning it."""
+    """Save a parking operator (the company that runs lots), or return the one that already exists.
+
+    The id and name are required, and the website must be an https link. If an operator with this id
+    already exists with different details, it raises ValueError instead of quietly changing it.
+    """
     if not operator_id.strip() or not name.strip():
         raise ValueError("operator ID and name are required")
     if website_url is not None:
@@ -90,7 +98,14 @@ async def upsert_tariff(
     collected_at: datetime | None = None,
     verified_at: datetime | None = None,
 ) -> ParkingTariff:
-    """Insert one evidence version, returning the prior row for identical retries."""
+    """Save one new version of a lot's tariff (price rules), with the evidence it came from.
+
+    It checks the input first: the source link must be https, the status must be unverified,
+    verified or retired, a verified tariff needs a verification time and a start date, and the end
+    date cannot be before the start. The lot (and the operator, if given) must exist. The tariff
+    content gets a checksum. If the same content was already saved for this lot, the old row is
+    returned and nothing new is added. Otherwise a new row is added with the next version number.
+    """
     if not lot_id.strip() or not source_name.strip() or not raw_source_text.strip():
         raise ValueError("lot, source name, and raw source text are required")
     parsed_url = urlsplit(source_url)
@@ -171,7 +186,11 @@ async def upsert_tariff(
 async def find_current_tariff(
     session: AsyncSession, lot_id: str, on_date: date
 ) -> ParkingTariff | None:
-    """Return a current tariff only when current source observations agree."""
+    """Find the verified tariff that is in force for a lot on a date, or None.
+
+    It loads the verified tariffs whose dates include the day, newest version first, and
+    `_select_current_tariff` chooses one.
+    """
     records = list(
         (
             await session.scalars(
@@ -193,6 +212,9 @@ async def find_current_tariff(
 
 
 def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> ParkingTariff | None:
+    """The tariff in force on the date: verified, started on or before the date, not yet ended, and
+    the one with the highest version (then latest start). None when there is none.
+    """
     records = sorted(
         (
             record
@@ -234,6 +256,9 @@ def _select_current_tariff(records: list[ParkingTariff], on_date: date) -> Parki
 
 
 def _is_gis_source(record: ParkingTariff) -> bool:
+    """True when the tariff's source is a Tel Aviv municipal GIS map or feature service (https,
+    host gisn.tel-aviv.gov.il).
+    """
     parsed = urlsplit(record.source_url)
     return (
         parsed.scheme == "https"
@@ -251,7 +276,17 @@ async def resolve_tariff_for_stay(
     *,
     _records: list[ParkingTariff] | None = None,
 ) -> tuple[Tariff, ParkingTariff | None]:
-    """Resolve only verified rules exactly representable by the shared calculator."""
+    """Find the tariff to use for a stay and turn it into a Tariff object that the price calculator
+    understands.
+
+    It returns (tariff, database record). The tariff is "empty" (unknown price) when: there is no
+    matching record, the requested version does not exist or is retired, the stay goes past the end
+    date of the tariff, a newer version starts during the stay, or the rules are not a simple shape
+    the calculator can price exactly. The shapes that work are: one hourly rule (optionally a daily
+    maximum and a free-minutes rule), or one fixed entry fee (optionally a free-minutes rule). If
+    there is no verified tariff, it tries a published estimate (see `_select_published_estimate`).
+    Only verified rules can give an exact price.
+    """
     first_day, last_day = stay_dates(arrival_at, exit_at)
     if _records is None:
         _records = list(
@@ -447,7 +482,12 @@ def _select_published_estimate(
     *,
     requested_record: ParkingTariff | None = None,
 ) -> tuple[ParkingTariff | None, Tariff | None]:
-    """Resolve explicitly modeled public source estimates, never exact prices."""
+    """Look for an unverified tariff that can still give a price estimate from its published source.
+
+    It can use a demo tariff, a policy schedule, a derived hourly price grid, or simple GIS rules.
+    The result is always an estimate, never an exact price. Returns (record, tariff), or (None,
+    None) if nothing fits.
+    """
     demo_candidates = [
         record
         for record in ([requested_record] if requested_record is not None else records)
@@ -830,6 +870,9 @@ def _select_published_estimate(
 
 
 def _demo_tariff(record: ParkingTariff) -> Tariff | None:
+    """Convert a demo tariff record (a single demo rule with hourly price and daily maximum) to a
+    Tariff marked as demo. None when the record is not a valid demo tariff.
+    """
     if len(record.rules) != 1 or record.rules[0].get("type") != DEMO_TARIFF_RULE:
         return None
     hourly = record.rules[0].get("hourly_agorot")
@@ -847,6 +890,9 @@ def _demo_tariff(record: ParkingTariff) -> Tariff | None:
 
 
 def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:
+    """Convert a pricing-policy-v2 tariff record to a Tariff with its policy rules and weekly
+    schedule. None when the record is not exactly one such rule or its data has the wrong shape.
+    """
     if len(record.rules) != 1:
         return None
     rule = record.rules[0]
@@ -884,7 +930,12 @@ def _build_policy_estimate(record: ParkingTariff) -> Tariff | None:
 
 
 def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
-    """Read a derived estimate grid without treating it as a tariff rule."""
+    """Read a tariff record that holds a derived price grid (prices for several hours) and turn it into
+    an estimate-only Tariff.
+
+    The grid is a calculation aid and is not treated as a real tariff rule. Returns None if the
+    record does not have this shape.
+    """
     if record.source_name != "Manual hourly estimate grid" or len(record.rules) != 1:
         return None
     rule = record.rules[0]
@@ -941,6 +992,10 @@ def _hourly_estimate_grid_tariff(record: ParkingTariff) -> Tariff | None:
 
 
 def _gis_estimate_supported(record: ParkingTariff) -> bool:
+    """True when the record's rules are a shape that can be priced from GIS data: an explicitly
+    sourced free parking, or at most one free-stay rule plus exactly one hourly-increment or
+    fixed-entry rule.
+    """
     rules = record.rules
     if len(rules) == 1 and rules[0].get("type") == "free_parking":
         return _explicit_free_source(record, rules[0])
@@ -990,6 +1045,9 @@ def _gis_estimate_supported(record: ParkingTariff) -> bool:
 
 
 def _explicit_free_source(record: ParkingTariff, rule: dict[str, object]) -> bool:
+    """True when a free-parking rule is backed by the published source text (exactly one source
+    component that appears in the raw source fields).
+    """
     components = rule.get("source_components")
     if (
         not isinstance(components, list)
@@ -1027,6 +1085,7 @@ _FRIDAY_SATURDAY_FIXED_RE = re.compile(
 
 
 def _clock_minute(value: str) -> int | None:
+    """Convert "HH:MM" to minutes after midnight; None when it is not a valid time."""
     try:
         hour_text, minute_text = value.split(":", 1)
         hour, minute = int(hour_text), int(minute_text)
@@ -1038,6 +1097,9 @@ def _clock_minute(value: str) -> int | None:
 
 
 def _weekday_span(start: str, end: str) -> tuple[int, ...] | None:
+    """The weekdays from the start day to the end day, given as Hebrew day letters, with the week
+    starting on Sunday. None for an unknown day or a span that wraps around the end of the week.
+    """
     cycle = (6, 0, 1, 2, 3, 4, 5)
     if start not in _HEBREW_DAY or end not in _HEBREW_DAY:
         return None
@@ -1082,7 +1144,12 @@ def _calendar_schedule_segments(source: str) -> list[tuple[tuple[int, ...], int,
 def _build_gis_day_night_estimate(
     record: ParkingTariff, records: list[ParkingTariff] | None = None
 ) -> Tariff | None:
-    """Use a narrow, explicit GIS weekday day/night schedule as an estimate."""
+    """Build an estimate-only Tariff from a GIS tariff that clearly states different day and night
+    prices on specific weekdays.
+
+    It is used only when the text is explicit; anything unclear is not guessed. Returns None
+    otherwise.
+    """
     hourly_rules = [rule for rule in record.rules if rule.get("type") == "first_hour_increment"]
     fixed_rules = [rule for rule in record.rules if rule.get("type") == "fixed_entry"]
     free_rules = [rule for rule in record.rules if rule.get("type") == "free_stay"]
@@ -1361,6 +1428,7 @@ def _build_gis_day_night_estimate(
 
 
 def _has_calendar_window(rule: dict[str, object]) -> bool:
+    """True when the rule has a non-empty calendar window text (letters or digits)."""
     values = [rule.get("window_text", "")]
     windows = rule.get("window_texts", [])
     if isinstance(windows, list | tuple):
@@ -1372,7 +1440,12 @@ async def resolve_tariffs_for_stays(
     session: AsyncSession,
     stays: dict[str, tuple[datetime, datetime]],
 ) -> dict[str, tuple[Tariff, ParkingTariff | None]]:
-    """Resolve all lot tariffs with one evidence query for a Search V2 batch."""
+    """Find the tariff for many lots at once, with one database query for all of them (used by the v2
+    search).
+
+    `stays` maps each lot id to its (arrival, exit) times. Returns a dictionary from lot id to
+    (tariff, record), using the same rules as `resolve_tariff_for_stay`.
+    """
     if not stays:
         return {}
     day_ranges = {lot_id: stay_dates(*stay) for lot_id, stay in stays.items()}

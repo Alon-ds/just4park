@@ -41,7 +41,10 @@ METERS_PER_DEGREE = EARTH_RADIUS_M * 3.141592653589793 / 180
 
 
 def is_rentable(parking_right_type: str | None, rental_eligibility: str | None) -> bool:
-    """The approved eligibility policy: own parking with permitted rental."""
+    """Return True if the parking may be rented out: the parking right type is not "shared" or
+    "restricted", and the rental eligibility is "permitted". In other words: own parking with
+    permitted rental.
+    """
     return (
         parking_right_type not in BLOCKED_PARKING_RIGHTS and rental_eligibility == ELIGIBLE_RENTAL
     )
@@ -50,6 +53,7 @@ def is_rentable(parking_right_type: str | None, rental_eligibility: str | None) 
 def _windows(
     listing_id: uuid.UUID, items: list[AvailabilityWindowCreate]
 ) -> list[AvailabilityWindow]:
+    """Convert the availability window requests to database records of the listing."""
     return [
         AvailabilityWindow(
             listing_id=listing_id,
@@ -63,6 +67,7 @@ def _windows(
 
 
 def _ensure_non_overlapping_windows(items: list[AvailabilityWindowCreate]) -> None:
+    """Reject windows of the same package type that overlap each other (422)."""
     ordered = sorted(items, key=lambda item: (item.package_type.value, item.start_at))
     previous: dict[PackageType, AvailabilityWindowCreate] = {}
     for item in ordered:
@@ -75,6 +80,7 @@ def _ensure_non_overlapping_windows(items: list[AvailabilityWindowCreate]) -> No
 
 
 async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
+    """Build the listing response with its availability windows."""
     windows = (
         (
             await session.execute(
@@ -105,6 +111,9 @@ async def _out(session: AsyncSession, listing: Listing) -> ListingOut:
 async def create_listing(
     session: AsyncSession, host_id: uuid.UUID, data: ListingCreate, *, draft: bool = True
 ) -> ListingOut:
+    """Create a listing for a host, as a draft or published. A published listing is allowed only in
+    the dev environment and only for an eligible parking right.
+    """
     if not draft and settings.ENV != "dev":
         raise AppError(FORBIDDEN, "Public listing creation requires verification and review", 403)
     if not draft and (
@@ -138,6 +147,7 @@ async def create_listing(
 async def get_listing(
     session: AsyncSession, listing_id: uuid.UUID, user_id: uuid.UUID
 ) -> ListingOut:
+    """Return a listing; a draft is visible only to its host (otherwise 404)."""
     listing = await session.get(Listing, listing_id)
     if listing is None:
         raise AppError(NOT_FOUND, "Listing not found", 404)
@@ -147,6 +157,7 @@ async def get_listing(
 
 
 async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOut]:
+    """All the listings of a host."""
     rows = (
         (await session.execute(select(Listing).where(Listing.host_id == host_id))).scalars().all()
     )
@@ -154,6 +165,7 @@ async def list_mine(session: AsyncSession, host_id: uuid.UUID) -> list[ListingOu
 
 
 async def list_demo_inventory(session: AsyncSession) -> list[ListingOut]:
+    """The listings marked as demo, ordered by their demo id."""
     rows = (
         (
             await session.execute(
@@ -171,6 +183,9 @@ async def list_demo_inventory(session: AsyncSession) -> list[ListingOut]:
 async def update_listing(
     session: AsyncSession, host_id: uuid.UUID, listing_id: uuid.UUID, data: ListingUpdate
 ) -> ListingOut:
+    """Update a listing under a row lock, including its availability windows (validated not to
+    overlap).
+    """
     listing = (
         await session.execute(select(Listing).where(Listing.id == listing_id).with_for_update())
     ).scalar_one_or_none()
@@ -250,6 +265,11 @@ async def search_listings(
     max_price: Decimal | None,
     city: str,
 ) -> list[ListingSearchItem]:
+    """Find active, eligible listings near a point: a cheap latitude filter in SQL, then the exact
+    distance. A listing is kept only if one availability window covers the whole time range and
+    no booking overlaps; the price comes from that window, and an optional maximum price is
+    applied. Returns them with their images.
+    """
     # Cheap latitude prefilter in SQL; exact haversine in Python.
     dlat = radius_m / METERS_PER_DEGREE
     listings = (

@@ -39,6 +39,9 @@ def _check_rate(key: str, limit: int, now: float) -> bool:
 
 
 def register_middleware(app: FastAPI) -> None:
+    """Register the shared middleware: CORS (open to the local origins in dev only), a per-IP rate
+    limit, and request logging.
+    """
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ALLOWED_ORIGINS if settings.ENV == "dev" else [],
@@ -49,6 +52,10 @@ def register_middleware(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def rate_limit(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
+        """Reject requests with 429 when an IP sends too many per minute: a general limit, and
+        tighter limits for the AI and the navigation endpoints. Not applied in the dev and test
+        environments.
+        """
         if settings.ENV in ("test", "dev"):
             return await call_next(request)
         client_ip = request.client.host if request.client else "unknown"
@@ -66,6 +73,7 @@ def register_middleware(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def log_requests(request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
+        """Log the method, path, status and duration of each request (health checks are skipped)."""
         start = time.monotonic()
         response: Response = await call_next(request)
         elapsed_ms = (time.monotonic() - start) * 1000

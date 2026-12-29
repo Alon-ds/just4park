@@ -17,4 +17,5 @@ app.include_router(voice.router)
 
 @app.get("/health")
 async def health() -> JSONResponse:
+    """Health check of the AI service."""
     return await service_health("ai-service")

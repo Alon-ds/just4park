@@ -22,7 +22,7 @@ def test_yolo_tracks_vehicles_in_the_sample_video() -> None:
     pytest.importorskip("ultralytics")
     sample = Path(settings.CV_SAMPLE_VIDEO)
     if not sample.is_file():
-        pytest.skip("sample video missing: run scripts/fetch_cv_sample.py")
+        pytest.skip("sample video missing: run scripts/data_import/fetch_cv_sample.py")
     from services.cv_edge_service.detector import YoloDetector
 
     try:

@@ -1,3 +1,4 @@
+/** Why getting the position failed. */
 export type GeoErrorKind =
   | "permission_denied"
   | "position_unavailable"
@@ -5,13 +6,17 @@ export type GeoErrorKind =
   | "insecure_context"
   | "unsupported";
 
+/** A position fix from the browser. */
 export interface GeoResult {
   lat: number;
   lon: number;
+  /** Accuracy radius in metres. */
   accuracyM: number;
+  /** When the fix was taken (ms since epoch). */
   timestamp: number;
 }
 
+/** The error shape thrown by the helpers in this file. */
 export interface GeoError {
   kind: GeoErrorKind;
   message: string;
@@ -44,10 +49,15 @@ export async function getCurrentPosition(): Promise<GeoResult> {
   });
 }
 
+/** Type guard: true when `e` is a GeoError thrown by these helpers. */
 export function isGeoError(e: unknown): e is GeoError {
   return typeof e === "object" && e !== null && "kind" in e;
 }
 
+/**
+ * Like `getCurrentPosition`, but tries up to `maxAttempts` times. A denied permission or an
+ * insecure page is not retried, since another attempt cannot succeed.
+ */
 export async function getCurrentPositionWithRetry(maxAttempts = 2): Promise<GeoResult> {
   let lastError: GeoError | undefined;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -63,6 +73,7 @@ export async function getCurrentPositionWithRetry(maxAttempts = 2): Promise<GeoR
   throw lastError!;
 }
 
+/** Current geolocation permission ("granted", "denied", "prompt"), or "unknown" when it cannot be read. */
 export async function queryPermission(): Promise<"granted" | "denied" | "prompt" | "unknown"> {
   try {
     if (!navigator.permissions) return "unknown";

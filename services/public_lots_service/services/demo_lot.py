@@ -38,6 +38,10 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DemoLot:
+    """The simulated demo lot: its id, name, address, position, capacity (shown until the first
+    sync) and its demo tariff.
+    """
+
     id: str
     name: str
     address: str
@@ -52,22 +56,29 @@ CountsOrigin = Literal["live", "recorded", "fixed"]
 
 
 def _check_counts(free: int, total: int) -> None:
+    """Raise an error unless the total is positive and the free count is between 0 and the total."""
     if not (total > 0 and 0 <= free <= total):
         raise ValueError("demo lot counts must satisfy 0 <= free <= total and total > 0")
 
 
 @dataclass(frozen=True)
 class Counts:
+    """Free and total spots of the demo lot, when they were observed and where they come from (live
+    or a recording).
+    """
+
     free: int
     total: int
     observed_at: datetime
     origin: CountsOrigin
 
     def __post_init__(self) -> None:
+        """Validate the counts."""
         _check_counts(self.free, self.total)
 
     @property
     def occupied(self) -> int:
+        """Occupied spots: total minus free."""
         return self.total - self.free
 
 
@@ -121,6 +132,7 @@ def top_with_demo(
 
 
 def is_hidden(lot_id: str) -> bool:
+    """True for the demo lot while the demo lot is turned off, so that it is hidden from results."""
     return lot_id == DEMO_LOT.id and not settings.DEMO_LOT_ENABLED
 
 
@@ -219,6 +231,9 @@ def recorded_counts(now: datetime) -> Counts | None:
 
 
 async def _live_counts(client: httpx.AsyncClient) -> Counts | None:
+    """Read the live free and total spot counts from the camera service. Returns None when no lot
+    has a live reading or the service cannot be reached.
+    """
     try:
         response = await client.get(
             "/v1/cv/spots/counts", headers={"X-Internal-Key": settings.INTERNAL_API_KEY}
@@ -244,6 +259,10 @@ async def read_counts(client: httpx.AsyncClient, now: datetime) -> Counts | None
 
 @dataclass
 class _SyncState:
+    """What the sync task remembers: whether the demo lot was created, and the last counts written
+    and when.
+    """
+
     seeded: bool = False
     written: tuple[int, int, str] | None = None
     written_at: float = field(default=float("-inf"))
@@ -254,6 +273,9 @@ async def _sync_once(
     client: httpx.AsyncClient,
     state: _SyncState,
 ) -> None:
+    """One round of the demo-lot sync: create the demo lot on the first run, read the counts, and
+    write a new snapshot when they changed (or as a regular heartbeat).
+    """
     if not state.seeded:
         async with session_factory() as session:
             await seed_demo_lot(session)

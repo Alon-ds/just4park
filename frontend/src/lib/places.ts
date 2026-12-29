@@ -1,11 +1,14 @@
+/** A known destination the driver can pick from the list. */
 export interface Place {
   id: string;
   name: string;
   lat: number;
   lon: number;
+  /** Other names the place is known by (used when searching). */
   aliases?: string[];
 }
 
+/** Built-in list of popular Tel Aviv destinations with coordinates. */
 // Keep the original seven destination coordinates stable. New points are curated separately.
 export const PLACES: Place[] = [
   { id: "dizengoff", name: "\u05db\u05d9\u05db\u05e8 \u05d3\u05d9\u05d6\u05e0\u05d2\u05d5\u05e3", lat: 32.0777, lon: 34.7745, aliases: ["Dizengoff Square"] },
@@ -32,7 +35,7 @@ export const PLACES: Place[] = [
   { id: "menachem-begin-park", name: "\u05e4\u05d0\u05e8\u05e7 \u05de\u05e0\u05d7\u05dd \u05d1\u05d2\u05d9\u05df", lat: 32.039254, lon: 34.8028537, aliases: ["\u05e4\u05d0\u05e8\u05e7 \u05d3\u05e8\u05d5\u05dd", "Menachem Begin Park"] },
 ];
 
-// Case-insensitive substring match on the place name. An empty query returns every place.
+/** Case-insensitive substring match on the place name or aliases. An empty query returns every place. */
 export function filterPlaces(query: string): Place[] {
   const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
   const needle = normalize(query);
@@ -42,8 +45,10 @@ export function filterPlaces(query: string): Place[] {
   );
 }
 
+/** Default map centre: [lat, lon] in central Tel Aviv. */
 export const TEL_AVIV_CENTER: [number, number] = [32.0780, 34.7740];
 
+/** Google Maps directions link to the given coordinates. */
 export function navigateUrl(lat: number, lon: number): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`;
 }

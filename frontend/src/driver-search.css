@@ -105,7 +105,9 @@
 /* Microphone, hands-free, map pick and swap share one row; a voice answer opens below it. */
 .destination-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .destination-tools > .voice-panel { display: contents; }
-.voice-panel > .voice-result, .voice-panel > .error { order: 1; flex: 1 1 100%; }
+.voice-panel > .voice-result, .voice-panel > .voice-status { order: 1; flex: 1 1 100%; }
+.voice-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.voice-status-failed [role="alert"] { color: var(--red); }
 .voice-panel > .voice-search { display: flex; align-items: center; gap: 6px; }
 .voice-panel > label.small { flex-direction: row; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 /* The global input style removes the native box and stretched this checkbox into an empty text field. */

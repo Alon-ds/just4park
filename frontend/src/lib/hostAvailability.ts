@@ -1,16 +1,23 @@
 import type { AvailabilityWindow, AvailabilityWindowCreate, PackageType } from "../types";
 import { localInputToUtcIso } from "./time";
 
+/** An availability window as stored or as created; `price` may be a number or a string. */
 type WindowLike = Omit<Pick<AvailabilityWindow, "start_at" | "end_at" | "package_type" | "price">, "price"> & { price: string | number };
 
+/** True when the time ranges [aStart, aEnd) and [bStart, bEnd) overlap (all in ms). */
 function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && aEnd > bStart;
 }
 
+/** Converts a window to the create payload, optionally with new start and end times. */
 function asCreate(window: WindowLike, start_at = window.start_at, end_at = window.end_at): AvailabilityWindowCreate {
   return { start_at, end_at, package_type: window.package_type, price: Number(window.price) };
 }
 
+/**
+ * Removes a time range from a host's windows: windows that overlap it are cut or split so
+ * only the parts outside the range remain. Throws when the range is invalid.
+ */
 export function removeAvailabilityRange(
   windows: WindowLike[], startAt: string, endAt: string,
 ): AvailabilityWindowCreate[] {
@@ -28,6 +35,10 @@ export function removeAvailabilityRange(
   });
 }
 
+/**
+ * Adds a window to the list. Existing windows of the same package type that overlap it are
+ * trimmed, so the new window wins. Returns the list sorted by start time.
+ */
 export function addAvailabilityWindow(
   windows: WindowLike[], added: AvailabilityWindowCreate,
 ): AvailabilityWindowCreate[] {
@@ -47,6 +58,10 @@ export function addAvailabilityWindow(
   return kept.sort((a, b) => a.start_at.localeCompare(b.start_at) || a.package_type.localeCompare(b.package_type));
 }
 
+/**
+ * Builds one window per selected weekday for the next `horizonDays` days, starting at
+ * `firstDate`. If `endTime` is not after `startTime`, the window ends on the next day.
+ */
 export function generateWeeklyWindows(
   firstDate: string,
   weekdays: number[],

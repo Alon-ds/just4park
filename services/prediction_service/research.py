@@ -32,11 +32,10 @@ FEATURES = [
 
 
 def generate(seed: int = 42, days: int = 120) -> pd.DataFrame:
-    """Generate a synthetic parking demand DataFrame.
+    """Create fake parking data for experiments (default: 120 days, seed 42 so the result is the same
+    every time).
 
-    Returns a DataFrame with an integer 'hour' column alongside the cyclic
-    encodings, so the seasonal-mean baseline can group by exact hour rather
-    than floating-point (hour_sin, hour_cos) values (B3 fix).
+    It includes the hour as a whole number, so the baselines can group by exact hour.
     """
     rng = np.random.default_rng(seed)
     rows = []
@@ -85,13 +84,10 @@ def generate(seed: int = 42, days: int = 120) -> pd.DataFrame:
 
 
 def tournament(frame: pd.DataFrame) -> dict:
-    """Evaluate classifier models on the synthetic frame.
+    """Train and compare models on the fake data.
 
-    B1: Filter lots with zero availability variation (all-available or all-unavailable)
-    before training.  On real data these would be permanently-UNKNOWN lots; on
-    synthetic data they are degenerate lots that would corrupt model metrics.
-
-    Returns a dict with synthetic_only=True.  This result CANNOT pass release_gate().
+    Lots whose availability never changes are removed first, because they would distort the scores.
+    The result is marked synthetic_only=True, so it can never pass the release gate.
     """
     # Determine eligibility only from the training period to avoid using future labels.
     training_frame = frame[frame.day < 80]

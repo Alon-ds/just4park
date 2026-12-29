@@ -2,11 +2,13 @@ import { useMemo, useState } from "react";
 import { addIsoDays, selectableEnd } from "../lib/slotRange";
 import type { CalendarDay, ListingCalendar, Slot } from "../types";
 
+/** The selected date range; `end` stays null while the user is still choosing it. */
 export interface DateRangeValue {
   start: string | null;
   end: string | null;
 }
 
+/** Props of the booking calendar. */
 interface Props {
   calendar: ListingCalendar;
   slot: Slot;
@@ -18,15 +20,19 @@ interface Props {
   initialMonth?: string;
 }
 
+/** Short Hebrew weekday names, Sunday first. */
 const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
+/** Formatter for the month title (month name and year). */
 const monthTitle = new Intl.DateTimeFormat("he-IL", { month: "long", year: "numeric", timeZone: "UTC" });
 
+/** Returns the month (YYYY-MM) `delta` months after `month`. */
 function shiftMonth(month: string, delta: number): string {
   const date = new Date(`${month}-01T12:00:00Z`);
   date.setUTCMonth(date.getUTCMonth() + delta);
   return date.toISOString().slice(0, 7);
 }
 
+/** The dates of a month in calendar order, with null padding before the first weekday. */
 function monthCells(month: string): (string | null)[] {
   const first = `${month}-01`;
   const lead = new Date(`${first}T12:00:00Z`).getUTCDay();
@@ -44,10 +50,12 @@ export function BookingCalendar({ calendar, slot, onSlotChange, value, onChange,
   const shown = Array.from({ length: months }, (_, i) => shiftMonth(month, i));
   const choosingEnd = value.start !== null && value.end === null;
 
+  /** Availability of a date for the chosen slot; dates missing from the calendar count as closed. */
   function stateOf(date: string) {
     return byDate.get(date)?.[slot] ?? "closed";
   }
 
+  /** True when the date cannot be picked: not free, or beyond the first blocked date after the start. */
   function isDisabled(date: string): boolean {
     if (stateOf(date) !== "free") return true;
     if (!choosingEnd || value.start === null) return false;
@@ -55,12 +63,14 @@ export function BookingCalendar({ calendar, slot, onSlotChange, value, onChange,
     return date > value.start && !selectableEnd(calendar.days, slot, value.start, date);
   }
 
+  /** Handles a click: the first click (or an earlier date) sets the start, the next sets the end. */
   function pick(date: string) {
     if (isDisabled(date)) return;
     if (!choosingEnd || value.start === null || date < value.start) onChange({ start: date, end: null });
     else onChange({ start: value.start, end: date });
   }
 
+  /** True when the date lies inside the selected range. */
   function inRange(date: string): boolean {
     return value.start !== null && value.end !== null && date >= value.start && date <= value.end;
   }

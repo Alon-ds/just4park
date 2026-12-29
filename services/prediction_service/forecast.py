@@ -65,10 +65,10 @@ TEMPORAL_FEATURE_COLS = [
 
 @dataclass
 class PredictionTarget:
-    """Binary availability at a future horizon.
+    """The answer we want to predict: will the lot be available `horizon_minutes` after the
+    observation?
 
-    target=1 means 'lot will be available at observed_at + horizon_minutes'.
-    target=0 means 'lot will be unavailable'.
+    target = 1 means "available", target = 0 means "not available".
     """
 
     horizon_minutes: int
@@ -80,13 +80,13 @@ def build_horizon_targets(
     horizon_minutes: int,
     tolerance_seconds: int = 150,
 ) -> pd.DataFrame:
-    """DS-026: Construct point-in-time dataset for a forecast horizon.
+    """Add a "target" column: what the lot's availability really was `horizon` minutes after each
+    observation.
 
-    The target is the 'available' value observed closest to observed_at + horizon,
-    within the tolerance. Rows without such an observation (series end or a collection
-    gap) are dropped; nothing is shifted by row position or forward-filled.
-
-    Returns the input df with a new 'target' column.
+    For each row it looks for the observation closest to (observed_at + horizon), within a small
+    tolerance. Rows with no such observation (end of the data, or a gap in collection) are dropped.
+    Nothing is shifted by row position and nothing is filled forward, so the target is always real
+    data.
     """
     horizon = pd.Timedelta(minutes=horizon_minutes)
     result_rows = []
@@ -114,10 +114,10 @@ def build_horizon_targets(
 
 
 def build_features(df: pd.DataFrame) -> pd.DataFrame:
-    """DS-027: Add causal feature columns derived from existing columns.
+    """Add the model's input columns, calculated only from information that was known at prediction
+    time (no peeking at the future).
 
-    Uses only information available at the time of prediction (no future leakage).
-    If is_friday / is_saturday are absent, derives them from weekday.
+    If the columns is_friday and is_saturday are missing, they are calculated from the weekday.
     """
     out = df.copy()
     if "is_friday" not in out.columns:
@@ -152,12 +152,14 @@ def build_features(df: pd.DataFrame) -> pd.DataFrame:
 
 
 class PersistenceBaseline:
-    """DS-029: Predict that the current status persists until the horizon."""
+    """The simplest baseline: "the lot will stay as it is now". Any real model should beat it."""
 
     name = "persistence"
 
     def predict_proba_col(self, df: pd.DataFrame) -> np.ndarray:
-        """Return current_available as the probability of future availability."""
+        """Use the current availability (0 or 1) as the predicted probability of future availability.
+        If the current state is unknown, use 0.5.
+        """
         return df["current_available"].fillna(0.5).to_numpy(dtype=float)
 
 
@@ -167,17 +169,23 @@ class PersistenceBaseline:
 
 
 class SeasonalMeanBaseline:
-    """DS-030: Predict mean availability by (lot_id, weekday, hour)."""
+    """A baseline that predicts the average availability for the same lot, weekday and hour."""
 
     name = "seasonal_mean"
     _means: pd.Series | None = None
 
     def fit(self, train_df: pd.DataFrame) -> SeasonalMeanBaseline:
+        """Learn the average availability for each lot, weekday and hour from the training data,
+        and the overall average to fall back on.
+        """
         self._means = train_df.groupby(["lot_id", "weekday", "hour"])["target"].mean()
         self._global_mean = float(train_df["target"].mean())
         return self
 
     def predict_proba(self, df: pd.DataFrame) -> np.ndarray:
+        """Probability of availability for each row: the mean for its lot, weekday and hour, or the
+        overall mean when that combination was never seen.
+        """
         if self._means is None:
             return np.full(len(df), self._global_mean)
         keys = pd.MultiIndex.from_frame(df[["lot_id", "weekday", "hour"]])
@@ -190,21 +198,31 @@ class SeasonalMeanBaseline:
 
 
 class MarkovForecaster:
-    """DS-031: Transition matrix-based multi-step forecasting.
+    """A forecaster based on how a lot's status changes from one reading to the next (a Markov chain).
 
-    Estimates per-lot (or global) transition matrix from training data,
-    then propagates it n steps ahead for the forecast horizon.
+    From the training data it learns, for each lot (or for all lots together), the chance that
+    "available" stays available and that "full" becomes available. To forecast further ahead it
+    applies these chances many times, once per sampling step.
     """
 
     name = "markov"
 
     def __init__(self, use_per_lot: bool = True) -> None:
+        """Create an empty Markov forecaster. With `use_per_lot` each lot gets its own transition
+        matrix, otherwise one global matrix is used; the global matrix starts as a neutral
+        default.
+        """
         self.use_per_lot = use_per_lot
         self._matrices: dict[str, np.ndarray] = {}
         self._global_matrix: np.ndarray = np.eye(2) * 0.5 + 0.25
 
     def fit(self, train_df: pd.DataFrame, interval_seconds: int = 120) -> MarkovForecaster:
-        """Estimate transition matrices from consecutive observation pairs."""
+        """Learn the transition chances from the training data.
+
+        For each lot, readings are sorted by time. Every pair of consecutive readings is counted
+        (available->available, available->full, and so on), and the counts are turned into shares.
+        All lots together give the global matrix used for lots without enough data.
+        """
         global_counts = np.zeros((2, 2))
         lots = train_df["lot_id"].unique() if self.use_per_lot else []
         for lot_id in lots:
@@ -225,7 +243,12 @@ class MarkovForecaster:
         return self
 
     def _propagate(self, matrix: np.ndarray, state: int, n_steps: int) -> float:
-        """P(available at t+n | state at t) via matrix exponentiation."""
+        """Calculate the chance that the lot is available after `n_steps` steps, starting from the
+        given state.
+
+        It multiplies the transition matrix by itself n times (matrix power). If that fails, it uses
+        a single step.
+        """
         import numpy.linalg as la
 
         try:
@@ -240,6 +263,10 @@ class MarkovForecaster:
         horizon_minutes: int = 30,
         interval_seconds: int = 120,
     ) -> np.ndarray:
+        """Probability of availability after `horizon_minutes` for each row: start from the row's
+        current state (available or not) and apply the lot's transition matrix once per sampling
+        step (`interval_seconds`).
+        """
         n_steps = max(1, (horizon_minutes * 60) // interval_seconds)
         probs = np.empty(len(df), dtype=float)
         for i, (_, row) in enumerate(df.iterrows()):
@@ -261,7 +288,12 @@ def _fit_sklearn(
     feature_cols: list[str],
     calibrate: bool = True,
 ) -> Any:
-    """Fit a sklearn classifier and optionally isotonic-calibrate it."""
+    """Train a scikit-learn classifier on the training data. Optionally, wrap it so its probabilities
+    are calibrated (isotonic calibration).
+
+    Returns the trained model and the columns it used, or None if the training target has only one
+    class (nothing to learn).
+    """
     available_cols = [c for c in feature_cols if c in train_df.columns]
     X = train_df[available_cols].fillna(0.0).to_numpy(dtype=float)
     y = train_df["target"].to_numpy(dtype=int)
@@ -278,6 +310,9 @@ def _predict_proba_sklearn(
     clf_tuple: tuple | None,
     df: pd.DataFrame,
 ) -> np.ndarray:
+    """Probability of availability from a fitted scikit-learn classifier and its feature columns.
+    Missing features count as 0, and a missing model gives 0.5.
+    """
     if clf_tuple is None:
         return np.full(len(df), 0.5)
     clf, cols = clf_tuple
@@ -289,7 +324,9 @@ def build_logistic_regression(
     train_df: pd.DataFrame,
     feature_cols: list[str] = FEATURE_COLS,
 ) -> tuple | None:
-    """DS-032: Logistic regression with isotonic calibration."""
+    """Create a logistic regression model, a simple and easy-to-explain classifier, with calibrated
+    probabilities.
+    """
     classes = np.unique(train_df["target"].to_numpy(dtype=int))
     if len(classes) < 2:
         return None
@@ -303,7 +340,9 @@ def build_random_forest(
     train_df: pd.DataFrame,
     feature_cols: list[str] = FEATURE_COLS,
 ) -> tuple | None:
-    """DS-033: Random forest with isotonic calibration."""
+    """Create a random forest model (many decision trees voting together), with calibrated
+    probabilities.
+    """
     if train_df["target"].nunique() < 2:
         return None
     clf = RandomForestClassifier(
@@ -316,7 +355,9 @@ def build_hgb(
     train_df: pd.DataFrame,
     feature_cols: list[str] = FEATURE_COLS,
 ) -> tuple | None:
-    """DS-034: Histogram gradient boosting with isotonic calibration."""
+    """Create a histogram gradient boosting model (trees added one after another, each fixing the
+    mistakes of the previous ones), with calibrated probabilities.
+    """
     if train_df["target"].nunique() < 2:
         return None
     clf = HistGradientBoostingClassifier(
@@ -331,7 +372,12 @@ def build_hgb(
 
 
 def calibration_error(y_true: np.ndarray, probs: np.ndarray, n_bins: int = 10) -> float:
-    """Expected calibration error (ECE) using equal-width bins."""
+    """Measure how honest the probabilities are (expected calibration error, ECE).
+
+    Predictions are put into 10 equal groups by probability. In each group it compares the average
+    predicted probability with the share of cases that really happened. A small number means that
+    "70%" really means about 70%.
+    """
     ece = 0.0
     n = len(y_true)
     if n == 0:
@@ -349,7 +395,7 @@ def calibration_error(y_true: np.ndarray, probs: np.ndarray, n_bins: int = 10) -
 
 
 def pr_auc(y_true: np.ndarray, probs: np.ndarray) -> float:
-    """Area under the precision-recall curve (trapezoidal)."""
+    """Calculate the area under the precision-recall curve. Higher is better; 1.0 is perfect."""
     from sklearn.metrics import average_precision_score
 
     if len(np.unique(y_true)) < 2:
@@ -358,7 +404,9 @@ def pr_auc(y_true: np.ndarray, probs: np.ndarray) -> float:
 
 
 def false_availability_rate(y_true: np.ndarray, probs: np.ndarray) -> float:
-    """Share of 'available' predictions (p >= 0.5) where the lot turned out to be full."""
+    """Of the cases where the model said "available" (probability 0.5 or more), return the share where
+    the lot was really full. This is the costly mistake for a driver.
+    """
     predicted = probs >= 0.5
     if not predicted.any():
         return float("nan")
@@ -366,7 +414,9 @@ def false_availability_rate(y_true: np.ndarray, probs: np.ndarray) -> float:
 
 
 def false_unavailability_rate(y_true: np.ndarray, probs: np.ndarray) -> float:
-    """Share of 'unavailable' predictions (p < 0.5) where the lot was available."""
+    """Of the cases where the model said "not available" (probability below 0.5), return the share
+    where the lot was really available.
+    """
     predicted = probs < 0.5
     if not predicted.any():
         return float("nan")
@@ -379,10 +429,12 @@ def evaluate_model(
     probs: np.ndarray,
     baseline_brier: float | None = None,
 ) -> dict:
-    """DS-035/DS-036: Compute all evaluation metrics for one model.
+    """Calculate all the quality scores of one model on a test set (Brier score, log loss, PR-AUC,
+    calibration error, false-availability rate and more).
 
-    ``baseline_improvement`` is the fraction of the baseline Brier score removed
-    (0 = no better, negative = worse), the quantity the release gate thresholds.
+    `baseline_improvement` says how much better the model is than the baseline: the share of the
+    baseline's Brier score that was removed. 0 means no better, a negative number means worse. The
+    release gate checks this number.
     """
     brier = float(brier_score_loss(y_true, probs))
     ll = float(log_loss(y_true, np.clip(probs, 1e-7, 1 - 1e-7), labels=[0, 1]))
@@ -411,6 +463,10 @@ def evaluate_model(
 
 @dataclass
 class AblationResult:
+    """Scores (Brier score and log loss) of the model trained with one feature set, used to see how
+    much each group of features helps.
+    """
+
     feature_set: str
     brier_score: float
     log_loss: float
@@ -421,9 +477,10 @@ def ablation_study(
     test_df: pd.DataFrame,
     feature_sets: dict[str, list[str]] | None = None,
 ) -> list[AblationResult]:
-    """DS-038: Fit HGB on each feature set and compare Brier scores.
+    """Check which groups of features matter.
 
-    Default feature sets: temporal-only, full.
+    It trains the same model (histogram gradient boosting) on each feature set (for example time-
+    only and full) and compares their Brier scores.
     """
     sets = feature_sets or {
         "temporal_only": TEMPORAL_FEATURE_COLS,
@@ -451,7 +508,7 @@ def ablation_study(
 
 @dataclass
 class TrainedModel:
-    """Container for a trained model and its evaluation report."""
+    """A trained model together with its evaluation report."""
 
     name: str
     horizon_minutes: int
@@ -466,10 +523,10 @@ def run_tournament(
     horizon_minutes: int = 30,
     issue_stride_minutes: int | None = None,
 ) -> dict:
-    """Run the full model tournament for one forecast horizon (DS-029 to DS-035).
+    """Train and compare all the candidate models for one forecast horizon, and return the report.
 
-    See ``tournament`` for the protocol. Whether the data is synthetic is derived from
-    the rows and cannot be set by the caller.
+    Whether the data is synthetic is worked out from the rows themselves; the caller cannot claim it
+    is real. See `tournament.py` for the exact method.
     """
     from services.prediction_service.tournament import run_experiment
 

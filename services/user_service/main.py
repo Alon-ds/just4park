@@ -18,4 +18,5 @@ app.include_router(saved_locations.router)
 
 @app.get("/health")
 async def health() -> JSONResponse:
+    """Health check of the user service."""
     return await service_health("user-service")

@@ -24,6 +24,7 @@ TRANSPORT: httpx.BaseTransport | None = None
 
 
 def _require_env(name: str) -> str:
+    """The value of an environment variable; raises an error when it is missing or empty."""
     value = os.environ.get(name, "").strip()
     if not value:
         raise RuntimeError(f"Missing required environment variable {name}")
@@ -31,6 +32,10 @@ def _require_env(name: str) -> str:
 
 
 def handler(event: dict[str, Any] | None, context: Any) -> dict[str, Any]:
+    """The Lambda entry point, run on a schedule. It sends the internal key to the lots service's
+    ingest endpoint, which pulls the GIS layer, and raises an error (so the run is retried) when
+    the request fails.
+    """
     url = _require_env("INGEST_URL")
     key = _require_env("INTERNAL_API_KEY")
     try:

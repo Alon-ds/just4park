@@ -21,6 +21,11 @@ SUPPORTED_MODEL_HORIZONS_MINUTES = (15, 30, 60, 120)
 
 @dataclass(frozen=True)
 class PredictionRequest:
+    """Input of a forecast: the lot, when the forecast is made, the planned arrival time, and what
+    is known about the lot's current status (and how fresh it is), plus optional research
+    context.
+    """
+
     lot_id: str
     forecast_issue_time: datetime
     target_arrival_time: datetime
@@ -34,6 +39,11 @@ class PredictionRequest:
 
 @dataclass(frozen=True)
 class PredictionResult:
+    """Output of a forecast: the probability of availability (or None when unavailable), its
+    status, model version and source, the horizon, the history and current-status parts with
+    their weights, and the reliability, limitations and reason when no probability is given.
+    """
+
     lot_id: str
     issued_at: datetime
     target_arrival_time: datetime
@@ -57,6 +67,11 @@ class PredictionResult:
 
 @lru_cache(maxsize=2)
 def _load_v1_artifact_cached(artifact_path: str, artifact_root: str, artifact_sha256: str):
+    """Load the V1 model file, but only if it is safe.
+
+    The file must be inside the allowed folder and its checksum must equal the expected one. The
+    result is cached, so each model file is read only once.
+    """
     from services.prediction_service.registry import load_trusted_json_artifact
     from services.prediction_service.v1 import HistoricalParkingModel
 
@@ -69,6 +84,12 @@ def _load_v1_artifact_cached(artifact_path: str, artifact_root: str, artifact_sh
 
 
 def _configured_v1_model():
+    """Return the V1 model for "experimental_preview" mode, or None.
+
+    It works only in the dev environment, with the preview flag on, and with the artifact path,
+    folder and checksum all set. Any problem while loading gives None instead of an error ("fail
+    closed": when unsure, give no forecast).
+    """
     if settings.ENV != "dev" or not settings.PREDICTION_V1_PREVIEW_ENABLED:
         return None
     if not (
@@ -88,7 +109,11 @@ def _configured_v1_model():
 
 
 def _synthetic_probability(lot_id: str) -> float:
-    """Stable fixture-only output; it is never real occupancy evidence."""
+    """Return a fixed fake probability for demo mode: 0.88 for lots ending in "candidate-b", 0.72 for
+    "candidate-c", and 0.56 for all others.
+
+    It is for demos and tests only. It is never real parking data.
+    """
     if lot_id.endswith("candidate-b"):
         return 0.88
     if lot_id.endswith("candidate-c"):
@@ -97,7 +122,11 @@ def _synthetic_probability(lot_id: str) -> float:
 
 
 def _nearest_supported_horizon(horizon_minutes: float) -> int | None:
-    """Return a supported model horizon only within 30 seconds of its target."""
+    """Match a requested horizon to a supported one (15, 30, 60 or 120 minutes).
+
+    The match counts only if it is within 30 seconds of the supported value. Otherwise returns None,
+    meaning "this horizon is not supported".
+    """
     return (
         min(
             SUPPORTED_MODEL_HORIZONS_MINUTES,
@@ -115,10 +144,23 @@ def predict_availability_batch(
     validated_models: dict[int, tuple[str, Callable[[PredictionRequest], float]]] | None = None,
     experimental_v1_model: Any | None = None,
 ) -> dict[str, PredictionResult]:
-    """Predict each candidate at its parking arrival, abstaining when unsupported.
+    """Forecast availability for many lots at once, each at its own arrival time.
 
-    Validated model entries are supplied only by trusted application wiring after
-    release-gate evaluation; user requests cannot register models or set gate state.
+    What you get depends on `settings.PREDICTION_MODE`:
+
+      synthetic_demo        fixed fake numbers (dev only), never real evidence
+      shadow                no probability; a simple "same as now" baseline is only for comparison
+      experimental_preview  the V1 probability, marked "not validated" (dev only; needs a
+                            valid model file with a matching checksum)
+      validated_real        a probability only for a model registered by trusted code for that
+                            horizon, and only when the release gate passed; otherwise none
+      anything else         "disabled", no probability
+
+    A horizon is supported only within 30 seconds of 15, 30, 60 or 120 minutes. Identical requests
+    are answered once. Any missing model or invalid output gives no probability (never a guess).
+
+    Validated models are passed in only by trusted application code after the release gate. A user
+    request cannot register a model or change the gate.
     """
     mode: PredictionMode = settings.PREDICTION_MODE  # type: ignore[assignment]
     preview_model = experimental_v1_model

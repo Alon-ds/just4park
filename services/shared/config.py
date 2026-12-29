@@ -6,6 +6,11 @@ MIN_JWT_SECRET_BYTES = 32
 
 
 class Settings(BaseSettings):
+    """All the settings of the backend, read from environment variables and the .env file
+    (database, JWT, Google sign-in, AWS and Bedrock, S3, routing, prediction and feature flags).
+    Unknown variables are ignored.
+    """
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/just4park"
@@ -145,6 +150,9 @@ _DEV_HINT = " (ENV defaults to 'prod'; for local development set ENV=dev in .env
 
 
 def check_jwt_secret(s: Settings) -> None:
+    """Raise an error when outside the dev environment the JWT secret is the development default or
+    is too short.
+    """
     if s.ENV != "dev" and (
         s.JWT_SECRET == DEV_JWT_SECRET or len(s.JWT_SECRET.strip().encode()) < MIN_JWT_SECRET_BYTES
     ):

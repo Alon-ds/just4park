@@ -8,6 +8,8 @@ from pydantic import AwareDatetime, BaseModel, Field, field_validator, model_val
 
 
 class CalculationStatus(StrEnum):
+    """Whether a price is exact, estimated or unavailable."""
+
     exact = "exact"
     estimated = "estimated"
     unavailable = "unavailable"
@@ -23,11 +25,17 @@ class TariffConfidence(StrEnum):
 
 
 class PriceLineItemSchema(BaseModel):
+    """One line of a price breakdown, in agorot."""
+
     label: str
     amount_agorot: int  # integer minor units
 
 
 class PriceQuoteRequestSchema(BaseModel):
+    """Request for a price: the lot or listing, the arrival and exit times, and an optional tariff
+    version.
+    """
+
     lot_or_listing_id: str
     arrival_at: AwareDatetime
     exit_at: AwareDatetime
@@ -36,6 +44,7 @@ class PriceQuoteRequestSchema(BaseModel):
     @field_validator("exit_at")
     @classmethod
     def exit_after_arrival(cls, v: datetime, info) -> datetime:
+        """Check that the exit time is after the arrival time."""
         if "arrival_at" in info.data and v.astimezone(UTC) <= info.data["arrival_at"].astimezone(
             UTC
         ):
@@ -44,6 +53,10 @@ class PriceQuoteRequestSchema(BaseModel):
 
 
 class PriceQuoteSchema(BaseModel):
+    """A price quote in a response: the total, the line items, the tariff source and dates, the
+    applied rules, limitations, and how reliable the price is.
+    """
+
     id: str
     lot_or_listing_id: str
     arrival_at: datetime
@@ -71,6 +84,9 @@ class PriceQuoteSchema(BaseModel):
 
     @model_validator(mode="after")
     def _price_requires_supported_evidence(self) -> PriceQuoteSchema:
+        """Reject a quote that has a price although its tariff evidence is partial or unknown, or
+        although the calculation is unavailable.
+        """
         if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
             if self.total_agorot is not None or self.line_items:
                 raise ValueError("partial or unknown tariff evidence cannot include a price")

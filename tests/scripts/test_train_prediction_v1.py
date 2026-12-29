@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from scripts.train_prediction_v1 import train_artifact
+from scripts.ml.train_prediction_v1 import train_artifact
 
 
 def test_training_requires_manifest_checksum_and_eligible_count(tmp_path):

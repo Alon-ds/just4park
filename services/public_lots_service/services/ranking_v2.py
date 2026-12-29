@@ -64,6 +64,11 @@ MAX_PRICE_AGOROT = 10_000  # 100 ILS — conservative daily max for normalizatio
 
 @dataclass(frozen=True)
 class CandidateV2:
+    """A lot being considered by search v2, with everything the ranking needs: status, confidence,
+    freshness and source of the availability, distance, driving and walking times, parking cost
+    and its status, and an optional approved availability probability.
+    """
+
     lot_id: str
     status: LotStatus
     confidence: float
@@ -87,6 +92,11 @@ class CandidateV2:
 
 @dataclass
 class ScoredCandidate:
+    """A candidate with its total score (0 to 1) and the parts it was built from (availability,
+    price, driving, walking, distance), plus the reasons, missing data and limitations to show
+    the user.
+    """
+
     candidate: CandidateV2
     score: float
     availability_score: float
@@ -105,6 +115,10 @@ class ScoredCandidate:
 
 
 class HardConstraintResult(NamedTuple):
+    """Result of applying hard constraints: the candidates that passed, and the removed ones with
+    the reason for each.
+    """
+
     passed: list[CandidateV2]
     removed: list[tuple[CandidateV2, str]]  # (candidate, reason)
 
@@ -115,9 +129,12 @@ def apply_hard_constraints(
     max_total_agorot: int | None = None,
     exclude_closed: bool = True,
 ) -> HardConstraintResult:
-    """Remove candidates that violate hard user constraints.
+    """Remove the candidates that break a hard rule of the user.
 
-    Estimates may satisfy a budget as disclosed estimates; unknown prices never do.
+    Closed lots are removed (unless told otherwise). If the user set a maximum price, a lot is
+    removed when its price is unknown or higher than the maximum. An estimated price can pass the
+    budget (it is shown as an estimate); an unknown price never passes. Returns the lots that
+    passed, and the removed lots with the reason for each.
     """
     passed: list[CandidateV2] = []
     removed: list[tuple[CandidateV2, str]] = []
@@ -168,6 +185,10 @@ def apply_max_walking_distance(
 
 
 def _availability_score(c: CandidateV2) -> float:
+    """Availability part of the score. An approved model probability is used as is. Otherwise it is
+    the status base value times the confidence, which is reduced for a stale reading and for a
+    forecast.
+    """
     if c.availability_probability is not None:
         return min(1.0, max(0.0, c.availability_probability))
     base = STATUS_AVAILABILITY[c.status]
@@ -180,7 +201,21 @@ def _availability_score(c: CandidateV2) -> float:
 
 
 def availability_tier(c: CandidateV2) -> int:
-    """Evidence-first ordering; composite weights apply only inside each tier."""
+    """Put a candidate in a group (tier 0-7) that depends on how good its availability evidence is.
+    Lower is better.
+
+      0 = trusted forecast above 50%
+      1 = fresh live reading (up to 10 minutes old) says AVAILABLE
+      2 = fresh live reading says LIMITED
+      3 = forecast exactly 50%
+      4 = no good evidence
+      5 = forecast below 50%
+      6 = fresh live reading says FULL
+      7 = closed
+
+    The final order uses this group first, and the score only decides inside a group. So a lot with
+    fresh live evidence beats a cheaper lot with no evidence.
+    """
     fresh_live = (
         c.source == "live"
         and not c.is_stale
@@ -208,7 +243,11 @@ def availability_tier(c: CandidateV2) -> int:
 
 
 def _price_score(c: CandidateV2) -> tuple[float, str | None]:
-    """High score = cheap or unknown (safe neutral). Returns (score, missing_note)."""
+    """Price part of the score: 1 for a free stay, going down to 0 at 100 shekels.
+
+    Only an exact price is scored. If the price is unknown or only an estimate, the score is the
+    neutral 0.5 with a note "verified price unavailable". Returns (score, note).
+    """
     if c.total_cost_agorot is None or c.cost_status != "exact":
         return MISSING_SCORE, "verified price unavailable"
     # Normalize: cost=0 → score=1 (cheapest), cost>=MAX → score~=0.
@@ -217,6 +256,9 @@ def _price_score(c: CandidateV2) -> tuple[float, str | None]:
 
 
 def _drive_score(c: CandidateV2) -> tuple[float, str | None]:
+    """Driving part of the score: shorter driving is better, scaled against a 30-minute maximum.
+    Returns a neutral score and a note when the driving time is unavailable.
+    """
     if c.drive_seconds is None:
         return MISSING_SCORE, "driving duration unavailable"
     norm = min(c.drive_seconds / MAX_DRIVE_SECONDS, 1.0)
@@ -236,6 +278,9 @@ def walking_distance_m(c: CandidateV2) -> float | None:
 
 
 def _walk_score(c: CandidateV2) -> tuple[float, str | None]:
+    """Walking part of the score: a shorter walk is better, scaled against a 1000 m maximum.
+    Returns a neutral score and a note when the walking distance is unavailable.
+    """
     distance = walking_distance_m(c)
     if distance is None:
         return MISSING_SCORE, "walking distance unavailable"
@@ -243,10 +288,18 @@ def _walk_score(c: CandidateV2) -> tuple[float, str | None]:
 
 
 def _distance_score(c: CandidateV2, radius_m: float) -> float:
+    """Straight-line distance part of the score: 1 at the destination, falling to 0 at the search
+    radius.
+    """
     return 1.0 - min(c.distance_m / max(radius_m, 1.0), 1.0)
 
 
 def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate:
+    """Score a candidate as a weighted sum of availability (30%), price (25%), driving time (20%),
+    walking distance (15%) and straight-line distance (10%), and collect the reasons, missing
+    data and limitations that explain it. A missing part gets the neutral score 0.5. The weights
+    are experimental. The final order also depends on the evidence tier (see `rank`).
+    """
     avail = _availability_score(c)
     price, price_missing = _price_score(c)
     drive, drive_missing = _drive_score(c)
@@ -297,7 +350,10 @@ def score_candidate(c: CandidateV2, radius_m: float = 1000.0) -> ScoredCandidate
 
 
 def rank(candidates: list[CandidateV2], radius_m: float = 1000.0) -> list[ScoredCandidate]:
-    """Score all candidates, return best-first. Closed lots sort last."""
+    """Score all candidates and return them best-first. The order is by evidence tier first (a
+    trusted forecast above 50%, then a fresh live reading, and so on; closed lots last), then by
+    the score within the tier, then fresher data, then the shorter distance, then the lot id.
+    """
     scored = [score_candidate(c, radius_m) for c in candidates]
     return sorted(
         scored,

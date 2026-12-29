@@ -24,11 +24,19 @@ router = APIRouter(prefix="/v1/assistant", tags=["assistant"])
 
 
 class AssistantQuery(BaseModel):
+    """Request body for the assistant: the user's message (up to 2000 characters) and an optional
+    conversation id to continue a conversation.
+    """
+
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = Field(default=None, max_length=100)
 
 
 class AssistantResponse(BaseModel):
+    """The assistant's reply: the text, the sources and tools it used, a trace id, the conversation
+    id, and an action waiting for the user's confirmation, if any.
+    """
+
     response: str
     sources: list[str]
     tool_calls: list[str]
@@ -38,21 +46,32 @@ class AssistantResponse(BaseModel):
 
 
 def get_chat_model() -> BaseChatModel:
+    """The language model for the assistant. Raises a 503 error when the assistant is not
+    configured (provider not Anthropic, or no API key).
+    """
     if settings.ASSISTANT_PROVIDER.strip().lower() != "anthropic" or not settings.ANTHROPIC_API_KEY:
         raise AppError(AI_UNAVAILABLE, AI_UNAVAILABLE_MESSAGE, 503)
     return build_llm()
 
 
 def get_transport() -> httpx.AsyncBaseTransport | None:
+    """The HTTP transport used for calls to the other services. It is the real network here, and
+    tests replace it with a mock.
+    """
     return None  # real network; tests override with an httpx.MockTransport
 
 
 def get_retriever() -> Retriever:
+    """The document retriever (RAG) used by the assistant."""
+
     async def _retrieve(
         query: str,
         source_prefix: str | None = None,
         require_citations: bool = False,
     ) -> Any:
+        """Search the indexed documents for the query, optionally limited to a source prefix and to
+        answers with citations.
+        """
         return await retrieve(
             query, source_prefix=source_prefix, require_citations=require_citations
         )
@@ -69,6 +88,10 @@ async def query(
     transport: httpx.AsyncBaseTransport | None = Depends(get_transport),
     retriever: Retriever = Depends(get_retriever),
 ) -> AssistantResponse:
+    """Answer one message of the signed-in user with the assistant, within a time limit. The user's
+    token is passed on to the other services, so the assistant only sees what the user may see.
+    Any failure becomes a 503 error.
+    """
     ctx = AgentContext(
         # get_current_user already validated this header; it is forwarded so downstream
         # services authorize the same caller

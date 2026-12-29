@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from scripts.municipal_forms import PARKING, SCOOTER, EntrySession
+from scripts.appeals.municipal_forms import PARKING, SCOOTER, EntrySession
 
 
 def package(adapter):
@@ -83,7 +83,7 @@ def browser_check():
         entry = EntrySession(package(PARKING))
         entry.put(page, "letter", "#mock", "[\\s\\S]+")
         assert entry.error == "text_limit:2" and not page.input_value("#mock")
-        from scripts.municipal_forms import PARKING_DETAILS
+        from scripts.appeals.municipal_forms import PARKING_DETAILS
 
         page.goto(PARKING_DETAILS)
         html = """<h2>שלב 2 - פרטי דוח</h2><label><input type=checkbox>אני פונה בשם תאגיד</label>

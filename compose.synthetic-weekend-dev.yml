@@ -1,6 +1,6 @@
 # Development-only: serves invented Friday-Sunday availability ESTIMATES from a local file.
 # The service refuses SYNTHETIC_WEEKEND_AGGREGATE_PATH when ENV != 'dev'. Never use in production.
-# Generate the file with: python scripts/build_synthetic_weekend.py REAL.json data/synthetic/synthetic-weekend-aggregate.json
+# Generate the file with: python scripts/seed/build_synthetic_weekend.py REAL.json data/synthetic/synthetic-weekend-aggregate.json
 services:
   public-lots-service:
     environment:

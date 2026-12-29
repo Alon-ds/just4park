@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 import type { Routine, SavedLocation } from "../types";
 
+/** Page for the saved locations and the recurring routines (currently not linked: /routines redirects to the home page). */
 export function RoutinesPage() {
   const { user } = useAuth();
   const [routines, setRoutines] = useState<Routine[]>([]);

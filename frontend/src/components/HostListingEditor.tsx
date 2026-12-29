@@ -7,8 +7,10 @@ import type { Listing, ListingImage, ListingMetadata } from "../types";
 import { ListingMediaImage } from "./ListingMediaImage";
 import { listingPhoto } from "../lib/listingMedia";
 
+/** Props: the listing to edit, and callbacks for closing and for after a save. */
 interface Props { listing: Listing; onClose: () => void; onSaved: () => Promise<void>; }
 
+/** Host form to edit a listing: photos, title and description, location, access, prices and instructions. */
 export function HostListingEditor({ listing, onClose, onSaved }: Props) {
   const [metadata, setMetadata] = useState<ListingMetadata>(listing.listing_metadata ?? {});
   const [lat, setLat] = useState(String(listing.lat));
@@ -20,9 +22,12 @@ export function HostListingEditor({ listing, onClose, onSaved }: Props) {
   const [accessInstructions, setAccessInstructions] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Reloads the listing's images from the server. */
   const refreshImages = useCallback(async () => setImages(await marketplaceApi.listingImages(listing.id)), [listing.id]);
   useEffect(() => { void Promise.all([refreshImages(), marketplaceApi.hostListingDetails(listing.id)]).then(([, details]) => setAccessInstructions(details.access_instructions ?? "")).catch((reason) => setError(errorMessage(reason))); }, [listing.id, refreshImages]);
+  /** Updates one text field of the listing metadata. */
   function changeMetadata(key: keyof ListingMetadata, value: string) { setMetadata((old) => ({ ...old, [key]: value })); }
+  /** Sends all edited fields to the server, then notifies the parent. */
   async function save() {
     setBusy(true); setError(null);
     try {
@@ -37,6 +42,7 @@ export function HostListingEditor({ listing, onClose, onSaved }: Props) {
     } catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
+  /** Uploads the chosen image files one by one, then reloads the images. */
   async function upload(files: FileList | null) {
     if (!files) return;
     setBusy(true); setError(null);
@@ -44,6 +50,7 @@ export function HostListingEditor({ listing, onClose, onSaved }: Props) {
     catch (reason) { setError(errorMessage(reason)); }
     finally { setBusy(false); }
   }
+  /** Moves an image up or down in the order and saves the new order. */
   async function moveImage(index: number, delta: number) {
     const reordered = [...images];
     const target = index + delta;
@@ -52,7 +59,9 @@ export function HostListingEditor({ listing, onClose, onSaved }: Props) {
     try { setImages(await marketplaceApi.reorderListingImages(listing.id, reordered.map((image) => image.id))); }
     catch (reason) { setError(errorMessage(reason)); }
   }
+  /** Makes the image the listing's cover. */
   async function cover(image: ListingImage) { try { await marketplaceApi.setCoverImage(listing.id, image.id); await refreshImages(); } catch (reason) { setError(errorMessage(reason)); } }
+  /** Deletes the image from the listing. */
   async function remove(image: ListingImage) { try { await marketplaceApi.removeListingImage(listing.id, image.id); await refreshImages(); } catch (reason) { setError(errorMessage(reason)); } }
   const photos = images.length ? images.map((image) => listingPhoto(image, metadata, true)) : (metadata.gallery_image_urls ?? (metadata.image_url ? [metadata.image_url] : [])).map((url) => ({ url, alt: `${metadata.title ?? "חניה"} · המחשה` }));
   const visibleWindows = windows.slice(0, 4);

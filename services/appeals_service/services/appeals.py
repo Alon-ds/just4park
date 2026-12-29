@@ -45,6 +45,9 @@ _EDITABLE = {
 
 
 def _duplicate(existing_id: uuid.UUID | None) -> AppError:
+    """The 409 error for a ticket that already has an active appeal, with the id of the existing
+    appeal when known.
+    """
     details = {"existing_appeal_id": str(existing_id)} if existing_id else None
     return AppError(
         DUPLICATE_APPEAL, "An active appeal already exists for this ticket", 409, details
@@ -52,6 +55,9 @@ def _duplicate(existing_id: uuid.UUID | None) -> AppError:
 
 
 async def get_owned(session: AsyncSession, user_id: uuid.UUID, appeal_id: uuid.UUID) -> Appeal:
+    """The appeal if it belongs to the user: 404 when it does not exist and 403 when it is another
+    user's.
+    """
     appeal = await session.get(Appeal, appeal_id)
     if appeal is None:
         raise AppError(NOT_FOUND, "Appeal not found", 404)
@@ -61,6 +67,7 @@ async def get_owned(session: AsyncSession, user_id: uuid.UUID, appeal_id: uuid.U
 
 
 async def get_document(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDocument | None:
+    """The latest stored ticket file of an appeal, or None."""
     rows = await session.execute(
         select(AppealDocument)
         .where(AppealDocument.appeal_id == appeal_id)
@@ -71,6 +78,7 @@ async def get_document(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDoc
 
 
 async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDraft | None:
+    """The latest draft version of an appeal, or None."""
     rows = await session.execute(
         select(AppealDraft)
         .where(AppealDraft.appeal_id == appeal_id)
@@ -81,7 +89,13 @@ async def current_draft(session: AsyncSession, appeal_id: uuid.UUID) -> AppealDr
 
 
 def draft_matches_facts(appeal: Appeal, draft: AppealDraft | None) -> bool:
-    """A stored draft is usable only for the current confirmed drafting input."""
+    """Return True only if the saved draft was written for the facts as they are now.
+
+    When a draft is made, a fingerprint (hash) of its input is saved with it. This function builds
+    the input again from the appeal's current fields, grounds, facts and answers and compares the
+    fingerprints. If anything changed, or the appeal is missing grounds or facts, the draft is out
+    of date and the answer is False.
+    """
     if draft is None or not appeal.ground or not appeal.user_facts:
         return False
     metadata = draft.generation_metadata or {}
@@ -99,12 +113,18 @@ def draft_matches_facts(appeal: Appeal, draft: AppealDraft | None) -> bool:
 
 
 def _require_editable(appeal: Appeal) -> None:
+    """Raise a 409 error unless the appeal is in a status that still allows changes."""
     if appeal.status not in _EDITABLE:
         raise AppError(INVALID_STATE, f"Appeal is {appeal.status.value}", 409)
 
 
 def apply_location_authority_rule(appeal: Appeal) -> bool:
-    """Fill a missing authority from an explicit Tel Aviv location, preserving user values."""
+    """If the ticket has no authority yet but its location clearly names Tel Aviv, fill in the
+    authority "tel_aviv". Returns True if it changed something.
+
+    A value typed by the user is never replaced. The filled value is marked as inferred from the
+    location and uncertain, so the user can check it.
+    """
     fields = appeal.fields or {}
     authority = fields.get("authority")
     location = fields.get("location")
@@ -131,12 +151,17 @@ def apply_location_authority_rule(appeal: Appeal) -> bool:
 
 
 def authority_route_supported(appeal: Appeal) -> bool:
-    """Only a positively classified Tel Aviv municipal parking ticket may use the portal route."""
+    """Return True only if this ticket may use the automatic municipal-portal route.
+
+    It runs the ticket classifier and allows the route only when the ticket is clearly a regular
+    parking ticket from Tel Aviv. Anything unclear or of another kind is not supported.
+    """
     from services.appeals_service.services.classification import TicketKind, classify_ticket
 
     fields = appeal.fields or {}
 
     def field_value(name: str) -> str | None:
+        """The text value of a ticket field, or None when it is not text."""
         value = (fields.get(name) or {}).get("value")
         return value if isinstance(value, str) else None
 
@@ -153,6 +178,9 @@ def authority_route_supported(appeal: Appeal) -> bool:
 async def create_from_upload(
     session: AsyncSession, user_id: uuid.UUID, content_type: str, data: bytes
 ) -> Appeal:
+    """Create an appeal from an uploaded ticket: validate and encrypt the file, refuse a duplicate
+    of an active appeal, store the appeal, and read the ticket fields with the extractor.
+    """
     storage.validate_upload(content_type, data)
     doc = storage.new_document(None, content_type, data)
     # The same file uploaded again while an appeal for it is active is a duplicate.
@@ -186,6 +214,9 @@ async def create_from_upload(
 
 
 async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdate) -> Appeal:
+    """Save the user's corrections of the ticket fields. The authority is normalized, the saved
+    values count as confirmed by the user, and the appeal moves to the confirmed status.
+    """
     _require_editable(appeal)
     authority = normalize_authority(body.authority) or body.authority.strip()
     values: dict[str, Any] = {
@@ -286,6 +317,9 @@ async def update_fields(session: AsyncSession, appeal: Appeal, body: FieldsUpdat
 
 
 async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
+    """Read the ticket fields again from the stored file. Allowed only before the fields were
+    confirmed.
+    """
     if appeal.status not in (AppealStatus.UPLOADED, AppealStatus.EXTRACTED):
         raise AppError(
             INVALID_STATE, "Extraction can only be retried before field confirmation", 409
@@ -329,6 +363,10 @@ async def retry_extraction(session: AsyncSession, appeal: Appeal) -> Appeal:
 
 
 async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpdate) -> Appeal:
+    """Save the grounds, the facts, the evidence description and the questionnaire answers. The
+    ground and every answer are validated against the ticket type, and when the facts change an
+    existing draft stops matching and a new one is needed.
+    """
     _require_editable(appeal)
     from services.appeals_service.services.classification import TicketKind, classify_ticket
 
@@ -420,6 +458,9 @@ async def update_answers(session: AsyncSession, appeal: Appeal, body: AnswersUpd
 
 
 def review_for(appeal: Appeal) -> drafting.Review:
+    """The pre-drafting review of the appeal: its deadline, rules, open questions, warnings and
+    questionnaire.
+    """
     return drafting.review(
         appeal.fields or {},
         appeal.ground,
@@ -431,6 +472,7 @@ def review_for(appeal: Appeal) -> drafting.Review:
 
 
 async def _next_version(session: AsyncSession, appeal_id: uuid.UUID) -> int:
+    """The next draft version number of the appeal."""
     top = await session.execute(
         select(func.max(AppealDraft.version)).where(AppealDraft.appeal_id == appeal_id)
     )
@@ -440,6 +482,12 @@ async def _next_version(session: AsyncSession, appeal_id: uuid.UUID) -> int:
 async def generate_draft(
     session: AsyncSession, appeal: Appeal, *, provider: str = "deterministic"
 ) -> AppealDraft:
+    """Create a new draft under a lock on the appeal. It needs confirmed fields and no blocking
+    question. The "deterministic" provider builds the text from templates. The "bedrock"
+    provider asks the model, and the result is accepted only if every claim is supported by the
+    facts or a legal source; if it fails, a deterministic draft is saved with the reason as a
+    fallback.
+    """
     locked = await session.execute(
         select(Appeal)
         .where(Appeal.id == appeal.id)
@@ -587,6 +635,9 @@ async def generate_draft(
 
 
 async def edit_draft(session: AsyncSession, appeal: Appeal, body: str) -> AppealDraft:
+    """Save the user's own edit as a new draft version. Refused (409) when there is no draft or the
+    facts changed since it was made.
+    """
     _require_editable(appeal)
     prev = await current_draft(session, appeal.id)
     if prev is None:
@@ -702,6 +753,9 @@ async def revise_draft(
 async def approve(
     session: AsyncSession, appeal: Appeal, draft_id: uuid.UUID, text_hash: str
 ) -> AppealDraft:
+    """Approve the current draft. The draft id and text hash must be the latest ones, the facts
+    must not have changed, and no placeholder may remain unfilled.
+    """
     _require_editable(appeal)
     draft = await current_draft(session, appeal.id)
     if draft is None or draft.id != draft_id or draft.text_hash != text_hash:
@@ -809,8 +863,14 @@ async def mark_submitted(
     confirmation_number: str,
     confirm: bool,
 ) -> tuple[Appeal, bool]:
-    """The user reports they pressed "send". Requires the authority's confirmation number as
-    evidence. (appeal, created); replaying the same key returns the earlier result."""
+    """Record that the user says they sent the appeal on the authority's site. Returns (appeal,
+    created).
+
+    The user must confirm explicitly and give the confirmation number from the authority as proof.
+    The appeal must be waiting for submission and have an approved draft. The status becomes
+    "submitted by user", and the text hash and time are saved. Repeating the same request with the
+    same key returns the earlier result (created is False); a different key gives a 409.
+    """
     if appeal.status == AppealStatus.SUBMITTED_BY_USER:
         if appeal.submit_idempotency_key == idempotency_key:
             return appeal, False
@@ -836,6 +896,7 @@ async def mark_submitted(
 
 
 async def cancel(session: AsyncSession, appeal: Appeal) -> Appeal:
+    """Cancel an appeal (not one the user already submitted) and erase its stored ticket file."""
     if appeal.status == AppealStatus.SUBMITTED_BY_USER:
         raise AppError(INVALID_STATE, "A submitted appeal cannot be cancelled", 409)
     appeal.status = AppealStatus.CANCELLED
@@ -847,6 +908,7 @@ async def cancel(session: AsyncSession, appeal: Appeal) -> Appeal:
 
 
 async def delete_document(session: AsyncSession, appeal: Appeal) -> None:
+    """Erase the stored ticket file."""
     doc = await get_document(session, appeal.id)
     if doc is not None and doc.ciphertext is not None:
         storage.wipe(doc)
@@ -854,6 +916,9 @@ async def delete_document(session: AsyncSession, appeal: Appeal) -> None:
 
 
 async def read_document(session: AsyncSession, appeal: Appeal) -> tuple[str, bytes]:
+    """The content type and decrypted content of the stored ticket file. 410 when it was deleted or
+    its retention time has passed.
+    """
     doc = await get_document(session, appeal.id)
     if doc is None or doc.ciphertext is None or doc.purge_after <= clock.utcnow():
         raise AppError(FILE_GONE, "The file was deleted", 410)
@@ -861,6 +926,7 @@ async def read_document(session: AsyncSession, appeal: Appeal) -> tuple[str, byt
 
 
 async def list_mine(session: AsyncSession, user_id: uuid.UUID) -> list[Appeal]:
+    """All the appeals of a user, newest first."""
     rows = await session.execute(
         select(Appeal).where(Appeal.user_id == user_id).order_by(Appeal.created_at.desc())
     )

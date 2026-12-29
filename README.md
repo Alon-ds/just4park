@@ -1,7 +1,7 @@
 # Just4Park
 
-Smart-parking platform for Tel Aviv (MVP). See [docs/deployment.md](docs/deployment.md) for
-production deployment and [docs/aws-setup.md](docs/aws-setup.md) for the AWS setup.
+Smart-parking platform for Tel Aviv . Production/EC2 deployment is intentionally out of scope for now (removed;
+recoverable from git history). See [docs/aws-setup.md](docs/aws-setup.md) for the AWS setup.
 
 ## Active local workspace
 
@@ -19,7 +19,7 @@ The controlled RDS runtime uses the untracked, owner-local `compose.rds.yml` ove
 docker compose -f docker-compose.yml -f docker-compose.override.yml -f compose.rds.yml up -d --build
 ```
 
-The overlay removes application dependencies on the local PostgreSQL service while preserving its container and volume for rollback. See [the RDS migration audit](docs/audits/rds-migration-2026-12-10.md) for verified database identity, migration evidence, runtime status, security blocker and rollback steps. This local development cutover is not a production deployment.
+The overlay removes application dependencies on the local PostgreSQL service while preserving its container and volume for rollback. (The detailed migration audit was removed from the tree; it is in git history.) This local development cutover is not a production deployment.
 
 ## Running locally / demo
 
@@ -51,8 +51,8 @@ test -f .env || cp .env.example .env                      # sets ENV=dev (enable
 docker compose up -d postgres             # or use a local Postgres 16 with pgvector + btree_gist
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/alembic upgrade head
-.venv/bin/python -m scripts.seed_lots     # public lots and snapshots from live GIS only
-.venv/bin/python -m scripts.seed_demo     # demo users, listings, bookings, routines (idempotent)
+.venv/bin/python -m scripts.seed.seed_lots     # public lots and snapshots from live GIS only
+.venv/bin/python -m scripts.seed.seed_demo     # demo users, listings, bookings, routines (idempotent)
 .venv/bin/python -m services.ai_service.rag.indexer docs/rag   # RAG index (hashing embedder; set VOYAGE_API_KEY for Voyage embeddings)
 
 # one terminal each (or `docker compose up`)
@@ -162,7 +162,7 @@ spot, a car leaving frees one. For the MVP a video file stands in for the camera
 
 ```bash
 .venv/bin/pip install -e '.[dev,cv]'      # ultralytics + torch (CPU is fine)
-.venv/bin/python -m scripts.fetch_cv_sample   # demo clip (CC BY 4.0) -> data/cv_sample/
+.venv/bin/python -m scripts.data_import.fetch_cv_sample   # demo clip (CC BY 4.0) -> data/cv_sample/
 .venv/bin/uvicorn services.cv_edge_service.main:app --port 8006 --workers 1
 ```
 
@@ -185,7 +185,7 @@ on your own computer:
 
 ```bash
 pip install playwright && playwright install chromium   # once
-python scripts/appeal_autofill.py appeal-<id>.json
+python scripts/appeals/appeal_autofill.py appeal-<id>.json
 ```
 
 A normal browser window opens on the demo form (or the real Tel Aviv page), fills what it can by
@@ -193,7 +193,7 @@ field label, shows a side panel with every value to copy, and never presses "sen
 form, tick the declarations and press send yourself, then enter the confirmation number back in
 Just4Park. Rules live in `services/appeals_service/rules/*.md` (sample content, verify before use).
 Ticket files are encrypted at rest (`APPEALS_FILE_KEY`) and purged after 90 days
-(`python -m scripts.purge_appeal_files`, a daily systemd timer in production).
+(`python -m scripts.ops.purge_appeal_files`, a daily systemd timer in production).
 
 <!-- just4park-aws-connect:start -->
 ## AWS connectivity — local development

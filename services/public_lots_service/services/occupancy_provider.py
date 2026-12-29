@@ -32,9 +32,14 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class OccupancyReading:
+    """How full a lot is: its status and confidence, where the reading comes from (live, forecast,
+    sample or none), whether it is stale and how fresh it is, the exact free spots when a gate
+    camera provides them, and the observation and fetch times.
+    """
+
     status: LotStatus
     confidence: float
-    # "sample" = bundled demo data (scripts/seed_lots.py fallback), never a real reading.
+    # "sample" = bundled demo data (scripts/seed/seed_lots.py fallback), never a real reading.
     source: Literal["live", "sample", "forecast", "none"]
     is_stale: bool
     freshness_minutes: float | None = None
@@ -46,6 +51,9 @@ class OccupancyReading:
 
 
 def _forecast_status(avg_occupancy: float) -> LotStatus:
+    """Turn an average occupancy (0 to 1) into a status: FULL at 0.9 or more, LIMITED at 0.6 or more,
+    otherwise AVAILABLE.
+    """
     if avg_occupancy >= FULL_THRESHOLD:
         return LotStatus.FULL
     if avg_occupancy >= LIMITED_THRESHOLD:
@@ -54,7 +62,14 @@ def _forecast_status(avg_occupancy: float) -> LotStatus:
 
 
 def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyReading | None:
-    """Only the latest reported snapshot can represent current occupancy."""
+    """Turn the latest saved snapshot of a lot into an OccupancyReading, or None if it cannot be used
+    now.
+
+    An UNKNOWN snapshot, or one older than 60 minutes, gives None (the caller then falls back to a
+    forecast). A snapshot older than 10 minutes gives a "stale" reading with status UNKNOWN and
+    confidence 0. Otherwise the reading keeps the snapshot's status and confidence and is marked
+    live (or sample).
+    """
     if snapshot.status == LotStatus.UNKNOWN:
         return None
     observed_at = snapshot.observed_at
@@ -89,7 +104,11 @@ def _snapshot_reading(snapshot: OccupancySnapshot, now: datetime) -> OccupancyRe
 
 
 def _forecast_confidence(sample_count: int) -> float:
-    """Bound a data-volume quality score; this value is not an availability probability."""
+    """Give a confidence between 0.4 and 0.75 that grows with the amount of history behind a forecast
+    (it reaches the top at 20 samples; 0 samples gives 0).
+
+    This only says how much data there is. It is not the probability that the lot is available.
+    """
     if sample_count <= 0:
         return 0.0
     ratio = min(sample_count / FORECAST_CONFIDENCE_SCALE, 1.0)
@@ -97,6 +116,9 @@ def _forecast_confidence(sample_count: int) -> float:
 
 
 def _forecast_reading(stat: LotStat) -> OccupancyReading:
+    """Build a forecast reading from a lot's historical statistics: the status from the average
+    occupancy, the confidence from the sample count, source "forecast".
+    """
     return OccupancyReading(
         status=_forecast_status(stat.avg_occupancy),
         confidence=_forecast_confidence(stat.sample_count),
@@ -111,11 +133,12 @@ async def get_occupancies(
     at: datetime,
     now: datetime | None = None,
 ) -> dict[str, OccupancyReading]:
-    """Resolve occupancy for multiple lots using at most two database queries.
+    """Find the occupancy of many lots at once, with at most two database queries.
 
-    PostgreSQL DISTINCT ON chooses the latest fetched snapshot for each lot,
-    preserving the single-lot ordering and UNKNOWN supersession semantics.
-    Forecasts use the local weekday/hour of the requested arrival time.
+    For a start time up to 30 minutes ahead, it uses the latest snapshot of each lot (see
+    `_snapshot_reading`). For lots without a usable snapshot, or for a start time further away, it
+    uses a forecast from the lot's past statistics for the same local weekday and hour. A lot with
+    nothing gets status UNKNOWN. Returns a dictionary from lot id to reading.
     """
     if not lot_ids:
         return {}
@@ -200,5 +223,5 @@ async def get_occupancies(
 async def get_occupancy(
     session: AsyncSession, lot_id: str, at: datetime, now: datetime | None = None
 ) -> OccupancyReading:
-    """Resolve one lot with the same freshness and fallback rules as batch search."""
+    """Find the occupancy of one lot, using the same rules as `get_occupancies`."""
     return (await get_occupancies(session, [lot_id], at, now=now))[lot_id]

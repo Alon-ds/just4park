@@ -15,6 +15,8 @@ from typing import Any
 
 
 class BedrockBudgetExceeded(RuntimeError):
+    """A paid model call was refused because a budget limit or a safety check failed."""
+
     pass
 
 
@@ -28,15 +30,26 @@ VERIFIED_GEO_PRICES = {
 
 @dataclass(frozen=True)
 class Reservation:
+    """A reservation of cost in the ledger: its id and the maximum cost in dollars."""
+
     id: str
     cost_usd: float
 
 
 class BedrockBudget:
+    """A durable budget for paid model calls, kept in a SQLite file outside the repository. It
+    limits the number of requests, the daily requests, the tokens and the estimated cost, and
+    reserves the maximum cost before each call.
+    """
+
     def __init__(self, path: str | Path | None = None) -> None:
+        """Create the budget with an optional ledger path (the setting is used otherwise)."""
         self._path = Path(path) if path else None
 
     def _connect(self, settings: Any) -> sqlite3.Connection:
+        """Open the ledger. The path must be absolute, outside the repository and in an existing
+        folder, and the table is created if needed.
+        """
         configured = self._path or Path(getattr(settings, "APPEALS_BEDROCK_BUDGET_LEDGER_PATH", ""))
         if str(configured) == "." or not configured.is_absolute():
             raise BedrockBudgetExceeded("durable_budget_ledger_required")
@@ -65,6 +78,9 @@ class BedrockBudget:
 
     @staticmethod
     def _limits(settings: Any, model_id: str | None = None) -> None:
+        """Check that the budget is switched on (positive limits) and that the configured token
+        prices equal the verified prices of the model.
+        """
         if settings.APPEALS_BEDROCK_MAX_REQUESTS <= 0:
             raise BedrockBudgetExceeded("request_budget_disabled")
         if settings.APPEALS_BEDROCK_MAX_ESTIMATED_COST_USD <= 0:
@@ -81,6 +97,7 @@ class BedrockBudget:
             raise BedrockBudgetExceeded("unverified_model_or_pricing")
 
     def snapshot_for(self, settings: Any) -> tuple[int, float]:
+        """The number of reservations and the total reserved cost in dollars."""
         connection = self._connect(settings)
         try:
             count, micro = connection.execute(
@@ -91,6 +108,9 @@ class BedrockBudget:
             connection.close()
 
     def assert_enabled(self, *, settings: Any, model_id: str | None = None) -> None:
+        """Raise an error unless the budget is on and neither the total nor the daily request limit
+        has been reached.
+        """
         self._limits(settings, model_id)
         connection = self._connect(settings)
         try:
@@ -114,6 +134,10 @@ class BedrockBudget:
         max_output_tokens: int,
         model_id: str | None = None,
     ) -> Reservation:
+        """Reserve the worst-case cost of one call (input tokens and the maximum output tokens) in
+        one locked transaction. Refuses when the token limits, the request limits or the cost
+        limit would be exceeded.
+        """
         self._limits(settings, model_id)
         if (
             not isinstance(input_tokens, int)
@@ -169,6 +193,9 @@ class BedrockBudget:
         input_tokens: object,
         output_tokens: object,
     ) -> None:
+        """After the call, record the actual token usage and cost on the reservation. Refuses when
+        the usage is missing or higher than the reservation.
+        """
         if (
             not isinstance(input_tokens, int)
             or not isinstance(output_tokens, int)

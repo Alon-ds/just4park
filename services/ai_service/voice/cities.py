@@ -109,6 +109,9 @@ def count_name(words: Words, name: Words, *, with_prefix: bool) -> int:
     """How often the name appears in the words, optionally as "in ..." or "to ..."."""
 
     def is_at(i: int) -> bool:
+        """True when the city name (all its words, the first one possibly with a prefix letter)
+        starts at position i.
+        """
         first, *rest = words[i : i + len(name)]
         has_prefix = with_prefix and len(first) > _MIN_LEN and first[0] in _NEAR_PREFIXES
         stripped = first[1:] if has_prefix else first
@@ -120,7 +123,10 @@ def count_name(words: Words, name: Words, *, with_prefix: bool) -> int:
 
 
 def _without_area_words(words: Words) -> Words:
+    """Remove the word for "area" (with or without a prefix letter) from the words."""
+
     def is_area(i: int) -> bool:
+        """True when the word at i is "area" (not the last word)."""
         word = words[i]
         has_prefix = word[0] in _NEAR_PREFIXES and _same(word[1:], _AREA)
         return has_prefix or (_same(word, _AREA) and i < len(words) - 1)
@@ -150,6 +156,9 @@ def _without_speaker_place(words: Words) -> Words:
     """The words without the first one of the place where the driver says to be."""
 
     def is_place(i: int) -> bool:
+        """True when the word at i is a place the speaker says they are in ("I am in ..."), which
+        is not the destination.
+        """
         hebrew = i > 0 and words[i - 1] in _SPEAKER_IS and words[i].startswith("ב")
         return hebrew or (i > 1 and words[i - 2 : i] in _SPEAKER_IS_EN)
 

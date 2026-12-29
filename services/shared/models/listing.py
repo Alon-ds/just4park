@@ -27,12 +27,16 @@ from services.shared.models.user import DEFAULT_CITY
 
 
 class ListingState(enum.StrEnum):
+    """State of a private listing: draft, active or paused."""
+
     DRAFT = "draft"
     ACTIVE = "active"
     PAUSED = "paused"
 
 
 class PackageType(enum.StrEnum):
+    """How a listing is priced: hourly, daily, nightly or monthly."""
+
     HOURLY = "hourly"
     DAILY = "daily"
     NIGHTLY = "nightly"
@@ -40,6 +44,10 @@ class PackageType(enum.StrEnum):
 
 
 class Listing(Base):
+    """A private parking space offered by a host: its location, access type, vehicle limits, state
+    and descriptive metadata.
+    """
+
     __tablename__ = "listings"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -60,6 +68,8 @@ class Listing(Base):
 
 
 class AvailabilityWindow(Base):
+    """A period in which a listing can be booked, with its package type and price."""
+
     __tablename__ = "availability_windows"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -73,6 +83,8 @@ class AvailabilityWindow(Base):
 
 
 class ListingImage(Base):
+    """A photo of a listing, with its position in the gallery and whether it is the cover."""
+
     __tablename__ = "listing_images"
     __table_args__ = (
         UniqueConstraint("listing_id", "position", name="uq_listing_images_position"),

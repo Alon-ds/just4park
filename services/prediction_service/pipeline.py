@@ -15,6 +15,10 @@ from services.prediction_service.validation import validate_observation
 
 @dataclass
 class RawObservation:
+    """A raw lot reading as received: lot id, observation time, status, source and the GIS record
+    id (UniqueId from layer 970).
+    """
+
     lot_id: str
     observed_at: datetime
     status: str
@@ -46,13 +50,11 @@ class AuditReport:
 
 
 def deduplicate(observations: Sequence[RawObservation]) -> list[RawObservation]:
-    """Return one observation per lot, timestamp, and provider identity.
+    """Return the observations with duplicates removed (one per lot, time and provider record).
 
-    Preserves all original records in the caller's store; this function only
-    filters the in-memory list.  A provider row is identified by its lot,
-    timestamp, source, and GIS timestamp.  This also collapses conflicting
-    statuses reported for the same provider snapshot deterministically,
-    preserving the first row.
+    Two rows are the same record if their lot, timestamp, source and GIS timestamp match. If they
+    report different statuses, the first one is kept. The original data is not touched; only the in-
+    memory list is filtered.
     """
     seen: set[tuple[str, datetime, str, str]] = set()
     result: list[RawObservation] = []
@@ -68,10 +70,10 @@ def validate_all(
     observations: Sequence[RawObservation],
     now: datetime | None = None,
 ) -> tuple[list[RawObservation], list[str]]:
-    """Validate every observation, return (valid_list, error_messages).
+    """Check every observation and return (valid_observations, error_messages).
 
-    Rejects future-dated observations (M3) and empty lot_id/status.
-    Does not modify the source; builds a new filtered list.
+    Observations that are in the future, or have an empty lot id or status, are rejected. The
+    original list is not changed.
     """
     if now is None:
         now = datetime.now(UTC)
@@ -93,9 +95,10 @@ _EXCLUDABLE_STATUSES = {
 
 
 def eligible_lot_ids(observations: Sequence[RawObservation]) -> set[str]:
-    """Return lot IDs that have at least one non-UNKNOWN, non-excluded status.
+    """Return the ids of lots that have at least one usable status (not UNKNOWN, not "active", not
+    empty).
 
-    B1: computed dynamically from the observation set, never hardcoded.
+    The list is calculated from the data each time, never hard-coded.
     """
     has_valid: set[str] = set()
     for obs in observations:
@@ -108,9 +111,10 @@ def audit(
     observations: Sequence[RawObservation],
     now: datetime | None = None,
 ) -> AuditReport:
-    """Produce a fresh AuditReport from a snapshot of observations (read-only).
+    """Build a fresh data-quality report (AuditReport) from a list of observations.
 
-    Recalculates all statistics; does not rely on cached results.
+    It is read-only. All numbers are recalculated on every call. If the list is empty, the report
+    contains an error saying so.
     """
     if now is None:
         now = datetime.now(UTC)

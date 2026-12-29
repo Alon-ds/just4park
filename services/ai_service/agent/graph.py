@@ -40,6 +40,9 @@ _thread_locks: dict[str, asyncio.Lock] = {}  # per-conversation concurrency guar
 
 
 def _touch_thread(thread_id: str) -> None:
+    """Mark a conversation as the most recently used. When there are too many conversations in
+    memory, the oldest one is dropped (with its saved state and lock).
+    """
     _threads[thread_id] = None
     _threads.move_to_end(thread_id)
     while len(_threads) > MAX_THREADS:
@@ -49,6 +52,9 @@ def _touch_thread(thread_id: str) -> None:
 
 
 def _thread_lock(thread_id: str) -> asyncio.Lock:
+    """The lock of a conversation, created when needed, so only one turn of a conversation runs at
+    a time.
+    """
     lock = _thread_locks.get(thread_id)
     if lock is None:
         lock = asyncio.Lock()
@@ -57,9 +63,11 @@ def _thread_lock(thread_id: str) -> asyncio.Lock:
 
 
 def trim_messages_window(messages: list[BaseMessage]) -> list[BaseMessage]:
-    """Last ``MAX_HISTORY_MESSAGES`` messages, starting at a HumanMessage.
+    """Choose which messages the model sees: the last 20 (MAX_HISTORY_MESSAGES), starting from a
+    message of the user.
 
-    Starting at a human turn never splits an AIMessage(tool_calls) from its ToolMessages.
+    Starting at a user message makes sure a tool request is never separated from its tool reply. The
+    full history stays saved; only the model's view is cut.
     """
     if len(messages) <= MAX_HISTORY_MESSAGES:
         return messages
@@ -74,7 +82,11 @@ def trim_messages_window(messages: list[BaseMessage]) -> list[BaseMessage]:
 
 
 def _dangling_tool_replies(messages: list[BaseMessage]) -> list[ToolMessage]:
-    """ToolMessages for tool calls that never got a reply (e.g. a recursion-limit abort)."""
+    """Create empty replies for tool calls that never got an answer (for example after a step-limit
+    stop).
+
+    The model needs every tool call to have a reply, or the next turn would fail.
+    """
     answered = {m.tool_call_id for m in messages if isinstance(m, ToolMessage)}
     return [
         ToolMessage(
@@ -90,6 +102,10 @@ def _dangling_tool_replies(messages: list[BaseMessage]) -> list[ToolMessage]:
 
 
 class AgentState(TypedDict):
+    """The state carried through the agent graph: the messages, the sources and tool names used, a
+    pending action for the user to confirm, and the count of consecutive error rounds.
+    """
+
     messages: Annotated[list[BaseMessage], add_messages]
     sources: Annotated[list[str], operator.add]
     tool_calls: Annotated[list[str], operator.add]  # names, in call order
@@ -99,6 +115,10 @@ class AgentState(TypedDict):
 
 @dataclass
 class AgentResult:
+    """The result of one turn: the reply text, the sources, the tools called, the trace and
+    conversation ids, and a pending action.
+    """
+
     response: str
     sources: list[str] = field(default_factory=list)
     tools_called: list[str] = field(default_factory=list)
@@ -108,6 +128,9 @@ class AgentResult:
 
 
 def build_llm() -> BaseChatModel:
+    """Create the Anthropic chat model with the configured model name, a 60-second timeout, one
+    retry and a 1024-token limit.
+    """
     return ChatAnthropic(  # type: ignore[call-arg]
         model_name=settings.ANTHROPIC_MODEL,
         api_key=settings.ANTHROPIC_API_KEY,  # type: ignore[arg-type]
@@ -118,6 +141,7 @@ def build_llm() -> BaseChatModel:
 
 
 def _text(message: BaseMessage) -> str:
+    """The plain text of a model message (joins the text blocks when the content is a list)."""
     content = message.content
     if isinstance(content, str):
         return content
@@ -127,16 +151,27 @@ def _text(message: BaseMessage) -> str:
 
 
 def build_graph(llm: BaseChatModel, ctx: AgentContext) -> Any:
+    """Build the agent: a loop of the model and its tools. The model answers or asks for tools, the
+    tools run (each with a timeout), and the loop ends with an answer. After three rounds in
+    which every tool failed, it stops with a fallback reply.
+    """
     tools = build_tools(ctx)
     bound = llm.bind_tools(list(tools.values()))
 
     async def agent(state: AgentState) -> dict[str, Any]:
+        """The model step: send the system prompt and the recent messages to the model and return
+        its reply.
+        """
         now = datetime.now(ISRAEL_TZ)
         system = SystemMessage(build_system_prompt(now, TEL_AVIV_PLACES))
         reply = await bound.ainvoke([system, *trim_messages_window(state["messages"])])
         return {"messages": [reply]}
 
     async def run_tools(state: AgentState) -> dict[str, Any]:
+        """The tools step: run every tool the model asked for (with a timeout, and unknown or
+        failing tools turned into error messages), collect the sources and any pending action,
+        and count rounds in which all tools failed.
+        """
         last = state["messages"][-1]
         assert isinstance(last, AIMessage)
         out_messages: list[BaseMessage] = []
@@ -190,6 +225,9 @@ def build_graph(llm: BaseChatModel, ctx: AgentContext) -> Any:
         return update
 
     def route(state: AgentState) -> str:
+        """Decide the next step: finish when the model did not ask for tools, go to the fallback
+        after too many failed rounds, otherwise run the tools.
+        """
         last = state["messages"][-1]
         if not (isinstance(last, AIMessage) and last.tool_calls):
             return END
@@ -255,6 +293,7 @@ def _tracing(trace_id: str) -> list[Any]:
 
 
 def _new_trace_id() -> str:
+    """A new trace id: from Langfuse when it is configured, otherwise a random id."""
     if settings.LANGFUSE_PUBLIC_KEY and settings.LANGFUSE_SECRET_KEY:
         try:
             from langfuse import Langfuse
@@ -271,7 +310,14 @@ async def run_agent(
     llm: BaseChatModel | None = None,
     conversation_id: str | None = None,
 ) -> AgentResult:
-    """Run one user turn. Raises on LLM/graph failure (the route maps that to AI_UNAVAILABLE)."""
+    """Run one turn of the conversation: the user's message goes in, the assistant's answer comes out.
+
+    The conversation is saved under "<user id>:<conversation id>", so a user who guesses another
+    conversation id still cannot read someone else's history. Only one turn of a conversation runs
+    at a time. The loop is limited to 16 steps. The result contains only the sources and tools of
+    this turn. If the model or the graph fails, it raises an error, and the route turns it into
+    AI_UNAVAILABLE.
+    """
     conversation_id = conversation_id or uuid.uuid4().hex
     trace_id = _new_trace_id()
     graph = build_graph(llm or build_llm(), ctx)

@@ -27,17 +27,26 @@ STREAM_AUDIENCE = "spots-stream"
 
 
 def _stream_key() -> str:
+    """A key for the video stream tokens, derived from the main secret, so a stream token is never
+    accepted as a login token.
+    """
     # Derived key: a stream token never verifies as a login token (and vice versa).
     return hmac.new(_secret().encode(), b"just4park-spots-stream-v1", hashlib.sha256).hexdigest()
 
 
 def make_stream_token(lot_key: str) -> str:
+    """A short-lived token that allows watching the stream of one lot (an image tag cannot send the
+    authorization header).
+    """
     now = datetime.now(UTC)
     claims = {"aud": STREAM_AUDIENCE, "lot": lot_key, "iat": now, "exp": now + STREAM_TOKEN_TTL}
     return jwt.encode(claims, _stream_key(), algorithm=ALGORITHM)
 
 
 def check_stream_token(token: str, lot_key: str) -> None:
+    """Check the stream token (signature, expiry, audience and lot). Raises 403 when it is not
+    valid for this lot.
+    """
     try:
         claims = jwt.decode(
             token,
@@ -56,11 +65,16 @@ STALE_AFTER_S = 15.0
 
 
 def get_monitors(request: Request) -> dict[str, SpotMonitor]:
+    """The spot monitors of the application, by lot key."""
     monitors: dict[str, SpotMonitor] = getattr(request.app.state, "spot_monitors", {})
     return monitors
 
 
 class SpotLotOut(BaseModel):
+    """A lot with per-spot cameras: total, occupied and free spots, the occupancy percent, and the
+    status (live, stale, starting or error) with the age of the reading.
+    """
+
     key: str
     name: str
     status: str  # live | stale | starting | error
@@ -77,6 +91,9 @@ class SpotLotOut(BaseModel):
 
 
 def _out(m: SpotMonitor) -> SpotLotOut:
+    """Convert a monitor's latest snapshot to the response; a reading older than 15 seconds is
+    stale, and a monitor without a snapshot is starting or in error.
+    """
     snap = m.latest
     now = time.time()
     if snap is None:
@@ -115,6 +132,7 @@ def _out(m: SpotMonitor) -> SpotLotOut:
 
 
 def _monitor(key: str, monitors: dict[str, SpotMonitor]) -> SpotMonitor:
+    """The monitor of the lot key, or a 404 error."""
     m = monitors.get(key)
     if m is None:
         raise AppError(NOT_FOUND, "Lot not found", 404)
@@ -125,10 +143,13 @@ def _monitor(key: str, monitors: dict[str, SpotMonitor]) -> SpotMonitor:
 async def list_lots(
     _host: User = Depends(require_host), monitors: dict[str, SpotMonitor] = Depends(get_monitors)
 ) -> list[SpotLotOut]:
+    """List the lots with spot monitoring and their current counts (hosts only)."""
     return [_out(m) for m in monitors.values()]
 
 
 class SpotCountsOut(BaseModel):
+    """The short counts of a lot, for other services."""
+
     key: str
     status: str
     total: int
@@ -152,6 +173,7 @@ async def get_lot(
     _host: User = Depends(require_host),
     monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> SpotLotOut:
+    """The current counts of one lot."""
     return _out(_monitor(key, monitors))
 
 
@@ -161,6 +183,9 @@ async def lot_frame(
     _host: User = Depends(require_host),
     monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> Response:
+    """The latest frame of a lot with the free (green) and occupied (red) spots drawn on it, as a
+    JPEG.
+    """
     snap = _monitor(key, monitors).latest
     if snap is None:
         raise AppError(NOT_FOUND, "No frame yet", 404)
@@ -168,6 +193,8 @@ async def lot_frame(
 
 
 class StreamTokenOut(BaseModel):
+    """A stream token and its lifetime in seconds."""
+
     token: str
     expires_in_s: int
 
@@ -178,6 +205,7 @@ async def stream_token(
     _user: User = Depends(require_host),
     monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> StreamTokenOut:
+    """Create a stream token for a lot (hosts only)."""
     _monitor(key, monitors)
     return StreamTokenOut(
         token=make_stream_token(key), expires_in_s=int(STREAM_TOKEN_TTL.total_seconds())
@@ -190,6 +218,7 @@ async def lot_stream(
     t: str = Query(min_length=10, max_length=2048),
     monitors: dict[str, SpotMonitor] = Depends(get_monitors),
 ) -> StreamingResponse:
+    """The live annotated video of a lot as an MJPEG stream; needs a valid stream token."""
     check_stream_token(t, key)
     monitor = _monitor(key, monitors)
     return StreamingResponse(

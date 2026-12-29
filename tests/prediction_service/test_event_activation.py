@@ -215,3 +215,103 @@ def test_timezone_midnight_and_route_distance(monkeypatch):
     assert result.activation == 1.0
     assert result.distance_m == 1000
     assert result.window_starts_at == local_start - timedelta(minutes=90)
+
+
+# --- Two-hour fallback for events with a start time but no end time -------------------------------
+
+FALLBACK_START = datetime(2026, 12, 9, 20, tzinfo=UTC)
+
+
+def _aggregate(events, arrival, **kwargs):
+    issued = FALLBACK_START - timedelta(days=1)
+    return aggregate_event_impact(
+        events,
+        issued_at=issued,
+        arrival_at=arrival,
+        lat=32,
+        lon=34,
+        source_coverage_verified=True,
+        **kwargs,
+    )
+
+
+def _open_event(**kwargs):
+    return Event("open", FALLBACK_START - timedelta(days=2), FALLBACK_START, None, 32, 34, **kwargs)
+
+
+def test_unknown_end_inside_estimated_window_stays_uncertain_not_confirmed():
+    features = _aggregate([_open_event()], FALLBACK_START + timedelta(hours=1))
+    assert features.active_event_count == 0
+    assert features.event_active is None
+    assert features.event_source_coverage == "unknown"
+    assert features.affected_parking_capacity == 0
+
+
+def test_unknown_end_exact_two_hour_boundary_is_expired():
+    inside = event_activation(_open_event(), FALLBACK_START + timedelta(minutes=119), 32, 34)
+    at_end = event_activation(_open_event(), FALLBACK_START + timedelta(hours=2), 32, 34)
+    assert inside.activation is None
+    assert at_end.activation == 0.0 or at_end.activation is None
+    assert at_end.window_ends_at == FALLBACK_START + timedelta(hours=2)
+    before = _aggregate([_open_event()], FALLBACK_START + timedelta(minutes=119, seconds=59))
+    at = _aggregate([_open_event()], FALLBACK_START + timedelta(hours=2))
+    assert before.event_active is None
+    assert at.event_active is False  # expired: no longer uncertain-nearby
+    assert at.minutes_since_event_end == 0.0
+
+
+def test_unknown_end_after_two_hours_does_not_stay_open_ended():
+    features = _aggregate([_open_event()], FALLBACK_START + timedelta(hours=5))
+    assert features.event_active is False
+    assert features.event_source_coverage == "verified"
+
+
+def test_fallback_duration_is_configurable():
+    arrival = FALLBACK_START + timedelta(minutes=45)
+    assert _aggregate([_open_event()], arrival).event_active is None
+    assert (
+        _aggregate([_open_event()], arrival, unknown_end_fallback_minutes=30).event_active is False
+    )
+    assert event_activation(
+        _open_event(), arrival, 32, 34, unknown_end_fallback_minutes=30
+    ).window_ends_at == FALLBACK_START + timedelta(minutes=30)
+
+
+def test_known_end_ignores_fallback_and_is_confirmed():
+    known = Event(
+        "k",
+        FALLBACK_START - timedelta(days=2),
+        FALLBACK_START,
+        FALLBACK_START + timedelta(hours=1),
+        32,
+        34,
+    )
+    arrival = FALLBACK_START + timedelta(minutes=30)
+    for minutes in (30, 120, 600):
+        assert (
+            _aggregate([known], arrival, unknown_end_fallback_minutes=minutes).event_active is True
+        )
+    tail = FALLBACK_START + timedelta(hours=1, minutes=59)  # inside known end + 60 min tail
+    assert _aggregate([known], tail).event_active is True
+    assert _aggregate([known], FALLBACK_START + timedelta(hours=2)).event_active is False
+
+
+def test_cancelled_unknown_end_event_is_ignored():
+    features = _aggregate([_open_event(cancelled=True)], FALLBACK_START + timedelta(hours=1))
+    assert features.event_active is False
+    assert features.event_source_coverage == "verified"
+
+
+def test_missing_start_time_is_never_invented():
+    no_start = Event("n", FALLBACK_START - timedelta(days=2), None, None, 32, 34)  # type: ignore[arg-type]
+    features = _aggregate([no_start], FALLBACK_START + timedelta(hours=1))
+    assert features.active_event_count == 0
+    assert features.event_active is False
+
+
+def test_unverified_source_event_with_estimated_end_never_confirmed():
+    unverified = _open_event(source_coverage_verified=False)
+    features = _aggregate([unverified], FALLBACK_START + timedelta(minutes=30))
+    assert features.active_event_count == 0
+    assert features.event_active is None
+    assert event_activation(unverified, FALLBACK_START, 32, 34).activation is None

@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MAX_RECORDING_SECONDS, voiceHe, type VoiceError, type VoiceState } from "../lib/voice";
 
+/** Props of the microphone button. */
 export type VoiceSearchButtonProps = {
+  /** Called with the recorded audio when recording ends. */
   onRecordingComplete: (audio: Blob) => void;
+  /** Called when recording cannot start or fails. */
   onError: (error: VoiceError) => void;
   /** A recording was asked for. Called right away, before the microphone permission is answered. */
   onRecordingStart?: () => void;
   /** Parent is uploading/transcribing the audio. */
   busy?: boolean;
+  /** Replaces the default busy text (e.g. the current processing stage). */
+  busyLabel?: string;
+  /** Disables the button. */
   disabled?: boolean;
   /** Increment to start listening without a click (hands-free). */
   autoStartSignal?: number;
@@ -15,9 +21,12 @@ export type VoiceSearchButtonProps = {
   autoStop?: boolean;
 };
 
+/** How long the speaker must be quiet (ms) before auto-stop ends the recording. */
 const SILENCE_MS = 1400;
+/** How long to wait (ms) for speech to begin before auto-stop gives up. */
 const NO_SPEECH_MS = 6000;
 
+/** Maps a microphone error to a VoiceError with a safe Hebrew message. */
 function classifyError(err: unknown): VoiceError {
   const name = err instanceof DOMException || err instanceof Error ? err.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
@@ -29,13 +38,15 @@ function classifyError(err: unknown): VoiceError {
   return { code: "RECORDER_FAILED", message: voiceHe.recorderFailed };
 }
 
+/** True when the browser can record audio (microphone access and MediaRecorder). */
 export function isVoiceSupported(): boolean {
   return typeof navigator !== "undefined"
     && !!navigator.mediaDevices?.getUserMedia
     && typeof MediaRecorder !== "undefined";
 }
 
-export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingStart, busy = false, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
+/** Microphone button: records up to the maximum length (optionally stopping when the speaker is quiet) and returns the audio. */
+export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingStart, busy = false, busyLabel, disabled = false, autoStartSignal = 0, autoStop = false }: VoiceSearchButtonProps) {
   const [state, setState] = useState<VoiceState>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -52,6 +63,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
   const callbacksRef = useRef({ onRecordingComplete, onError, onRecordingStart });
   callbacksRef.current = { onRecordingComplete, onError, onRecordingStart };
 
+  /** Stops the microphone and the silence detector. */
   const releaseStream = useCallback(() => {
     if (audioCtxRef.current) {
       void audioCtxRef.current.close().catch(() => undefined);
@@ -65,6 +77,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     }
   }, []);
 
+  /** Cleans up and reports a recording error. */
   const fail = useCallback((error: VoiceError) => {
     releaseStream();
     recorderRef.current = null;
@@ -91,6 +104,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     };
   }, [releaseStream]);
 
+  /** Ends the recording and keeps the audio. */
   const stop = useCallback(() => {
     const rec = recorderRef.current;
     if (!rec || rec.state === "inactive") return;
@@ -98,6 +112,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     try { rec.stop(); } catch { fail({ code: "RECORDER_FAILED", message: voiceHe.recorderFailed }); }
   }, [fail]);
 
+  /** Ends the recording and throws the audio away. */
   const cancel = useCallback(() => {
     cancelledRef.current = true;
     attemptRef.current += 1;
@@ -113,6 +128,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     setState("idle");
   }, [releaseStream]);
 
+  /** Asks for the microphone and starts recording. */
   const start = useCallback(async () => {
     if (!isVoiceSupported()) {
       fail({ code: "UNSUPPORTED", message: voiceHe.unsupported });
@@ -213,7 +229,7 @@ export function VoiceSearchButton({ onRecordingComplete, onError, onRecordingSta
     effective === "requesting_permission" ? voiceHe.requesting
     : effective === "recording" ? voiceHe.recording
     : effective === "stopping" ? voiceHe.stopping
-    : effective === "uploading" ? voiceHe.uploading
+    : effective === "uploading" ? (busyLabel ?? voiceHe.uploading)
     : effective === "error" ? message
     : effective === "success" ? voiceHe.success
     : null;

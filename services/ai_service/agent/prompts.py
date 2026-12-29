@@ -35,5 +35,8 @@ Booking routing: When the user requests a booking and a selected private listing
 
 
 def build_system_prompt(now: datetime, places: dict[str, tuple[float, float]]) -> str:
+    """The system prompt for the model, with the current time and the list of known places filled
+    in.
+    """
     place_lines = "\n".join(f"- {name}: {lat}, {lon}" for name, (lat, lon) in places.items())
     return SYSTEM_PROMPT.format(places=place_lines, now=now.isoformat(timespec="minutes"))

@@ -18,6 +18,7 @@ const DemoListingsPage = lazy(() => import("./pages/DemoListingsPage").then((m) 
 const MyBookingsPage = lazy(() => import("./pages/MyBookingsPage").then((m) => ({ default: m.MyBookingsPage })));
 const ProfilePage = lazy(() => import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage })));
 
+/** Route table of the app. Public pages (login, Google callback, lot demo) are open; the rest require sign-in and share the Layout. Pages load lazily. */
 export function App() {
   return (
     <ErrorBoundary>

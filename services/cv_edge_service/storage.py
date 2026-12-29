@@ -20,6 +20,10 @@ CHUNK = 1024 * 1024
 
 @dataclass(frozen=True)
 class StoredVideo:
+    """A stored video: id, file name, owner (None for the bundled sample, visible to every host),
+    size, duration and creation time.
+    """
+
     id: str
     filename: str
     owner_id: str | None  # None: the bundled sample, visible to every host
@@ -29,17 +33,24 @@ class StoredVideo:
 
 
 class VideoStore:
+    """Stores the uploaded videos on disk, with a metadata file for each, and lists them per owner."""
+
     def __init__(self, root: Path, *, max_bytes: int, sample: Path | None = None) -> None:
+        """Set the storage folder, the maximum upload size and the optional sample video."""
         self.root = root
         self.max_bytes = max_bytes
         self.sample = sample
 
     def _sample(self) -> StoredVideo | None:
+        """The bundled sample video as a StoredVideo, or None when it does not exist."""
         if self.sample is None or not self.sample.is_file():
             return None
         return _sample_video(self.sample, self.sample.stat().st_mtime)
 
     async def save(self, upload: UploadFile, owner_id: str) -> StoredVideo:
+        """Save an uploaded video in chunks. Only allowed file types are accepted, and a file above
+        the maximum size is refused (413) and removed.
+        """
         suffix = Path(upload.filename or "").suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
             raise AppError(VALIDATION, "Unsupported video type", 422)
@@ -73,6 +84,7 @@ class VideoStore:
         return video
 
     def _load(self, video_id: str) -> tuple[StoredVideo, Path] | None:
+        """Load a stored video and its path by id, or None when the id is invalid or unknown."""
         if not video_id.isalnum():
             return None
         meta = self.root / f"{video_id}.json"
@@ -83,6 +95,7 @@ class VideoStore:
         return StoredVideo(**data), path
 
     def list(self, owner_id: str) -> list[StoredVideo]:
+        """The videos a host may use: the sample and the host's own uploads."""
         videos = [s] if (s := self._sample()) else []
         if self.root.is_dir():
             for meta in sorted(self.root.glob("*.json")):
@@ -106,6 +119,7 @@ class VideoStore:
 
 @cache
 def _sample_video(path: Path, _mtime: float) -> StoredVideo | None:
+    """Describe the sample video (size and duration); None if it cannot be read."""
     try:
         info = probe(path)
     except VideoError:

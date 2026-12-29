@@ -27,19 +27,31 @@ NEUTRAL_PRICE_NORM = 0.5
 
 
 def availability(status: LotStatus, confidence: float, is_stale: bool = False) -> float:
+    """Score how available a lot looks, from 0 to 1.
+
+    It is the base value of the status (AVAILABLE 0.9, LIMITED 0.5, UNKNOWN 0.3, FULL 0.05, CLOSED
+    0) times the confidence of the reading. A stale reading counts only half as much.
+    """
     if is_stale:
         confidence *= STALE_CONFIDENCE_FACTOR
     return STATUS_AVAILABILITY[status] * confidence
 
 
 def price_norm(tariff: float | None, max_tariff: float) -> float:
-    """Tariff relative to the priciest priced candidate; neutral when unknown."""
+    """Turn a price into a number from 0 (cheapest) to 1 (the most expensive candidate).
+
+    If the price is unknown, return 0.5 so the lot is neither the cheapest nor the most expensive.
+    """
     if tariff is None:
         return NEUTRAL_PRICE_NORM
     return tariff / max_tariff if max_tariff else 0.0
 
 
 def score(option: RankedOption) -> float:
+    """Give one option a score; higher is better.
+
+    35% availability, 25% cheap price, 25% short distance and 15% match with the user's preference.
+    """
     return (
         W_AVAILABILITY * option.availability
         + W_PRICE * (1 - option.price_norm)
@@ -49,7 +61,11 @@ def score(option: RankedOption) -> float:
 
 
 def rank(options: list[RankedOption]) -> list[RankedOption]:
-    """Best first: score desc, then freshness asc, distance asc, lot_id asc."""
+    """Sort the options from best to worst.
+
+    First by score (highest first). If the scores are equal: fresher data first, then the closer
+    lot, then the lot id.
+    """
     return sorted(
         options,
         key=lambda o: (-score(o), o.freshness_minutes, o.distance_m, o.lot_id),

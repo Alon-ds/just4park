@@ -10,7 +10,13 @@ def readiness_by_horizon(
     reports: Mapping[int, Mapping[str, object]],
     evaluations: Mapping[int, Mapping[str, object]] | None = None,
 ) -> list[dict[str, object]]:
-    """Return only safe metrics and blocker codes for each declared horizon."""
+    """For each supported horizon (15, 30, 60, 120 minutes), report whether the model is ready for
+    production.
+
+    Each row contains: ready_for_production, the list of blocker codes (from
+    `release_gate_failures`), and a few safe numbers (training days, hourly coverage, sample count
+    and quality scores). It contains no secrets or raw data.
+    """
     output: list[dict[str, object]] = []
     for horizon in SUPPORTED_MODEL_HORIZONS_MINUTES:
         report = reports.get(horizon, {})

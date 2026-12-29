@@ -31,7 +31,11 @@ JERUSALEM = ZoneInfo("Asia/Jerusalem")
 
 
 def monthly_end(start_at: datetime) -> datetime:
-    """Return the UTC end of a 30-local-calendar-day rental in Jerusalem."""
+    """Return the end of a monthly rental: 30 calendar days after the start, counted in Jerusalem time
+    and returned in UTC.
+
+    Raises ValueError if the start time has no timezone.
+    """
     if start_at.tzinfo is None or start_at.utcoffset() is None:
         raise ValueError("start_at must be timezone-aware")
     local_start = start_at.astimezone(JERUSALEM)
@@ -41,7 +45,11 @@ def monthly_end(start_at: datetime) -> datetime:
 def package_interval_is_valid(
     package_type: PackageType, start_at: datetime, end_at: datetime
 ) -> bool:
-    """Monthly packages cover exactly 30 consecutive Jerusalem calendar days."""
+    """Check that a package matches the requested time.
+
+    Only monthly packages have a rule: they must last exactly 30 calendar days in Jerusalem. All
+    other package types are always valid.
+    """
     if package_type is not PackageType.MONTHLY:
         return True
     try:
@@ -51,13 +59,18 @@ def package_interval_is_valid(
 
 
 def _units(duration: timedelta, unit: timedelta) -> int:
-    """Number of started units (ceiling division)."""
+    """Count the started units in a duration, rounding up. For example 61 minutes is 2 hours."""
     return -(-duration // unit)
 
 
 def price_for(
     window: AvailabilityWindow | AvailabilityWindowCreate, start_at: datetime, end_at: datetime
 ) -> Decimal:
+    """Calculate the price of a time range under one availability window.
+
+    Hourly windows charge per started hour, daily windows per started day. Nightly and monthly
+    windows have one fixed price. The result is rounded to 2 decimals.
+    """
     duration = end_at - start_at
     if window.package_type is PackageType.HOURLY:
         total = window.price * _units(duration, timedelta(hours=1))
@@ -87,10 +100,13 @@ def covering_window(
     start_at: datetime,
     end_at: datetime,
 ) -> AvailabilityWindow | AvailabilityWindowCreate | None:
-    """The single window that prices [start_at, end_at).
+    """Choose the one availability window that prices the time range [start_at, end_at). Returns None
+    if no window covers all of it.
 
-    An exact 30-day stay uses a monthly window. Otherwise the cheapest covering package
-    wins; ties are broken by fixed window fields, never by database row order.
+    A window "covers" the range if it starts at or before the start and ends at or after the end.
+    For an exact 30-day stay a monthly window is used. Otherwise the cheapest covering window wins.
+    If prices are equal, fixed fields (start, end, type) decide, never the order of rows in the
+    database.
     """
     covering = [
         window for window in windows if window.start_at <= start_at and end_at <= window.end_at
@@ -121,7 +137,12 @@ def covering_window(
 def overlapping_bookings_stmt(
     listing_ids: list[uuid.UUID], start_at: datetime, end_at: datetime
 ) -> Select[Any]:
-    """Active bookings intersecting the half-open interval [start_at, end_at)."""
+    """Build a database query for active bookings (held, confirmed or in use) of the given listings
+    that overlap the time range.
+
+    Touching ends do not count as overlap: a booking that ends exactly when the other starts is
+    fine.
+    """
     return select(Booking).where(
         Booking.listing_id.in_(listing_ids),
         Booking.status.in_(ACTIVE_BOOKING_STATUSES),
@@ -137,6 +158,12 @@ async def create_quote(
     start_at: datetime,
     end_at: datetime,
 ) -> Quote:
+    """Create and save a price quote for a driver.
+
+    The start must not be in the past (a short grace time is allowed), the listing must exist and be
+    active, one availability window must cover the whole time, and no active booking may overlap.
+    The quote is valid for 15 minutes.
+    """
     if start_at < clock.utcnow() - PAST_START_GRACE:
         raise AppError(VALIDATION, "start_at must not be in the past", 422)
     listing = await session.get(Listing, listing_id)

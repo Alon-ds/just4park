@@ -10,8 +10,10 @@ import {
 } from "../lib/savedLocations";
 import type { SavedLocation } from "../types";
 
+/** Hebrew texts of the saved-locations panel. */
 const t = he.savedLocations;
 
+/** The form state while adding or editing a saved location. */
 interface EditState {
   id: string | null; // null = creating new
   slot: "home" | "work" | null;
@@ -21,16 +23,22 @@ interface EditState {
   lon: number | null;
 }
 
+/** An empty form for a new location, optionally for the home or work slot. */
 function emptyEdit(slot: "home" | "work" | null): EditState {
   return { id: null, slot, name: "", address: "", lat: null, lon: null };
 }
 
+/** Props of the saved-locations panel. */
 interface Props {
+  /** A point picked on the map that the user can use as the address. */
   mapPinOffer?: { lat: number; lon: number } | null;
+  /** Called after the map point was used. */
   onMapPinAccepted?: () => void;
+  /** Called after the saved locations changed on the server. */
   onChange?: () => void;
 }
 
+/** Panel to manage saved places (home, work, others) on the server, with a one-time move of places saved earlier in this browser. */
 export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }: Props) {
   const { user } = useAuth();
   const [locations, setLocations] = useState<SavedLocation[]>([]);
@@ -41,6 +49,7 @@ export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }:
   const [migrationItems, setMigrationItems] = useState<ReturnType<typeof lsList>>([]);
   const [migrating, setMigrating] = useState(false);
 
+  /** Loads the saved locations from the server. */
   const reload = useCallback(async () => {
     if (!user) return;
     setLoading(true);
@@ -65,6 +74,7 @@ export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }:
     if (local.length > 0) setMigrationItems(local);
   }, [user]);
 
+  /** Uploads the places saved locally in this browser to the server, removing each local copy. */
   async function migrateLocalStorage() {
     setMigrating(true);
     setError(null);
@@ -89,11 +99,13 @@ export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }:
     }
   }
 
+  /** Discards the local places instead of moving them. */
   function dismissMigration() {
     for (const loc of migrationItems) lsDelete(loc.key);
     setMigrationItems([]);
   }
 
+  /** Fills the form's address and coordinates from the point picked on the map. */
   function acceptMapPin() {
     if (!editing || !mapPinOffer) return;
     setEditing({
@@ -105,6 +117,7 @@ export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }:
     onMapPinAccepted?.();
   }
 
+  /** Creates or updates the location from the form, then reloads. */
   async function saveEdit() {
     if (!editing || editing.lat === null || editing.lon === null) return;
     setError(null);
@@ -129,6 +142,7 @@ export function SavedLocationsPanel({ mapPinOffer, onMapPinAccepted, onChange }:
     }
   }
 
+  /** Deletes the location after the user confirmed, then reloads. */
   async function confirmAndDelete(id: string) {
     setConfirmDeleteId(null);
     setError(null);

@@ -14,6 +14,10 @@ from services.shared.models import LotStatus
 
 @dataclass(frozen=True)
 class SmartFallback:
+    """An estimate of the current status of a lot when there is no live reading: the status, its
+    source and type, the time of the evidence, whether it is research-only, and the reason.
+    """
+
     status: LotStatus
     source: str
     estimate_type: str
@@ -36,7 +40,17 @@ def choose_fallback(
     historical_probability: float | None = None,
     historical_synthetic: bool = False,
 ) -> SmartFallback:
-    """Select a conservative categorical estimate after model abstention."""
+    """Choose a simple, careful status estimate for when the forecast model gives no answer.
+
+    It tries these in order and uses the first that applies:
+
+      1. The lot is closed -> CLOSED.
+      2. The target is 0-30 minutes ahead and the current reading is fresh (up to 10 minutes) -> keep the current status.
+      3. There is a status from history -> use it (marked synthetic if it is demo data).
+      4. There is only a historical probability -> 0.6 or more is AVAILABLE, 0.25 or more is LIMITED, otherwise FULL.
+      5. There is an older status -> use it, with the reason "stale or non-causal".
+      6. Nothing -> UNKNOWN.
+    """
     # Evidence read from JSON carries plain strings; callers rely on LotStatus members.
     if historical_status is not None and not isinstance(historical_status, LotStatus):
         try:

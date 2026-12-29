@@ -1,11 +1,13 @@
 import { PLACES, type Place } from "./places";
 
+/** Why a spoken command could not be turned into a search. */
 export type ParseFailureReason =
   | "empty_transcript"
   | "unsupported_intent"
   | "unknown_destination"
   | "ambiguous_destination";
 
+/** Result of parsing a command: a parking search for a known place, or the reason it failed. */
 export type VoiceCommandResult =
   | {
       ok: true;
@@ -29,20 +31,24 @@ export type VoiceCommandResult =
       candidates?: Place[];
     };
 
+/** Words that mean the user is asking about parking. */
 const PARKING_WORDS = new Set([
   "חניה", "חנייה", "חניון", "חניות", "חניונים", "לחנות", "parking", "park", "lot", "lots", "garage", "spot",
 ]);
+/** Words that ask for an action (book, pay, cancel, appeal); such commands are never run by voice. */
 // Anything that is not a plain search must never be treated as one, even if it mentions parking.
 const BLOCKED_WORDS = new Set([
   "הזמן", "תזמין", "הזמנה", "בטל", "תבטל", "ביטול", "שלם", "תשלם", "תשלום", "ערעור", "ערער",
   "book", "reserve", "pay", "cancel", "refund", "appeal", "delete",
 ]);
+/** Polite or filler words that say nothing about the destination ("please", "find me"). */
 const FILLER_WORDS = new Set([
   "תמצא", "תמצאי", "מצא", "מצאי", "לי", "לנו", "אני", "רוצה", "צריך", "צריכה", "חפש", "תחפש", "תחפשי", "לחפש",
   "בבקשה", "את", "איזה", "משהו", "אפשר", "תראה", "הראה",
   "find", "me", "a", "an", "the", "search", "for", "please", "i", "need", "want", "show", "to", "some",
 ]);
 // Words that introduce the destination. Checked on whole tokens only.
+/** Word sequences that introduce the destination ("near", "next to"). */
 const MARKERS: string[][] = [
   ["ליד"], ["על", "יד"], ["מול"], ["סמוך"], ["בסמוך"], ["בקרבת"], ["באזור"], ["near"], ["around"], ["by"], ["in"], ["at"],
   ["next", "to"], ["close", "to"], ["close", "by"],
@@ -53,6 +59,7 @@ export function hasBlockedWord(tokens: string[]): boolean {
   return tokens.some((t) => BLOCKED_WORDS.has(t));
 }
 
+/** Normalizes text for matching: drops niqqud, quotes and punctuation, lower-cases, trims spaces. */
 export function normalizeTranscript(text: string): string {
   return text
     .normalize("NFKC")
@@ -64,10 +71,12 @@ export function normalizeTranscript(text: string): string {
     .trim();
 }
 
+/** "he" when the text contains Hebrew letters, otherwise "en". */
 function detectLanguage(text: string): "he" | "en" {
   return /[\u0590-\u05ff]/.test(text) ? "he" : "en";
 }
 
+/** Position where `seq` appears in `tokens` as consecutive words, or -1. */
 function indexOfSequence(tokens: string[], seq: string[]): number {
   for (let i = 0; i + seq.length <= tokens.length; i++) {
     if (seq.every((word, j) => tokens[i + j] === word)) return i;
@@ -100,10 +109,12 @@ export function wordsBeforeDestination(transcript: string): string[] {
   return tokens.slice(0, findMarker(tokens)?.at ?? 0);
 }
 
+/** The words after the destination marker, without parking and filler words. */
 function extractDestination(tokens: string[]): string {
   return afterMarker(tokens).filter((t) => !PARKING_WORDS.has(t) && !FILLER_WORDS.has(t)).join(" ");
 }
 
+/** True when `needle` appears in `haystack` as consecutive words. */
 function containsSequence(haystack: string[], needle: string[]): boolean {
   return needle.length > 0 && indexOfSequence(haystack, needle) >= 0;
 }
@@ -120,18 +131,23 @@ export function skeleton(token: string): string {
   return stripped.length > 0 ? stripped : token;
 }
 
+/** Applies `skeleton` to every word. */
 const skeletonTokens = (tokens: string[]) => tokens.map(skeleton);
 
 // Words around a destination that say nothing about which place it is.
 // "I'm driving to ...". "בדרך" is not here, because it is also "on the road": see isOnTheWay.
+/** Words that say the user is driving somewhere ("I'm going to"). */
 const DRIVING_WORDS = new Set([
   "נוסע", "נוסעת", "נוסעים", "נוסעות", "ניסע", "הולך", "הולכת", "הולכים", "הולכות", "נלך",
   "קח", "קחי", "תקח", "תיקח", "תקחי", "תיקחי", "אותי", "אותנו", "בוא", "בואי", "בואו", "אנחנו",
 ]);
 // With the house number of the landmark these add nothing: "רחוב הברזל 20". Without it they name the street.
+/** Words that mean "street". */
 const STREET_WORDS = new Set(["רחוב", "street", "st"]);
+/** Every word that does not help to identify a place. */
 const NEUTRAL_WORDS = new Set([...PARKING_WORDS, ...FILLER_WORDS, ...DRIVING_WORDS, ...MARKERS.flat(), "של", "על", "of", "on"]);
 // Kinds of place that people add to a landmark although its name does not have them.
+/** Place-type words people add to a landmark although they are not in its name. */
 const FITTING_KINDS: Record<string, string[]> = {
   azrieli: ["קניון", "הקניון", "מגדל", "מגדלי", "mall", "tower", "towers"],
   habima: ["כיכר", "ככר", "square"],
@@ -142,6 +158,7 @@ const FITTING_KINDS: Record<string, string[]> = {
 };
 // The only parts of a name that stand for the whole landmark. Any other part is looked up: "בגין" is usually the
 // road and not the park, and "יפו" is not only its port.
+/** Short names that are enough to mean the whole landmark. */
 const SHORT_NAMES: Record<string, string[]> = {
   dizengoff: ["דיזנגוף", "dizengoff"],
   habima: ["הבימה"],
@@ -150,6 +167,7 @@ const SHORT_NAMES: Record<string, string[]> = {
   blumfield: ["bloomfield"],
 };
 // In normalized text, where ת"א is "תא" and a Hebrew hyphen may join the words around it.
+/** Matches "Tel Aviv" in its spellings, which says nothing about which place is meant. */
 const HOME_CITY =
   /תל ?אביב( ?יפו)?(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])[במל]?תא(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])tel ?aviv( (yafo|jaffa))?(?![\p{L}\p{N}])/gu;
 
@@ -168,18 +186,22 @@ export function hasDestinationMarker(tokens: string[]): boolean {
   return MARKERS.some((marker) => indexOfSequence(tokens, marker) >= 0);
 }
 
+/** A name of a known place, split into normalized words; `short` marks a short name. */
 type Labeled = { place: Place; tokens: string[]; short: boolean };
 
+/** Builds a `Labeled` entry for one name of a place. */
 const toLabel = (place: Place, label: string, short: boolean): Labeled => ({
   place, short, tokens: skeletonTokens(normalizeTranscript(label).split(" ").filter(Boolean)),
 });
 
+/** Every full and short name of every known place, ready for matching. */
 const LABELS: Labeled[] = PLACES.flatMap((place) => [
   ...[place.name, ...(place.aliases ?? [])].map((label) => toLabel(place, label, false)),
   ...(SHORT_NAMES[place.id] ?? []).map((label) => toLabel(place, label, true)),
 ]);
 
 // Beside a label of the landmark these add nothing new: "איכילוב בית חולים", "קניון עזריאלי".
+/** For each place, the words that belong to it and so do not make a match worse. */
 const OWN_WORDS = new Map(PLACES.map((place) => [
   place.id,
   new Set([
@@ -188,6 +210,7 @@ const OWN_WORDS = new Map(PLACES.map((place) => [
   ]),
 ]));
 
+/** The distinct places among the labels. */
 function uniquePlaces(items: Labeled[]): Place[] {
   return [...new Map(items.map((i) => [i.place.id, i.place])).values()];
 }
@@ -222,8 +245,10 @@ function isOnTheWay(words: string[], i: number): boolean {
   return words[i] === "בדרך" && (words[i + 1]?.startsWith("ל") ?? false);
 }
 
+/** True when the word at `i` is filler, or the "on the way to" phrase. */
 const isFiller = (words: string[], i: number) => NEUTRAL_WORDS.has(words[i]) || isOnTheWay(words, i);
 
+/** True when the words say the user is driving (driving words or "on the way to"). */
 function isDriving(words: string[]): boolean {
   return words.some((word, i) => DRIVING_WORDS.has(word) || isOnTheWay(words, i));
 }
@@ -239,8 +264,10 @@ function variantsOf(said: string[]): string[][] {
   return variants.filter((words) => words.length > 0);
 }
 
+/** A matched known place; "medium" confidence means only a short name matched. */
 type KnownPlace = { place: Place; confidence: "high" | "medium" };
 
+/** The matched place when the labels name exactly one place, otherwise null. */
 function single(found: Labeled[]): KnownPlace | null {
   if (uniquePlaces(found).length !== 1) return null;
   return { place: found[0].place, confidence: found.every((l) => l.short) ? "medium" : "high" };

@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 
-from scripts import appeal_bridge
+from scripts.appeals import appeal_bridge
 
 
 def _post(

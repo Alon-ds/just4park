@@ -25,6 +25,10 @@ MAX_CYCLE_RECORDS = 500
 
 @dataclass(frozen=True)
 class S3OccupancyState:
+    """A lot's status read from the latest GIS archive cycle in S3: the status, when it was
+    observed and when it was fetched.
+    """
+
     status: LotStatus
     observed_at: datetime | None
     fetched_at: datetime
@@ -36,6 +40,7 @@ _S3_CLIENT: Any | None = None
 
 
 def _read_body(response: dict[str, Any]) -> bytes:
+    """Read an S3 response body completely and close it."""
     body = response["Body"]
     try:
         return body.read()
@@ -44,10 +49,14 @@ def _read_body(response: dict[str, Any]) -> bytes:
 
 
 def _sha256(data: bytes) -> str:
+    """SHA-256 checksum of the bytes as hex."""
     return hashlib.sha256(data).hexdigest()
 
 
 def _read_cycle(s3: Any) -> dict[str, S3OccupancyState]:
+    """Read the latest archived GIS cycle: the manifest (its checksum is verified), then the
+    archived readings of every lot. Raises an error when a check fails.
+    """
     if not settings.S3_DATA_BUCKET:
         raise RuntimeError("S3_DATA_BUCKET is required for the GIS S3 reader")
     manifest_key = settings.GIS_S3_LATEST_MANIFEST_KEY
@@ -122,6 +131,7 @@ def _read_cycle(s3: Any) -> dict[str, S3OccupancyState]:
 
 
 def _client() -> Any:
+    """The shared S3 client, created on first use."""
     global _S3_CLIENT
     if _S3_CLIENT is None:
         _S3_CLIENT = create_s3_client(region=settings.AWS_REGION)
@@ -129,6 +139,9 @@ def _client() -> Any:
 
 
 def _read_with_stale_fallback() -> dict[str, S3OccupancyState]:
+    """Read the latest cycle; if that fails, use the previously read cycle from memory for a
+    limited time instead of failing.
+    """
     global _CACHE
     now = time.monotonic()
     try:

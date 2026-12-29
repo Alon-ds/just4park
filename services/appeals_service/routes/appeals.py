@@ -51,10 +51,14 @@ router = APIRouter(prefix="/v1/appeals", tags=["appeals"])
 
 
 def _rule(r: object) -> RuleOut:
+    """Convert a rule to the response."""
     return RuleOut(id=r.id, title=r.title, text=r.text, source=r.source)  # type: ignore[attr-defined]
 
 
 def _field_out(data: dict[str, Any], *, conflicting: bool = False) -> FieldOut:
+    """Convert a ticket field to the response, with its display status: conflicting, confirmed by
+    the user, inferred from the location, or the validation status.
+    """
     value = data.get("value")
     source = data.get("source")
     problem = data.get("problem")
@@ -78,6 +82,9 @@ def _field_out(data: dict[str, Any], *, conflicting: bool = False) -> FieldOut:
 
 
 async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
+    """Build the full appeal response: the fields, the review for the current status, the draft,
+    the stored file and evidence files, and the submission record.
+    """
     status = getattr(appeal.status, "value", appeal.status)
     if status not in {
         "confirmed",
@@ -215,6 +222,9 @@ async def _out(session: AsyncSession, appeal: Appeal) -> AppealOut:
 
 @router.get("/meta", response_model=AppealsMeta)
 async def meta() -> AppealsMeta:
+    """The static data of the appeals screen: the grounds, the supported authorities, and whether
+    drafting uses the model or templates.
+    """
     return AppealsMeta(
         grounds=[Option(key=g.key, label=g.label) for g in GROUNDS.values()],
         authorities=[Option(key="tel_aviv", label=AUTHORITIES["tel_aviv"].name)],
@@ -242,6 +252,7 @@ async def upload(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Upload a ticket (image or PDF) and create an appeal from it."""
     data = await file.read(storage.MAX_BYTES + 1)
     appeal = await svc.create_from_upload(session, user.id, file.content_type or "", data)
     await session.refresh(appeal)
@@ -252,6 +263,7 @@ async def upload(
 async def list_mine(
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
 ) -> list[AppealSummary]:
+    """The signed-in user's appeals, newest first."""
     return [
         AppealSummary(
             id=a.id,
@@ -272,6 +284,7 @@ async def get_appeal(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """One appeal of the user."""
     return await _out(session, await svc.get_owned(session, user.id, appeal_id))
 
 
@@ -281,6 +294,7 @@ async def list_evidence(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> list[EvidenceDocumentOut]:
+    """The evidence files of an appeal."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     documents = await evidence_svc.list_for_appeal(session, appeal.id)
     return [
@@ -303,6 +317,7 @@ async def upload_evidence(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> EvidenceDocumentOut:
+    """Attach an evidence file to an appeal."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     data = await file.read(storage.MAX_BYTES + 1)
     document = await evidence_svc.add(
@@ -328,6 +343,7 @@ async def get_evidence(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Download an evidence file; 404 when it does not exist or was deleted."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     document = await evidence_svc.get(session, appeal.id, document_id)
     if document is None or document.ciphertext is None:
@@ -346,6 +362,7 @@ async def delete_evidence(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Delete an evidence file (204)."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     document = await evidence_svc.get(session, appeal.id, document_id)
     if document is None or document.ciphertext is None:
@@ -361,6 +378,7 @@ async def put_fields(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Save the corrected ticket fields."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await _out(session, await svc.update_fields(session, appeal, body))
 
@@ -371,6 +389,7 @@ async def retry_extraction(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Read the ticket fields again."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await _out(session, await svc.retry_extraction(session, appeal))
 
@@ -382,6 +401,7 @@ async def put_answers(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Save the grounds, facts, evidence description and questionnaire answers."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await _out(session, await svc.update_answers(session, appeal, body))
 
@@ -393,6 +413,7 @@ async def create_draft(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Create a draft of the appeal, with a template or with the model (default is a template)."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.generate_draft(session, appeal, provider=(body.provider if body else "deterministic"))
     return await _out(session, appeal)
@@ -405,6 +426,7 @@ async def edit_draft(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Replace the draft with the user's edited text."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.edit_draft(session, appeal, body.body)
     return await _out(session, appeal)
@@ -417,6 +439,7 @@ async def revise_draft(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Rewrite the current draft (improve, formal, strengthen or shorten)."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.revise_draft(session, appeal, body.action, body.draft_id, body.text_hash)
     return await _out(session, appeal)
@@ -429,6 +452,7 @@ async def approve(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Approve the exact draft text for submission."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.approve(session, appeal, body.draft_id, body.text_hash)
     return await _out(session, appeal)
@@ -441,7 +465,7 @@ async def autofill_package(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    """Package for ``scripts/appeal_autofill.py``, run on the user's own computer. Nothing is sent
+    """Package for ``scripts/appeals/appeal_autofill.py``, run on the user's own computer. Nothing is sent
     to any authority from here."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await svc.prepare_autofill(
@@ -485,6 +509,7 @@ async def cancel(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> AppealOut:
+    """Cancel the appeal."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     return await _out(session, await svc.cancel(session, appeal))
 
@@ -495,6 +520,7 @@ async def get_document(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Download the stored ticket file; 410 when it was deleted or purged."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     content_type, data = await svc.read_document(session, appeal)
     return Response(
@@ -510,6 +536,7 @@ async def delete_document(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
+    """Delete the stored ticket file (204)."""
     appeal = await svc.get_owned(session, user.id, appeal_id)
     await svc.delete_document(session, appeal)
     return Response(status_code=204)

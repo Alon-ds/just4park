@@ -17,6 +17,7 @@ check_production_settings()
 
 
 def yolo_detector() -> Detector:
+    """Create the YOLO detector with the model and confidence from the settings."""
     return YoloDetector(settings.CV_MODEL, confidence=settings.YOLO_CONFIDENCE)
 
 
@@ -40,6 +41,9 @@ def configure(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Service startup and shutdown: create the run manager and the spot monitors if needed, start
+    every monitor, and on shutdown stop them and the running counts.
+    """
     if not hasattr(app.state, "runs"):
         configure(app)
     if not hasattr(app.state, "spot_monitors"):
@@ -64,4 +68,5 @@ app.include_router(spots.router)
 
 @app.get("/health")
 async def health() -> dict[str, str]:
+    """Health check of the CV service."""
     return {"status": "ok", "service": "cv-edge-service"}

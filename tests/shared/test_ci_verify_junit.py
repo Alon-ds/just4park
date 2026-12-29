@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.ci_verify_junit import verify_report
+from scripts.ci.ci_verify_junit import verify_report
 
 
 def _write(tmp_path: Path, body: str) -> Path:

@@ -7,6 +7,10 @@ GIS_ROOT = "https://gisn.tel-aviv.gov.il/ArcGIS/rest/services/IView2/MapServer"
 
 @dataclass(frozen=True)
 class Source:
+    """A candidate data source: its key, URL, category, how often to poll it (in seconds), and whether
+    it is enabled (off by default).
+    """
+
     key: str
     url: str
     category: str

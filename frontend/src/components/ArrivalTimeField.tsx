@@ -4,12 +4,19 @@ import { he } from "../i18n/he";
 import { toLocalInput } from "../lib/time";
 import { arrivalFromTime, departureFromTime, isNextDay, toTimeValue } from "../lib/timeOfDay";
 
+/** Props of the departure and arrival time field. Times are "YYYY-MM-DDTHH:mm" Jerusalem wall-clock strings. */
 export interface ArrivalTimeFieldProps {
+  /** When the driver leaves. */
   departureAt: string;
+  /** True when departure is "now" (highlights the chip). */
   departNow?: boolean;
+  /** Sets the departure to now. */
   onDepartNow?: () => void;
+  /** When the driver arrives at the parking. */
   arrivalAt: string;
+  /** True when the user typed the arrival instead of using the route estimate. */
   arrivalIsManual: boolean;
+  /** Not used here: exit time and duration are edited in the parking details. */
   exitTimeFixed: boolean;
   exitAt: string;
   durationMinutes: number;
@@ -18,13 +25,20 @@ export interface ArrivalTimeFieldProps {
   onExitChange: (v: string) => void;
   onDurationChange: (minutes: number) => void;
   onExitTimeModeChange: (fixed: boolean) => void;
+  /** Driving time from the route estimate, in seconds. */
   etaSeconds?: number | null;
+  /** Which routing source produced the estimate (decides if traffic was used). */
   etaSource?: string;
+  /** State of the route request (calculating, failed, ...). */
   navStatus?: NavigationStatus;
   /** Control shown inside the arrival tile, such as "calculate arrival". */
   arrivalAction?: ReactNode;
 }
 
+/**
+ * Two time tiles, departure and arrival. The arrival follows the departure plus the driving time
+ * until the user edits it, and a "tomorrow" tag shows when a time falls on the next day.
+ */
 export function ArrivalTimeField({
   departureAt,
   departNow,

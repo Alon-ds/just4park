@@ -1,6 +1,10 @@
 import { he } from "../i18n/he";
 import type { LotStatus } from "../types";
 
+/**
+ * Hebrew label for how full a lot is right now. Returns "unknown" when the reading is
+ * stale or does not come from a live or forecast source.
+ */
 export function currentOccupancyLabel(
   status: LotStatus,
   source: string = "live",
@@ -17,6 +21,7 @@ export function currentOccupancyLabel(
   }
 }
 
+/** Formats the time of a reading in Israel time, or null if the value is missing or invalid. */
 export function formatObservationTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const date = new Date(iso);

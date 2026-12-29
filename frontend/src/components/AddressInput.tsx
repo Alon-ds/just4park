@@ -7,14 +7,22 @@ import { chosenPlace, type PlacePoint } from "../lib/voiceResolution";
 import { OtherPlaces } from "./OtherPlaces";
 import { relatedPlaces, resolveTypedDestination, typedDestinationText } from "../lib/voiceCommand";
 
+/** A latitude and longitude pair. */
 type Coords = { lat: number; lon: number };
 
+/** Props of the destination field. */
 export interface AddressInputProps {
+  /** The current text (controlled by the parent). */
   value: string;
+  /** Reports the text and, when a place was chosen, its coordinates (null while typing). */
   onChange: (label: string, coords: Coords | null) => void;
+  /** Placeholder text. */
   placeholder?: string;
+  /** Accessible name of the input. */
   ariaLabel?: string;
+  /** Focus the input on mount. */
   autoFocus?: boolean;
+  /** DOM id of the input. */
   id?: string;
   /** Apply a confidently recognised place by default, without waiting for a click on a suggestion. */
   autoResolve?: boolean;
@@ -24,9 +32,12 @@ export interface AddressInputProps {
   near?: Coords;
 }
 
+/** How long typing must pause (ms) before the text is matched to a known place. */
 const AUTO_RESOLVE_PAUSE_MS = 350;
+/** Shortest text (characters) worth sending to the server to look up. */
 const MIN_REMOTE_LENGTH = 3;
 
+/** The note shown under the field: searching, a guess to confirm, a message, an applied choice, or choices. */
 type Hint =
   | { kind: "searching" }
   | { kind: "guess"; label: string; coords: Coords }
@@ -37,6 +48,10 @@ type Hint =
   | { kind: "choices"; places: Place[] }
   | null;
 
+/**
+ * Free-text destination field with a suggestion dropdown built from the curated PLACES list,
+ * and an optional server lookup for other places.
+ */
 // Free-text destination field with a suggestion dropdown built from the curated PLACES list.
 // Coordinates are reported when the user picks a suggestion or, with `autoResolve`, when the typed
 // text means one known place; typing or clearing reports null.
@@ -105,6 +120,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
   if (hint?.kind === "choices" && !chosen) suggestions = hint.places;
   const expanded = suggestions.length > 0;
 
+  /** Sets the shown text and resets the highlighted suggestion. */
   function update(next: string) {
     textRef.current = next;
     setText(next);
@@ -113,6 +129,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     rewrittenRef.current = null;
   }
 
+  /** Handles typing: reports the text with no coordinates, and schedules matching after a pause. */
   function handleChange(input: string) {
     cancelPending();
     const rewritten = rewrittenRef.current;
@@ -132,6 +149,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     }
   }
 
+  /** Applies a chosen place: shows its name and reports its coordinates, with an optional note and alternatives. */
   function handleSelect(name: string, lat: number, lon: number, note: string | null = null, others: PlacePoint[] = []) {
     cancelPending();
     update(name);
@@ -158,6 +176,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     if (!applyKnownPlace(false)) void lookUp();
   }
 
+  /** Asks the server to resolve the typed text; applies a sure match, asks about a guess, or shows the choices. */
   async function lookUp() {
     const destination = typedDestinationText(textRef.current).slice(0, 200);
     if (destination.length < MIN_REMOTE_LENGTH) return;
@@ -192,6 +211,7 @@ export function AddressInput({ value, onChange, placeholder, ariaLabel, autoFocu
     setHint(next);
   }
 
+  /** Re-opens a chosen destination for editing (selects the text and shows all places). */
   function edit() {
     cancelPending();
     rewrittenRef.current = null;

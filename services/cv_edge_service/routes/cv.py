@@ -20,16 +20,20 @@ require_host = require_role("host")
 
 
 def get_store(request: Request) -> VideoStore:
+    """The video store of the application."""
     store: VideoStore = request.app.state.video_store
     return store
 
 
 def get_runs(request: Request) -> RunManager:
+    """The run manager of the application."""
     runs: RunManager = request.app.state.runs
     return runs
 
 
 class VideoOut(BaseModel):
+    """A video in a response, marking whether it is the bundled sample."""
+
     id: str
     filename: str
     size_bytes: int
@@ -38,6 +42,7 @@ class VideoOut(BaseModel):
 
 
 def _video_out(v: StoredVideo) -> VideoOut:
+    """Convert a stored video to the response."""
     return VideoOut(
         id=v.id,
         filename=v.filename,
@@ -48,6 +53,8 @@ def _video_out(v: StoredVideo) -> VideoOut:
 
 
 class LineIn(BaseModel):
+    """A gate line from the app: two points (0 to 1) and whether to invert the direction."""
+
     x1: float = Field(ge=0, le=1)
     y1: float = Field(ge=0, le=1)
     x2: float = Field(ge=0, le=1)
@@ -56,6 +63,10 @@ class LineIn(BaseModel):
 
 
 class RunIn(BaseModel):
+    """Request to start a run: the video, the lot, the line, the minimum confidence, the frame
+    stride and the real-time flag.
+    """
+
     video_id: str = Field(min_length=1, max_length=64)
     lot_id: str = Field(min_length=1, max_length=128)
     line: LineIn
@@ -65,6 +76,10 @@ class RunIn(BaseModel):
 
 
 class RunOut(BaseModel):
+    """A run in a response: its status, progress, counts, latest lot count, recent events and
+    error.
+    """
+
     id: str
     lot_id: str
     video_id: str
@@ -80,6 +95,7 @@ class RunOut(BaseModel):
 
 
 def _run_out(run: Run) -> RunOut:
+    """Convert a run to the response."""
     return RunOut(
         id=run.id,
         lot_id=run.lot_id,
@@ -100,6 +116,7 @@ def _run_out(run: Run) -> RunOut:
 async def list_videos(
     host: User = Depends(require_host), store: VideoStore = Depends(get_store)
 ) -> list[VideoOut]:
+    """List the host's videos (and the sample)."""
     return [_video_out(v) for v in store.list(str(host.id))]
 
 
@@ -109,6 +126,7 @@ async def upload_video(
     host: User = Depends(require_host),
     store: VideoStore = Depends(get_store),
 ) -> VideoOut:
+    """Upload a video for the host (creates it, 201)."""
     return _video_out(await store.save(file, str(host.id)))
 
 
@@ -133,6 +151,9 @@ async def start_run(
     store: VideoStore = Depends(get_store),
     runs: RunManager = Depends(get_runs),
 ) -> RunOut:
+    """Start a counting run on a video for a lot. Checks that the host may operate the lot, then
+    starts the run (202).
+    """
     _, path = store.get(body.video_id, str(host.id))
     try:
         line = GateLine(
@@ -169,6 +190,7 @@ async def start_run(
 
 
 def _own_run(run_id: str, host: User, runs: RunManager) -> Run:
+    """The run with the id if it belongs to the host; otherwise a 404 error."""
     run = runs.get(run_id, str(host.id))
     if run is None:
         raise AppError(NOT_FOUND, "Run not found", 404)
@@ -179,6 +201,7 @@ def _own_run(run_id: str, host: User, runs: RunManager) -> Run:
 async def get_run(
     run_id: str, host: User = Depends(require_host), runs: RunManager = Depends(get_runs)
 ) -> RunOut:
+    """The status of a run."""
     return _run_out(_own_run(run_id, host, runs))
 
 
@@ -199,6 +222,7 @@ async def run_frame(
 async def stop_run(
     run_id: str, host: User = Depends(require_host), runs: RunManager = Depends(get_runs)
 ) -> RunOut:
+    """Stop a run and return its state."""
     run = _own_run(run_id, host, runs)
     runs.stop(run)
     return _run_out(run)

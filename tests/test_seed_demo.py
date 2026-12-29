@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from scripts import seed_demo, seed_lots
+from scripts.seed import seed_demo, seed_lots
 from services.public_lots_service.services.demo_lot import seed_demo_lot
 from services.public_lots_service.services.gis_client import GISLotRaw
 from services.shared.config import settings

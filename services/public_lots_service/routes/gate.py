@@ -21,18 +21,27 @@ require_host = require_role("host")
 
 
 class GateConfigIn(BaseModel):
+    """Request to configure gate counting for a lot: whether camera counting is on, the capacity,
+    and the starting number of cars. The cars cannot exceed the capacity.
+    """
+
     cv_enabled: bool = True
     capacity: int = Field(ge=1, le=MAX_CAPACITY)
     occupied: int = Field(default=0, ge=0, le=MAX_CAPACITY)
 
     @model_validator(mode="after")
     def _fits(self) -> "GateConfigIn":
+        """Reject a configuration whose occupied count is larger than the capacity."""
         if self.occupied > self.capacity:
             raise ValueError("occupied cannot exceed capacity")
         return self
 
 
 class GateEventIn(BaseModel):
+    """One car crossing the gate: a unique event id (a retry with the same id is ignored), the
+    operator, whether it entered or exited, the time, and the detection confidence.
+    """
+
     # Chosen by the sender; a retry with the same id is a no-op.
     event_id: uuid.UUID
     operator_id: uuid.UUID
@@ -42,6 +51,10 @@ class GateEventIn(BaseModel):
 
 
 class CountOut(BaseModel):
+    """Current gate count of a lot: capacity, occupied, free spots, the status derived from them,
+    and whether the last event was applied.
+    """
+
     lot_id: str
     capacity: int
     occupied: int
@@ -51,6 +64,7 @@ class CountOut(BaseModel):
 
 
 def _out(state: CountState) -> CountOut:
+    """Convert the internal count state to the API response."""
     return CountOut(
         lot_id=state.lot_id,
         capacity=state.capacity,

@@ -14,12 +14,16 @@ from services.shared.schemas.pricing_contract import TariffConfidence
 
 
 class ParkingKind(StrEnum):
+    """Which parking to search: public, private or both."""
+
     public = "public"
     private = "private"
     both = "both"
 
 
 class AvailabilityTier(StrEnum):
+    """The availability level of a lot: AVAILABLE, LIMITED, FULL, CLOSED or UNKNOWN."""
+
     available = "AVAILABLE"
     limited = "LIMITED"
     full = "FULL"
@@ -28,6 +32,8 @@ class AvailabilityTier(StrEnum):
 
 
 class AvailabilitySource(StrEnum):
+    """Where an availability reading comes from: live, forecast, sample or none."""
+
     live = "live"
     forecast = "forecast"
     sample = "sample"
@@ -35,11 +41,15 @@ class AvailabilitySource(StrEnum):
 
 
 class RouteStatus(StrEnum):
+    """Whether a driving or walking leg was calculated (exact) or is unavailable."""
+
     exact = "exact"
     unavailable = "unavailable"
 
 
 class PriceStatus(StrEnum):
+    """Whether a price is exact, estimated or unavailable."""
+
     exact = "exact"
     estimated = "estimated"
     unavailable = "unavailable"
@@ -51,17 +61,24 @@ class PriceStatus(StrEnum):
 
 
 class CoordV2(BaseModel):
+    """A latitude and longitude, in range and finite."""
+
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
 
     @model_validator(mode="after")
     def _finite(self) -> CoordV2:
+        """Check that the coordinates are finite numbers."""
         if not isfinite(self.lat) or not isfinite(self.lon):
             raise ValueError("coordinates must be finite")
         return self
 
 
 class SearchRequestV2(BaseModel):
+    """The v2 search request: the destination, an optional origin, the times, the radius, the
+    parking kind and the limits (budget, walking distance).
+    """
+
     # Required
     destination: CoordV2
 
@@ -138,6 +155,10 @@ class JourneyLegSchema(BaseModel):
 
 
 class PriceEstimateSchema(BaseModel):
+    """The price of a stay in a result: the total in agorot, its status, how reliable the tariff
+    is, the billed hours, whether a daily maximum applied, and the source.
+    """
+
     total_agorot: int | None = None
     status: PriceStatus
     tariff_confidence: TariffConfidence = TariffConfidence.unknown
@@ -153,6 +174,9 @@ class PriceEstimateSchema(BaseModel):
 
     @model_validator(mode="after")
     def _price_requires_supported_evidence(self) -> PriceEstimateSchema:
+        """Reject a price that is given although the tariff evidence is partial or unknown, or the
+        calculation is unavailable.
+        """
         if self.tariff_confidence in {TariffConfidence.partial, TariffConfidence.unknown}:
             if self.total_agorot is not None:
                 raise ValueError("partial or unknown tariff evidence cannot include a price")
@@ -162,6 +186,10 @@ class PriceEstimateSchema(BaseModel):
 
 
 class AvailabilityEvidenceSchema(BaseModel):
+    """The evidence for a lot's availability: tier, source, when it was observed, whether it is
+    stale, how fresh it is and the confidence.
+    """
+
     tier: AvailabilityTier
     source: AvailabilitySource
     observed_at: datetime | None = None
@@ -171,6 +199,10 @@ class AvailabilityEvidenceSchema(BaseModel):
 
 
 class ArrivalPredictionSchema(BaseModel):
+    """The forecast for the arrival time: predicted status and probability (only validated ones may
+    be shown as a probability), the horizon, reliability, evidence and limitations.
+    """
+
     predicted_status: Literal["AVAILABLE", "LIMITED", "FULL", "UNKNOWN"] = "UNKNOWN"
     target_arrival_at: datetime | None = None
     issued_at: datetime | None = None
@@ -206,6 +238,10 @@ class ArrivalPredictionSchema(BaseModel):
 
 
 class CurrentOccupancySchema(BaseModel):
+    """How full the lot is right now (or the best estimate), with its source, freshness and
+    confidence.
+    """
+
     status: AvailabilityTier
     source: AvailabilitySource
     observed_at: datetime | None = None
@@ -215,6 +251,10 @@ class CurrentOccupancySchema(BaseModel):
 
 
 class RankingExplanationSchema(BaseModel):
+    """Why a lot ranked where it did: the total score, the score of each part (availability, price,
+    driving, walking, distance), and the reasons, missing data and limitations.
+    """
+
     score: float = Field(ge=0.0, le=1.0)
     # Component scores (0–1 each)
     availability_score: float
@@ -231,6 +271,11 @@ class RankingExplanationSchema(BaseModel):
 
 
 class RecommendedLotSchema(BaseModel):
+    """One recommended lot: its identity and position, arrival times, driving and walking legs,
+    price, current and forecast availability, and the ranking explanation. A demo lot is marked
+    so the client labels it.
+    """
+
     # Identity
     lot_id: str
     name: str
@@ -268,6 +313,10 @@ class RecommendedLotSchema(BaseModel):
 
 
 class SearchResponseV2(BaseModel):
+    """The v2 search response: the recommended lots, the alternatives with unknown price, the
+    counts, whether routing was used, and messages about constraints and missing data.
+    """
+
     recommendations: list[RecommendedLotSchema]  # up to 3
     unknown_price_alternatives: list[RecommendedLotSchema] = Field(default_factory=list)
     total_candidates: int

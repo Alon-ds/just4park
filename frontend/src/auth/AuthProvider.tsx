@@ -4,28 +4,41 @@ import { getToken, setToken, setUnauthorizedHandler, TOKEN_KEY } from "../api/cl
 import { usersApi } from "../api/services";
 import type { User } from "../types";
 
+/** What `useAuth()` gives to components: the signed-in user and the session actions. */
 interface AuthState {
+  /** The signed-in user, or null when signed out or still loading. */
   user: User | null;
+  /** True while the profile is being loaded from a stored token. */
   loading: boolean;
   /** True when the session ended due to a 401, not an explicit logout. */
   sessionExpired: boolean;
   /** Stores the token and loads the profile. */
   login: (token: string) => Promise<User>;
+  /** Clears the token and the user (explicit sign-out). */
   logout: () => void;
   /** Reloads the profile (e.g. after the roles changed). */
   refresh: () => Promise<User>;
+  /** True when the signed-in user has the given role (e.g. "host"). */
   hasRole: (role: string) => boolean;
 }
 
+/** React context that carries the auth state; read it through `useAuth()`. */
 const AuthContext = createContext<AuthState | null>(null);
 
+/**
+ * Keeps the session for the whole app: restores the user from the stored token,
+ * reacts to sign-in in another tab (storage event) and to a 401 from the API,
+ * and exposes everything through `useAuth()`.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => getToken() !== null);
   const [sessionExpired, setSessionExpired] = useState(false);
 
+  // Counts profile requests so a late response from an old session is ignored.
   const profileRequest = useRef(0);
 
+  /** Explicit sign-out: drops the token and user, without the "session expired" notice. */
   const logout = useCallback(() => {
     profileRequest.current++;
     setToken(null);
@@ -34,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(false);
   }, []);
 
+  /** Called on a 401: drops the token and user and flags the session as expired. */
   const expireSession = useCallback(() => {
     profileRequest.current++;
     setToken(null);
@@ -42,6 +56,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpired(true);
   }, []);
 
+  /**
+   * Loads the user for `token`. With `replacing` the old user is cleared first and a
+   * failure signs out; a response that no longer matches the current session is discarded.
+   */
   const loadProfile = useCallback(async (token: string, replacing: boolean) => {
     const request = ++profileRequest.current;
     const isCurrent = () => request === profileRequest.current && getToken() === token;
@@ -62,6 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [logout]);
 
+  /** Stores the token, then loads the profile; signs out if the token cannot be stored. */
   const login = useCallback((token: string) => {
     setToken(token);
     setSessionExpired(false);
@@ -72,6 +91,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return loadProfile(token, true);
   }, [loadProfile, logout]);
 
+  /** Reloads the profile for the current token without clearing the current user. */
   const refresh = useCallback(() => {
     const token = getToken();
     if (!token) return Promise.reject(new Error("No active session"));
@@ -80,11 +100,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const requestCounter = profileRequest;
+    /** Loads the user for the stored token, or signs out when there is none. */
     function restore() {
       const token = getToken();
       if (token) void loadProfile(token, true).catch(() => {});
       else logout();
     }
+    /** Re-syncs the session when another tab changes the token. */
     function onStorage(event: StorageEvent) {
       if (event.storageArea === localStorage && (event.key === TOKEN_KEY || event.key === null)) {
         restore();
@@ -107,6 +129,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Returns the auth state and actions; must be called inside `AuthProvider`. */
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside AuthProvider");

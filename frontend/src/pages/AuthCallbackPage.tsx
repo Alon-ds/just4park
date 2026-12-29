@@ -6,7 +6,10 @@ import { usersApi } from "../api/services";
 import { useAuth } from "../auth/AuthProvider";
 import { he } from "../i18n/he";
 
-/** Google redirects here (GOOGLE_REDIRECT_URI=<origin>/auth/callback). */
+/**
+ * Google redirects here (GOOGLE_REDIRECT_URI=<origin>/auth/callback). Exchanges the code and state
+ * for a token, signs the user in and opens the home page; on failure shows the error and a link back to login.
+ */
 export function AuthCallbackPage() {
   const [params] = useSearchParams();
   const { login } = useAuth();

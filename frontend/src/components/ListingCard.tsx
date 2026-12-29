@@ -5,14 +5,17 @@ import type { ListingSearchItem } from "../types";
 import { ListingGallery } from "./ListingGallery";
 import { listingPhoto } from "../lib/listingMedia";
 
+/** Props of a private-listing result card. */
 interface Props {
   listing: ListingSearchItem;
   /** UTC ISO range requested in the search, passed on to the booking page. */
   startAt: string;
   endAt: string;
+  /** True when this listing is the one selected on the map. */
   selected?: boolean;
 }
 
+/** Search-result card for a private listing: photos, price, distance, details, and links to the detail and booking pages. */
 export function ListingCard({ listing, startAt, endAt, selected }: Props) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const meta = listing.listing_metadata;
