@@ -108,7 +108,11 @@ def test_refresh_adds_ticketing_rows_to_the_csv_that_builds_events_and_survives_
         "gis_fetch": gis,
         "large_venues": {},
     }
-    s = ei.refresh_events(now=NOW, ticketing_fetch=ticketing, **kw)
+
+    def down(path):
+        raise ConnectionError("down")
+
+    s = ei.refresh_events(now=NOW, ticketing_fetch=ticketing, football_fetch=down, **kw)
     assert s["enrich_ticketing_in_tel_aviv"] == 1 and s["prediction_ready_events"] == 1
     (event,) = ei.load_event_plan(tmp_path / "events.csv")
     assert event.key == "kupat-7" and event.ends_at - event.starts_at == timedelta(minutes=120)
@@ -117,7 +121,9 @@ def test_refresh_adds_ticketing_rows_to_the_csv_that_builds_events_and_survives_
     def down(path):
         raise ConnectionError("down")
 
-    s2 = ei.refresh_events(now=NOW + timedelta(hours=6), ticketing_fetch=down, **kw)
+    s2 = ei.refresh_events(
+        now=NOW + timedelta(hours=6), ticketing_fetch=down, football_fetch=down, **kw
+    )
     assert s2["prediction_ready_events"] == 1  # outage is not treated as cancellation
     (still,) = ei.load_event_plan(tmp_path / "events_history.csv")
     assert not still.cancelled

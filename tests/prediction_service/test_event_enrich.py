@@ -110,6 +110,7 @@ def refresh(tmp: Path, features, now=NOW, large=None):
         gis_fetch=make_fetch(features),
         large_venues=LARGE if large is None else large,
         ticketing_fetch=ticketing_off,
+        football_fetch=ticketing_off,
     )
 
 
@@ -185,6 +186,7 @@ def test_gis_outage_is_not_treated_as_no_events(tmp_path):
         directory=tmp_path,
         now=NOW + timedelta(hours=6),
         gis_fetch=down,
+        football_fetch=ticketing_off,
         fetch=lambda u: ei.FetchResult(body, 200, "x", None, None),
     )
     assert s["event"] == "events_refresh_failed"

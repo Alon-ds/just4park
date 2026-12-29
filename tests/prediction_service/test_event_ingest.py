@@ -58,6 +58,7 @@ def test_refresh_without_gis_evidence_keeps_everything_ineligible(tmp_path: Path
         fetch=fake_fetch(body),
         gis_fetch=empty_gis,
         ticketing_fetch=off,
+        football_fetch=off,
     )
     assert s["records_downloaded"] == 3 and s["upcoming_candidates"] == 2
     assert s["accepted_prediction_eligible"] == 0 and s["prediction_ready_events"] == 0
@@ -74,6 +75,7 @@ def test_refresh_without_gis_evidence_keeps_everything_ineligible(tmp_path: Path
         fetch=fake_fetch(body),
         gis_fetch=empty_gis,
         ticketing_fetch=off,
+        football_fetch=off,
     )
     assert s2["new_or_changed_versions"] == 0
 
