@@ -94,26 +94,22 @@ def make_fetch(features):
 CSV_BODY = b"\xff\xfe" + "rn;dt_event;title;NeighborhoodName;merhav;URL\n".encode("utf-16-le")
 
 
-def refresh(tmp: Path, features, now=NOW):
-    return (
-        ei.refresh_events(
-            directory=tmp,
-            now=now,
-            fetch=lambda u: ei.FetchResult(CSV_BODY, 200, "x", None, None),
-            gis_fetch=make_fetch(features),
-        )
-        if False
-        else _refresh(tmp, features, now)
-    )
+LARGE = {"אבן גבירול 71": 1200, "רחוב כפול 1": 900}
 
 
-def _refresh(tmp, features, now):
+def ticketing_off(path):
+    raise ConnectionError("offline in tests")
+
+
+def refresh(tmp: Path, features, now=NOW, large=None):
     body = CSV_BODY + "1;1999-01-01;x;n;m;http://x".encode("utf-16-le")
     return ei.refresh_events(
         directory=tmp,
         now=now,
         fetch=lambda u: ei.FetchResult(body, 200, "x", None, None),
         gis_fetch=make_fetch(features),
+        large_venues=LARGE if large is None else large,
+        ticketing_fetch=ticketing_off,
     )
 
 
@@ -308,3 +304,35 @@ def test_real_municipal_event_end_to_end():
     assert (
         predict_v1(**inputs, context=ctx).base_probability == predict_v1(**inputs).base_probability
     )
+
+
+def test_small_venue_events_are_not_relevant_and_stay_out_of_the_event_list(tmp_path):
+    refresh(tmp_path, [feature(40)], large={})  # no approved large venue
+    row = rows_by_item(tmp_path)["40"]
+    assert row["prediction_eligible"] == "false"
+    assert "not_relevant_venue_below_large_event_threshold" in row["rejection_reasons"]
+    assert ei.load_event_plan(tmp_path / "events.csv") == []
+
+
+def test_large_venue_event_is_listed_with_capacity_not_attendance(tmp_path):
+    refresh(tmp_path, [feature(41)])
+    row = rows_by_item(tmp_path)["41"]
+    assert row["venue_capacity"] == "1200" and row["attendance"] == ""
+    (event,) = ei.load_event_plan(tmp_path / "events.csv")
+    assert event.attendance is None
+
+
+def test_only_approved_sourced_venues_at_or_above_threshold_count(tmp_path):
+    from services.prediction_service import event_enrich as en
+
+    p = tmp_path / "v.csv"
+    p.write_text(
+        "address,venue_name,capacity,source_url,status,approved_by,approved_at\n"
+        "A 1,a,1000,http://s,approved,me,2026\n"
+        "B 2,b,599,http://s,approved,me,2026\n"
+        "C 3,c,5000,,approved,me,2026\n"
+        "D 4,d,5000,http://s,proposed,,\n",
+        encoding="utf-8",
+    )
+    assert en.load_large_venues(p) == {"A 1": 1000}
+    assert en.load_large_venues(tmp_path / "missing.csv") == {}

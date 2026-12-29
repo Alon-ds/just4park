@@ -40,6 +40,9 @@ REGISTRY_TTL = timedelta(days=7)
 CANCEL_WORDS = ("נדחה", "נדחתה", "בוטל", "מבוטל", "מבוטלת", "ביטול", "cancel", "postpone")
 SENTINEL_BEFORE = datetime(2000, 1, 1, tzinfo=UTC)
 
+MIN_VENUE_CAPACITY = 600  # only events at venues holding at least this many people are relevant
+LARGE_VENUES_PATH = Path(__file__).parent / "reference" / "large_venues.csv"
+
 JsonFetch = Callable[[str, dict[str, str]], dict]
 
 
@@ -153,6 +156,28 @@ def load_address_registry(
     return registry
 
 
+def load_large_venues(path: Path = LARGE_VENUES_PATH) -> dict[str, int]:
+    """Owner-approved large venues: normalised official address -> capacity.
+
+    Only rows with status=approved, a numeric capacity >= MIN_VENUE_CAPACITY and a source_url count.
+    Capacity is the hall's capacity, not an attendance figure.
+    """
+    if not path.exists():
+        return {}
+    venues: dict[str, int] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for r in csv.DictReader(handle):
+            cap = (r.get("capacity") or "").strip()
+            if (
+                r.get("status", "").strip() == "approved"
+                and cap.isdigit()
+                and int(cap) >= MIN_VENUE_CAPACITY
+                and (r.get("source_url") or "").strip()
+            ):
+                venues[normalize_address(r["address"])] = int(cap)
+    return venues
+
+
 def _local_start(epoch_ms: int | None) -> datetime | None:
     if epoch_ms is None:
         return None
@@ -169,6 +194,7 @@ def evaluate_feature(
     key: str,
     csv_row: dict[str, str] | None,
     duplicate_conflict: bool,
+    large_venues: dict[str, int] | None = None,
 ) -> dict[str, str]:
     """Apply every validation gate to one layer-410 feature. Returns enrichment columns."""
     a = feature["attributes"]
@@ -237,6 +263,11 @@ def evaluate_feature(
                 f"official address layer 527 id={best[2]} exact match '{loc}'; "
                 f"layer-410 point differs {gap:.1f} m"
             )
+    capacity = (large_venues or {}).get(loc)
+    if capacity is None:
+        reasons.append("not_relevant_venue_below_large_event_threshold")
+    else:
+        out["venue_capacity"] = str(capacity)
     out["rejection_reasons"] = ";".join(reasons)
     out["prediction_eligible"] = "true" if not reasons else "false"
     return out
@@ -250,6 +281,7 @@ def enrich_rows(
     now: datetime,
     key_for_url: Callable[[str, str], str],
     new_row: Callable[[], dict[str, str]],
+    large_venues: dict[str, int] | None = None,
 ) -> dict[str, int]:
     """Merge layer-410 evidence into candidate rows (mutates `rows`). Returns coverage stats."""
     stats = {"gis_features": len(features), "gis_notices_excluded": 0, "gis_events": 0}
@@ -293,6 +325,7 @@ def enrich_rows(
             key=key,
             csv_row=base,
             duplicate_conflict=len(signatures) > 1,
+            large_venues=large_venues,
         )
         start = _local_start(a.get("startdate"))
         row = base if base is not None else new_row()

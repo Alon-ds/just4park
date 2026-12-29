@@ -38,6 +38,10 @@ def test_stable_key_ignores_row_number():
     assert ei.stable_event_key(a) == ei.stable_event_key(b) == "tlv-d7edbd99-7"
 
 
+def off(path):
+    raise ConnectionError("offline")
+
+
 def empty_gis(url, params):
     return {"features": []}
 
@@ -48,7 +52,13 @@ def test_refresh_without_gis_evidence_keeps_everything_ineligible(tmp_path: Path
         f"2;2026-12-31;אירוע בוטל;n;m;{URL.format(2)}",
         f"3;2020-01-01;ישן;n;m;{URL.format(3)}",
     )
-    s = ei.refresh_events(directory=tmp_path, now=NOW, fetch=fake_fetch(body), gis_fetch=empty_gis)
+    s = ei.refresh_events(
+        directory=tmp_path,
+        now=NOW,
+        fetch=fake_fetch(body),
+        gis_fetch=empty_gis,
+        ticketing_fetch=off,
+    )
     assert s["records_downloaded"] == 3 and s["upcoming_candidates"] == 2
     assert s["accepted_prediction_eligible"] == 0 and s["prediction_ready_events"] == 0
     rows = list(csv.DictReader((tmp_path / "events.csv").open(encoding="utf-8")))
@@ -59,7 +69,11 @@ def test_refresh_without_gis_evidence_keeps_everything_ineligible(tmp_path: Path
     assert list((tmp_path / "raw").glob("*.csv"))
     later = NOW + timedelta(hours=6)
     s2 = ei.refresh_events(
-        directory=tmp_path, now=later, fetch=fake_fetch(body), gis_fetch=empty_gis
+        directory=tmp_path,
+        now=later,
+        fetch=fake_fetch(body),
+        gis_fetch=empty_gis,
+        ticketing_fetch=off,
     )
     assert s2["new_or_changed_versions"] == 0
 

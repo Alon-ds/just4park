@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from services.prediction_service import event_enrich
+from services.prediction_service import event_enrich, event_ticketing
 from services.prediction_service.context import Event
 
 logger = logging.getLogger("prediction.event_ingest")
@@ -58,6 +58,11 @@ CANDIDATE_COLUMNS = (
     "start_evidence",
     "location_text",
     "location_verification",
+    "venue_capacity",
+    "doors_open",
+    "duration_minutes",
+    "soldout",
+    "category",
 )
 DEFAULT_DIR = Path("data/events")
 TEL_AVIV = ZoneInfo("Asia/Jerusalem")
@@ -262,6 +267,24 @@ def _render(rows: list[dict[str, str]], columns: tuple[str, ...]) -> str:
     return buf.getvalue()
 
 
+def _render_venue_candidates(rows: list[dict[str, str]]) -> str:
+    """Helper for the owner: verified addresses with event counts, to pick large venues from.
+    Fill capacity + source_url in reference/large_venues.csv and set status=approved."""
+    seen: dict[str, list[dict[str, str]]] = {}
+    for r in rows:
+        if r["venue_latitude"] and r["location_text"]:
+            seen.setdefault(r["location_text"], []).append(r)
+    out = [
+        {
+            "address": a,
+            "events_upcoming": str(len(v)),
+            "sample_titles": " | ".join(x["event_name"][:40] for x in v[:3]),
+        }
+        for a, v in sorted(seen.items(), key=lambda kv: -len(kv[1]))
+    ]
+    return _render(out, ("address", "events_upcoming", "sample_titles"))
+
+
 def _read_rows(path: Path) -> list[dict[str, str]]:
     if not path.exists():
         return []
@@ -299,6 +322,8 @@ def refresh_events(
     now: datetime | None = None,
     fetch=fetch_source,
     gis_fetch=event_enrich.http_json,
+    ticketing_fetch=event_ticketing.http_get_json,
+    large_venues: dict[str, int] | None = None,
 ) -> dict[str, object]:
     """One full refresh. Returns a structured summary; on source failure keeps the last good CSV."""
     now = now or datetime.now(UTC)
@@ -321,6 +346,8 @@ def refresh_events(
     history_path = directory / "events_history.csv"
     history = _read_rows(history_path)
     enrich_stats: dict[str, int] = {}
+    if large_venues is None:
+        large_venues = event_enrich.load_large_venues()
     try:
         registry = event_enrich.load_address_registry(directory, now, gis_fetch)
         features = event_enrich.fetch_gis_events(gis_fetch)
@@ -329,7 +356,21 @@ def refresh_events(
         summary = {"event": "events_refresh_failed", "error": str(exc), "fallback": "kept_last_csv"}
         logger.error(json.dumps(summary, ensure_ascii=False))
         return summary
+    ticketing = None
+    try:
+        ticketing = event_ticketing.fetch_ticketing(ticketing_fetch)
+    except ConnectionError as exc:
+        # Keep last known ticketing rows untouched rather than treating an outage as cancellations.
+        logger.warning(json.dumps({"event": "ticketing_unavailable", "error": str(exc)}))
     (directory / "raw").mkdir(parents=True, exist_ok=True)
+    if ticketing:
+        (directory / "raw" / f"ticketing_{now:%Y%m%dT%H%M%SZ}.json").write_text(
+            json.dumps(
+                {"venues": list(ticketing[0].values()), "presentations": ticketing[1]},
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
     gis_raw = directory / "raw" / f"gis_layer410_{now:%Y%m%dT%H%M%SZ}.json"
     gis_raw.write_text(json.dumps(features, ensure_ascii=False), encoding="utf-8")
 
@@ -339,9 +380,26 @@ def refresh_events(
     def enrich(rows: dict[str, dict[str, str]]) -> None:
         enrich_stats.update(
             event_enrich.enrich_rows(
-                rows, features, registry, now=now, key_for_url=key_for, new_row=_blank_row
+                rows,
+                features,
+                registry,
+                now=now,
+                key_for_url=key_for,
+                new_row=_blank_row,
+                large_venues=large_venues,
             )
         )
+        latest = _latest_by_key(history)
+        if ticketing:
+            enrich_stats.update(
+                event_ticketing.enrich_ticketing(
+                    rows, ticketing[0], ticketing[1], registry, now=now, new_row=_blank_row
+                )
+            )
+        else:
+            for k, old in latest.items():
+                if k.startswith(event_ticketing.KEY_PREFIX) and k not in rows:
+                    rows[k] = dict(old)
         for k in [
             k
             for k, r in rows.items()
@@ -366,6 +424,7 @@ def refresh_events(
     _atomic_write(history_path, _render([*history, *new_versions], CANDIDATE_COLUMNS))
     _atomic_write(directory / "candidates.csv", _render(rows, CANDIDATE_COLUMNS))
     _atomic_write(directory / "rejected.csv", _render(rejected, CANDIDATE_COLUMNS))
+    _atomic_write(directory / "venue_candidates.csv", _render_venue_candidates(rows))
     _atomic_write(events_path, _render(eligible, EVENT_COLUMNS))
     ready = len(load_event_plan(events_path))
     summary = {
