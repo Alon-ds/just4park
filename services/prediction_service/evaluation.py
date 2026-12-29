@@ -18,10 +18,12 @@ def match_outcome(
     *,
     tolerance_seconds: int = OUTCOME_TOLERANCE_SECONDS,
 ) -> dict[str, object] | None:
-    """Choose the nearest real outcome fetched at/after target; ties use earlier fetch.
+    """Find the real result to compare with a forecast made for `target_at`.
 
-    Provider observations collected before the target are excluded even if their
-    observed timestamp happens to fall inside the matching window.
+    It picks the observation closest to the target time (within the tolerance, 5 minutes by default)
+    that came from a live or camera source and was fetched at or after the target. If two are
+    equally close, the earlier fetch wins. Readings collected before the target are ignored, even if
+    their observed time falls inside the window. Returns None if nothing matches.
     """
     if target_at.tzinfo is None or tolerance_seconds < 0:
         raise ValueError("target timestamp must be aware and tolerance nonnegative")
@@ -83,10 +85,11 @@ def _cohort_metrics(
     persistence: list[float] | None = None,
     historical: list[float] | None = None,
 ) -> dict[str, object]:
-    """Compute the evaluation metrics for a group of (predicted probability, actual outcome) pairs:
-    Brier score, log loss, PR-AUC, balanced accuracy, calibration error, false availability and
-    unavailability rates, and skill against the persistence and historical baselines. An empty
-    group gives all-None values.
+    """Calculate the quality scores for a group of (forecast probability, real outcome) pairs.
+
+    The scores are: Brier score, log loss, PR-AUC, balanced accuracy, calibration error, false-
+    availability and false-unavailability rates, and skill compared with the "same as now" and
+    historical baselines. An empty group gives all None.
     """
     count = len(pairs)
     if not count:
@@ -208,7 +211,11 @@ def _evaluation_horizons(rows: list[dict[str, object]]) -> tuple[int, ...]:
 
 
 def evaluate_horizon_rows(rows: Iterable[dict[str, object]]) -> list[dict[str, object]]:
-    """Score only eligible binary real outcomes; immature and LIMITED rows are excluded."""
+    """Score the forecasts for each horizon and return one result row per horizon.
+
+    Only real, binary, fully known outcomes are scored. Forecasts that are too recent to have an
+    outcome yet, and LIMITED results, are left out.
+    """
     materialized = list(rows)
     output = []
     for horizon in _evaluation_horizons(materialized):
@@ -279,7 +286,11 @@ def evaluate_breakdowns(
         "fallback_level",
     ),
 ) -> list[dict[str, object]]:
-    """Return horizon metrics split by lot, status, local time/day type and fallback."""
+    """Score the forecasts again, split into groups: by lot, by status, by local time and day type, and
+    by fallback level.
+
+    This shows where the model is good or bad.
+    """
     materialized = [
         row
         for row in rows

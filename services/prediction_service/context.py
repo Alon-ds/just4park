@@ -24,7 +24,9 @@ class Event:
 
 
 def distance_m(lat: float, lon: float, other_lat: float, other_lon: float) -> float:
-    """Distance in metres between two latitude and longitude points (haversine formula)."""
+    """Return the distance in metres between two latitude/longitude points (haversine formula, straight
+    line over the Earth's surface).
+    """
     a, b = radians(lat), radians(other_lat)
     h = sin((b - a) / 2) ** 2 + cos(a) * cos(b) * sin(radians(other_lon - lon) / 2) ** 2
     return 12742000 * asin(sqrt(min(1, max(0, h))))
@@ -37,9 +39,11 @@ def event_pressure(
     lat: float,
     lon: float,
 ) -> float:
-    """Score of how much events push demand near a point. Uses only the latest version of each
-    event known by `issued_at` (so the future is never used), skips cancelled events, and lowers
-    each event's weight with distance from the point.
+    """Return a score of how much city events push parking demand near a point.
+
+    Only the latest version of each event that was known by `issued_at` is used, so the future is
+    never used. Cancelled events are skipped. The farther an event is from the point, the less it
+    counts (the weight falls off with distance).
     """
     latest: dict[str, Event] = {}
     for event in events:
@@ -57,7 +61,12 @@ def event_pressure(
 
 
 def explain_scenario(predict: object, features: dict, reference: dict) -> list[tuple[str, float]]:
-    """One-at-a-time sensitivity, not SHAP or causal attribution."""
+    """Show which inputs change the prediction most, by changing one input at a time to its reference
+    value.
+
+    Returns (feature, change) pairs, biggest change first. It is a simple "what if" check, not SHAP
+    and not a proof of cause.
+    """
     base = float(predict(features))  # type: ignore[operator]
     return sorted(
         [
@@ -101,7 +110,10 @@ class EventImpactFeatures:
 
 
 def distance_to_route_m(lat: float, lon: float, route: tuple[tuple[float, float], ...]) -> float:
-    """Approximate meter distance to a WGS84 polyline using a local tangent plane."""
+    """Return the approximate distance in metres from a point to a route line (a list of points).
+
+    It uses a flat local map around the point, which is accurate enough for short distances.
+    """
     if len(route) < 2:
         raise ValueError("route geometry must contain at least two coordinates")
     latitude_scale = 111_320.0
@@ -125,7 +137,12 @@ def distance_to_route_m(lat: float, lon: float, route: tuple[tuple[float, float]
 
 
 def event_activation(event: Event, at: datetime, lat: float, lon: float) -> EventActivation:
-    """Apply the owner-approved event window and attendance radius to one event."""
+    """Decide how active one event is at a given time and place.
+
+    It uses the approved rules: a time window around the event, and a radius that depends on the
+    expected crowd (1,000 m, or 2,000 m for crowds over 8,000; 1,000 m if the crowd is unknown).
+    Raises ValueError for times without timezone, an end before the start, or a negative crowd.
+    """
     for value in (event.known_at, event.starts_at, at):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("event timestamps and query time must be timezone-aware")
@@ -178,11 +195,11 @@ def aggregate_event_impact(
     lot_capacity: int | None = None,
     source_coverage_verified: bool = False,
 ) -> EventImpactFeatures:
-    """Build point-in-time event aggregates without turning pressure into probability.
+    """Summarise all events that matter for one lot and one arrival time.
 
-    Events only enter the feature set when their source record was published by
-    forecast issuance. Unknown end times and unverified source coverage preserve
-    an unknown activation value instead of being converted to a zero.
+    Only events that were already published at `issued_at` are used. The result is a set of event
+    features, not a change to the parking probability. If an end time or source coverage is unknown,
+    the value stays "unknown" instead of being turned into zero.
     """
     if issued_at.tzinfo is None or arrival_at.tzinfo is None:
         raise ValueError("issuance and arrival timestamps must be timezone-aware")

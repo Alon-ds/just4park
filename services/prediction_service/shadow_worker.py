@@ -37,7 +37,12 @@ async def registered_v1_forecast_factory(
     issue_at: datetime,
     horizons: tuple[int, ...],
 ) -> tuple[dict[str, PredictionResult], dict[str, dict[str, object]]]:
-    """Forecast the latest real GIS context for registered V1 lots and horizons."""
+    """Create the shadow forecasts for all registered V1 lots and the given horizons, using the latest
+    real GIS data.
+
+    It loads the newest experimental model from the registry. Raises ValueError if the artifact
+    folder is not configured or no model is registered.
+    """
     if not settings.PREDICTION_V1_ARTIFACT_ROOT:
         raise ValueError("registered V1 artifact root is not configured")
     registration = await session.execute(
@@ -158,11 +163,12 @@ async def run_shadow_cycle(
     retries: int = 3,
     retry_delay_seconds: float = 0.25,
 ) -> dict[str, object]:
-    """Run one immutable issuance cycle with an advisory lock and bounded retries.
+    """Run one round of shadow forecasting: make forecasts, save them, and evaluate the old ones.
 
-    The caller owns scheduling (recommended interval: 600 seconds). Each run uses
-    its actual issue timestamp; missed intervals are not backfilled. A database
-    uniqueness key makes a repeated issuance idempotent.
+    A database lock makes sure only one worker runs at a time. It tries again a few times if
+    something fails (1-5 attempts). Every run uses its real current time, and rounds that were
+    missed are not made up later. If the same round is saved twice, the database key prevents a
+    duplicate. When the shadow ledger is turned off it does nothing and returns status "disabled".
     """
     if not settings.PREDICTION_SHADOW_LEDGER_ENABLED:
         return {"status": "disabled", "issued": 0, "evaluations": 0}
@@ -203,7 +209,11 @@ async def run_shadow_cycle(
 
 
 def shadow_worker_health(*, enabled: bool | None = None) -> dict[str, object]:
-    """Expose safe worker diagnostics without credentials, paths, or DB contents."""
+    """Return a small safe status report about the worker (enabled or not, how often it runs, which
+    horizons it checks).
+
+    It contains no passwords, file paths or database data.
+    """
     active = settings.PREDICTION_SHADOW_LEDGER_ENABLED if enabled is None else enabled
     return {
         "enabled": active,
@@ -215,7 +225,11 @@ def shadow_worker_health(*, enabled: bool | None = None) -> dict[str, object]:
 
 
 async def run_forever() -> None:
-    """Run on a 600-second cadence; missed cycles are skipped without backfill."""
+    """Run shadow rounds in a loop, one every 600 seconds (10 minutes).
+
+    If a round is slow, the missed rounds are skipped, not repeated. It does nothing if the ledger
+    is off, and it refuses to run outside the dev environment.
+    """
     if not settings.PREDICTION_SHADOW_LEDGER_ENABLED:
         logger.info(json.dumps({"worker": "prediction-shadow-v1", **shadow_worker_health()}))
         return
@@ -234,7 +248,7 @@ async def run_forever() -> None:
 
 
 def main() -> None:
-    """Entry point: set up logging and run the shadow worker loop."""
+    """Start the shadow worker from the command line: set up logging and run the loop."""
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     asyncio.run(run_forever())
 

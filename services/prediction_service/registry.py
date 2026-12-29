@@ -49,7 +49,9 @@ class RegisteredModel:
 
 
 def sha256_file(path: Path) -> str:
-    """SHA-256 checksum of a file, read in 1 MB blocks."""
+    """Return the SHA-256 checksum of a file, read in 1 MB pieces so large files do not fill the
+    memory.
+    """
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
@@ -64,7 +66,12 @@ def registered_v1_metadata(
     artifact_sha256: str,
     registered_at: datetime | None = None,
 ) -> RegisteredModel:
-    """Build immutable registry metadata from the frozen V1 JSON manifest."""
+    """Build the registry record (RegisteredModel) from the V1 model file contents.
+
+    It first checks that the file has the right format, a timezone-aware training cutoff, all
+    required fields, and a configuration that matches its stored checksum. The record also says the
+    model is "not_calibrated". Raises ValueError if anything is wrong.
+    """
     if artifact.get("format") != "just4park-json-model-v1":
         raise ValueError("unsupported V1 model artifact")
     cutoff_raw = artifact.get("training_cutoff")
@@ -132,7 +139,11 @@ def registered_v1_metadata(
 def load_trusted_json_artifact(
     artifact_path: str | Path, *, expected_sha256: str, allowed_root: str | Path
 ) -> dict[str, Any]:
-    """Read a JSON model artifact after path and digest verification; never unpickle."""
+    """Read a model JSON file, but only after checking it is safe.
+
+    The file must be a .json file inside the allowed folder, and its checksum must match the
+    expected one. Raises ValueError otherwise. Nothing is unpickled, so loading cannot run code.
+    """
     root = Path(allowed_root).resolve(strict=True)
     path = Path(artifact_path).resolve(strict=True)
     if not path.is_relative_to(root) or path.suffix.lower() != ".json" or not path.is_file():
@@ -150,7 +161,11 @@ def load_trusted_json_artifact(
 def load_registered_artifact(
     model: RegisteredModel, *, allowed_root: str | Path
 ) -> HistoricalParkingModel:
-    """Verify registry metadata and return an interpretable JSON V1 model."""
+    """Load the V1 model for a registry record, after checking that the file matches the record.
+
+    It checks the path, the checksum, the model id, version and dataset, the feature schema and the
+    configuration. Raises ValueError if the file does not match what was registered.
+    """
     root = Path(allowed_root).resolve(strict=True)
     artifact_path = Path(model.artifact_path)
     if artifact_path.is_absolute():
@@ -182,7 +197,12 @@ async def register_experimental_model(
     *,
     allowed_root: str | Path,
 ) -> bool:
-    """Insert one immutable experimental version; return False for an identical duplicate."""
+    """Save a new experimental model version in the registry table.
+
+    It first loads the model file to make sure it is valid and that its lots match the record. A
+    version can be saved only once. Returns True if a row was inserted, and False if the identical
+    version was already there.
+    """
     loaded = load_registered_artifact(model, allowed_root=allowed_root)
     if {row.lot_id for row in loaded.observations} != set(model.supported_lots):
         raise ValueError("registered supported-lot scope does not match artifact observations")
@@ -252,7 +272,11 @@ async def load_registered_experimental_model(
     model_id: str = MODEL_ID,
     model_version: str | None = None,
 ) -> HistoricalParkingModel:
-    """Load the latest experimental registry version after DB and file integrity checks."""
+    """Load the newest experimental model from the registry (or a specific version).
+
+    It checks the database record and the model file (path, checksum, version) before returning the
+    model.
+    """
     if model_version is None:
         query = text("""
 SELECT model_id, model_version, model_family, artifact_path, artifact_sha256,

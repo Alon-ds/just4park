@@ -13,12 +13,14 @@ _MODEL_CACHE_STATUS: dict[str, str] = {}
 
 
 def model_cache_status() -> dict[str, str]:
-    """A copy of the latest model-cache status, for diagnostics."""
+    """Return a copy of the current model-cache status (where the model came from and its checksum),
+    for diagnostics.
+    """
     return dict(_MODEL_CACHE_STATUS)
 
 
 def _sha256(path: Path) -> str:
-    """SHA-256 checksum of a file, read in 1 MB chunks."""
+    """Return the SHA-256 checksum of a file, read in 1 MB pieces."""
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
@@ -27,8 +29,9 @@ def _sha256(path: Path) -> str:
 
 
 def _is_trusted_cache(path: Path, expected_sha256: str) -> bool:
-    """True when the cached file exists and its checksum equals the expected one; any read error
-    counts as not trusted.
+    """Return True if the cached file exists and its checksum equals the expected one.
+
+    Any read error counts as "not trusted".
     """
     try:
         return _sha256(path) == expected_sha256
@@ -46,7 +49,12 @@ def ensure_model_cached(
     version_id: str | None = None,
     s3_client=None,
 ) -> Path:
-    """Download once at service startup, falling back only to an exact trusted cache."""
+    """Make sure the model file is on local disk, and return its path.
+
+    If a local copy with the right checksum already exists, use it. Otherwise download it from S3
+    into a temporary file, check the checksum, and only then move it into place. A file with the
+    wrong checksum is never used. Meant to run once when the service starts.
+    """
     if not bucket or not key or len(expected_sha256) != 64:
         raise ValueError("S3 model bucket, key, and SHA-256 are required")
     root = Path(cache_dir)

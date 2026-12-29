@@ -23,10 +23,11 @@ STALE_THRESHOLD_SECONDS = 600  # 10 min
 
 
 def parse_uniqueid(uid: str | None) -> datetime | None:
-    """Parse 'DD/MM/YYYY HH:MM:SS' (Jerusalem local) to a UTC-aware datetime.
+    """Convert a GIS timestamp text like "27/12/2026 14:30:00" (Jerusalem time) into a datetime with
+    the Jerusalem timezone.
 
-    Uses ZoneInfo("Asia/Jerusalem") for correct DST handling.
-    Returns None when uid is absent or malformed.
+    Using the real timezone means summer/winter time is handled correctly. Returns None if the text
+    is missing or in the wrong format.
     """
     if not uid:
         return None
@@ -38,19 +39,19 @@ def parse_uniqueid(uid: str | None) -> datetime | None:
 
 
 def availability_from_attributes(attrs: dict) -> bool | None:
-    """Return True (available), False (unavailable), or None (exclude).
+    """Turn the Hebrew GIS status into True (available), False (full) or None (do not use).
 
-    None means the lot's status cannot be used for prediction and must be
-    excluded from training rows and inference.  Never return a numeric
-    occupancy figure — these are categorical labels, not measurements.
+    "Vacant" and "few spaces" mean True, "full" means False. "Closed" and "active" mean None. None
+    means the lot cannot be used for training or forecasting. These are labels, not a measured
+    occupancy number.
     """
     return STATUS_TO_AVAILABLE.get(attrs.get("status_chenyon", ""), None)
 
 
 def freshness_seconds(attrs: dict, now: datetime) -> float | None:
-    """Seconds elapsed since the GIS UniqueId timestamp.
+    """Return how many seconds old the GIS reading is, measured from its UniqueId timestamp.
 
-    Returns None when UniqueId is absent or unparseable.
+    Returns None if the UniqueId is missing or cannot be parsed.
     """
     ts = parse_uniqueid(attrs.get("UniqueId"))
     if ts is None:
@@ -61,13 +62,19 @@ def freshness_seconds(attrs: dict, now: datetime) -> float | None:
 
 
 def is_stale(attrs: dict, now: datetime) -> bool:
-    """True when the GIS reading is older than STALE_THRESHOLD_SECONDS or absent."""
+    """Return True if the GIS reading is too old (more than 10 minutes, STALE_THRESHOLD_SECONDS) or has
+    no valid timestamp.
+    """
     age = freshness_seconds(attrs, now)
     return age is None or age > STALE_THRESHOLD_SECONDS
 
 
 def cyclic_hour(hour: int) -> tuple[float, float]:
-    """Return (sin, cos) cyclic encoding of hour 0–23."""
+    """Turn an hour (0-23) into a (sin, cos) pair.
+
+    This lets a model understand that 23:00 and 00:00 are close to each other, which a plain number
+    (23 vs 0) does not show.
+    """
     rad = hour * pi / 12
     return sin(rad), cos(rad)
 
@@ -82,14 +89,15 @@ def build_feature_vector(
     now: datetime,
     closure_active: bool | None = None,
 ) -> dict[str, float | None] | None:
-    """Return a named feature dict for scikit-learn, or None on stale/unknown data.
+    """Build the named inputs (features) for one lot, for a scikit-learn model.
 
-    The 'available' key carries the binary label (1.0=available, 0.0=unavailable).
-    It is derived from a categorical GIS status field — not a measured occupancy
-    percentage.  Callers must NOT use this as a continuous occupancy estimate.
+    Returns None if the reading is too old or its status cannot be used; the lot should then be
+    skipped. Otherwise it returns hour (plain and sin/cos), weekday, lot zone flags (nightlife,
+    office, culture), holiday, event and neighbour pressure, closure, and the label `available` (1.0
+    or 0.0).
 
-    None means the lot should be excluded; cold-start callers fall back to the
-    last-known or seasonal-mean availability.
+    `available` comes from the categorical status, so do not treat it as a measured occupancy
+    percentage.
     """
     if is_stale(attrs, now):
         return None
@@ -117,7 +125,10 @@ def build_feature_vector(
 
 
 def is_future_observation(observed_at: datetime, now: datetime | None = None) -> bool:
-    """True when observed_at is in the future relative to now (M3: reject future timestamps)."""
+    """Return True if `observed_at` is later than now (such a timestamp must be rejected).
+
+    If `now` is not given, the current time is used. A time without timezone is treated as UTC.
+    """
     if now is None:
         now = datetime.now(UTC)
     if observed_at.tzinfo is None:

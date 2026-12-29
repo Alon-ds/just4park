@@ -21,7 +21,11 @@ async def record_shadow_forecasts(
     *,
     feature_coverage: dict[str, dict[str, object]] | None = None,
 ) -> int:
-    """Insert eligible V1 results once; synthetic and persistence baselines are excluded."""
+    """Save V1 forecasts in the shadow ledger, so they can be checked against reality later.
+
+    Only real V1 forecasts for a future time are saved. Demo (synthetic) results and simple
+    baselines are skipped. Each forecast is saved once. Returns how many rows were inserted.
+    """
     rows = []
     for result_key, result in results.items():
         if result.model_version != "1.0.0" or result.source not in {
@@ -93,11 +97,12 @@ async def evaluate_pending_forecasts(
     now: datetime | None = None,
     tolerance_seconds: int = 300,
 ) -> dict[str, int]:
-    """Attach nearest eligible, post-target GIS outcomes and append immutable evaluations.
+    """Compare saved forecasts with what really happened, and save the result.
 
-    Observations must be real GIS samples, observed within the documented tolerance,
-    fetched at or after the forecast target, and observed no later than fetched. A
-    LIMITED result is retained as an observation but has no binary scoring label.
+    For each forecast whose target time has passed, it finds the nearest real GIS reading: observed
+    within the tolerance (5 minutes), fetched at or after the target time, and observed no later
+    than fetched. The evaluation is added as a new row and is never changed afterwards. A LIMITED
+    outcome is kept but gets no yes/no score. Returns counts.
     """
     issued_at = (now or datetime.now(UTC)).astimezone(UTC)
     pending_count = await session.execute(
@@ -244,7 +249,9 @@ WHERE prediction_id=:prediction_id
 
 
 async def load_shadow_evaluation_rows(session: AsyncSession) -> list[dict[str, Any]]:
-    """Read all registered V1 issuance rows with their latest immutable outcome."""
+    """Read all saved V1 forecasts together with their latest evaluation result, for scoring and
+    reports.
+    """
     result = await session.execute(
         text("""
 SELECT f.lot_id, f.horizon_minutes AS model_horizon_minutes, f.model_version,
