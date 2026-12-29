@@ -76,12 +76,13 @@ FEATURES = [
 
 
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
-    """Observation rows as lot_id, observed_at, fetched_at, status, source_type.
+    """Clean raw observations into the standard columns: lot_id, observed_at, fetched_at, status and
+    source_type.
 
-    Invalid identities and timestamps are dropped. Exact duplicate rows are removed;
-    corrections with distinct fetch times are retained for point-in-time
-    selection, while conflicting statuses received at the same time are quarantined.
-    Non-binary availability values are unknown, not negative labels.
+    Rows with an invalid lot id or time are dropped. Exact duplicates are removed. Corrections with
+    different fetch times are kept, so each forecast can use what was known at that moment. Rows
+    that give conflicting statuses at the same fetch time are set aside (quarantined). A status that
+    is not clearly available or full counts as "unknown", never as "not available".
     """
     if "status" in df.columns:
         status = df["status"].fillna("").astype(str)
@@ -122,7 +123,9 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def provenance(obs: pd.DataFrame) -> str:
-    """ "real" only when every row says so and no lot id looks synthetic. Fails closed."""
+    """Say where the data comes from: "real" only if every row says so and no lot id looks synthetic.
+    Otherwise "synthetic". When unsure, it chooses "synthetic".
+    """
     if obs.empty or "lot_id" not in obs.columns:
         return "unknown"
     types = set(obs["source_type"].astype(str)) if "source_type" in obs.columns else set()
@@ -238,7 +241,12 @@ def _lot_examples(
 def build_examples(
     obs: pd.DataFrame, horizon_minutes: int, issue_stride_minutes: int | None = None
 ) -> pd.DataFrame:
-    """Point-in-time supervised rows for one horizon, from ``normalize`` output."""
+    """Build the training rows for one horizon.
+
+    For each lot it picks issue times, uses only the observations known at that time to build the
+    inputs, and uses the later observation (about `horizon` minutes after) as the answer. The answer
+    is 1 for AVAILABLE or LIMITED and 0 for FULL; gaps, UNKNOWN and CLOSED give no label.
+    """
     horizon = pd.to_timedelta(horizon_minutes, unit="min")
     parts = [_lot_examples(lot, horizon, issue_stride_minutes) for _, lot in obs.groupby("lot_id")]
     rows = pd.concat([p[0] for p in parts], ignore_index=True)
@@ -277,7 +285,11 @@ def build_examples(
 def split_by_time(
     examples: pd.DataFrame, embargo_minutes: int = EMBARGO_MINUTES
 ) -> dict[str, pd.DataFrame]:
-    """Four consecutive time ranges; rows that reach into the next range are purged."""
+    """Split the examples into four groups in time order: train, validation, calibration and holdout.
+
+    Rows whose answer reaches into the next group are removed (purged), so no group sees the future
+    of another.
+    """
     start, end = examples["as_of"].min(), examples["as_of"].max()
     cumulative = np.cumsum((0.0, *PARTITION_FRACTIONS[:-1]))
     bounds = [start + (end - start) * float(f) for f in cumulative]
@@ -300,7 +312,11 @@ def split_by_time(
 
 
 class _Frequency:
-    """Smoothed target frequency per key, falling back to coarser keys."""
+    """A model that predicts the past share of "available" for a group of similar rows.
+
+    It uses groups of increasing detail (for example lot, then lot and weekday, then lot, weekday
+    and hour). If the detailed group was never seen, it falls back to a coarser one.
+    """
 
     def __init__(self, levels: list[list[str]], prior_weight: float = 5.0) -> None:
         """Set up the smoothed frequency model. `levels` lists the key groups to use, from the
@@ -325,8 +341,9 @@ class _Frequency:
         return self
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
-        """Probability for each row: the overall rate, replaced by the rate of each key group in
-        turn when the group was seen, so the most specific known group wins.
+        """Return a probability for each row: start from the overall rate, then replace it with the
+        rate of each group that was seen, from coarse to detailed. The most detailed known group
+        wins.
         """
         probs = np.full(len(df), self.overall)
         if not self.levels:
@@ -339,7 +356,7 @@ class _Frequency:
 
 
 class _Persistence:
-    """Baseline that predicts the future will equal the present: available now means available
+    """A baseline that predicts the future will be the same as now: available now means available
     later.
     """
 
@@ -349,15 +366,17 @@ class _Persistence:
 
 
 class _AlwaysAvailable:
-    """Baseline that always predicts the lot will be available."""
+    """A baseline that always says the lot will be available."""
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
-        """Return 1.0 for every row."""
+        """Return probability 1.0 for every row."""
         return np.ones(len(df), dtype=float)
 
 
 class _RecencyFrequency:
-    """Exponentially weighted empirical rate with global fallback."""
+    """Like the frequency model, but newer observations count more (exponentially). If a key was not
+    seen, it uses the overall rate.
+    """
 
     def __init__(self, keys: list[str], half_life_days: float = 14.0) -> None:
         """Set up a frequency model that gives newer observations more weight. `half_life_days` is
@@ -471,13 +490,19 @@ def _fit_candidates(train: pd.DataFrame) -> dict[str, Any]:
 
 
 def _logit(p: np.ndarray) -> np.ndarray:
-    """Log-odds of probabilities (clipped away from 0 and 1), as a column vector."""
+    """Turn probabilities into log-odds (log(p / (1 - p))), after keeping them slightly away from 0 and
+    1. Returned as a column.
+    """
     p = np.clip(p, 1e-6, 1 - 1e-6)
     return np.log(p / (1 - p)).reshape(-1, 1)
 
 
 def _fit_sigmoid(probs: np.ndarray, y: np.ndarray) -> tuple[float, float]:
-    """Platt scaling (slope, intercept) on the logit; identity if only one class is present."""
+    """Learn a small correction (a slope and an intercept, called Platt scaling) that makes a model's
+    probabilities more honest.
+
+    If the data has only one class, no correction is made.
+    """
     if len(np.unique(y)) < 2:
         return 1.0, 0.0
     model = LogisticRegression(C=1e6, max_iter=1000).fit(_logit(probs), y)
@@ -493,14 +518,20 @@ def _apply_sigmoid(probs: np.ndarray, calibrator: tuple[float, float]) -> np.nda
 
 
 def _brier(y: np.ndarray, probs: np.ndarray) -> float:
-    """Brier score: the mean squared difference between the predicted probabilities and the
-    outcomes (lower is better).
+    """Calculate the Brier score: the average of (predicted probability - real outcome) squared. Lower
+    is better.
     """
     return float(np.mean((probs - y) ** 2))
 
 
 def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict[str, Any]:
-    """Fit on train, select on validation, calibrate on calibration, report on holdout."""
+    """Run the whole comparison on the four time groups.
+
+    1. Train all candidate models on the train group. 2. Pick the best model and the best baseline
+    by Brier score on the validation group. 3. Learn a probability correction for each model on the
+    calibration group. 4. Report the final scores on the holdout group, which is used only once and
+    never used to choose anything.
+    """
     train, validation, calibration, holdout = (parts[name] for name in PARTITIONS)
     models = _fit_candidates(train)
 
@@ -570,8 +601,10 @@ def run_partitions(parts: dict[str, pd.DataFrame], horizon_minutes: int) -> dict
 
 
 def feature_schema_sha256() -> str:
-    """Checksum of the feature schema: the features, labels, tolerances and time settings. A model
-    trained with a different schema has a different checksum and is rejected.
+    """Return a checksum of the model's input definition (features, labels, tolerances and time
+    settings).
+
+    A model trained with a different definition gets a different checksum and is rejected.
     """
     schema = {
         "input_integrity_version": 3,
@@ -588,14 +621,22 @@ def feature_schema_sha256() -> str:
 
 
 def dataset_sha256(obs: pd.DataFrame) -> str:
-    """Hash of the normalized observations the experiment actually used."""
+    """Return a checksum of the cleaned observations that the experiment really used, to show exactly
+    which data was behind a report.
+    """
     return hashlib.sha256(pd.util.hash_pandas_object(obs, index=False).to_numpy()).hexdigest()
 
 
 def run_experiment(
     df: pd.DataFrame, horizon_minutes: int = 30, issue_stride_minutes: int | None = None
 ) -> dict[str, Any]:
-    """Run the tournament for one horizon and bind the report to its inputs."""
+    """Run the whole experiment for one horizon and return a report tied to its inputs.
+
+    The report states the data origin (real or synthetic), the dataset and feature checksums, and
+    the results. "calibration_verified" and "independent_review" start as False because only a human
+    reviewer can set them. If there is no usable data, the report contains an "error" instead of
+    results.
+    """
     # Inspect raw provenance before filtering can discard synthetic or unproven rows.
     input_origin = provenance(df)
     obs = normalize(df)
