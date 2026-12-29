@@ -27,7 +27,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from services.prediction_service import event_enrich, event_football, event_ticketing
+from services.prediction_service import event_enrich, event_ticketing
 from services.prediction_service.context import Event
 
 logger = logging.getLogger("prediction.event_ingest")
@@ -323,7 +323,6 @@ def refresh_events(
     fetch=fetch_source,
     gis_fetch=event_enrich.http_json,
     ticketing_fetch=event_ticketing.http_get_json,
-    football_fetch=event_football.http_get,
     large_venues: dict[str, int] | None = None,
 ) -> dict[str, object]:
     """One full refresh. Returns a structured summary; on source failure keeps the last good CSV."""
@@ -358,11 +357,7 @@ def refresh_events(
         features = event_enrich.fetch_gis_events(gis_fetch)
     except ConnectionError as exc:
         # Missing coverage is not proof of "no events": keep the last good files untouched.
-        summary = {
-            "event": "events_refresh_failed",
-            "error": str(exc),
-            "fallback": "kept_last_csv",
-        }
+        summary = {"event": "events_refresh_failed", "error": str(exc), "fallback": "kept_last_csv"}
         logger.error(json.dumps(summary, ensure_ascii=False))
         return summary
     ticketing = None
@@ -371,17 +366,7 @@ def refresh_events(
     except ConnectionError as exc:
         # Keep last known ticketing rows untouched rather than treating an outage as cancellations.
         logger.warning(json.dumps({"event": "ticketing_unavailable", "error": str(exc)}))
-    football = None
-    try:
-        football = event_football.fetch_fixtures(now, football_fetch)
-    except ConnectionError as exc:
-        logger.warning(json.dumps({"event": "football_unavailable", "error": str(exc)}))
     (directory / "raw").mkdir(parents=True, exist_ok=True)
-    if football:
-        (directory / "raw" / f"football_{now:%Y%m%dT%H%M%SZ}.json").write_text(
-            json.dumps({"venue": football[1], "events": football[0]}, ensure_ascii=False),
-            encoding="utf-8",
-        )
     if ticketing:
         (directory / "raw" / f"ticketing_{now:%Y%m%dT%H%M%SZ}.json").write_text(
             json.dumps(
@@ -418,16 +403,6 @@ def refresh_events(
         else:
             for k, old in latest.items():
                 if k.startswith(event_ticketing.KEY_PREFIX) and k not in rows:
-                    rows[k] = dict(old)
-        if football:
-            enrich_stats.update(
-                event_football.enrich_football(
-                    rows, football[0], football[1], now=now, new_row=_blank_row
-                )
-            )
-        else:
-            for k, old in latest.items():
-                if k.startswith(event_football.KEY_PREFIX) and k not in rows:
                     rows[k] = dict(old)
         for k in [
             k
